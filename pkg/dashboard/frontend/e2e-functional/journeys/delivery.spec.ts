@@ -312,6 +312,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     const decide0 = +(await view(page).locator('#mq-n').innerText());
     await open(page, '#/');
     const home0 = +(await page.locator('#home-n').innerText());
+    await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
     const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('payments-service'));
     expect(at, 'the drawing draws payments-service').not.toBeNull();
     await page.mouse.click(at!.x, at!.y); // 1

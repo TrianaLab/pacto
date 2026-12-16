@@ -335,7 +335,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=history', { page: page() });
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Audit log 12 events about postgresql, newest 3', 'History and what Pacto writes offering/postgresql']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=built', { page: page() });
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');

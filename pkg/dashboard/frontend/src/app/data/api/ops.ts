@@ -27,16 +27,22 @@ export const readStats = (window: Window) => { const sq = scopeQuery(); return c
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'leadTime', 'coverage'];
-export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string }) {
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; environment?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
   // the records keep the address's Showing, as the figure they make up does
-  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, environment: o.environment || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
+
+// One figure of an object's Metrics strip (kit/Metrics.svelte): how many records a metric holds for one service or one
+// environment over 90 days. The object names its own scope, so the read is the whole fleet's (the server still keeps
+// to the viewer's view) and the run records it opens carry show=all.
+export const readObjFigure = (metric: Metric, service: string, environment: string) =>
+  cached(`objfig:${metric}:${service}:${environment}`, () => api.statsRecords({ window: '90d', metric, service: service || undefined, environment: environment || undefined, limit: 1 }).then((r) => r.total));
 
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.

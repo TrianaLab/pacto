@@ -1,0 +1,75 @@
+// The one drill-down pattern (maintainer feedback 5): a figure, an event or a count opens what lies behind it filtered to
+// the object, and the page it opens offers the way back, by its line or by Escape. A page's Metrics strip is one of its
+// users: each figure the run records behind it, Unknown when unread, and no strip at all without run records.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import { api } from '../../lib/api.ts';
+import { forget } from '../data/core.ts';
+import { frame } from '../data/frame.svelte.ts';
+import { drill, backOf } from './drill.ts';
+import DrillBack from './DrillBack.svelte';
+import Metrics from './Metrics.svelte';
+import Spark from './Spark.svelte';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); forget(); location.hash = ''; frame.caps = null; });
+const put = (C: never, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props: props as never })); flushSync(); return d; };
+const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync(); };
+
+describe('drill', () => {
+  it('carries the way back, and only an in-app address is ever one', () => {
+    const h = drill('#/metrics/runs?metric=failed', { label: 'pay', href: '#/services/pay?tab=history' });
+    const q = new URLSearchParams(h.split('?')[1]);
+    expect([q.get('metric'), q.get('from'), q.get('fl')]).toEqual(['failed', '#/services/pay?tab=history', 'pay']);
+    expect(backOf(q)).toEqual({ href: '#/services/pay?tab=history', label: 'pay' });
+    for (const from of ['javascript:alert(1)', 'https://evil.example/#/', '#//evil.example']) expect(backOf(new URLSearchParams({ from, fl: 'x' })), from).toBeNull();
+    expect(drill('#/audit', { label: 'pay', href: 'https://evil.example' }), 'no way back is better than a way elsewhere').toBe('#/audit');
+  });
+
+  it('says where the page came from and goes back on Escape, unless a dialog holds Escape', () => {
+    location.hash = '#/metrics/runs';
+    const d = put(DrillBack as never, { query: new URLSearchParams({ from: '#/services/pay', fl: 'pay' }) });
+    expect(d.querySelector('[data-drill-back] a')!.getAttribute('href')).toBe('#/services/pay');
+    expect(d.textContent).toContain('Back to pay');
+    const dlg = document.createElement('div');
+    dlg.setAttribute('role', 'dialog');
+    document.body.append(dlg);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(location.hash, 'the dialog keeps its Escape').toBe('#/metrics/runs');
+    dlg.remove();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(location.hash).toBe('#/services/pay');
+  });
+
+  it('draws nothing on a page nobody drilled into', () => {
+    expect(put(DrillBack as never, { query: new URLSearchParams('metric=failed') }).querySelector('[data-drill-back]')).toBeNull();
+  });
+});
+
+describe('kit Metrics', () => {
+  it('counts the records of each figure for the object, each figure a link to them, Unknown when unread', async () => {
+    location.hash = '#/stages/pay/prod';
+    const spy = vi.spyOn(api, 'statsRecords').mockImplementation(async (q) => { if (q.metric === 'failed') throw new Error('down'); return { total: q.metric === 'held' ? 4 : 0 } as never; });
+    const d = put(Metrics as never, { service: 'pay', env: 'prod', label: 'pay in prod' });
+    await settle();
+    const figs = [...d.querySelectorAll('.met-strip a')];
+    expect(figs.map((a) => a.textContent)).toEqual(['4 waited on a person', 'Unknown promotions failed', '0 rolled back']);
+    expect(spy.mock.calls.map(([q]) => [q.metric, q.service, q.environment, q.window])).toEqual([['held', 'pay', 'prod', '90d'], ['failed', 'pay', 'prod', '90d'], ['rolledBack', 'pay', 'prod', '90d']]);
+    const q = new URLSearchParams(figs[0].getAttribute('href')!.split('?')[1]);
+    expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
+  });
+
+  it('is not drawn without a run records repository', () => {
+    frame.caps = { stats: false } as never;
+    expect(put(Metrics as never, { service: 'pay', label: 'pay' }).querySelector('.met-mini')).toBeNull();
+  });
+});
+
+describe('kit Spark', () => {
+  it('keeps a bucket with no figure a gap in the line, and draws nothing from one point', () => {
+    const d = put(Spark as never, { pts: [1, 2, null, 3, 4, null, 5] });
+    expect(d.querySelectorAll('.spark-l').length, 'two stretches of known figures; the lone 5 has no shape').toBe(2);
+    expect(d.querySelectorAll('.spark-a').length).toBe(2);
+    expect(put(Spark as never, { pts: [null, 7] }).querySelector('svg')).toBeNull();
+  });
+});

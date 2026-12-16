@@ -37,8 +37,8 @@ test.describe('UC-HOME', () => {
     await expect.poll(async () => Buffer.compare(await cv.screenshot(), before) !== 0, { message: 'the map redraws with what has no problem dimmed' }).toBe(true);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
-  // #600 M16 phase 6: Home draws the whole fleet in 2D, grouped by domain, team or environment, with the to do list on its
-  // left; clicking a node filters the list to it and offers its page, the drawing opens that service in 3D and Whole
+  // #600 M16 phase 6: Home draws the whole fleet in 2D, grouped by domain, team or environment, with the to do list above
+  // it (direction A: beside the key figures); clicking a node filters the list to it and offers its page, the drawing opens that service in 3D and Whole
   // fleet leads back
   test('[UC-HOME] edge: clicking a node filters the list to it, offers Open <service> and Whole fleet leads back to 2D', async ({ page }) => {
     for (const h of ['#/', '#/?group=team']) {
@@ -47,8 +47,10 @@ test.describe('UC-HOME', () => {
       await expect(cv, `${h} draws the fleet in 2D`).toBeVisible();
       await expect(st, `${h} draws no 3D of the whole fleet`).toHaveCount(0);
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
-      expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits left of the map`).toBe(true);
+      expect(q && g && q.y + q.height <= g.y + 1, `${h} the list sits above the map`).toBe(true);
       const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
+      // the drawing sits under the list and the key figures (direction A): bring it into view before clicking a node
+      await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded();
       const at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt(n), name);
       expect(at, `${h} draws ${name}`).not.toBeNull();
       await page.mouse.click(at!.x, at!.y); // 1
@@ -63,9 +65,9 @@ test.describe('UC-HOME', () => {
       await expect(pick).toHaveCount(0);
     }
   });
-  // meMap: Waiting for you sits left of the map, beside it, whatever answers first; each reload holds back a
+  // meMap: the to do list sits above the map beside the key figures (direction A), whatever answers first; each reload holds back a
   // different read (the session's teams, the attention list, the map, the delivery decisions) at the engine's entry point
-  test('[UC-HOME] edge: Waiting for you stays left of the map whatever answers first', async ({ page }) => {
+  test('[UC-HOME] edge: the to do list stays above the map, beside the key figures, whatever answers first', async ({ page }) => {
     test.slow(); // five cold loads (or one per picker option): past the default budget on a loaded CI runner
     await page.addInitScript(() => {
       const slow = [/^\/api\/me\b/, /^\/api\/fleet\/attention\b/, /^\/api\/fleet\/map\b/, /^\/api\/delivery\b/][(() => { try { return +(sessionStorage.getItem('wfy-n') || 0) % 5; } catch { return 4; } })()];
@@ -76,17 +78,19 @@ test.describe('UC-HOME', () => {
       await page.goto('about:blank');
       await open(page, '#/');
       await page.evaluate((i) => sessionStorage.setItem('wfy-n', String(i + 1)), n);
-      const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
-      await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is beside the map`).toBeAttached();
+      const q = page.locator('#me-queue');
+      await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is on the page`).toBeAttached();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
-      const [a, b] = [await q.boundingBox(), await g.boundingBox()];
-      expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);
-      expect(a && b && a.y < b.y + b.height && b.y < a.y + a.height, `reload ${n}: on the same row`).toBe(true);
+      // one read of the three boxes, so a line that fills in above them between two reads never skews the comparison
+      const [a, b, k] = await page.evaluate(() => ['#me-queue', '#mapwrap .graph', '#tiles'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+      expect(a && b && a.y + a.height <= b.y + 1, `reload ${n}: the queue is above the map (${JSON.stringify([a, b])})`).toBe(true);
+      expect(a && k && a.x + a.width <= k.x + 1 && Math.abs(a.y - k.y) < 2, `reload ${n}: the key figures sit beside it, on the same row (${JSON.stringify([a, k])})`).toBe(true);
     }
   });
 });
 
-// maintainer preview 2026-12-04: Waiting for you sits left of the map, whatever order the reads land in:
+// maintainer preview 2026-12-04, laid out again by direction A (2026-12-15): the to do list sits above the map beside the
+// key figures, whatever order the reads land in:
 // a first /api/me that fails (an engine still starting) or answers late never opens Home on the whole fleet's layout,
 // where the queue moves on top and the map needs a long scroll
 test.describe('UC-HOME layout', () => {
@@ -104,7 +108,7 @@ test.describe('UC-HOME layout', () => {
     }
   });
   for (const [name, wrap] of [['answers late', 'late'], ['fails once', 'fail']] as const) {
-    test(`[UC-HOME] edge: the queue stays left of the map when /api/me ${name}`, async ({ page }) => {
+    test(`[UC-HOME] edge: the queue stays above the map, beside the key figures, when /api/me ${name}`, async ({ page }) => {
       await page.addInitScript((mode) => {
         let n = 0;
         const iv = setInterval(() => {
@@ -122,8 +126,8 @@ test.describe('UC-HOME layout', () => {
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
       await expect(q).toBeVisible();
       await expect(g).toBeVisible();
-      const [qb, gb, mb] = await page.evaluate(() => ['#me-queue', '#mapwrap .graph', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; }));
-      expect(qb.x + qb.width <= gb.x + 1 && Math.abs(qb.y - mb.y) < 2, `the queue is left of the map, level with its controls (${JSON.stringify([qb, gb, mb])})`).toBe(true);
+      const [qb, kb, mb] = await page.evaluate(() => ['#me-queue', '#tiles', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+      expect(qb.y + qb.height <= mb.y + 1 && qb.x + qb.width <= kb.x + 1 && Math.abs(qb.y - kb.y) < 2, `the queue is above the map's controls, level with the key figures (${JSON.stringify([qb, kb, mb])})`).toBe(true);
       await expect(page.locator('#wfy'), 'no Waiting for you above the map').toHaveCount(0);
     });
   }
@@ -489,6 +493,7 @@ test.describe('UC-HOME rebuilt', () => {
     // Home paints before its node pages read (r4 M1): wait until the drawing has placed the service
     const nodeAt = () => page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('chargebacks-service'));
     await expect.poll(nodeAt, { message: 'the drawing draws chargebacks-service', timeout: 15_000 }).not.toBeNull();
+    await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
     const at = await nodeAt();
     await page.mouse.click(at!.x, at!.y); // 1
     await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();

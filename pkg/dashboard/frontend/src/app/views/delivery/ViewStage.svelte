@@ -26,6 +26,7 @@
   import { actorWord } from '../../../lib/format.ts';
   import Pager from '../../kit/Pager.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
   import OpsGroup from '../entity/OpsGroup.svelte';
   import SvcLadder from '../entity/SvcLadder.svelte';
   import { promptOf } from '../../kit/prompts.ts';
@@ -87,6 +88,7 @@
 <!-- operations live here only (#600 M16 phase 7): the service's consumers and the offerings it claims feed their facts -->
 <OpsGroup bind:this={ops} svc={S.svc} env={S.env} frozen={S.frozen} bgMore consumers={svc?.consumers.length} claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
 <div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(S.hist.length, 'change')}{S.running ? ` up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</Fold></div>
+<Metrics service={S.svc} env={S.env} label="{S.svc} in {S.env}" />
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />
 {/if}

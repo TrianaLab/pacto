@@ -20,9 +20,13 @@
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import HomeLead from './HomeLead.svelte';
+  import Spark from '../../kit/Spark.svelte';
+  import { drill } from '../../kit/drill.ts';
+  import { latest } from '../../kit/resource.svelte.ts';
+  import { readStats } from '../../data/api/ops.ts';
+  import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { groupOf } from '../../data/api/map.ts';
   import { fmt, plural, withQ } from '../../kit/kit.ts';
-  import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { frame, srcTally } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   import type { Route } from '../../router.ts';
@@ -63,13 +67,22 @@
   const f = $derived.by(() => { const s = M?.services, d = M?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; });
   const KSEG = [['matched', 'var(--c-ok)', 'Matched'], ['eno', 'var(--c-info)', 'Expected, not observed'], ['one', 'var(--c-warn)', 'Observed, not expected'], ['ins', null, 'Insufficient evidence']] as const;
   const T = $derived(map.totals);
+  // the services by how they are known: declared, inferred (no contract yet) and external
+  const svcN = $derived({ dec: (T?.services ?? 0) - (T?.inferred ?? 0), inf: T?.inferred ?? 0, ext: T?.externals ?? 0 });
+  const SSEG = [['dec', 'var(--c-ok)'], ['inf', 'var(--c-info)'], ['ext', 'var(--c-neutral)']] as const;
+  const HOME = { label: 'Home' };
+  // the sparklines: the match and the completeness per bucket of the last 90 days, from the run records' coverage, for the
+  // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line)
+  const hist = latest(() => (fs || frame.caps?.stats === false ? null : readStats('90d').catch(() => null)), () => JSON.stringify(sq));
+  const B = $derived(hist.value?.buckets ?? []);
+  const series = (pts: (number | null)[]) => (pts.filter((v) => v != null).length > 1 ? pts : null);
+  const mPts = $derived(series(B.map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null)));
+  const cPts = $derived(series(B.map((b) => (b.coverage?.contracts?.judged ? Math.round((100 * (b.coverage.contracts.fullyDescribed ?? 0)) / b.coverage.contracts.judged) : null))));
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
   const C = $derived(map.knowledge?.contractCompleteness);
   const SECT: Record<string, string> = { interfaces: 'interface documents', configuration: 'configuration schema' };
   const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${SECT[m.section] ?? m.section} ${fmt(m.count)}`).join(' · '));
   const sev = $derived(attention.severities);
-  const SEV = [['errors', 'err', '✕', 'Error'], ['warnings', 'warn', '▲', 'Warning'], ['infos', 'info', 'i', 'Info']] as const;
-  const cats = $derived([...(attention.categories ?? [])].sort((a, b) => b.count - a.count).slice(0, 4).map((c) => `${attentionCategoryLabel(c.category)} ${fmt(c.count)}`).join(' · '));
   const items = $derived(attention.items ?? []);
   const nErr = $derived(sev?.errors ?? 0);
   // the answer sentence in the Overview's own pattern; the groups with most errors from the map's own tallies
@@ -83,8 +96,8 @@
   const sc = $derived((void hash, SCOPE.get()));
   const sq = $derived((void hash, scopeQuery()));
   const fleet = $derived(sc === 'fleet');
-  // meMap/enterMe: Home with Me or My teams (and #/me) is the calm map beside your queue; its stylesheet hides
-  // the answer, the tiles, the legend and the rail under body.me-mode, and the class never outlives Home
+  // meMap/enterMe: Home with Me or My teams (and #/me) is the calm map under your queue and the key figures; its
+  // stylesheet hides the legend and the pillars under body.me-mode, and the class never outlives Home
   $effect(() => {
     document.body.classList.toggle('me-mode', !fs && !fleet);
     return () => document.body.classList.remove('me-mode');
@@ -104,42 +117,38 @@
   <!-- full screen hides the lead, never the installations -->
   {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
   {#if fleet && !fs}<RenderOvLead />{/if}
-  {#snippet answerTiles()}
-  <!-- setLayout('graph') hides the answer and the tiles: full screen is the map -->
-  <p class="answer" id="answer" hidden={fs}>{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>
-  {/snippet}
-  {#snippet tilesBlock()}
-  <section class="tiles" id="tiles" aria-label="Headline figures" hidden={fs}>
-    <button type="button" class="tile" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}>
-      <span class="tile-label">Declared ↔ observed match</span>
-      <span class="tile-value" id="kpi-v">{#if M?.percent != null}{M.percent}%<small>of what Pacto can observe</small>{:else}Unknown<small>Pacto observes nothing it can match yet</small>{/if}</span>
-      <span class="tile-fig" id="kpi-spark"><svg width="120" height="40" aria-hidden="true"></svg></span>
-      <span class="tile-sub" id="kpi-sub">{M?.coverage ?? 0}% observed coverage · unknown never counts as matched</span>
-      <span class="wide"><span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span><span class="keys" id="kpi-keys">{#each KSEG as [k, c, l] (k)}<span>{#if c}<i style="--bg:{c}"></i>{:else}<i class="h"></i>{/if}{l} <b>{fmt(f[k])}</b></span>{/each}</span></span>
-    </button>
-    <a id="cmp-tile" class="tile" href="#/services?gap=any"><span class="tile-label">Contract completeness</span><span class="tile-value">{#if C?.judged}{Math.round((C.fullyDescribed / C.judged) * 100)}%<small>of judged services fully described</small>{:else}Unknown<small>Pacto judges no contract yet</small>{/if}</span><span class="tile-fig"><svg width="120" height="40" aria-hidden="true"></svg></span>
-    <span class="tile-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
-    <span class="wide"><span class="segbar" aria-hidden="true"><span style="--bg:var(--c-ok);flex:{C?.fullyDescribed ?? 0}"></span><span style="--bg:var(--c-info);flex:{(C?.judged ?? 0) - (C?.fullyDescribed ?? 0)}"></span></span><span class="keys"><span><i style="--bg:var(--c-ok)"></i>Fully described <b>{fmt(C?.fullyDescribed ?? 0)}</b></span><span><i style="--bg:var(--c-info)"></i>Partly described <b>{fmt((C?.judged ?? 0) - (C?.fullyDescribed ?? 0))}</b></span></span></span></a>
-    <div class="tile">
-      <span class="tile-label">Services</span>
-      <span class="tile-value" id="svc-v">{fmt((T?.services ?? 0) + (T?.externals ?? 0))}</span>
-      <span class="tile-sub" id="svc-sub">{fmt((T?.services ?? 0) - (T?.inferred ?? 0))} declared, {fmt(T?.inferred ?? 0)} inferred, {fmt(T?.externals ?? 0)} external</span>
-      <span class="wide"><span class="segbar" id="svc-bar" aria-hidden="true"></span><span class="keys" id="svc-keys"></span></span>
+  <!-- the key figures (direction A): one card beside the to do list, a figure with its words beside it and its parts under
+  both. Each figure is one step from what lies behind it (the one drill-down pattern): the match toggles the gaps in the
+  drawing in place, the others open their list and a sparkline its chart in Metrics. Full screen is the map alone. -->
+
+<!-- the to do list left, the key figures right, the fleet drawing below both (direction A); full screen is the map alone -->
+<div class="home-grid">
+{#if !fs}
+  <section class="card kf" id="tiles" aria-label="Key figures">
+    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
+    <div class="kf-r">
+      <div class="kf-h"><a class="kf-f" href={drill('#/services', HOME)}><b class="kf-n" id="svc-v">{fmt((T?.services ?? 0) + (T?.externals ?? 0))}</b> <span class="kf-l" id="svc-sub">services: {fmt((T?.services ?? 0) - (T?.inferred ?? 0))} declared, {fmt(T?.inferred ?? 0)} inferred, {fmt(T?.externals ?? 0)} external</span></a></div>
+      <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
     </div>
-    <div class="tile">
-      <span class="tile-label">Problems</span>
-      <span class="wide sev-row" id="att-row" style="margin-top:0">{#each SEV as [k, cls, g, word] (k)}{@const n = sev?.[k] ?? 0}<span class="sev {cls}"><span class="n">{fmt(n)}</span><span class="g" aria-hidden="true">{g}</span>{k === 'infos' ? 'Info' : word + (n === 1 ? '' : 's')}</span>{/each}</span>
-      <span class="tile-sub" id="att-cats" style="--fg:var(--c-text-2)">{cats}</span>
+    <div class="kf-r">
+      <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v">{M?.percent != null ? `${M.percent}%` : 'Unknown'}</b> <span class="kf-l">{M?.percent != null ? 'of what Pacto can observe matches its contract' : 'match: Pacto observes nothing it can match yet'}</span></button>{#if mPts}<a class="kf-spark" href={drill('#/metrics', HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
+      <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
+      <span class="keys" id="kpi-keys">{#each KSEG as [k, c, l] (k)}<span>{#if c}<i style="--bg:{c}"></i>{:else}<i class="h"></i>{/if}{l} <b>{fmt(f[k])}</b></span>{/each}</span>
+      <span class="kf-sub" id="kpi-sub">{M?.coverage ?? 0}% observed coverage · unknown never counts as matched</span>
+    </div>
+    <div class="kf-r" id="cmp-tile">
+      <div class="kf-h"><a class="kf-f" href={drill('#/services?gap=any', HOME)}><b class="kf-n">{C?.judged ? `${Math.round((C.fullyDescribed / C.judged) * 100)}%` : 'Unknown'}</b> <span class="kf-l">{C?.judged ? 'of judged services fully described' : 'completeness: Pacto judges no contract yet'}</span></a>{#if cPts}<a class="kf-spark" href={drill('#/metrics', HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
+      <span class="segbar" aria-hidden="true"><span style="--bg:var(--c-ok);flex:{C?.fullyDescribed ?? 0}"></span><span style="--bg:var(--c-info);flex:{(C?.judged ?? 0) - (C?.fullyDescribed ?? 0)}"></span></span>
+      <span class="kf-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
     </div>
   </section>
-  {/snippet}
-  {#if fleet && !fs}<Fold id="ov-cov" title="Coverage and match" summary="what runs vs its contract">{@render answerTiles()}{@render tilesBlock()}</Fold>{/if}
-
+{/if}
 <FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
   <OvChip {hash} />
   <div class="modebar" id="modebar" hidden={!sec && !gaps} role="status">{#if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
+</div>
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
   {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
   {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} />{/if}

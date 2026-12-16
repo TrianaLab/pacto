@@ -55,7 +55,7 @@ describe('Timeline', () => {
     const sec = put(AuditSection, { objs: ['payments-service'], ref: 'service/payments-service', env: 'prod', read: true });
     await settle();
     const embedded = sentences(sec);
-    expect(embedded.length).toBe(5);
+    expect(embedded.length, 'the section is quiet: the newest three').toBe(3);
     // the section's own link opens the Audit log on the same filter; the Audit log reads it and draws the same rows
     const href = [...sec.querySelectorAll('a')].find((a) => a.textContent === 'Open in Audit log')!.getAttribute('href')!;
     const q = auditQuery(new URLSearchParams(href.split('?')[1]));
