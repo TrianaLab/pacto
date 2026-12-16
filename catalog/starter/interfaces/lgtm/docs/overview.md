@@ -43,6 +43,16 @@ service is named, and each is a tenant of its own.
 - `ui` (HTTP, port 3000) through the route `ui.route` names, to the stack's
   own service.
 
+Collectors prove who they are with a ServiceAccount token, never a copied
+secret. Pacto writes `ingest.trust` from `ingest.allow` and placement: for
+each admitted service, the clusters placement names for it in its
+environment, its ServiceAccount subject there and its tenant. A value
+written by hand is replaced. The stack trusts each (issuer, subject) pair
+and nothing else, sets the tenant of the pair on everything it stores and
+ignores a tenant a client sends. Collectors on the stack's own cluster send
+through the ingest route too. Removing an entry from `ingest.allow` removes
+its pairs on the next provision.
+
 A route that a slot names is a part of the stack: it sends to the stack's
 Service for what it serves, never to the workload of its service.
 

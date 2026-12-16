@@ -30,6 +30,7 @@ interface:
     - {group: "", kind: ConfigMap}
     - {group: apps}
     - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
   serves:
     - {name: otlp, protocol: grpc, port: 4317, route: ingest.route, allow: ingest.allow}
     - {name: ui, protocol: http, port: 3000, route: ui.route}

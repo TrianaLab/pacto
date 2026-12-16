@@ -61,6 +61,22 @@
             "maxLength": 191
           },
           "default": []
+        },
+        "trust": {
+          "type": "array",
+          "description": "Written by Pacto from allow and the placement of each admitted service: the cluster, ServiceAccount subject and tenant each token is trusted for. A value written by hand is replaced.",
+          "maxItems": 512,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cluster", "subject", "tenant"],
+            "properties": {
+              "cluster": {"type": "string", "maxLength": 63},
+              "subject": {"type": "string", "pattern": "^system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+$", "maxLength": 191},
+              "tenant": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+){1,2}$", "maxLength": 191}
+            }
+          },
+          "default": []
         }
       }
     },

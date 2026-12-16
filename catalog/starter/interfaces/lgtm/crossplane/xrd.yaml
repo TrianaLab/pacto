@@ -49,6 +49,17 @@ spec:
                       maxItems: 64
                       x-kubernetes-list-type: set
                       items: {"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+(@[a-z0-9-]+)?$", "maxLength": 191}
+                    trust:
+                      type: array
+                      description: The cluster, ServiceAccount subject and tenant each token is trusted for, written by Pacto.
+                      maxItems: 512
+                      items:
+                        type: object
+                        required: [cluster, subject, tenant]
+                        properties:
+                          cluster: {"type": "string", "maxLength": 63}
+                          subject: {"type": "string", "pattern": "^system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+$", "maxLength": 191}
+                          tenant: {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+){1,2}$", "maxLength": 191}
                 ui:
                   type: object
                   description: Grafana, cluster-internal unless expose is on; each slot names the configuration of the service that provisions it.

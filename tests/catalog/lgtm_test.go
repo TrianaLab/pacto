@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -290,5 +291,104 @@ func TestLGTMAdapterPrivilegedFieldsAreGuarded(t *testing.T) {
 		if !schemax.Privileged(path, extra) {
 			t.Errorf("%s is not privileged", path)
 		}
+	}
+}
+
+// lgtmText is the lgtm Composition's text.
+func lgtmText(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(tree, lgtmComposition))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// containsAll reports each of want text lacks.
+func containsAll(t *testing.T, text string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(text, w) {
+			t.Errorf("the Composition lacks %s", w)
+		}
+	}
+}
+
+// TestLGTMIngestStripsClientTenantHeader: the receiver keeps no client
+// metadata, so a client-sent X-Scope-OrgID never reaches a backend; each
+// exporter sets X-Scope-OrgID to the tenant of the validated pair, and the
+// identity attributes are written from the authenticated context over any
+// a client sent, then deleted before export.
+func TestLGTMIngestStripsClientTenantHeader(t *testing.T) {
+	text := lgtmText(t)
+	containsAll(t, text,
+		`"grpc" (dict "endpoint" "${env:MY_POD_IP}:4317" "include_metadata" false)`,
+		`$headers := dict "X-Scope-OrgID" $tenant`,
+		`(dict "key" "pacto.ingest.issuer" "from_context" "auth.membership" "action" "upsert")`,
+		`(dict "key" "pacto.ingest.subject" "from_context" "auth.subject" "action" "upsert")`,
+		`(dict "key" "pacto.ingest.subject" "action" "delete")`)
+	for _, never := range []string{"headers_setter", `"from_context" "metadata.`, `"include_metadata" true`} {
+		if strings.Contains(text, never) {
+			t.Errorf("the ingest forwards client metadata: %s", never)
+		}
+	}
+	if n := strings.Count(text, `"headers" $headers`); n != 3 {
+		t.Errorf("%d of the 3 tenant exporters set X-Scope-OrgID", n)
+	}
+}
+
+// TestLGTMIngestMapsEachPairToItsTenant: each trust entry's cluster is
+// resolved to its issuer from the operator's member issuers, the token is
+// validated against that issuer with the ingest host as audience, and the
+// pair routes to its tenant only when both issuer and subject match; a
+// cluster with no issuer is named in IngestTrusted False, and with no pair
+// the ingest runs no pod.
+func TestLGTMIngestMapsEachPairToItsTenant(t *testing.T) {
+	containsAll(t, lgtmText(t),
+		`members: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-members, namespace: pacto-operator-system}`,
+		`$issuer := toString (get $issuers (toString .cluster))`,
+		`(dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss")`,
+		`attributes[\"pacto.ingest.issuer\"] == %q and attributes[\"pacto.ingest.subject\"] == %q" .issuer .subject`,
+		`$_ := set (get $receiver "protocols").grpc "auth" (dict "authenticator" "oidc")`,
+		`"replicaCount" (ternary 1 0 (gt (len $pairs) 0))`,
+		`type: IngestTrusted, status: "False", reason: IssuerUnknown`)
+	core := readJSON(t, filepath.Join(tree, "interfaces/lgtm/configuration/provisioning.schema.json"))
+	trust := core["properties"].(map[string]any)["ingest"].(map[string]any)["properties"].(map[string]any)["trust"].(map[string]any)
+	if trust["maxItems"] != float64(delivery.MaxIngestTrust) {
+		t.Errorf("ingest.trust maxItems %v, the planner writes at most %d", trust["maxItems"], delivery.MaxIngestTrust)
+	}
+}
+
+// TestLGTMNetworkPolicyIsDefaultDeny: every stack pod denies ingress but
+// what the policies allow: the gateway's pods reach the ingest on 4317 and
+// Grafana on 3000, and only the stack's own pods reach Loki, Tempo and
+// Mimir.
+func TestLGTMNetworkPolicyIsDefaultDeny(t *testing.T) {
+	containsAll(t, lgtmText(t),
+		`(dict "name" "deny" "pods" $stack "from" (list))`,
+		`(dict "name" "ingest" "pods" (list (printf "%s-ingest" $base)) "from" (list $gateway) "port" 4317)`,
+		`(dict "name" "ui" "pods" (list (printf "%s-grafana" $base)) "from" (list $gateway) "port" 3000)`,
+		`"from" (list (dict "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/instance" "operator" "In" "values" $stack))))))`,
+		"policyTypes: [Ingress]",
+		"ingress: []")
+	iface := treeContract(t, "interfaces/lgtm").Interface
+	if !slices.ContainsFunc(iface.Creates, func(r contract.InterfaceResource) bool { return r.Kind == "NetworkPolicy" }) {
+		t.Error("the interface's creates lists no NetworkPolicy")
+	}
+}
+
+// TestLGTMGrafanaOrganisationPerTenant: Grafana keeps one organisation per
+// tenant, each with Loki, Tempo and Mimir data sources pinned to it by
+// X-Scope-OrgID, and maps the ID token group pacto:<tenant> to it.
+func TestLGTMGrafanaOrganisationPerTenant(t *testing.T) {
+	text := lgtmText(t)
+	containsAll(t, text,
+		`$org := add $i 2`,
+		`$pin := dict "httpHeaderName1" "X-Scope-OrgID"`,
+		`$secure := dict "httpHeaderValue1" $tenant`,
+		`"org_attribute_path" "groups" "org_mapping" (join " " $orgMapping)`,
+		`"datasources" $datasources`)
+	if n := strings.Count(text, `"orgId" $org`); n != 3 {
+		t.Errorf("%d of the 3 data sources of a tenant name its organisation", n)
 	}
 }
