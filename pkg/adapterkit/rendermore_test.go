@@ -141,6 +141,27 @@ func TestJudgeRenderNeedsAComposite(t *testing.T) {
 	}
 }
 
+// TestRandomFixtureDropsIncompleteObjects: a draw that reaches only some
+// fields of an object drops the object, below as at the top; a complete
+// one and one the draw did not touch stay.
+func TestRandomFixtureDropsIncompleteObjects(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{
+		"backend": map[string]any{"type": "object", "required": []any{"claim", "port"}, "properties": map[string]any{
+			"claim": map[string]any{"type": "string", "pattern": "^[a-z]+$"},
+			"port":  map[string]any{"type": "integer", "minimum": float64(1), "maximum": float64(9)},
+		}},
+		"tls": map[string]any{"type": "object", "properties": map[string]any{
+			"inner": map[string]any{"type": "object", "required": []any{"a"}, "properties": map[string]any{"b": map[string]any{"type": "boolean"}}},
+		}},
+		"timeout": map[string]any{"type": "object", "required": []any{"s"}, "properties": map[string]any{"s": map[string]any{"type": "integer"}}},
+	}}
+	out := drawn(doc, rand.New(rand.NewPCG(1, 0)), func(schemax.Parameter, map[string]any) bool { return true })
+	tls, _ := out["tls"].(map[string]any)
+	if _, ok := out["backend"]; ok || tls == nil || tls["inner"] != nil || out["timeout"] == nil {
+		t.Fatalf("%v", out)
+	}
+}
+
 // TestRandomFixtureKeepsBelow: a drawn value whose field names a sibling it
 // stays below (x-pacto-below) is drawn under that sibling's value, read
 // with its default when unset, on every seed.
