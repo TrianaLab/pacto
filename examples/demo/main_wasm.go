@@ -57,9 +57,6 @@ var version = "dev"
 
 func main() {
 	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
-	// The boot allocates about 280 MB for a 9 MB live heap, and wasm collects on the one thread the boot runs on:
-	// the collector waits until the build is done (or the heap reaches 128 MiB) and is restored before ready.
-	gcPercent, memLimit := debug.SetGCPercent(-1), debug.SetMemoryLimit(128<<20)
 	root, err := fs.Sub(embeddedBundles, "bundles")
 	if err != nil {
 		panic(err)
@@ -90,6 +87,15 @@ func main() {
 	var audit *demoAuditStore
 	// ?scale= grows the story's collections (source_scale.go).
 	scale = parseScale(js.Global().Get("__pactoScale").String())
+	// The story's boot allocates about 280 MB for a 9 MB live heap, and wasm collects on the one thread the boot runs
+	// on: the collector waits until the build is done (or the heap reaches 128 MiB) and is restored before ready. A
+	// grown fleet keeps the collector: its live heap outgrows the limit.
+	gcPercent, memLimit := debug.SetGCPercent(-1), debug.SetMemoryLimit(-1)
+	if len(scale) == 0 {
+		debug.SetMemoryLimit(128 << 20)
+	} else {
+		debug.SetGCPercent(gcPercent)
+	}
 	snap, byRef, err = buildDemoFleet(src, partners)
 	if err != nil {
 		panic(err)
@@ -209,10 +215,11 @@ func main() {
 
 	js.Global().Set("__pactoServe", js.FuncOf(serve))
 	// A grown fleet (?scale=) builds the snapshot's derived answers (the session, the map with its attention, the
-	// overview) before the page is told the engine is ready: wasm answers one read at a time, so building them on the
-	// first reads holds the first paint behind them. The story's fleet builds them in milliseconds on first read.
+	// overview and the offering list, which Precompute leaves to its first read) before the page is told the engine
+	// is ready: wasm answers one read at a time, so building them on the first reads holds the first paint behind
+	// them. The story's fleet builds them in milliseconds on first read.
 	if len(scale) > 0 {
-		for _, p := range []string{"/api/me", "/api/delivery/inflight", "/api/fleet/map?groupBy=domain", "/api/fleet/overview"} {
+		for _, p := range []string{"/api/me", "/api/delivery/inflight", "/api/fleet/map?groupBy=domain", "/api/fleet/overview", "/api/fleet/entities?kinds=offering"} {
 			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
 		}
 	}
