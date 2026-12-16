@@ -125,7 +125,7 @@ func checkPreviewBoxes(t *testing.T, st *PreviewState) {
 	t.Helper()
 	want := map[string]PreviewBox{
 		"orders":     {Service: "orders", Kind: BoxService, State: BoxUnknown},
-		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady},
+		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady, Namespace: "shop"}, // where its status and logs are read (r5 C11)
 		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://shop.example.com/app"},
 		"shop/db":    {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
 		"shop/cache": {Service: "shop", Configuration: "cache", Kind: BoxOffering, State: BoxUnknown},
@@ -139,7 +139,7 @@ func checkPreviewBoxes(t *testing.T, st *PreviewState) {
 			k += "/" + b.Configuration
 		}
 		w := want[k]
-		if b.Kind != w.Kind || b.State != w.State || b.URL != w.URL || (b.State == BoxReady) != (b.Why == "") {
+		if b.Kind != w.Kind || b.State != w.State || b.URL != w.URL || b.Namespace != w.Namespace || (b.State == BoxReady) != (b.Why == "") {
 			t.Errorf("%s: %+v", k, b)
 		}
 	}

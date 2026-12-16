@@ -3,7 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
@@ -24,6 +24,7 @@
 
   type Props = {
     version?: string;
+    // undefined while the session has not answered: the top bar shows a neutral placeholder, never Menu or ? (cold test 5 M9)
     user?: { email: string; name: string } | null;
     level?: string;
     attention?: number | null;
@@ -36,7 +37,7 @@
     children?: Snippet;
   };
   let {
-    version = '', user = null, level = '', attention = null, attLabel = '', sources = null, overview = false,
+    version = '', user, level = '', attention = null, attLabel = '', sources = null, overview = false,
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
@@ -74,6 +75,17 @@
   let navOpen = $state(false);
   // the User menu: who you are, Switch person, Theme, Pacto mode, Connect an agent, Glossary and Sign out
   let menuOpen = $state(false);
+  // the toast's band in the top bar, between the search and the menu on the right; below the bar where it has no room
+  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false);
+  $effect(() => {
+    const t = topEl; if (!t) return;
+    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
+    const ro = new ResizeObserver(fit); ro.observe(t); for (const x of t.children) ro.observe(x); fit();
+    return () => ro.disconnect();
+  });
+  const toastOn = $derived(toastLive() || !!ui.act);
+  // a toast closes as soon as what it is about changes
+  $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
   // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
   const people = () => (window as unknown as { __pactoPeople?: [string, string, string][] }).__pactoPeople ?? [];
   const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
@@ -215,14 +227,14 @@
 
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
-<header class="topbar">
+<header class="topbar" bind:this={topEl}>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
     <UpdBar />
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
-    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}><i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : undefined} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       {#if user}<a role="menuitem" href="#/people/{encodeURIComponent(user.email)}" onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
       {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}</button>{/each}
@@ -274,5 +286,5 @@
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>
+<div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

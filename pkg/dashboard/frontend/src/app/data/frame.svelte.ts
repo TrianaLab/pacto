@@ -11,7 +11,8 @@ type Caps = components['schemas']['CapabilitiesOutputBody'];
 
 export const frame = $state<{
   version: string;
-  user: { email: string; name: string } | null;
+  // undefined until the session answers (the top bar's placeholder), null when nobody is signed in
+  user: { email: string; name: string } | null | undefined;
   level: string;
   portal: { name: string; host: string } | null;
   inbox: number | null;
@@ -20,7 +21,7 @@ export const frame = $state<{
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
-}>({ version: '', user: null, level: '', portal: null, inbox: null, sources: null, caps: null, unreachable: false });
+}>({ version: '', user: undefined, level: '', portal: null, inbox: null, sources: null, caps: null, unreachable: false });
 
 // The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
 export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
@@ -78,9 +79,12 @@ export async function loadFrame() {
     scope.teams = mine.map((t) => t.label);
     scope.keys = mine.map((t) => t.ownerKey);
   });
+  // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
+  const sessionRead = api.session().catch(() => null);
+  void sessionRead.then((s) => { auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = u; });
   const [health, session, me, caps] = await Promise.all([
     api.health().catch(() => null),
-    api.session().catch(() => null),
+    sessionRead,
     meRead,
     api.capabilities().catch(() => null),
   ]);

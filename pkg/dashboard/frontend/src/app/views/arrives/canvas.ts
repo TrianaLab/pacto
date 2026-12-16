@@ -301,11 +301,14 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
     // the edges of a service this publish creates run right after it, in the same change set
     const after = [e.from, e.kind === 'attach' ? ownerOf(c, e.from) : ''].map((i) => node(c, i ?? '')).find((n) => n && isNew(n));
     const tail = after ? `, right after ${after.name} is created` : '';
-    if (e.kind === 'claim') return `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
+    // a new block is its own step (Add ...): its connection says only that the service uses it (cold test 5, C14)
+    if (e.kind === 'claim') return t?.kind === 'offering' && !t.pub && !attachable0(c, e.to) ? `${a} uses ${b}${where}${tail}` : `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
     if (e.kind === 'route') return `${a} is reached through ${b} on its ${e.port} interface${tail}`;
     if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
     return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
   };
+  // each new block placed here is one step and its connection another, so undoing the connection leaves the block listed
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && ownerOf(c, x.id) && !attachable0(c, x.id))) out.push({ text: `Add ${what(n)}` });
   for (const e of draft) {
     // the claim an attachment brings is said with it
     if (e.kind === 'claim' && attachable0(c, e.to)) continue;
@@ -424,21 +427,23 @@ export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}'
 // a golden-path draft's name: the team and the template (payments-http-service), never a bare svc
 export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp);
 
-// The builder's drafts, kept in the tab (cold test 1 B7): one per environment and service, each under its own id, so a
-// refresh, a seed, a switch of environment or a rename never writes over another. A draft ends only when the person
-// removes everything in it; a new service started at Build a service, not yet published, opens again there.
-// A store that does not parse starts over.
+// The builder's drafts (cold test 1 B7, cold test 5 B1): one per service, each under its own id, kept in this browser
+// (localStorage) as the demo's publishes and the box positions are, so a reload, a new tab or a browser opened again
+// brings the draft back (a tab's sessionStorage lost it while the publishes stayed). The environment picker only scopes
+// what the drawing shows, so the environment is no part of the key: a draft opened before the service's environments
+// are read is the same draft after. A draft ends only when the person removes everything in it; a new service started at
+// Build a service, not yet published, opens again there. A store that does not parse starts over.
 const KEY = 'pacto-canvas-draft';
 type Drafts = Record<string, Canvas>;
-const drafts = (): Drafts => { try { const d = JSON.parse(sessionStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
+const drafts = (): Drafts => { try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
 const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges);
 const newId = () => id('cv');
-// loadCanvas: the draft of service scope in env; with no service (Build a service), the newest draft there whose service
+// loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
 // is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
 export function loadCanvas(env: string, scope = ''): Canvas {
-  const all = Object.values(drafts()).filter(ok).filter((d) => d.env === env).reverse();
+  const all = Object.values(drafts()).filter(ok).reverse();
   const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
-  return d ? { ...d, id: d.id ?? newId() } : { id: newId(), env, scope, nodes: [], edges: [] };
+  return d ? { ...d, env, id: d.id ?? newId() } : { id: newId(), env, scope, nodes: [], edges: [] };
 }
 // saveCanvas files c under its id, as the newest draft; a draft with nothing left in it is removed
 export const saveCanvas = (c: Canvas | null) => {
@@ -447,7 +452,7 @@ export const saveCanvas = (c: Canvas | null) => {
     const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
     delete all[id];
     if (c.nodes.length || c.edges.length) all[id] = { ...c, id };
-    if (Object.keys(all).length) sessionStorage.setItem(KEY, JSON.stringify(all)); else sessionStorage.removeItem(KEY);
+    if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
   } catch { /* storage off: the draft lives in the page */ }
 };
 

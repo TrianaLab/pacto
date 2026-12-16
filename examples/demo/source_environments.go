@@ -99,7 +99,7 @@ func demoEnvironmentRevisions() []fleet.RawRevision {
 	vcluster := demoEnvOffering("environment-vcluster", "A temporary cluster inside the hub, with no cloud account", demoEnvironmentSchema)
 	cloud := demoEnvOffering("environment-cloud", "A cluster in the organization's cloud account", demoCloudSchema)
 	b, doc, h := offeringBundle(fstest.MapFS{"pacto.yaml": {Data: fmt.Appendf(nil, demoPreviewPacto,
-		demoNow().Add(26*time.Hour).UTC().Format(time.RFC3339), vcluster.ResolvedRef, demoNow().Add(6*time.Hour).UTC().Format(time.RFC3339))}})
+		demoStart.Add(26*time.Hour).UTC().Format(time.RFC3339), vcluster.ResolvedRef, demoStart.Add(6*time.Hour).UTC().Format(time.RFC3339))}})
 	preview := fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, "checkout-web", "0.9.0"),
 		ResolvedRef: demoRegistry + "checkout-web@" + h, Digest: h}
 	return []fleet.RawRevision{vcluster, cloud, preview}

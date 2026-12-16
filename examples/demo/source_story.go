@@ -110,7 +110,7 @@ func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision de
 		return nil
 	}
 	_, digest, _ := strings.Cut(o.Spec.Params.To, "@")
-	_, err := w.recordAs(by, "refunds-worker", "0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(time.Now()), auditlog.VerdictVerified)
+	_, err := w.recordAs(by, "refunds-worker", "0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(writeNow()), auditlog.VerdictVerified)
 	return err
 }
 
@@ -134,7 +134,7 @@ func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, deci
 	path := storyAuditRegistry + "decisions/" + env + "/" + svc
 	// a tagged record, never a referrer of the version: the decisions repository holds no artifact of the service, so a
 	// subject there would read as dangling (the version is in the tag and the object)
-	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, "", w.stamp(time.Now()))
+	d := auditDemoDesc(path, o.Metadata.Name+"/"+action, auditDecision, action, by, svc, "", w.stamp(writeNow()))
 	d.Annotations[ociindex.AnnEnvironment] = env
 	return w.audit.append(path, ver, d, auditlog.VerdictVerified)
 }
@@ -211,23 +211,29 @@ func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 		return nil
 	}
 	svc, v := rev.Bundle.Contract.Service.Name, rev.Bundle.Contract.Service.Version
-	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(time.Now()))
+	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(writeNow()))
 	d.Digest = rev.Digest
 	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
 }
 
 // personRetired records in the Audit log that who retired service's
-// version: "alice retired refund-notifier 0.1.0". The record goes in a
+// version: "alice retired refund-notifier 0.1.0", or "alice removed
+// refund-notifier 0.1.0" when it was the last version, the word the Remove
+// service dialog uses (kit/del.ts, cold test 5 M10). The record goes in a
 // repository of the service's retirements, tagged by the version, as a
 // decision does: under the version's own tag it would replace the publish
 // record, and the Audit log's index, which already read that tag, would
 // never see it.
-func (w *storyWorld) personRetired(who, service, version string) error {
+func (w *storyWorld) personRetired(who, service, version string, last bool) error {
 	if w == nil {
 		return nil
 	}
+	action := "retired"
+	if last {
+		action = "removed"
+	}
 	path := storyAuditRegistry + "retired/" + service
-	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, "retired", who, service, "", w.stamp(time.Now())), auditlog.VerdictVerified)
+	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, action, who, service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
@@ -323,7 +329,7 @@ func (w *storyWorld) request3(ctx context.Context) error {
 		return err
 	}
 	to := locked(w.src, w.entry("refunds-worker", "0.2.0"), "refunds-worker")
-	if _, err := w.record("refunds-worker", "0.2.0-requested", auditDecision, "requested", rev.Digest, "", w.stamp(time.Now()), auditlog.VerdictVerified); err != nil {
+	if _, err := w.record("refunds-worker", "0.2.0-requested", auditDecision, "requested", rev.Digest, "", w.stamp(writeNow()), auditlog.VerdictVerified); err != nil {
 		return err
 	}
 	d := w.delivery
@@ -385,7 +391,7 @@ func storyOfferings(to delivery.Revision) []delivery.OfferingRevision {
 // records the refusal with its code, about the revision subject. The caller
 // holds the delivery lock.
 func (w *storyWorld) agentApproves(o *delivery.OperationObject, subject string) error {
-	d, now := w.delivery, w.stamp(time.Now())
+	d, now := w.delivery, w.stamp(writeNow())
 	a := delivery.ApprovalSpec{Operation: o.Metadata.Name, OperationUID: o.Metadata.UID, IntentDigest: o.Spec.IntentDigest,
 		Decision: delivery.Approve, By: storyAgentUser, AuthTime: stamp(now)}
 	code, why := delivery.ApprovalRefusal(o.Spec, o.Status, o.Metadata.UID, a, now, story.Policy, 0, delivery.WorkloadAccess{Allowed: true})
@@ -483,7 +489,7 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 	if err := w.fold.publish(rev); err != nil {
 		return rev, err
 	}
-	now := w.stamp(time.Now())
+	now := w.stamp(writeNow())
 	pub := auditDemoDesc(storyAuditRegistry+service, version, auditContract, "published", actor, service, "", now)
 	pub.Digest = digest
 	if err := w.audit.append(storyAuditRegistry+service, version, pub, verdict); err != nil {

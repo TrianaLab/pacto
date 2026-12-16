@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall/js"
@@ -56,6 +57,8 @@ var version = "dev"
 
 func main() {
 	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
+	// when this browser first opened the demo, kept by boot.js (engine.js hands it over as __pactoStart)
+	demoStart = startOf(js.Global().Get("__pactoStart").String(), demoStart)
 	root, err := fs.Sub(embeddedBundles, "bundles")
 	if err != nil {
 		panic(err)
@@ -75,7 +78,8 @@ func main() {
 
 	// nil UI fs: the static host serves the UI, and every answer comes from the
 	// fleet snapshot built below out of the embedded contracts — no OCI, no server.
-	opts := dashboard.Options{Version: version, Badges: demoBadges, Portal: &demoPortal} // version is surfaced via /health → shown in the navbar
+	// Now: a write's stamps read the time it was made, the same when boot.js replays it (writeNow)
+	opts := dashboard.Options{Version: version, Badges: demoBadges, Portal: &demoPortal, Now: writeNow} // version is surfaced via /health → shown in the navbar
 
 	// Wire the operational graph (fleet) and impact provider from the embedded
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
@@ -106,7 +110,7 @@ func main() {
 		}
 		// The Audit log: a seeded history of the services it shows, which
 		// the story's requests append to.
-		audit = newDemoAudit(time.Now(), auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
+		audit = newDemoAudit(demoStart, auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
 		opts.Audit, opts.AuditCheck = audit.reader, audit.check
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
@@ -158,7 +162,8 @@ func main() {
 	// requests run at boot, or, in the demo story, once the reader leaves it
 	// (__pactoStory(k)), so the story's first chapter waits on none of them.
 	folder := &demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}
-	world := wireStory(folder, audit, d, declarer)
+	var world *storyWorld
+	atWrite(demoStart.UnixMilli(), func() { world = wireStory(folder, audit, d, declarer) }) // the story's records at the kept start
 	js.Global().Set("__pactoStory", js.FuncOf(storyFunc(world)))
 	// Plan and publish building blocks from Build (source_offering.go) over
 	// an in-tab registry of two producers, one missing on eu-prod where
@@ -268,7 +273,8 @@ func (f *demoFolder) previewLater(rev fleet.RawRevision) {
 		turn()
 		return
 	}
-	wait := demoReadyAfter
+	// counted from when the person asked (writeNow): a preview boot.js replays is ready at once once that long passed
+	wait := max(0, demoReadyAfter-time.Since(writeNow()))
 	if len(previewEnvs(rev)) == 0 {
 		wait = 0
 	}
@@ -296,7 +302,7 @@ func wireStory(folder *demoFolder, audit *demoAuditStore, d *demoDelivery, decla
 	if err != nil {
 		panic(err)
 	}
-	world := newStoryWorld(time.Now(), folder.src, inputs, folder, audit, d)
+	world := newStoryWorld(demoStart, folder.src, inputs, folder, audit, d)
 	if err := world.Run(storyStart(js.Global().Get("__pactoStoryStart").String())); err != nil {
 		panic(err)
 	}
@@ -322,8 +328,8 @@ func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
 
 // serve answers a single API request in memory. JS calls it as
 // __pactoServe(method, path, body?, headers?) and receives { status, body,
-// contentType }. The headers are not read here: the simulated sign-in is the
-// tab's current persona.
+// contentType }. Of the headers only x-pacto-at is read, the time the write
+// was made (atWrite): the simulated sign-in is the tab's current persona.
 func serve(_ js.Value, args []js.Value) any {
 	method := args[0].String()
 	path := args[1].String()
@@ -338,7 +344,12 @@ func serve(_ js.Value, args []js.Value) any {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	// x-pacto-at: when the person made the write (boot.js), the time its stamps read, the same when it is replayed
+	var at int64
+	if len(args) > 3 && args[3].Type() == js.TypeObject {
+		at, _ = strconv.ParseInt(args[3].Get("x-pacto-at").String(), 10, 64)
+	}
+	atWrite(at, func() { handler.ServeHTTP(rec, req) })
 
 	res := rec.Result()
 	out, _ := io.ReadAll(res.Body)

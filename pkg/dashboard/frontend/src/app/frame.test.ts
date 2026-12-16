@@ -259,6 +259,35 @@ describe('Frame', () => {
     expect(ui.palette).toBe(false);
   });
 
+  it('says it is loading, never No match, while its search has not answered, and a failed search as such (cold test 5 M9)', async () => {
+    palette.items = [];
+    palette.pending = true;
+    app = mount(Frame, { target: document.body, props });
+    openSearch();
+    await vi.waitFor(() => expect(document.querySelector('#sq')).not.toBeNull());
+    const inp = document.querySelector('#sq') as HTMLInputElement;
+    inp.value = 'zzz';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    const said = () => document.querySelector('#sres .sp-empty')!.textContent ?? '';
+    expect(said()).toContain('Loading services and teams');
+    expect(said()).not.toContain('No match');
+    palette.pending = false; palette.failed = true; flushSync();
+    expect(said()).toContain('did not answer');
+    expect(said()).not.toContain('No match');
+    palette.failed = false; flushSync();
+    expect(said()).toContain('No match');
+  });
+
+  it('shows a neutral placeholder for the person while the session has not answered, never Menu or ? (cold test 5 M9)', () => {
+    app = mount(Frame, { target: document.body, props: { ...props, user: undefined } });
+    flushSync();
+    const b = document.querySelector('#user-btn')!;
+    expect(b.textContent).not.toMatch(/Menu|\?/);
+    expect(b.getAttribute('aria-busy')).toBe('true');
+    expect(b.getAttribute('aria-label')).toBe('Your menu: reading who you are');
+  });
+
   it('escapes API strings in the Code view', async () => {
     // the Code view loads with the dialog, outside the first-load budget: load it first so the dialog draws at once
     await import('./CodeDialog.svelte');

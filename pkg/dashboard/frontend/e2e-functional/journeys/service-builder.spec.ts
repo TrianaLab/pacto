@@ -52,7 +52,7 @@ const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => sessionStorage.removeItem('pacto-canvas-draft')); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('pacto-canvas-draft')); });
 
   test('[UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
@@ -74,7 +74,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(await geometry(page), 'a clean drawing').toEqual([]);
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
-    await expect(d).toContainText(`${SVC} gets a postgresql database`);
+    await expect(d).toContainText('Add a postgresql database');
+    await expect(d).toContainText(`${SVC} uses postgresql`);
     await expect(d, 'C2: the name is said once').not.toContainText('as postgresql');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
@@ -414,7 +415,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.keyboard.press('Escape');
     await go(`#/audit?q=${NAME}`);
     // the row itself, never the legend's "retired or deleted"
-    await expect(view(page), 'the Audit log keeps the retire').toContainText(new RegExp(`retired\\s*${NAME} 0\\.1\\.0`), { timeout: 15_000 });
+    await expect(view(page), 'the Audit log keeps the retire, said as the Remove service dialog said it (r5 M10)').toContainText(new RegExp(`removed\\s*${NAME} 0\\.1\\.0`), { timeout: 15_000 });
     await expect(page.getByText(`Reading ${NAME}`), 'no panel waits on a read of it').toHaveCount(0);
   });
 
@@ -479,9 +480,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect((await view(page).locator('[data-cb-envsuggest]').boundingBox())!.height, 'one line').toBeLessThan(40);
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('the variable names stay the same');
     await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
-    // C1: one item in Your changes for the claim
+    // C1: one item in Your changes for the claim, after the block it uses (cold test 5 C14: two steps a person can undo apart)
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
-    await expect(view(page).locator('[data-cb-changes] li')).toHaveCount(1);
+    await expect(view(page).locator('[data-cb-changes] li')).toHaveCount(2);
     // C5: the review says the environments and the version, and the button names the offering
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
@@ -825,16 +826,17 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect((await svc.boundingBox())!.height, 'one line').toBeLessThan(40);
   });
 
-  test('[UC-SERVICE-BUILD] edge: cold test 3 C11 M15 an added block says it is connected next to it, the drawing keeps its size and the defaults read in words', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: cold test 3 C11 M15 an added block says it is connected, the drawing keeps its size and the defaults read in words', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await page.waitForTimeout(500);
     const scale = () => room(page).locator('svg.iso-svg').evaluate((s) => { const r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.min(r.width / v.width, r.height / v.height); });
     const before = await scale();
     await pal(page, 'cache');
-    const flash = view(page).locator('[data-cb-flash]');
-    await expect(flash, 'said next to the block').toContainText(`Connected: ${SVC} uses cache`);
+    // said in the one toast, which never covers the new block (cold test 5 C8)
+    const flash = page.locator('#toast');
+    await expect(flash).toContainText(`Connected: ${SVC} uses cache`);
     const [f, n] = [await flash.boundingBox(), await named(page, 'cache').boundingBox()];
-    expect(Math.abs(f!.x + f!.width / 2 - (n!.x + n!.width / 2)), 'under the new block').toBeLessThan(40);
+    expect(f!.y + f!.height <= n!.y || f!.x + f!.width <= n!.x || f!.x >= n!.x + n!.width, 'clear of the new block').toBe(true);
     await expect(view(page).locator('[data-cb-msg]')).toContainText('memory 256 MiB');
     await expect(view(page).locator('[data-cb-msg]')).not.toContainText('allkeys-lru');
     await page.waitForTimeout(500);
@@ -862,7 +864,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // C11: dropped on the service, it is added and connected once, said next to it
     await view(page).locator('[data-cb-pq]').fill('redis');
     await view(page).locator('[data-cb-pal="off:redis"]').dragTo(named(page, SVC).locator('use'));
-    await expect(view(page).locator('[data-cb-flash]')).toContainText(`Connected: ${SVC} uses redis`);
+    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses redis`);
     await expect(view(page).locator('[data-cb-msg]')).not.toContainText('connected already');
     await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
     await expect(view(page).locator('[data-cb-conn-none]')).toContainText('passes nothing to the app');

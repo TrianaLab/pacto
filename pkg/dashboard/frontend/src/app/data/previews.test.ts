@@ -7,8 +7,8 @@ const { keepPreview, keptPreview, dropPreview, previewsOf } = await import('./pr
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
 const NOW = +new Date('2026-12-14T16:00:00Z');
 
-describe('the previews this tab started (cold test 1 B10)', () => {
-  beforeEach(() => { sessionStorage.clear(); state.mockReset(); });
+describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', () => {
+  beforeEach(() => { localStorage.clear(); state.mockReset(); });
 
   it('keeps a running preview per service until it is discarded, published or past its end', () => {
     keepPreview(pv('payments', 'preview-a'));
@@ -21,7 +21,13 @@ describe('the previews this tab started (cold test 1 B10)', () => {
     expect(keptPreview('payments', NOW)).toBeNull();
     expect(keptPreview('orders', NOW)?.environment).toBe('preview-b');
     expect(keptPreview('orders', +new Date('2026-12-15T00:00:00Z')), 'past its end').toBeNull();
-    expect(sessionStorage.getItem('pacto-previews'), 'and gone from the tab').toBeNull();
+    expect(localStorage.getItem('pacto-previews'), 'and gone from the browser').toBeNull();
+  });
+
+  it('keeps one preview per service in this browser, so a reload or a new tab reads the same id and end (r5 B3)', () => {
+    keepPreview(pv('payments', 'preview-a'));
+    expect(JSON.parse(localStorage.getItem('pacto-previews') ?? '{}')).toMatchObject({ payments: { environment: 'preview-a', expires: '2026-12-14T18:00:00Z' } });
+    expect(sessionStorage.getItem('pacto-previews')).toBeNull();
   });
 
   it("lists a service's preview for Where it runs, read again from the fleet; one that ended elsewhere leaves", async () => {
@@ -37,7 +43,7 @@ describe('the previews this tab started (cold test 1 B10)', () => {
     state.mockResolvedValue(null);
     expect(await previewsOf('payments', NOW)).toEqual([]);
     expect(await previewsOf('nobody', NOW)).toEqual([]);
-    sessionStorage.setItem('pacto-previews', '{nope');
+    localStorage.setItem('pacto-previews', '{nope');
     expect(keptPreview('payments', NOW)).toBeNull();
   });
 });

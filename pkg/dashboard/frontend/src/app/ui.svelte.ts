@@ -25,18 +25,22 @@ export type Dialog =
 
 // act is the toast of an action just confirmed, with its Undo
 // drill is true while Home's drill (?drill=) covers the page: the shell behind it is inert, as under a dialog
-export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, drill: false, toast: '', act: null });
+// tx is what the toast is about (ToastOpt): its link, its button and the state it describes
+export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; tx: ToastOpt; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, drill: false, toast: '', tx: {}, act: null });
 
 // The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every
-// keystroke, so the data layer can search the server and add what it finds to items.
+// keystroke, so the data layer can search the server and add what it finds to items. pending is true from a keystroke
+// until that search answered, and failed when it did not answer: the palette never says No match while either holds.
 export const palette = $state<{
   items: PaletteItem[];
   query: (q: string) => void;
   run: (h: string) => void;
   versions: (name: string, major: string) => PaletteItem[];
   examples: { service?: string; team?: string; version?: string };
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {} });
+  pending: boolean;
+  failed: boolean;
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
@@ -78,13 +82,21 @@ export function closeSearch() {
   queueMicrotask(restore);
 }
 
+// The one toast of the dashboard (cold test 5, C8), in the top bar clear of every page. A toast may link to what it names
+// (href), offer one button (act) and say what it is about (about: true while that state holds): it closes as soon as
+// that state changes ('Connected' goes when the connection is removed or undone), never outliving what it describes.
+export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean };
 let toastT: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string, ms = 2200) {
+export function toast(msg: string, o: number | ToastOpt = {}) {
+  const tx = typeof o === 'number' ? { ms: o } : o;
   ui.act = null;
-  ui.toast = msg;
+  ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
-  toastT = setTimeout(() => (ui.toast = ''), ms);
+  toastT = setTimeout(clearToast, tx.ms ?? 2200);
 }
+export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
+// toastLive: the toast shows while its message stands and what it is about still holds
+export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true);
 
 // The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.

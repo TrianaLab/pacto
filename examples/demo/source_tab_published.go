@@ -80,10 +80,12 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			if !folder.retire(c.Name, c.Version) {
 				return false, nil
 			}
-			if err := world.personRetired(who, c.Name, c.Version); err != nil {
-				report(err)
+			err := folder.fold()
+			// the last version's retire removed the service: the Audit log says removed, as the dialog did
+			if rerr := world.personRetired(who, c.Name, c.Version, !slices.Contains(auditServices(folder.cur.Load()), c.Name)); rerr != nil {
+				report(rerr)
 			}
-			return true, folder.fold()
+			return true, err
 		}}
 }
 

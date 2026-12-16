@@ -44,8 +44,15 @@ func TestPreviewEntry(t *testing.T) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
-	if id := NewPreviewID(); !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id {
+	// the id is made once from what runs and when it started: the same start names the same preview (r5 B3), any
+	// other start or other plans another one
+	a := []Plan{{IntentDigest: "sha256:a"}}
+	id := PreviewID(a, previewNow)
+	if !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id || PreviewID(a, previewNow) != id {
 		t.Fatal(id)
+	}
+	if PreviewID(a, previewNow.Add(time.Millisecond)) == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, previewNow) == id {
+		t.Fatal("another start or other plans name the same preview")
 	}
 }
 

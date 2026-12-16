@@ -189,7 +189,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), b = svc(c, 'b'), db = offering(c, 'db', 'postgresql');
     const e = edge(connect(c, a.id, b.id, PAIRS));
     edge(connect(c, a.id, db.id, PAIRS));
-    expect(sentencesOf(c)).toEqual(['a calls b and restarts when you publish', 'a gets a postgresql database named db']);
+    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db', 'a calls b and restarts when you publish', 'a uses db']);
     removeEdge(c, e.id);
     removeNode(c, a.id);
     expect(c.edges).toEqual([]);
@@ -202,28 +202,33 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(connect(c, 'gone', b.id, PAIRS)).toMatchObject({ why: 'Pick two different blocks.' });
   });
 
-  it('keeps one draft per environment in the tab; a draft that does not parse starts over', () => {
+  it('keeps one draft per service in this browser, whatever environment shows it; a draft that does not parse starts over (cold test 5 B1)', () => {
     const c = empty(); svc(c, 'a');
     saveCanvas(c);
     expect(loadCanvas('dev').nodes.map((n) => n.name)).toEqual(['a']);
-    expect(loadCanvas('prod')).toMatchObject({ env: 'prod', scope: '', nodes: [], edges: [] });
+    // the environment read late (or picked) shows the same draft: it is no part of the key
+    expect(loadCanvas('prod')).toMatchObject({ env: 'prod', id: loadCanvas('dev').id });
+    expect(loadCanvas('prod').nodes.map((n) => n.name)).toEqual(['a']);
+    // kept where a new tab or a browser opened again reads it, as the publishes are
+    expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('pacto-canvas-draft')!)).toHaveProperty(loadCanvas('dev').id!);
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas({ ...empty(), id: loadCanvas('dev').id });
-    expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
-    sessionStorage.setItem('pacto-canvas-draft', '{nope');
+    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    localStorage.setItem('pacto-canvas-draft', '{nope');
     expect(loadCanvas('dev').nodes).toEqual([]);
     saveCanvas(null);
   });
 
   it('keeps each draft apart, so a refresh, an environment switch or a rename never writes over another (cold test 1 B7)', () => {
-    sessionStorage.removeItem('pacto-canvas-draft');
+    localStorage.removeItem('pacto-canvas-draft');
     // a new service started at Build a service: its draft is filed under its own id
     const mine = loadCanvas('dev', '');
     const n = addNode(mine, { kind: 'service', name: 'svc', start: { k: 'scratch' }, owner: '' });
     mine.scope = n.name; saveCanvas(mine);
-    // a seed of another service's builder, in another environment and in the same one, saves its own draft
+    // a seed of another service's builder saves its own draft; the same service in another environment is the same draft
     const other = loadCanvas('dev', 'payments'); svc(other, 'payments'); saveCanvas(other);
-    const prod = loadCanvas('prod', 'svc'); expect(prod.nodes).toEqual([]); saveCanvas(prod);
+    const prod = loadCanvas('prod', 'svc'); expect(prod).toMatchObject({ id: mine.id, env: 'prod' }); saveCanvas(prod);
     expect(loadCanvas('dev', 'svc').nodes.map((x) => x.name), 'the new service is still there').toEqual(['svc']);
     // Build a service with nothing picked (the page read again, or the person came back) opens the unpublished new service
     expect(loadCanvas('dev', '')).toMatchObject({ scope: 'svc', id: mine.id });
@@ -239,7 +244,7 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas({ ...pub, nodes: [], edges: [] });
     expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
     expect(loadCanvas('dev', 'payments').nodes, 'the other draft is untouched').toHaveLength(1);
-    sessionStorage.removeItem('pacto-canvas-draft');
+    localStorage.removeItem('pacto-canvas-draft');
   });
 
   it('lists every catalog offering and golden path, grouped, and says which are not offered yet', () => {
@@ -367,12 +372,16 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
     const items = changeItemsOf(c, ['test', 'prod']);
-    expect(items.map((i) => i.text)).toEqual(['a gets a postgresql database named db in test and prod', 'db gets a certificate named tls']);
-    expect(items[1].parts).toEqual(['a holds tls in its contract', 'tls goes on db']);
-    expect(sentencesOf(c)).toEqual(['a gets a postgresql database named db', 'db gets a certificate named tls']);
+    // C14 (cold test 5): the new block and its connection are two steps; the attachment and the claim it brings are one
+    expect(items.map((i) => i.text)).toEqual(['Add a postgresql database named db', 'a uses db in test and prod', 'db gets a certificate named tls']);
+    expect(items[2].parts).toEqual(['a holds tls in its contract', 'tls goes on db']);
+    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db', 'a uses db', 'db gets a certificate named tls']);
     // C2: the name is said once when it is the offering's own
     const c2 = empty(), s2 = svc(c2, 'payments-webhooks'), pg = offering(c2, 'postgresql');
     edge(connect(c2, s2.id, pg.id, PAIRS));
+    expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['Add a postgresql database', 'payments-webhooks uses postgresql in test and prod']);
+    // a block already published that a service starts using is one step
+    pg.pub = true;
     expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['payments-webhooks gets a postgresql database in test and prod']);
   });
 

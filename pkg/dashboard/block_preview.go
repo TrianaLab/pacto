@@ -135,7 +135,7 @@ func (s *Server) preview(ctx context.Context, w BlockWriter, in BlockPreviewInpu
 			return nil, blockError(err)
 		}
 	}
-	pv, err := block.RunPreview(reviewed, o, time.Duration(in.TTLMinutes)*time.Minute, set, time.Now(),
+	pv, err := block.RunPreview(reviewed, o, time.Duration(in.TTLMinutes)*time.Minute, set, s.now(),
 		func(i int, c block.Change) (block.Plan, error) {
 			p, _, err := w.Plan(r, subjects[i], c)
 			p.Kind, p.Change = c.Kind, c // Publish plans c again, bound to p's intent digest

@@ -126,9 +126,10 @@ export function attentionOf(i: AttInput): Attention | null {
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.length, known: i.known ?? { decide: true, fix: true } };
 }
 
-// canvasHref opens a preview in the service builder, in the environment it previews from: the builder reads which
-// service it runs and offers Open app, Extend, Discard and Publish
-export const canvasHref = (name: string, from = '') => `#/build/service?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
+// canvasHref opens a preview in the service builder on the service it runs (cold test 5 B3: the link names it, so one
+// reopened after the preview ended still opens that service), in the environment it previews from: the builder offers
+// Open app, Extend, Discard and Publish
+export const canvasHref = (name: string, service = '', from = '') => `#/build/service${service ? '/' + encodeURIComponent(service) : ''}?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
 
 // The parts of the one answer other pages list, never a new total: Delivery lists the rows of its own the answer holds
 // (all of them while the answer is unread, and for an agent, who has none), the service page its own items.
@@ -237,19 +238,26 @@ export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k
 // the current scope's attention; null while unread, and for agents
 export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted) }); }
 // newTodoNote: what a preview to-do that joins the count says, wherever the person is (cold test 2, M13: the Home badge
-// went up by one with no word); the first read of a scope announces nothing, and each to-do is announced once
-export function newTodoNote(was: readonly AttItem[] | null, now: readonly AttItem[]): string {
+// went up by one with no word). Only a to-do this read created is announced: the first read of a scope announces nothing,
+// and one this browser already saw (shown, kept across page loads) never again (cold test 5, C7: it came back on every
+// page load, as a read that missed it once made it look new on the next)
+export function newTodoNote(was: readonly AttItem[] | null, now: readonly AttItem[], shown: ReadonlySet<string> = new Set()): string {
   if (!was) return '';
-  const fresh = now.filter((x) => !was.some((y) => y.key === x.key));
+  const fresh = now.filter((x) => !shown.has(x.key) && !was.some((y) => y.key === x.key));
   return fresh.length ? `New to-do on Home: ${fresh.map((x) => x.title).join('; ')}` : '';
 }
+// the to-dos this browser has seen, so each is announced once across page loads
+const SHOWN = 'pacto-todos-shown';
+export const shownTodos = (): Set<string> => { try { const v = JSON.parse(localStorage.getItem(SHOWN) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } };
+// ponytail: the last 50 keys; a to-do older than fifty others is long gone
+const seeTodos = (keys: string[]) => { try { localStorage.setItem(SHOWN, JSON.stringify([...new Set([...shownTodos(), ...keys])].slice(-50))); } catch { /* storage off: once per page */ } };
 // keepKnown: a read that failed this poll keeps what the last poll of the same scope read, so the count moves only when an
 // answer changes, never because one read missed (cold test 3, M21: the badge flipped between 28 and 29)
 export function keepKnown(prev: AttInput, next: AttInput): AttInput {
   const pk = prev.known ?? { decide: true, fix: true }, nk = next.known ?? { decide: true, fix: true };
   return { ...next,
     ...(nk.fix ? {} : { findings: prev.findings }),
-    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions }),
+    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, previews: prev.previews }),
     ciGap: next.ciGap ?? prev.ciGap,
     known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
 }
@@ -263,8 +271,12 @@ export async function loadAttention(sq: Sq, label: string) {
   // a key read back as gone is no longer pending; one still listed stays hidden until it leaves the answers
   const live = new Set([...input.decisions.map((d) => d.key), ...input.drafts.map((d) => d.key)]);
   att.acted = att.acted.filter((k) => live.has(k));
-  const note = newTodoNote(att.input && att.sk === sk ? att.input.previews ?? [] : null, input.previews ?? []);
-  if (note) toast(note, 6000);
+  // the preview to-dos of the list Home reads (the same answer as the badge), before and after this read
+  const todos = (i: AttInput) => attentionOf({ ...i, acted: new Set(att.acted) })?.review.filter((x) => x.key.startsWith('preview:')) ?? [];
+  const now = todos(input);
+  const note = newTodoNote(att.input && att.sk === sk ? todos(att.input) : null, now, shownTodos());
+  seeTodos(now.map((x) => x.key));
+  if (note) toast(note, { ms: 6000, href: '#/' });
   att.input = input; att.sk = sk;
 }
 // refreshAttention reads the attention of the scope attScope names, once the session's teams are known

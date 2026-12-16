@@ -8,6 +8,7 @@
   // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { publishSigned } from '../../data/freshSignIn.ts';
+  import { toast } from '../../ui.svelte.ts';
   import { untrack } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -24,7 +25,7 @@
   import { live } from '../../data/live.svelte.ts';
   import { api, type BlockChangeBody, type BlockPreview } from '../../../lib/api.ts';
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
-  import { plural, withQ, q, andList } from '../../kit/kit.ts';
+  import { plural, withQ, q, andList, localStamp } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
@@ -107,7 +108,9 @@
   let undo: string[] = [];
   // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
   let edits = $state(0);
-  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (c.env !== e || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; edits = 0; if (!s && c.scope) scope = c.scope; } }); });
+  // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
+  // shows, never which draft it is (cold test 5 B1)
+  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (!c.id || (c.scope ?? '') !== s) { c = loadCanvas(e, s); undo.length = 0; edits = 0; if (!s && c.scope) scope = c.scope; } else if (c.env !== e) c.env = e; }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -242,9 +245,12 @@
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   const deliverNote = $derived(`Publishing does not deliver it: it then waits for an approval into ${runsIn.length ? andList(runsIn) : 'each environment'}.`);
   const sentences = $derived(items.map((x) => ({ text: x.text })));
+  // leaving the page asks first while the draft holds a change not published (cold test 5 B1), and only then
+  const leaving = (e: BeforeUnloadEvent) => { if (sentences.length) e.preventDefault(); };
   const blocked = $derived(blockedOf(c, offs));
-  // the publish button names what it adds when the change is one offering for the service
-  const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); return items.length === 1 && cl.length === 1 ? `${node(c, cl[0].to)?.offering} for ${scope}` : ''; });
+  // the publish button names what it adds when the change is one offering for the service (a new one is two items: Add
+  // it, then the service uses it)
+  const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); const t = cl.length === 1 ? node(c, cl[0].to) : undefined; return t && items.length === (t.pub ? 1 : 2) ? `${t.offering} for ${scope}` : ''; });
   const left = $derived(changesOf(c, offs, refs, where).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
@@ -274,7 +280,7 @@
     const ver = /:([^@/]+)(@|$)/.exec(done.find((x) => x.name === scope)?.ref ?? '')?.[1] ?? '';
     return { ver, text: `${vs.length ? [...new Set(vs)].join(', ') : scope} published.${kept}`, follow: claimed.map((o) => ({ offering: o, href: requestResultHref(scope, o, done.find((x) => x.name === scope)?.ref ?? '') })) };
   }
-  const clock = (t?: string) => (t ? new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : 'its end');
+  const clock = (t?: string) => (t ? localStamp(t) : 'its end'); // the one way every page writes a time (cold test 5 B3)
   // what the publish left for the next round (a new service's edges, a call to a service that had no revision yet)
   function nextRound() { flow.reset(); void flow.preview(); }
 
@@ -310,7 +316,7 @@
   $effect(() => { if (qp.get('find') && pqEl && !once.has('find-focus')) untrack(() => { once.add('find-focus'); reveal(() => pqEl); }); });
   // ?try=1 (the service page's Try a change in a temporary environment): the same builder, saying how, with the Add
   // list's search in focus (Try waits for a change, so it cannot take the focus yet)
-  $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); drop('try'); say('Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.'); reveal(() => pqEl); }); });
+  $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); drop('try'); tryDoor = true; reveal(() => pqEl); }); });
   $effect(() => {
     const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
     untrack(() => {
@@ -449,25 +455,20 @@
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
     if (!quiet) { sel = r.id; selE(); }
-    flashAt(r.kind === 'attach' ? r.from : r.to, `Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}`);
+    // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
+    const mark = undo.length;
+    toast(`Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}`, { ms: 6000, about: () => c.edges.some((e) => e.id === r.id), act: quiet ? ['Undo connect', () => undoConnect(r.id, mark)] : undefined });
     if (r.kind === 'attach' && r.to === 'env') availOnEnv(node(c, r.from)?.offering ?? '');
     // where both sides run, checked now and not only at review (cold test 4, B2)
     const t = [node(c, r.to), node(c, r.from)].find((x) => x?.kind === 'service' && x.name !== scope);
     if (t) { whereAsked.delete(t.name); whereOf(t.name); }
   }
-  // C11 (cold test 3): a new connection is said next to the block it reaches, on the drawing, for a few seconds (the
-  // status line under the drawing keeps the longer words)
-  let flash = $state<{ text: string; x: number; y: number } | null>(null), flashT: ReturnType<typeof setTimeout> | undefined;
-  let stageEl = $state<HTMLElement>();
-  function flashAt(id: string, text: string) {
-    clearTimeout(flashT);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const g = stageEl?.querySelector(`.iso-n[data-key="${CSS.escape(id)}"]`), st = stageEl?.getBoundingClientRect();
-      if (!g || !st) return;
-      const b = g.getBoundingClientRect();
-      flash = { text, x: Math.max(8, Math.min(b.left + b.width / 2 - st.left, st.width - 8)), y: Math.max(8, b.bottom - st.top + 6) };
-      flashT = setTimeout(() => (flash = null), 6000);
-    }));
+  // Undo connect (cold test 5, C14): removes only the connection the builder made, the block stays; while it is the last
+  // step it is that step undone, so the next Undo removes the block
+  function undoConnect(id: string, mark: number) {
+    if (!c.edges.some((e) => e.id === id)) return;
+    if (undo.length === mark) back(); else edit(() => removeEdge(c, id));
+    say('Disconnected. The block stays: select Undo to remove it too, or drag its ring onto what should use it.');
   }
   // cold test 3 C4: an attachable that names an issuer gets one picked for what it goes on (internal inside the cluster)
   const issuersOf = (o?: Off) => { const t = o?.tune.find((x) => x.k === 'issuer'); return [...new Set(t?.vals ?? (t?.p?.allowed ?? []).flatMap((a) => a.values))]; };
@@ -640,16 +641,20 @@
   let mode = $state<'draft' | 'preview'>('draft');
   let pst = $state<PreviewState | null>(null);
   let pvChanges = $state<BlockChangeBody[]>([]);
+  // the changes it runs, in the words of Your changes, written once when it starts and kept with it (r4 M19)
+  let pvRuns = $state<string[]>([]);
   let now = $state(Date.now());
   $effect(() => { if (!pv) return; const t = setInterval(() => { now = Date.now(); }, 1000), r = setInterval(() => void readPreview(), 3000); return () => { clearInterval(t); clearInterval(r); }; });
   async function preview() {
-    pvBusy = true; pvErr = null;
+    pvBusy = true; pvErr = null; pvSaid = ''; msg = '';
     try {
       clearTimeout(timer); await probe.preview(); // the plans of the canvas as it is now
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
+      const runs = sentences.map((x) => x.text);
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await api.blockPreview({ changes: pvChanges as never });
+      pvRuns = runs;
       keepPv();
       mode = 'preview';
       void readPreview();
@@ -664,11 +669,11 @@
   $effect(() => { const kp = scope ? keptPreview(scope) : null; const name = qp.get('preview') || kp?.environment; if (!name || name === pvLink || pv?.environment === name) return; pvLink = name; const mine = kp?.environment === name ? kp : null; untrack(() => void api.blockPreviewState(name).then((st) => {
     if (!st) return;
     pv = { environment: name, expires: st.expires, changeSet: mine?.changeSet ?? '', steps: st.refs.map((ref) => ({ ref, kind: 'service', name: '', status: 'published' })) } as unknown as BlockPreview;
-    pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = mine?.changes ?? [];
+    pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = mine?.changes ?? []; pvRuns = mine?.runs ?? [];
     const first = st.boxes.find((b) => b.kind === 'service')?.service;
     if (!scope && first) scope = first;
   }, (e: unknown) => { const r = refusalOf(e); if (r.code === 'NoRegistry' || r.code === 'NotFound') dropPreview(name); pvErr = r.code === 'NoRegistry' || r.code === 'NotFound' ? { code: 'NotFound', message: `The temporary environment ${name} has ended or was discarded: nothing runs there now.` } : r; })); });
-  const keepPv = () => { if (pv && scope) keepPreview({ service: scope, environment: pv.environment, expires: pv.expires ?? '', changeSet: pv.changeSet ?? '', refs: (pv.steps ?? []).map((x) => x.ref ?? '').filter(Boolean), changes: $state.snapshot(pvChanges) as BlockChangeBody[] }); };
+  const keepPv = () => { if (pv && scope) keepPreview({ service: scope, environment: pv.environment, expires: pv.expires ?? '', changeSet: pv.changeSet ?? '', refs: (pv.steps ?? []).map((x) => x.ref ?? '').filter(Boolean), changes: $state.snapshot(pvChanges) as BlockChangeBody[], runs: $state.snapshot(pvRuns) }); };
   async function readPreview() {
     const env0 = pv?.environment;
     if (!env0) return;
@@ -700,6 +705,16 @@
       pvSaid = `Extended: it now ends at ${clock(pv.expires)}, ${leftWords(Math.max(0, Math.round((+new Date(pv.expires ?? 0) - now) / 1000)))}.`;
     } catch (e) { pvErr = refusalOf(e); } finally { extBusy = false; }
   }
+  // Try again (r4 M19): once the draft no longer matches what runs, the draft as it is now starts in a temporary
+  // environment of its own, then the old one is discarded; one that does not start leaves the old one running
+  async function tryAgain() {
+    const old = pv;
+    if (!old) return;
+    await preview();
+    if (pvErr || pv === old) return;
+    pvSaid = `Updated: it now runs ${pvRuns.join('; ')}.`;
+    await api.blockPreviewDiscard((old.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), old.changeSet).catch(() => { /* the old one still ends at its expires */ });
+  }
   // Publish from the preview: the plans the preview ran, with the same intent digests, never planned again
   async function publishPreviewed() {
     if (!pv) return;
@@ -718,12 +733,25 @@
   }
   // M8: whether the preview runs the change as it is planned now (the same blocks with the same edits)
   const bodyOf = (x: object) => JSON.stringify({ ...x, intentDigest: undefined });
-  const sameAsPv = $derived.by(() => { const now = flow.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest).map((p) => bodyOf(p.c)).sort(); const was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
+  // read off the draft itself, never off a review's plans, which exist only once Review and publish opens (r4 M19)
+  const draftNow = $derived.by((): string[] => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return []; } return Array.isArray(cs) ? cs.filter((x) => x.kind === 'service').map(bodyOf).sort() : []; });
+  const sameAsPv = $derived.by(() => { const now = draftNow, was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
   // C7: one ship action: the review offers what the preview runs as the other thing to publish, never a button of its own
   const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again.', ready: pvState === 'ready', same: sameAsPv, removes: pv.environment, publish: publishPreviewed } : null);
   const left$ = $derived(pv?.expires ? Math.max(0, Math.round((+new Date(pv.expires) - now) / 1000)) : 0);
   const leftWords = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left` : s >= 60 ? `${Math.floor(s / 60)} min left` : `${s} s left`);
   const appUrl = $derived(pst?.boxes?.find((b) => b.url)?.url ?? '');
+  // C11: a preview has an address only through a route of the service; every preview is read through its status and
+  // logs, in the namespace its target reports (the preview's state, never a name made up here)
+  const routed = $derived(!!me && (c.edges.some((e) => e.kind === 'route' && e.from === me.id) || c.nodes.some((n) => n.kind === 'offering' && ownerOf(c, n.id) === me.id && offs.find((o) => o.n === n.offering)?.fam === 'route')));
+  const pvBox = $derived(pst?.boxes?.find((b) => b.kind === 'service' && b.namespace && (b.service === scope || !scope)));
+  const pvCli = $derived(pv ? `pacto fleet entity environment ${pv.environment}${pvBox ? ` && kubectl -n ${pvBox.namespace} logs -l app.kubernetes.io/name=${pvBox.service} --tail=100` : ''}` : '');
+  // M6: the bottom bar's hint follows the state it speaks of (no change yet, a change ready to try, starting, ready),
+  // shown on the Try door and while a preview runs; a message of an action said since comes first
+  let tryDoor = $state(false);
+  const tryHint = $derived(pv ? (pvState === 'ready' ? `The temporary environment ${pv.environment} is ready: try it, then publish or discard it.` : `The temporary environment ${pv.environment} is starting.`)
+    : !tryDoor || !scope ? '' : sentences.length ? 'Your change is ready: select Try in a temporary environment to run it there before you publish.'
+    : 'Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.');
   const boxOf = (n: CNode) => pst?.boxes?.find((b) => (n.kind === 'service' ? b.kind === 'service' && b.service === n.name : b.configuration === n.name && b.service === node(c, ownerOf(c, n.id) ?? '')?.name));
   const connOf = (e: CEdge) => pst?.connections?.find((x) => x.from === node(c, e.from)?.name && x.to === (node(c, e.to)?.name ?? ''));
 
@@ -825,8 +853,9 @@
   const checkOf = (o: Off) => { const ref = configsOf(o)[0]?.ref; return ref ? (v: Record<string, unknown>) => checkValues(ref, v) : null; };
 </script>
 
+<svelte:window onbeforeunload={leaving} onkeydown={selKey} />
+
 {#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && can && selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
-<svelte:window onkeydown={selKey} />
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
   {#if embedded}<h1 class="cb-h1">Editing {scope}</h1>{:else}<h1 class="cb-h1">{scope ? `Build ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1>{/if}<span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>
@@ -863,9 +892,8 @@
       <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="cb-stage" bind:this={stageEl} bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
+    <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
       <IsoStage {build} label={scope ? `${scope} in ${env}` : `Build a service in ${env}`} cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} ctrlZoom />
-      {#if flash}<p class="cb-flash" role="status" data-cb-flash style="left: {flash.x}px; top: {flash.y}px">{flash.text}</p>{/if}
     </div>
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b class="visually-hidden">{plural(sentences.length, 'change')}</b>
@@ -876,13 +904,13 @@
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
-        {:else}<p class="more" class:all={msgAll} role="status" aria-live="polite" data-cb-msg title={msg}>{#if probe.busy}<span>Checking the change… </span>{/if}{msg}{#if msg.length > 160}{' '}<button type="button" class="linkb" data-cb-msgall onclick={() => (msgAll = !msgAll)}>{msgAll ? 'Show less' : 'Show all'}</button>{/if}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
+        {:else}{#if !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" class:all={msgAll} role="status" aria-live="polite" data-cb-msg title={msg || tryHint}>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if (msg || tryHint).length > 160}{' '}<button type="button" class="linkb" data-cb-msgall onclick={() => (msgAll = !msgAll)}>{msgAll ? 'Show less' : 'Show all'}</button>{/if}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
       </div>
     </div>
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
     <!-- the preview has its own row: its status, the time left and every control always fit -->
     {#if pv}<div class="cb-pvrow" role="region" aria-label="Preview" data-cb-pv={pvState}>
-      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Add an HTTP route to open it in a browser.</p>{/if}{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
+      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvRuns.length}<p class="more" data-cb-pvruns>It runs {plural(pvRuns.length, 'change')}: {pvRuns.join('; ')}.</p>{/if}{#if pvChanges.length && !sameAsPv && !pvBusy}<p class="callout warn" data-cb-pvstale>{#if draftNow.length}Your draft changed after it started, so it no longer runs what you see. <button type="button" class="btn sm" data-cb-pvupdate="1" onclick={tryAgain}>Try again</button> runs your draft as it is now.{:else}Your draft has none of these changes now, so it no longer runs what you see. Discard it when you are done.{/if}</p>{/if}{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Check it through its status and logs below, or add an HTTP route to open it in a browser.</p>{/if}<p class="more" data-cb-pvlogs>Its status and logs, from a terminal:</p><Cli s={pvCli} mcp="pacto_fleet_get" />{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
       <span class="cb-pvacts">{#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}<button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" disabled={extBusy} aria-busy={extBusy ? 'true' : undefined} onclick={extend}>{extBusy ? 'Extending…' : 'Extend 2 h'}</button><button type="button" class="btn sm" data-cb-discard="1" title="Retire the preview's environment" onclick={discard}>Discard</button></span>
     </div>{/if}
   </section>

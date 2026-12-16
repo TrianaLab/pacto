@@ -336,7 +336,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
 // with its earliest declared end.
 export function tempOf(env: Env): Temp[] {
   const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'],
-    owner: t.owner ?? '', canvas: t.name.startsWith('preview-') ? canvasHref(t.name, t.from) : '' })).sort((a, b) => a.expires.localeCompare(b.expires));
+    owner: t.owner ?? '', canvas: t.name.startsWith('preview-') ? canvasHref(t.name, t.service, t.from) : '' })).sort((a, b) => a.expires.localeCompare(b.expires));
   return all.filter((t, i) => all.findIndex((x) => x.name === t.name) === i);
 }
 

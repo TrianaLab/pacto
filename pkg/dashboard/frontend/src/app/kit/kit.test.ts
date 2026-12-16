@@ -175,6 +175,15 @@ it('names one concept per glossary term', () => {
 });
 
 // cold test 2, C3: Show the change reads as a diff against the published file, with a little context around each change
+describe('localStamp: the one way every page writes a time (r5 B3, M10)', () => {
+  it('reads the reader\'s clock on 24 hours, with no zone and no AM or PM', () => {
+    expect(localStamp(new Date(2026, 11, 16, 15, 30).toISOString())).toBe('2026-12-16 15:30');
+    expect(localStamp(new Date(2026, 11, 16, 8, 5).toISOString())).toBe('2026-12-16 08:05');
+    expect(localStamp('')).toBe('');
+    expect(localStamp('soon')).toBe('soon');
+  });
+});
+
 describe('lineDiff', () => {
   it('marks what a change adds and drops, with context, and folds what it leaves alone', () => {
     const was = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].join('\n');
