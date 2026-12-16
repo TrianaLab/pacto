@@ -93,7 +93,7 @@ describe('Frame', () => {
 
   it('fills no sidebar item but the one you are on, so a hovered item never reads as a second active one (cold test 3, M20)', async () => {
     const { readFileSync } = await import('node:fs');
-    const css = readFileSync(`${process.cwd()}/src/app/styles.css`, 'utf8');
+    const css = readFileSync(`${process.cwd()}/src/app/styles/shell.css`, 'utf8');
     const hover = css.match(/\.side a:hover\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(hover, 'hover changes the text only').not.toMatch(/background/);
   });

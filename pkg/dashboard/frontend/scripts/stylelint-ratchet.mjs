@@ -37,7 +37,7 @@ for (const rel of new Set([...Object.keys(allow), ...Object.keys(found)])) {
     const listed = allow[rel]?.[rule] ?? 0;
     if (have > listed) {
       fresh++;
-      console.error(`${rel}: ${have - listed} new ${rule} (listed ${listed}, found ${have}); use a token from src/styles/tokens.css`);
+      console.error(`${rel}: ${have - listed} new ${rule} (listed ${listed}, found ${have}); use a token from src/app/styles/tokens.css`);
       for (const w of warnings[rel].filter((x) => x.rule === rule)) console.error(`  ${rel}:${w.line}:${w.column} ${w.text}`);
     } else if (have < listed) {
       stale++;

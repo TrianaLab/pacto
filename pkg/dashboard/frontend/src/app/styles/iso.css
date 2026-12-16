@@ -1,0 +1,96 @@
+/* The isometric scenes (#600 M15e, src/app/iso): models, platforms, conduits, plates, the delivery ladder and the Models list */
+.iso-stage { position: relative; overflow: clip; touch-action: none; user-select: none; background: var(--c-surface); background-image: linear-gradient(30deg, var(--iso-grid) 1px, transparent 1px), linear-gradient(150deg, var(--iso-grid) 1px, transparent 1px); background-size: 28px 16px; }
+.mapwrap:has(> .iso-stage) { position: relative; } .mapwrap > .iso-stage, .graph > .iso-stage { position: absolute; inset: 0; z-index: var(--z-float, 20); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+/* Details on Home: the isometric scene fades in over the 2D map and fades back out when you zoom out */
+.iso-fig { block-size: clamp(520px, 80vh, 940px); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+.iso-svg { position: relative; display: block; inline-size: 100%; block-size: 100%; cursor: grab; } /* top (IsoStage) puts the drawing under the controls row */
+.iso-svg.drag { cursor: grabbing; }
+.qt { fill: var(--iso-top); } .ql { fill: var(--iso-l); } .qr { fill: var(--iso-r); }
+.qta { fill: var(--iso-qta); }
+.qla { fill: var(--iso-qla); }
+.qra { fill: var(--iso-qra); }
+.qh { fill: var(--iso-chan); }
+.qln { fill: none; stroke: var(--me, var(--iso-edge)); stroke-width: 1; stroke-linecap: round; }
+.qwf { fill: none; stroke: var(--k, var(--c-accent)); stroke-width: 1.1; stroke-dasharray: 3 2.5; }
+.qs { fill: var(--st, var(--c-ok)); stroke: var(--iso-lamp-edge); stroke-width: .6; }
+/* the four states: colour on the lamp and the plate stripe; attention and breaking also outline the model; unknown is faded and dashed */
+.iso-n { --st: var(--c-ok); }
+.iso-n.s-attention { --st: var(--c-warn); --me: color-mix(in oklab, var(--c-warn) 70%, transparent); }
+.iso-n.s-breaking { --st: var(--c-err); --me: var(--c-err); }
+.iso-n.s-unknown { --st: var(--c-neutral); opacity: .78; }
+.iso-n.s-unknown { --md: 2 2; }
+.iso-n.ext { --k: var(--c-info); }
+.iso-n { cursor: pointer; }
+.iso-n:hover use, .iso-n:focus-visible use { filter: brightness(1.25); }
+.iso-n:focus-visible { outline: none; } .iso-n:focus-visible .pl rect { stroke: var(--c-accent); stroke-width: 2; }
+.iso-n .sel { fill: none; stroke: var(--c-accent); stroke-width: 2; }
+.iso-n .selg { fill: var(--c-accent-bg); stroke: var(--c-accent); stroke-width: 1; stroke-dasharray: 4 3; }
+.iso-n .pl rect { fill: var(--c-surface-raised); stroke: var(--c-border-strong); stroke-width: 1; }
+.iso-n .pl .stripe { fill: var(--st); stroke: none; }
+.iso-n .pl text { font: 500 var(--iso-fs-12) var(--font-sans); fill: var(--c-text); }
+.iso-n .pl text.k { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
+.iso-n .bdg circle { fill: var(--st); stroke: var(--c-surface); stroke-width: 1.5; } .iso-n .bdg text { font: 700 var(--iso-fs-9) var(--font-sans); fill: var(--c-on-accent); text-anchor: middle; }
+.iso-p .qt { fill: var(--iso-plat-top); } .iso-p .ql { fill: var(--iso-plat-l); } .iso-p .qr { fill: var(--iso-plat-r); }
+.iso-p polygon { stroke: var(--iso-plat-edge); stroke-width: 1; }
+.iso-p.out polygon { stroke-dasharray: 5 4; stroke: var(--c-info); }
+.iso-p.drill { cursor: zoom-in; } .iso-p.drill:hover .qt, .iso-p.drill:focus-visible .qt { fill: var(--iso-plat-top-14); }
+.iso-p:focus-visible { outline: none; } .iso-p:focus-visible polygon { stroke: var(--c-accent); stroke-width: 2; }
+.iso-p .eng { font: 600 13px/1 var(--font-display); dominant-baseline: auto; font-variant-caps: all-small-caps; letter-spacing: var(--iso-ls-06); fill: var(--c-text-2); }
+.iso-p .flat { font: 700 22px/1 var(--font-display); fill: var(--iso-flat); }
+.iso-p .cnt { font: 500 var(--iso-fs-11) var(--font-sans); fill: var(--c-text-3); }
+/* delivery ladder (ladderStack): reached rungs lit on the accent the 2D ladder uses for reached rungs, the current rung
+   outlined with its "now" flag, rungs ahead muted; only problems glow; rungs and gate steps are the hit targets */
+.iso-p.rung .qt { fill: var(--iso-plat-top-7); }
+.iso-p.reached .qt { fill: var(--iso-plat-top-20); } .iso-p.reached .ql { fill: var(--iso-plat-l-14); } .iso-p.reached .qr { fill: var(--iso-plat-r-10); }
+.iso-p.now .qt { fill: var(--iso-plat-top-30); } .iso-p.now .ql { fill: var(--iso-plat-l-20); } .iso-p.now .qr { fill: var(--iso-plat-r-14); }
+.iso-p.now polygon { stroke: var(--c-accent); stroke-width: 1.6; }
+.iso-p.ahead { opacity: .55; } .iso-p.ahead polygon { stroke-dasharray: 4 3; }
+.iso-p .eng.big { font-size: var(--iso-fs-17); letter-spacing: var(--iso-ls-04); fill: var(--c-text); }
+.iso-p.ahead .eng.big { fill: var(--c-text-3); }
+.iso-p.gstep.next polygon { stroke: var(--c-accent); stroke-dasharray: 5 3; }
+.iso-p.s-attention polygon { stroke: var(--c-warn); } .iso-p.s-breaking polygon { stroke: var(--c-err); } .iso-p.s-unknown polygon { stroke: var(--c-neutral); stroke-dasharray: 3 3; }
+.iso-n.halo use { filter: drop-shadow(0 0 4px var(--st)) drop-shadow(0 0 9px color-mix(in oklab, var(--st) 60%, transparent)); }
+.iso-p.hit { cursor: pointer; } .iso-p.hit:focus-visible { outline: none; }
+.iso-p.hit:is(:hover, :focus-visible) .qt { fill: var(--iso-plat-top-36); }
+.iso-p.hit:is(:hover, :focus-visible) polygon { stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: none; }
+.iso-p .qt, .iso-p polygon, .iso-n use, .iso-p { transition: fill 80ms linear, stroke 80ms linear, opacity 80ms linear, filter 80ms linear; }
+@media (prefers-reduced-motion: reduce) { .iso-p .qt, .iso-p polygon, .iso-n use, .iso-p { transition: none; } }
+.iso-flag rect { fill: var(--c-surface-raised); stroke: var(--c-border-strong); stroke-width: 1; } .iso-flag .stem { stroke: var(--c-border-strong); stroke-width: 1.2; }
+.iso-flag.now rect { fill: var(--c-accent); stroke: var(--c-accent); } .iso-flag.now text { fill: var(--c-on-accent); } .iso-flag.now .stem { stroke: var(--c-accent); }
+.iso-flag[data-href] { cursor: pointer; } .iso-flag[data-href]:is(:hover, :focus-visible) rect { stroke: var(--c-accent); stroke-width: 2; } .iso-flag:focus-visible { outline: none; }
+/* chunking: Stage, cluster and target names wait for hover, focus or the near zoom level; problems always show theirs */
+.iso-svg .pl.q { display: none; } .iso-svg.lod-near .pl.q:not(.hide), .iso-n:is(:hover, :focus-visible) .pl.q { display: inline; }
+.iso-e .ch { fill: none; stroke: var(--iso-chan); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.iso-e .flw { fill: none; stroke: var(--ec); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 7 5; }
+.iso-e.on .flw, .iso-e.hot .flw { stroke-width: 2.6; animation: iso-flow 1.2s linear infinite; }
+.iso-e .lb rect { fill: var(--c-surface); stroke: var(--ec); stroke-width: 1; }
+.iso-e .lb text { font: 500 var(--iso-fs-11) var(--font-sans); fill: var(--c-text-2); text-anchor: middle; }
+.iso-e { --ec: var(--c-edge); }
+.iso-e.calls { --ec: var(--c-accent); } .iso-e.called { --ec: var(--c-warn); } .iso-e.consumes { --ec: var(--c-info); }
+.iso-e.provisions { --ec: var(--c-text-3); } .iso-e.delivers { --ec: var(--c-ok); } .iso-e.breaking { --ec: var(--c-err); }
+.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 1 4; }
+@keyframes iso-flow { to { stroke-dashoffset: -24; } }
+@media (prefers-reduced-motion: reduce) { .iso-e.on .flw, .iso-e.hot .flw { animation: none; } }
+.iso-mk path { stroke: none; fill: var(--ec); }
+.iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */
+.iso-ui { position: absolute; display: flex; gap: var(--sp-2); align-items: center; z-index: var(--z-raised); } /* the zoom stack is one joined control: .iso-ui's gap would split it */
+.iso-crumb { display: inline-flex; align-items: center; gap: var(--iso-gap-6); min-block-size: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-2); }
+.iso-tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 300px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
+.iso-leg { position: absolute; z-index: var(--z-sticky); inset-block: var(--sp-3); inset-inline-end: var(--sp-3); inline-size: min(380px, calc(100% - 2 * var(--sp-3))); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); overscroll-behavior: contain; touch-action: pan-y; user-select: text; } :has(> .iso-leg) > .zoom.iso-ui { display: none; } /* the open models list covers the right side: the zoom stack waits under it until it closes */
+.iso-leg li small { color: var(--c-text-3); font-size: var(--text-2xs); }
+.iso-leg .states { grid-template-columns: repeat(4, minmax(0, 1fr)); } .iso-leg .edges .flw { animation: none; }
+.iso-leg-x { position: sticky; inset-block-start: 0; float: right; }
+.iso-leg ul.side { grid-template-columns: 1fr; margin-block-end: var(--sp-2); } .iso-leg .side li small { grid-column: 2; }
+.iso-note { position: absolute; inset-block-end: 8px; inset-inline-start: var(--sp-3); z-index: var(--z-raised); max-inline-size: calc(100% - 80px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: var(--text-xs); color: var(--c-text-3); background: var(--iso-note-bg); padding: var(--iso-2) var(--iso-gap-6); border-radius: var(--radius-xs); pointer-events: none; }
+@media (max-width: 640px) { .iso-note { display: none; } .iso-fig { block-size: 70vh; } }
+/* labels that would touch something wait for hover; below a readable size every label waits */
+.iso-svg .pl.hide, .iso-svg .lb.hide { display: none; }
+.iso-n:hover .pl.hide, .iso-n:focus-visible .pl.hide, .iso-e.hot .lb.hide { display: inline; }
+.iso-svg.lod-far .iso-n:is(:hover, :focus-visible) .pl { display: inline; }
+/* a hovered or focused model owns its whole box, so the gap up to the plate it just showed never hands the pointer to the platform under it */
+.iso-svg .iso-n:is(:hover, :focus-visible) { pointer-events: bounding-box; }
+.cb-iso .iso-svg .iso-n { pointer-events: bounding-box; } /* cold test 4 C9: in the builder a block and its name take a click before a line under them */
+.iso-e .mv { fill: var(--ec); stroke: var(--c-surface); stroke-width: 1.5; }
+.iso-lv { background: var(--c-surface); }
+.iso-fit { font-size: var(--text-xs); }
+.vgrp { margin: var(--sp-3) 0 var(--sp-1); font: 600 var(--text-sm)/1.4 var(--font-display); color: var(--c-text-2); } /* a vulnerability's row group: where its revisions run, VEX, Unknown */

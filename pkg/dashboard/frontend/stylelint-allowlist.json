@@ -2,8 +2,17 @@
   "src/app/kit/Focus.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },
-  "src/app/styles.css": {
-    "scale-unlimited/declaration-strict-value": 935
+  "src/app/styles/kit.css": {
+    "scale-unlimited/declaration-strict-value": 142
+  },
+  "src/app/styles/shell.css": {
+    "scale-unlimited/declaration-strict-value": 45
+  },
+  "src/app/styles/tokens.css": {
+    "scale-unlimited/declaration-strict-value": 4
+  },
+  "src/app/styles/views.css": {
+    "scale-unlimited/declaration-strict-value": 744
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1

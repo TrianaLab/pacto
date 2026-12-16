@@ -1,4 +1,4 @@
-// The visual cohesion gate (#600). The stylesheet (src/app/styles.css) and the inline styles of the components are the
+// The visual cohesion gate (#600). The stylesheets (src/app/styles/*.css) and the inline styles of the components are the
 // baseline: their offenders are listed per file in stylelint-allowlist.json, taken from the stylesheet at the cutover
 // (M12). scripts/stylelint-ratchet.mjs fails on a new one and on a listed one that is gone, so
 // the list only shrinks and every new rule passes.
