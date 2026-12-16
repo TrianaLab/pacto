@@ -732,10 +732,10 @@ describe('toProblem', () => {
 describe('gatewayNote', () => {
   it('names the owner and the environments neither shares', () => {
     expect(gatewayNote({ name: 'edge-gateway', owner: 'team-bookings', envs: ['dev', 'staging'] }, { name: 'payments-webhooks', envs: ['test', 'prod'] }))
-      .toBe('edge-gateway belongs to team-bookings, who do not need to accept the route. edge-gateway runs only in dev and staging and payments-webhooks in test and prod: the route serves no environment both run in');
+      .toBe('edge-gateway belongs to team bookings, who do not need to sign: routes are owned by the service that calls the gateway. edge-gateway runs only in dev and staging and payments-webhooks in test and prod: the route serves no environment both run in');
   });
   it('says nothing of environments they share, or that Pacto does not know', () => {
-    expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to payments, who do not need to accept the route');
-    expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to accept the route');
+    expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to team payments, who do not need to sign: routes are owned by the service that calls the gateway');
+    expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to sign the route');
   });
 });

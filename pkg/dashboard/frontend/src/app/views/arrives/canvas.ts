@@ -8,6 +8,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offeri
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
+import { routeSign } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
 import { labelOf, unitOf, inSentence, valueWords } from '../../kit/SchemaForm.svelte';
 
@@ -255,7 +256,9 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
 // What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
 // and the claim it brings with it are one item (its parts), and a claim names the environments it reaches.
 export type ChangeItem = { text: string; parts?: string[] };
-export function changeItemsOf(c: Canvas, envs: readonly string[] = []): ChangeItem[] {
+// was: the values each published block (by name) was published with: an edited one says each field from that value to its
+// new one, the same diff the YAML shows (cold test 5 C9)
+export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}): ChangeItem[] {
   const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
   const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
   const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}` }));
@@ -277,10 +280,21 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = []): ChangeIt
     const brought = e.kind === 'attach' ? draft.find((x) => x.kind === 'claim' && x.to === e.from) : undefined;
     out.push(brought ? { text: said(e), parts: [`${nm(brought.from)} holds ${nm(e.from)} in its contract`, `${nm(e.from)} goes on ${nm(e.to)}`] } : { text: said(e) });
   }
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: `${nm(ownerOf(c, n.id) ?? '')} writes ${n.name} again with its new values` });
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
   for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
+}
+// an edited published block in words: each field from its published value to its new one; with no field changed, what
+// changed is the names its service reads it under (cold test 3 B5)
+const said = (k: string, v: string) => (!v ? 'not set' : /Millis$/.test(k) && Number.isFinite(Number(v)) ? `${Number(v) / 1000} CPU` : `${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`);
+function changedText(n: CNode, before: Readonly<Record<string, unknown>> | undefined, owner: string): string {
+  if (!before) return `Changes the settings of ${n.name}`;
+  const now = n.values ?? {}, str = (v: unknown) => (v == null ? '' : String(v));
+  const ks = [...new Set([...Object.keys(now), ...Object.keys(before)])].filter((k) => str(before[k]) !== str(now[k]));
+  const part = (k: string) => `from ${said(k, str(before[k]))} to ${said(k, str(now[k]))}`;
+  if (ks.length === 1) return `Changes ${inSentence(labelOf(ks[0]))} of ${n.name} ${part(ks[0])}`;
+  return ks.length ? `Changes ${n.name}: ${andList(ks.map((k) => `${inSentence(labelOf(k))} ${part(k)}`))}` : `Changes how ${owner} reads ${n.name}`;
 }
 // an offering in a sentence, from the reader's side: "a postgresql database", its own name added only when it differs
 // ("a postgresql database named orders-db"), never "postgresql as postgresql"
@@ -316,7 +330,7 @@ export function missingOf(c: Canvas, offs: readonly Off[]): { node: CNode; keys:
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-const plainKey = (k: string) => (k.split('.').pop() ?? k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+export const plainKey = (k: string) => (k.split('.').pop() ?? k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
   const m = missingOf(c, offs);
   if (!m.length) return null;
@@ -717,7 +731,7 @@ export function routeApartCheck(route: string, gw: { name: string; owner: string
   return { code: 'RouteServesNoEnvironment', block: true, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
 }
 export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
-  const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;
+  const who = gw.owner ? routeSign(gw) : `${gw.name} has no owner Pacto can read; nobody needs to sign the route`;
   return apartOf(gw, svc) ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
 }
 

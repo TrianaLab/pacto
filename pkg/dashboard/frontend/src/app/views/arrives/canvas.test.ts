@@ -288,7 +288,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const w = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
     expect(w.edit.remove_configuration_refs).toEqual(['db']);
     expect((w.edit.add_configuration_refs[0] as { name: string }).name).toBe('db');
-    expect(sentencesOf(c)).toContain('a writes db again with its new values');
+    expect(sentencesOf(c)).toContain('Changes the settings of db');
     // B5: a published connection renamed is written again with its names, and a value change keeps them
     claim.env = { uri: 'DB_URL' };
     const r = changesOf(c, OFFS, {}).now[0] as { edit: Record<string, unknown[]> };
@@ -523,7 +523,7 @@ describe('the canvas model (#452 Lane M)', () => {
   it('C8: says where a route answers, the gateway it goes through and whether its owner must accept it', () => {
     const v = { host: 'webhooks.apps.example.io', path: '/in', gateway: 'edge-gateway' };
     expect(routeWords('web', v, { owner: 'platform', envs: ['prod'] }, { name: 'pay', envs: ['prod'] }))
-      .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to platform, who do not need to accept the route.');
+      .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: routes are owned by the service that calls the gateway.');
     expect(routeApartCheck('r', { name: 'edge', owner: 'team-b', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'RouteServesNoEnvironment', block: true, fix: 'Ask team-b to run edge in test and prod, or pick a gateway that runs there.', href: '#/services/edge' });
     expect(routeApartCheck('r', { name: 'edge', owner: '', envs: ['prod'] }, { name: 'pay', envs: ['test', 'prod'] }), 'a shared environment').toBeNull();
     expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment.');
