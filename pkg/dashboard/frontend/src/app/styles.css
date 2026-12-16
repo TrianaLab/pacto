@@ -1969,7 +1969,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */
 .iso-ui { position: absolute; display: flex; gap: var(--sp-2); align-items: center; z-index: var(--z-raised); }
 .iso-ui.tl { inset-block-start: var(--sp-3); inset-inline-start: var(--sp-3); flex-wrap: wrap; max-inline-size: calc(100% - 70px); }
-.iso-ui.br { inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); gap: 0; } /* the zoom stack is one joined control: .iso-ui's gap would split it */
+.iso-ui.br { inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); gap: 0; } .iso-ui button, .iso-ui .btn { white-space: nowrap; } /* a scene control's label never breaks, whatever the font */ /* the zoom stack is one joined control: .iso-ui's gap would split it */
 .iso-crumb { display: inline-flex; align-items: center; gap: var(--iso-gap-6); min-block-size: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-2); }
 .iso-crumb button { border: 0; background: none; color: var(--c-accent); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 .iso-tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 300px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
