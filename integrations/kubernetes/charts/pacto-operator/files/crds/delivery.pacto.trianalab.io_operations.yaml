@@ -1207,6 +1207,33 @@ spec:
                               type: array
                             stateful:
                               type: boolean
+                            trust:
+                              description: |-
+                                Trust are the (cluster, subject) pairs and tenants the planner wrote
+                                beside the allow list of what the configuration serves
+                                (AdmittedTrust), from the placement of each admitted service: the plan
+                                digest covers them, so a cluster move changes the approved claim.
+                              items:
+                                description: |-
+                                  IngestTrust is one (cluster, subject) pair an ingest trusts and the
+                                  tenant it maps the pair to. The ingest reads the cluster's issuer from
+                                  the issuers the operator writes (ConfigMap pacto-operator-idp-members):
+                                  a namespace environment's host cluster, a vcluster's own API server or a
+                                  member cluster, whichever placement names.
+                                properties:
+                                  cluster:
+                                    type: string
+                                  subject:
+                                    type: string
+                                  tenant:
+                                    type: string
+                                required:
+                                - cluster
+                                - subject
+                                - tenant
+                                type: object
+                              maxItems: 512
+                              type: array
                             wrap:
                               description: |-
                                 Wrap is manage on the update that moves a wrapped workload from
@@ -3141,6 +3168,33 @@ spec:
                               type: array
                             stateful:
                               type: boolean
+                            trust:
+                              description: |-
+                                Trust are the (cluster, subject) pairs and tenants the planner wrote
+                                beside the allow list of what the configuration serves
+                                (AdmittedTrust), from the placement of each admitted service: the plan
+                                digest covers them, so a cluster move changes the approved claim.
+                              items:
+                                description: |-
+                                  IngestTrust is one (cluster, subject) pair an ingest trusts and the
+                                  tenant it maps the pair to. The ingest reads the cluster's issuer from
+                                  the issuers the operator writes (ConfigMap pacto-operator-idp-members):
+                                  a namespace environment's host cluster, a vcluster's own API server or a
+                                  member cluster, whichever placement names.
+                                properties:
+                                  cluster:
+                                    type: string
+                                  subject:
+                                    type: string
+                                  tenant:
+                                    type: string
+                                required:
+                                - cluster
+                                - subject
+                                - tenant
+                                type: object
+                              maxItems: 512
+                              type: array
                             wrap:
                               description: |-
                                 Wrap is manage on the update that moves a wrapped workload from

@@ -99,6 +99,13 @@ type ProvisionChange struct {
 	// gates approved.
 	// +optional
 	Filled map[string]string `json:"filled,omitempty" doc:"The values a use filled from the signed report of the service it names, by value path"`
+	// Trust are the (cluster, subject) pairs and tenants the planner wrote
+	// beside the allow list of what the configuration serves
+	// (AdmittedTrust), from the placement of each admitted service: the plan
+	// digest covers them, so a cluster move changes the approved claim.
+	// +optional
+	// +kubebuilder:validation:MaxItems=512
+	Trust []IngestTrust `json:"trust,omitempty" maxItems:"512" doc:"The cluster and subject pairs, and their tenants, an ingest trusts from the placement of each admitted service"`
 	// PartOf is the head configuration this change is a part of
 	// (block.PartsOf), derived from the needs of the revision: it labels
 	// the change and never names the resource.
@@ -246,7 +253,9 @@ type ProvisionInput struct {
 // conformance proofs) once the operation is proposed, so such an unknown's
 // next step is to propose (ProposeNext).
 type RenderPlace struct {
-	Cluster, Hub  string
+	Cluster, Hub string
+	// Ingest is what the trust of an ingest's allow list reads.
+	Ingest        IngestPlace
 	Producers     map[string][]block.InstalledProducer
 	Package       func(ref string) (string, error)
 	Unread        string
@@ -389,6 +398,7 @@ type request struct {
 	status                              map[string]string         // the XR status path of each status value the adapter reports (intentStatus)
 	filled                              map[string]string         // the values its uses filled (fillUses), by value path
 	serves                              []contract.InterfaceServe // what the canonical interface it implements serves
+	trust                               []IngestTrust             // the ingest trust the planner wrote (ingestRequests)
 }
 
 // tierAt is the tier of the value at path in r's values: a field under
@@ -433,6 +443,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	// revision plans nothing; a moved endpoint renders with the next change.
 	fillRequests(from, in.Environment, in.Snapshot)
 	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot)...)
+	ingestPlan(in, from, to)
 	fromParts, toParts := partsOf(from), partsOf(to)
 	p.Notes = append(p.Notes, nowPartNotes(in, from, fromParts, toParts)...)
 	for _, name := range unionKeys(from, to) {
@@ -707,7 +718,7 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
 		Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
 	if cur != nil {
-		c.DroppedExtensions, c.Filled = cur.dropped, cur.filled
+		c.DroppedExtensions, c.Filled, c.Trust = cur.dropped, cur.filled, cur.trust
 	}
 	switch {
 	case old == nil:

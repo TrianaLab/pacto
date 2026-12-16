@@ -3987,6 +3987,14 @@ export interface components {
         "Delivery.ImpactGate": {
             declaredConsumersOnly?: boolean;
         };
+        "Delivery.IngestTrust": {
+            /** @description The uid of the cluster whose ServiceAccount tokens the pair trusts */
+            cluster: string;
+            /** @description The token subject, system:serviceaccount:<namespace>:<name> */
+            subject: string;
+            /** @description The tenant the ingest maps the pair to */
+            tenant: string;
+        };
         "Delivery.InventoryEnvironment": {
             candidate: string;
             name: string;
@@ -4454,6 +4462,8 @@ export interface components {
             sharedBy?: string[] | null;
             /** @description True when the offering declares stateful state */
             stateful?: boolean;
+            /** @description The cluster and subject pairs, and their tenants, an ingest trusts from the placement of each admitted service */
+            trust?: components["schemas"]["Delivery.IngestTrust"][] | null;
             /**
              * @description manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs
              * @enum {string}

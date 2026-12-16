@@ -201,7 +201,7 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 			if err := rendersAsPlanned(r, c); err != nil {
 				return ProvisionIntent{}, fmt.Errorf("%s %w: %s", short(p.Revision), err, strings.Join(unknown, "; "))
 			}
-			ic.Values = withFilled(r.values, c.Filled)
+			ic.Values = withTrust(withFilled(r.values, c.Filled), r.serves, c.Trust)
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
 			ic.Status = r.status
 			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment), c.Configuration); conn != nil {

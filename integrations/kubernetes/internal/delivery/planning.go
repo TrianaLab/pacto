@@ -312,6 +312,19 @@ func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
 	return p.c.Place(ctx)
 }
 
+// WithIngestRules is place with the rules of the placement policy policy
+// verifies (Publishers.VerifiedPlacement), which an ingest's trust reads; a
+// policy that is not read leaves none, which trusts nothing.
+func WithIngestRules(place func(context.Context) delivery.RenderPlace, policy func(context.Context) (*delivery.PlacementPolicy, string)) func(context.Context) delivery.RenderPlace {
+	return func(ctx context.Context) delivery.RenderPlace {
+		p := place(ctx)
+		if pol, why := policy(ctx); pol != nil && why == "" {
+			p.Ingest.Rules = pol.Rules
+		}
+		return p
+	}
+}
+
 // OwnPlace is Cluster.Place for the cluster clusterID: its Stages render
 // on it, and it is its own hub unless it is a member, whose hub's uid it
 // does not know. Its producer inventory is read live through c on every
