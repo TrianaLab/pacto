@@ -6,10 +6,10 @@
     "scale-unlimited/declaration-strict-value": 8
   },
   "src/app/styles/kit.css": {
-    "scale-unlimited/declaration-strict-value": 198
+    "scale-unlimited/declaration-strict-value": 180
   },
   "src/app/styles/shell.css": {
-    "scale-unlimited/declaration-strict-value": 74
+    "scale-unlimited/declaration-strict-value": 66
   },
   "src/app/styles/views.css": {
     "scale-unlimited/declaration-strict-value": 1060

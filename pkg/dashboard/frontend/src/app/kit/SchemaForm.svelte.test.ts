@@ -16,6 +16,15 @@ const held = (v: Record<string, string>) => { const s = $state(v); return s; };
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('SchemaForm', () => {
+  it('marks a field whose value differs from the published one, and its help says what it was', () => {
+    const schema: JsonSchema = { type: 'object', required: ['storage', 'tier'], properties: { storage: { type: 'string' }, tier: { type: 'string', enum: ['small', 'large'] } } };
+    const el = show({ schema, vals: held({ storage: '80Gi', tier: 'small' }), check: null, published: { storage: '50Gi', tier: 'small' } });
+    const fld = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('.fld')!;
+    expect(fld('storage').hasAttribute('data-changed')).toBe(true);
+    expect(fld('storage').querySelector('[data-sf-help]')!.textContent).toMatch(/^Changed from 50Gi\. /);
+    expect(fld('tier').hasAttribute('data-changed')).toBe(false);
+    expect(fld('tier').querySelector('[data-sf-help]')!.textContent).not.toMatch(/^Changed/);
+  });
   it('offers no control for a field its schema deprecates (cold test 2, C10)', () => {
     expect(leaves({ type: 'object', properties: { backup: { type: 'boolean', deprecated: true }, class: { type: 'string' } } }).map((l) => l.k)).toEqual(['class']);
   });
