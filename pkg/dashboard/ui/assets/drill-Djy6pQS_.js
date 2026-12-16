@@ -1,0 +1,1 @@
+function e(e,t){let n=t.href??location.hash;if(!n.startsWith(`#/`)||!t.label)return e;let[r,i=``]=e.split(`?`),a=new URLSearchParams(i);return a.set(`from`,n),a.set(`fl`,t.label),`${r}?${a}`}function t(e){let t=e.get(`from`)??``,n=e.get(`fl`)??``;return t.startsWith(`#/`)&&!t.startsWith(`#//`)&&n?{href:t,label:n}:null}export{e as n,t};
