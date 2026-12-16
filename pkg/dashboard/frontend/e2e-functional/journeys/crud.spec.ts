@@ -656,19 +656,16 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await expect(r, 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
     await discard(page);
   });
-  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung has one link, to its Stage, at 1440 and 390', async ({ page }) => {
     await open(page, '#/');
     const { svc } = await chosen(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await open(page, `#/services/${encodeURIComponent(svc)}`);
-      await view(page).locator('.svc-lad [data-rung-env]').first().click();
-      const d = dlg(page);
-      await expect(d.locator('.envp-live'), 'a service opens its live state first').toHaveAttribute('open', '');
-      await expect(d.locator('.envp-def [data-env-name]'), 'read-only: the edit is Build\'s').toHaveCount(0);
-      const box = await d.boundingBox();
-      expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the panel fits ${width} px`).toBe(true);
-      await closes(page);
+      const rung = view(page).locator('.svc-lad [data-rung]').first();
+      await expect(rung.locator('[data-rung-env]'), 'no second control to the same environment').toHaveCount(0);
+      await rung.locator('b a').click();
+      await expect(page, 'the rung opens its Stage').toHaveURL(/#\/(stages|targets)\//);
     }
   });
 });

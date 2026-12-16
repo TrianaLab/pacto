@@ -96,6 +96,9 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.map((n) => n.kind).sort()).toEqual(['owner', 'service', 'service', 'service']);
     expect(sc.nodes.find((n) => n.name === 'orders')!.state).toBe('unknown');
     expect(sc.plats.map((p) => p.label)).not.toContain('Providers');
+    // r5 M4: the caption says what is drawn in plain words, never '4 models on 2 platforms'
+    expect(sc.note).not.toMatch(/model|platform/);
+    expect(sc.note).toMatch(/^Each box is a service, team, offering or environment: 4 boxes in \d+ groups?\./);
   });
   it('draws the offerings it consumes and who provides them', () => {
     const sc = neighbourhood(svc({ claims: [{ offering: 'postgresql', provider: 'pg-operator', phase: 'unknown', required: true, compatibility: '' }] }));

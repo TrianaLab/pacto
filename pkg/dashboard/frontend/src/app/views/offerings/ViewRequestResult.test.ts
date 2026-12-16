@@ -3,7 +3,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 
 const boxes = vi.fn();
 vi.mock('../../data/api/databox.ts', () => ({ boxesOf: (s: string) => boxes(s) }));
-vi.mock('../../data/api/entity.ts', () => ({ loadIso: async (s: string) => (s === 'edge-gateway' ? { team: 'platform', stages: ['prod'] } : { team: 'payments', stages: ['prod'] }) }));
+vi.mock('../../data/api/entity.ts', () => ({ loadIso: async (s: string) => (s === 'edge-gateway' ? { team: 'platform', stages: ['prod'] } : { team: 'payments', stages: ['prod'], version: '1.8.0', undelivered: '1.9.0' }) }));
 const { default: ViewRequestResult } = await import('./ViewRequestResult.svelte');
 
 const page = async (offering: string) => {
@@ -22,5 +22,21 @@ describe('the request page', () => {
   it('an offering with no address shows none', async () => {
     boxes.mockResolvedValue([{ name: 'db', ref: 'r', offering: 'postgresql', uses: [], gateway: '', values: { size: 'm' } }]);
     expect(await page('postgresql')).toBeNull();
+  });
+});
+
+// r4 M8: Creating says what it waits for, a placeholder reads as words and the Revision row stays on a reload (no ?ref)
+describe('a request that is creating', () => {
+  it('names the version it waits for, keeps the Revision row without ?ref and sets no placeholder in code font', async () => {
+    boxes.mockResolvedValue([]);
+    const el = document.createElement('div'); document.body.append(el);
+    const c = mount(ViewRequestResult, { target: el, props: { svc: 'payments-webhooks', offering: 'backup', st: { uses: true, provisioning: [], owner: 'team platform' }, route: { path: '', seg: [], query: new URLSearchParams() } } });
+    for (let i = 0; i < 5; i++) { await tick(); await new Promise((r) => setTimeout(r, 0)); }
+    flushSync();
+    expect(el.querySelector('.ph-verdict')?.textContent).toMatch(/payments-webhooks 1\.9\.0 .*delivered/);
+    expect(el.querySelector('.rq-facts')?.textContent).toContain("version 1.9.0 of payments-webhooks's contract");
+    expect(el.querySelector('[data-rq-name]')!.classList.contains('mono')).toBe(false);
+    expect(el.querySelector('[data-rq-secret]')!.classList.contains('mono')).toBe(false);
+    unmount(c); el.remove();
   });
 });

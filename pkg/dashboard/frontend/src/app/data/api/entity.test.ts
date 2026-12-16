@@ -192,6 +192,9 @@ describe('the entity pages', () => {
     const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
     expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
     expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
+    // r5 M4: one control per environment card opens that environment (its Stage), never a second one beside it
+    expect([...document.querySelectorAll('.svc-lad [data-rung="production"] :is(a, button)')].filter((x) => /production/.test(x.textContent ?? '') && !x.closest('.sub'))).toHaveLength(1);
+    expect(document.querySelector('.svc-lad [data-rung-env]')).toBeNull();
     // Where it runs comes before the drawing and More details: near the top
     expect(document.querySelector('.svc-lad')!.compareDocumentPosition(document.querySelector('#svc-map')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text('#s-lad')).toContain('Where it runs');
