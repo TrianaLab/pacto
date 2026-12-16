@@ -41,7 +41,7 @@ it('keeps raw colours out of drawings, style: directives and canvas styles', () 
   expect(grown.map((f) => where.filter((w) => w.startsWith(`${f}:`)).join('\n')), 'raw colours: use a token').toEqual([]);
   const stale = Object.keys(ALLOW).filter((f) => (found[f] ?? 0) < ALLOW[f]);
   expect(stale, 'fewer than listed: lower ALLOW').toEqual([]);
-});
+}, 30_000); // it reads every source file, which takes seconds on a busy runner
 
 it('catches each form it looks for', () => {
   const hits = (s: string) => RULES.filter(([, re]) => s.match(re));

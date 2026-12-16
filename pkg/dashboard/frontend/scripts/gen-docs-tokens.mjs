@@ -12,7 +12,7 @@
 // on <body>, and a token like --iso-ground that reads var(--iso-grid) must resolve there, not once on <html> with the
 // light value. Any other file in docs/assets/fonts/ is stale and goes (the Source Serif files did).
 //
-// The shared component regions of kit.css (`/* shared:begin <name> */` to `/* shared:end */`, section 6.4) are copied
+// The shared component regions of shell.css and kit.css (`/* shared:begin <name> */` to `/* shared:end */`, section 6.4) are copied
 // after the tokens, with .md-button and .md-button--primary added to the button selectors, so the docs render the
 // dashboard's own rule.
 //
@@ -25,7 +25,7 @@ import postcss from 'postcss';
 const front = new URL('..', import.meta.url);
 const repo = new URL('../../../', front);
 const SRC = new URL('src/app/styles/tokens.css', front);
-const KIT = new URL('src/app/styles/kit.css', front);
+const PARTS = ['shell', 'kit'].map((n) => [n, new URL(`src/app/styles/${n}.css`, front)]);
 const EXTRA = new URL('docs/stylesheets/extra.css', repo);
 const FONT_DIR = new URL('docs/assets/fonts/', repo);
 const OUT = new URL('docs/stylesheets/tokens.css', repo);
@@ -67,11 +67,10 @@ function generate(css) {
   return out.join('\n') + '\n' + sharedRegions();
 }
 
-/** kit.css's shared component rules, verbatim, with the Material button added beside the dashboard one. */
+/** The shared component rules of shell.css and kit.css, verbatim, with the Material button added beside the dashboard one. */
 function sharedRegions() {
-  if (!existsSync(KIT)) return '';
   const out = [];
-  for (const [, name, body] of readFileSync(KIT, 'utf8').matchAll(/\/\* shared:begin (\S+) \*\/([\s\S]*?)\/\* shared:end \*\//g)) {
+  for (const [part, url] of PARTS) for (const [, name, body] of (existsSync(url) ? readFileSync(url, 'utf8') : '').matchAll(/\/\* shared:begin (\S+) \*\/([\s\S]*?)\/\* shared:end \*\//g)) {
     const root = postcss.parse(body);
     if (name === 'button') {
       root.walkRules((r) => {
@@ -80,7 +79,7 @@ function sharedRegions() {
           : [s]);
       });
     }
-    out.push(`/* shared: ${name} (src/app/styles/kit.css) */`, root.toString().trim());
+    out.push(`/* shared: ${name} (src/app/styles/${part}.css) */`, root.toString().trim());
   }
   return out.length ? out.join('\n') + '\n' : '';
 }

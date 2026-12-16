@@ -123,7 +123,9 @@ describe('a page with a model keeps its actions in the rail beside it', () => {
   const ACTION = /<OpsGroup\b|<AgentPrompt\b|<ApAll\b|<Acts\b|class="[^"]*\b(?:btn|actions)\b[^"]*"|data-act=/g;
   // the overlays that are no page: the drill draws its cause with the actions in a card of its own beside the drawing, and
   // Home's last line links to Delivery (Home's own actions sit in the map's rail)
-  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte']);
+  // the service builder is the edit mode of the service page: its controls are an editor's palette, toolbar and panels,
+  // never a page's action row
+  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte', 'views/arrives/ServiceBuilder.svelte']);
   // cut(s, tag): s without each balanced <tag ...>...</tag> block (nested ones included) and each <tag .../>
   const cut = (s: string, tag: string) => {
     let out = '', i = 0; const open = new RegExp(`<${tag}\\b`, 'g');

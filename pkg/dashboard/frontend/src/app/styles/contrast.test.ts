@@ -42,7 +42,7 @@ const DECORATION = [
   ...KINDS.flatMap((k) => [`--k-${k}-l`, `--k-${k}-r`]), ...STATES.flatMap((s) => [`--s-${s}-l`, `--s-${s}-r`]),
   '--chart-grid', '--chart-axis', '--c-av-a-line', '--c-av-b-line',
   '--c-raw-h000', '--c-raw-h111827', '--c-raw-h334155', '--c-raw-h4338ca', '--c-raw-he0e7ff', '--c-raw-rgba-0-0-0-45',
-  '--iso-qta', '--iso-qla', '--iso-qra', '--iso-lamp-edge', '--iso-plat-edge', '--iso-flat',
+  '--iso-lamp-edge', '--iso-flat',
   '--iso-plat-top-7', '--iso-plat-top-14', '--iso-plat-top-20', '--iso-plat-top-30', '--iso-plat-top-36',
   '--iso-plat-l-14', '--iso-plat-l-20', '--iso-plat-r-10', '--iso-plat-r-14',
 ];

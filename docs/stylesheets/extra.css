@@ -399,22 +399,8 @@
   mask-image: none;
 }
 
-/* ---- Buttons: the dashboard's .btn and the one primary -------------------- */
-.md-typeset .md-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: var(--sp-2) var(--sp-4);
-  border: 1px solid var(--c-field-line);
-  border-radius: var(--radius-md);
-  background-color: var(--c-surface-raised);
-  box-shadow: var(--shadow-btn);
-  color: var(--c-text);
-  font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  transition: background-color var(--motion-feedback), border-color var(--motion-feedback), color var(--motion-feedback);
-}
+/* ---- Buttons: the shape is the dashboard's .btn, copied into tokens.css; these hold the hover and focus colours
+   against Material's own :hover and :focus rule */
 .md-typeset .md-button:is(:hover, :focus) {
   background-color: var(--c-surface-hover);
   border-color: var(--c-field-line);

@@ -139,16 +139,11 @@
   --btn-lh: 1.25;
 }
 :root, [data-md-color-scheme] {
-  --iso-qta: color-mix(in oklab, var(--k, var(--c-accent)) 62%, var(--iso-top));
-  --iso-qla: color-mix(in oklab, var(--k, var(--c-accent)) 40%, var(--iso-l));
-  --iso-qra: color-mix(in oklab, var(--k, var(--c-accent)) 30%, var(--iso-r));
   --iso-lamp-edge: color-mix(in oklab, var(--st, var(--c-ok)) 60%, #000);
   --iso-fs-12: 12px;
   --iso-fs-105: 10.5px;
   --iso-fs-9: 9px;
-  --iso-plat-edge: color-mix(in oklab, var(--c-accent) 30%, var(--c-border-strong));
   --iso-plat-top-14: color-mix(in oklab, var(--c-accent) 14%, var(--iso-plat-top));
-  --iso-ls-06: .06em;
   --iso-flat: color-mix(in oklab, var(--c-text) 22%, transparent);
   --iso-fs-11: 11px;
   --iso-plat-top-7: color-mix(in oklab, var(--c-accent) 7%, var(--iso-plat-top));
@@ -159,7 +154,6 @@
   --iso-plat-l-20: color-mix(in oklab, var(--c-accent) 20%, var(--iso-plat-l));
   --iso-plat-r-14: color-mix(in oklab, var(--c-accent) 14%, var(--iso-plat-r));
   --iso-fs-17: 17px;
-  --iso-ls-04: .04em;
   --iso-plat-top-36: color-mix(in oklab, var(--c-accent) 36%, var(--iso-plat-top));
   --iso-fs-115: 11.5px;
   --iso-gap-6: 6px;
@@ -402,3 +396,33 @@
     --dur-3: 0ms;
   }
 }
+/* shared: button (src/app/styles/shell.css) */
+.btn, .md-typeset .md-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--btn-gap); box-sizing: border-box; vertical-align: middle; list-style: none; text-align: center; white-space: nowrap; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--c-field-line); border-radius: var(--radius-md); background: var(--c-surface-raised); box-shadow: var(--shadow-btn); color: var(--c-text); font: var(--weight-medium) var(--text-sm)/var(--btn-lh) var(--font-ui); cursor: pointer; transition: background-color var(--motion-feedback); } /* a label stays on one line: a long one is a sign the action wants a shorter name or the More menu */
+.btn::-webkit-details-marker, .md-typeset .md-button::-webkit-details-marker { display: none; } .btn::marker, .md-typeset .md-button::marker { content: ''; }
+.btn:hover, .md-typeset .md-button:hover { background: var(--c-surface-hover); }
+.btn[aria-busy="true"], .md-typeset .md-button[aria-busy="true"] { cursor: progress; }
+.btn.primary, .md-typeset .md-button--primary { background: var(--c-primary-bg); color: var(--c-primary-ink); border-color: var(--c-primary-line); }
+.btn[aria-pressed="true"], .md-typeset .md-button[aria-pressed="true"] { color: var(--c-accent-ink); border-color: var(--c-accent-border); background: var(--c-accent-bg); }
+/* an action that cannot run looks it, everywhere (cold test 4, B6 and C18): never as bright as one that can; its reason stands beside it */
+.btn:disabled, .md-typeset .md-button:disabled, .btn[aria-disabled="true"], .md-typeset .md-button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.btn.primary:disabled, .md-typeset .md-button--primary:disabled, .btn.primary[aria-disabled="true"], .md-typeset .md-button--primary[aria-disabled="true"] { background: var(--c-surface); color: var(--c-text-2); border-color: var(--c-field-line); }
+/* shared: pill (src/app/styles/kit.css) */
+/* One pill shape (visual direction A, section 1): neutral states a fact; ok, warn, err and info carry a state; acc is the
+   editing badge. .tag is the older name of the same pill. A tone sets colours only, never the shape. */
+.pill, .tag { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); background: var(--c-neutral-bg); color: var(--c-text); font: var(--weight-regular) var(--text-xs)/var(--lh-ui) var(--font-ui); white-space: nowrap; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+:is(.pill, .tag).ok { color: var(--c-ok); border-color: var(--c-ok-border); background: var(--c-ok-bg); }
+:is(.pill, .tag):is(.warn, .w) { color: var(--c-warn); border-color: var(--c-warn-border); background: var(--c-warn-bg); }
+:is(.pill, .tag):is(.err, .e) { color: var(--c-err); border-color: var(--c-err-border); background: var(--c-err-bg); }
+:is(.pill, .tag).info { color: var(--c-info); border-color: var(--c-info-border); background: var(--c-info-bg); }
+:is(.pill, .tag).acc { color: var(--c-accent-ink); border-color: transparent; background: var(--c-accent-bg); }
+/* shared: code (src/app/styles/kit.css) */
+/* The Code view's ground is dark in both themes: --c-code-* hold the ink, comment, key, string, number and deleted hues */
+pre.code { margin: 0; padding: var(--sp-3); background: var(--c-code-bg); border: 0; border-radius: var(--radius-sm); font: var(--weight-regular) var(--text-xs)/1.55 var(--font-mono); color: var(--c-code-fg); overflow: auto; max-inline-size: 100%; white-space: pre; }
+pre.code .c { color: var(--c-code-comment); } pre.code .a { color: var(--c-code-str); } pre.code .d { color: var(--c-code-del); } pre.code :is(.k, .yk) { color: var(--c-code-key); }
+pre.code.diff .d { background: color-mix(in oklab, var(--c-err) 25%, var(--c-code-bg)); } pre.code.diff .a { background: color-mix(in oklab, var(--c-ok) 25%, var(--c-code-bg)); }
+pre.code .cl::before, pre.code .ln { color: var(--c-code-comment); }
+/* shared: empty (src/app/styles/kit.css) */
+/* An empty state: a dashed card on the drawing ground, a mono title, one sentence in Plex Sans and one action */
+.empty { text-align: center; padding: var(--sp-6) var(--sp-4); background: var(--c-canvas); color: var(--c-text-2); border: 1px dashed var(--c-border-strong); border-radius: var(--radius-lg); font: var(--weight-regular) var(--text-sm)/var(--lh-prose) var(--font-sans); }
+.empty b { display: block; color: var(--c-text); font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); margin-bottom: var(--sp-1); }
+.empty > [data-empty-act] { margin-inline: var(--sp-2); } /* the one action after the sentence, the way back after it */
