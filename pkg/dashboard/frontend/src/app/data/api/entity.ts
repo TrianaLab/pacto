@@ -289,11 +289,20 @@ export type RingNode = { name: string; key?: string; state?: string; domain?: st
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
 // serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
 // with more when the read stopped before the end, so no screen counts entity rows as services. null: it did not answer.
-export async function serviceNames(): Promise<{ names: string[]; owners: Record<string, string>; more: boolean } | null> {
+export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean };
+export async function serviceNames(): Promise<ServiceNames | null> {
   const r = await api.fleetEntities({ kinds: ['service'], limit: 500 }).catch(() => null);
   if (!r) return null;
   const ents = r.entities ?? [];
-  return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])), more: (r.total ?? ents.length) > ents.length };
+  return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
+    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length };
+}
+// teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
+// services are in, '' when none of them names one
+export function teamDomain(sn: ServiceNames | null | undefined, team: string): string {
+  const n = new Map<string, number>();
+  for (const [s, o] of Object.entries(sn?.owners ?? {})) { const d = sn?.domains[s]; if (o === team && d) n.set(d, (n.get(d) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
 }
 // callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
 // declare it, then the ones that route through it when it is a gateway, each once

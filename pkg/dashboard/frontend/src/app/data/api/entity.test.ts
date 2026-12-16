@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -737,5 +737,16 @@ describe('gatewayNote', () => {
   it('says nothing of environments they share, or that Pacto does not know', () => {
     expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to payments, who do not need to accept the route');
     expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to accept the route');
+  });
+});
+
+// cold test 5 C12: a new service's domain defaults to the one its owning team's services are in
+describe('teamDomain', () => {
+  const sn = { names: ['a', 'b', 'c', 'd'], owners: { a: 'payments', b: 'payments', c: 'payments', d: 'ops' }, domains: { a: 'payments', b: 'payments', c: 'billing', d: 'platform' }, more: false };
+  it('is the domain most of the team\'s services are in, else none', () => {
+    expect(teamDomain(sn, 'payments')).toBe('payments');
+    expect(teamDomain(sn, 'ops')).toBe('platform');
+    expect(teamDomain(sn, 'nobody')).toBe('');
+    expect(teamDomain(null, 'payments')).toBe('');
   });
 });

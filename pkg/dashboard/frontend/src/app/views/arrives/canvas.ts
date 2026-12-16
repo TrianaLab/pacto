@@ -9,7 +9,7 @@ import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
-import { labelOf, unitOf, inSentence, valueWords } from '../../kit/SchemaForm.svelte';
+import { labelOf, unitOf, inSentence, valueWords, type JsonSchema } from '../../kit/SchemaForm.svelte';
 
 // a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
 // or an environment of the platform map
@@ -25,6 +25,8 @@ export type CNode = {
   id: string; kind: 'service' | 'offering'; name: string;
   // a service: where it starts, its owner team and the interfaces it exposes (a gateway service routes, none of its own)
   start?: Start; owner?: string; ports?: Port[]; gateway?: boolean;
+  // a service's business domain, and what its published revision says of its own fields (what an edit is planned against)
+  domain?: string; base?: { owner?: string; domain?: string; ports?: Port[] };
   // an offering: its catalog name, the values set in the side panel
   offering?: string; values?: Record<string, string>;
   // published by an earlier Review and publish: drawn live, never planned again
@@ -94,7 +96,7 @@ export function markPublished(c: Canvas, created: readonly string[]) {
   for (const e of c.edges) if (!created.includes(e.from)) e.pub = true;
   c.gone = (c.gone ?? []).filter((g) => created.includes(g.from));
   for (const n of c.nodes) {
-    if (n.kind === 'service') { n.pub = true; if (n.start?.k !== 'existing') n.start = { k: 'existing' }; }
+    if (n.kind === 'service') { n.pub = true; if (n.start?.k !== 'existing') n.start = { k: 'existing' }; n.base = { owner: n.owner ?? n.base?.owner, domain: n.domain ?? n.base?.domain, ports: n.ports ?? n.base?.ports }; }
     else if (c.edges.some((e) => e.to === n.id && e.kind === 'claim' && e.pub)) { n.pub = true; delete n.changed; }
   }
 }
@@ -176,7 +178,7 @@ export function startBody(n: CNode): Record<string, unknown> | undefined {
   const s = n.start, ifs = (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol }));
   switch (s?.k) {
     case 'golden-path': return { golden_path: s.ref };
-    case 'scratch': return { scratch: { interfaces: ifs } };
+    case 'scratch': return { scratch: { interfaces: ifs, ...(n.domain ? { domain: n.domain } : {}) } };
     case 'workload': return { workload: s.workload };
     case 'repo': return { scratch: { dir: s.dir } };
     case 'external': return { external: { identity: s.identity, interfaces: ifs } };
@@ -191,10 +193,10 @@ export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start &
 // http-route or grpc-route configuration through the gateway, each service it calls as a dependency, and each attachment
 // as the kernel's attach path (the attachable's configuration onto the target's, or onto the service itself).
 // refs: the published reference of each service by name; a call to a service with none yet waits for the next round (wait).
-export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>): { edit: Record<string, unknown[]>; wait: boolean } {
-  const out: Record<string, unknown[]> = {};
+export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>): { edit: Record<string, unknown>; wait: boolean } {
+  const out: Record<string, unknown> = ownEdit(s);
   let wait = false;
-  const push = (k: string, v: unknown) => (out[k] ??= []).push(v);
+  const push = (k: string, v: unknown) => ((out[k] ??= []) as unknown[]).push(v);
   const owned = new Set(c.edges.filter((e) => e.kind === 'claim' && e.from === s.id).map((e) => e.to));
   for (const e of c.edges.filter((x) => x.from === s.id && !x.pub)) {
     const t = node(c, e.to);
@@ -238,6 +240,52 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   return { edit: out, wait };
 }
 
+// The service's own fields a person changed here (cold test 5 C12): its owner, domain and interfaces against what its
+// published revision says (base), each pacto_edit's field; an interface that changes is removed and added back. A new
+// service's fields are its start's (startBody), so they make no second version.
+const ifaceKey = (p: Port) => `${p.name}:${p.port}:${p.protocol}`;
+export function ownEdit(s: CNode): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const b = s.base;
+  if (!s.pub || !b) return out;
+  if (s.owner && s.owner !== b.owner) out.owner = s.owner;
+  if (s.domain && s.domain !== b.domain) out.domain = s.domain;
+  const was = new Set((b.ports ?? []).map(ifaceKey)), now = new Set((s.ports ?? b.ports ?? []).map(ifaceKey));
+  const gone = (b.ports ?? []).filter((p) => !now.has(ifaceKey(p))).map((p) => p.name);
+  const add = (s.ports ?? []).filter((p) => !was.has(ifaceKey(p))).map((p) => ({ name: p.name, type: p.protocol === 'grpc' ? 'grpc' : 'openapi', ...(p.port ? { port: p.port } : {}) }));
+  if (gone.length) out.remove_interfaces = gone;
+  if (add.length) out.add_interfaces = add;
+  return out;
+}
+const portWords = (p: Port) => `${p.name} (${p.protocol === 'grpc' ? 'gRPC' : 'HTTP'}${p.port ? ` on port ${p.port}` : ''})`;
+// the same edit in words, one sentence a field
+function ownItems(s: CNode): ChangeItem[] {
+  const e = ownEdit(s);
+  const add = (s.ports ?? []).filter((p) => (e.add_interfaces as { name: string }[] | undefined)?.some((x) => x.name === p.name));
+  const gone = ((e.remove_interfaces as string[] | undefined) ?? []).filter((n) => !add.some((p) => p.name === n));
+  return [...(e.owner ? [`${s.name} is owned by ${e.owner}`] : []), ...(e.domain ? [`${s.name} is in the domain ${e.domain}`] : []),
+    ...(add.length ? [`${s.name} offers ${andList(add.map(portWords))}`] : []), ...(gone.length ? [`${s.name} stops offering ${andList(gone)}`] : [])].map((text) => ({ text }));
+}
+// The form of a service's own fields, drawn by the shared SchemaForm like every other block's: its name only while it is
+// new (a published service's name is its address in the registry), its owner team and its business domain (which a new
+// service's start takes only from scratch)
+const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
+// (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
+const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
+export const serviceSchema = (isNewSvc: boolean, domain = true): JsonSchema => ({ type: 'object', required: ['owner'], properties: {
+  ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
+  owner: { ...T, pattern: NAME_RULE, examples: ['payments'], description: 'The team that answers for it: its people approve what changes it' },
+  ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
+} });
+// r4 C16: what a service picker takes when focus leaves it: the exact name, else the only name that contains what was typed
+export function pickMatch(raw: string, names: readonly string[]): string {
+  const v = raw.trim();
+  if (!v) return '';
+  if (names.includes(v)) return v;
+  const m = names.filter((n) => n.includes(v));
+  return m.length === 1 ? m[0] : '';
+}
+
 // Every block change the canvas makes, in the order the plan reads best (the ordered publish orders them again by kind):
 // each new service's start, then each service's edit. A new service's edit needs its first revision published, and a
 // call needs the called service's, so they wait for the next round (later).
@@ -258,7 +306,8 @@ export type ChangeItem = { text: string; parts?: string[] };
 export function changeItemsOf(c: Canvas, envs: readonly string[] = []): ChangeItem[] {
   const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
   const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
-  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}` }));
+  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}${n.domain ? `, in the domain ${n.domain}` : ''}` }));
+  for (const n of c.nodes.filter((x) => x.kind === 'service')) out.push(...ownItems(n));
   const where = envs.length ? ` in ${andList([...envs])}` : '';
   const draft = c.edges.filter((x) => !x.pub);
   const said = (e: CEdge) => {
