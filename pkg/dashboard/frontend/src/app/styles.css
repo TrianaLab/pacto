@@ -2101,7 +2101,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pi { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-block-size: 32px; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); color: var(--c-text); text-align: start; cursor: grab; }
 .cb-pi:hover { border-color: var(--c-accent-border); }
 .cb-pi[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
-.cb-pl { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-pl { min-inline-size: 0; overflow-wrap: anywhere; } /* a long name wraps, never cut (cold test 4, C6) */
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
 .cb-pi .cb-pl .cb-tag { margin-inline-start: var(--sp-1); } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */

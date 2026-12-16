@@ -415,6 +415,11 @@ export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
 // the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)
+// the Add list's tag on an attachable, from the catalog's pairs (cold test 4, C5): what it attaches to, said on the item
+export function attachTag(offering: string | undefined, pairs: readonly AttachPair[]): string {
+  const to = [...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))];
+  return to.length ? `attaches to ${andOr(to)}` : '';
+}
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
   const to = [...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))];
   return to.length ? `It attaches: drag it onto ${andOr(to)}, and the platform sets it up there. No service calls it.` : '';

@@ -294,6 +294,28 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(await msg.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis'), 'the result is never cut off').toBe(true);
   });
 
+  test('[UC-SERVICE-BUILD] invariant: starting a temporary environment and publishing never change the draft (cold test 4)', async ({ page }) => {
+    await open(page, `#/services/${SVC}?edit=1&env=${ENV}`); await ready(page);
+    await pal(page, 'cache');
+    const bar = view(page).locator('[data-cb-bar]');
+    const n0 = await bar.getAttribute('data-cb-bar');
+    const names = () => room(page).locator('.iso-n[data-name]').evaluateAll((L) => L.map((x) => x.getAttribute('data-name')).sort());
+    const drawn = await names();
+    await view(page).locator('[data-cb-preview]').click();
+    const pv = view(page).locator('[data-cb-pv]');
+    await expect(pv.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 20_000 });
+    test.skip(!(await pv.count()), 'the host refused the preview');
+    await expect(pv).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
+    await expect(bar, 'the temporary environment adds nothing to the draft').toHaveAttribute('data-cb-bar', n0!);
+    expect(await names(), 'nor to the drawing').toEqual(drawn);
+    await view(page).locator('[data-cf-review]').click();
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result]')).toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-cf-after]'), 'the result names the next step').toContainText('Next:');
+    await expect(bar, 'the publish leaves nothing behind in the draft').toHaveAttribute('data-cb-bar', '0', { timeout: 20_000 });
+    expect((await names()).filter((x) => !drawn.includes(x!)), 'and draws no block nobody added').toEqual([]);
+  });
+
   test('[UC-SERVICE-BUILD] happy: Build a service starts a new service from a golden path and publishes it', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     const c = counter();
