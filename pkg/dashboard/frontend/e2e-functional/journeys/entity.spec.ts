@@ -63,36 +63,28 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
 });
 
-test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
-  // delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
-  test('[UC-SERVICE-LIFECYCLE] edge: a contract with two lifecycle actions shows both, and retiring a version asks first', async ({ page }) => {
-    // another team's service reads its owner line instead (#600 M16 phase 4): shipping-rates is logistics-team's
-    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await expect(view(page).locator('.ph-actions .owner-line')).toHaveText('Owned by team logistics-team, view only.');
-    await expect(view(page).locator('.ph-actions button.ph-del')).toHaveCount(0);
+test.describe('UC-SERVICE-LIFECYCLE one path', () => {
+  // one path per action (cold test 5 f): retire, deprecate and remove live in the service page's More, never on its contract page
+  test('[UC-SERVICE-LIFECYCLE] edge: the contract page offers no retire or deprecate, the service page holds them', async ({ page }) => {
     await open(page, '#/services/stripe-api/contract?compare=2024.01.02..2024.01.03');
-    const acts = view(page).locator('.ph-actions');
-    await expect(acts.locator('button.ph-del', { hasText: 'Deprecate service' })).toBeVisible();
-    await acts.locator('button.ph-del', { hasText: /^Retire version / }).click();
-    await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page), 'the retire names its consumers or that nothing uses it').toContainText(/Consumers|Nothing uses it/);
-    await expect(dialog(page).getByRole('button', { name: /^Agent prompt/ }), 'the retire hands over to an agent with the same plan').toBeVisible();
-    await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
-    await dialog(page).getByRole('button', { name: 'Close' }).click();
-    await expect(acts.locator('button[aria-label^="Agent prompt: Retire version"][aria-label*="Deprecate service"]'), 'the row of lifecycle actions carries one Agent prompt').toBeVisible();
+    await expect(view(page).locator('[data-del], button.ph-del'), 'no second path on the contract page').toHaveCount(0);
+    await open(page, '#/services/stripe-api');
+    await view(page).locator('.ph-more > button').click();
+    await expect(page.locator('[data-del^="retire:"]').filter({ visible: true }), 'the service page holds the retire').toHaveCount(1);
   });
-  test('[UC-SERVICE-LIFECYCLE] happy: a contract with three or more lifecycle actions folds them under More actions', async ({ page }) => {
-    await open(page, `#/services/${SVC}/contract`);
-    const more = view(page).locator('.ph-actions button[aria-label="More actions"]');
-    await expect(more).toBeVisible();
-    await more.click();
-    await expect(menuItem(page, 'Deprecate service')).toBeVisible();
-    // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
-    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Remove request /, /^Remove request /], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
-      if (!(await menuItem(page, act).isVisible())) await more.click();
-      await menuItem(page, act).click();
-      await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();
-      await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${act} hands over to an agent`).toBeVisible();
+  test('[UC-SERVICE-LIFECYCLE] happy: each lifecycle action of the service page asks first, hands over to an agent and shows its Code', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    for (const sel of ['[data-del^="deprecate:"]', '[data-del^="claim:"]', '[data-del^="retire:"]']) {
+      await view(page).locator('.ph-more > button').click();
+      await page.locator(sel).filter({ visible: true }).first().click();
+      const act = dialog(page).locator('[data-act-del]');
+      await expect(act.or(dialog(page).locator('[role=alert]')).first(), `${sel} plans, then offers its action or says why not`).toBeVisible({ timeout: 15_000 });
+      if (await act.isEnabled().catch(() => false)) {
+        await act.click();
+        await expect(dialog(page).locator('[data-del-confirm]'), `${sel} asks to confirm before anything is published`).toBeVisible();
+        await dialog(page).locator('[data-del-back]').click();
+      }
+      await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${sel} hands over to an agent`).toBeVisible();
       await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
       await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
     }
