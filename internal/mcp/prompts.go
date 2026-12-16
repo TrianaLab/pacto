@@ -279,12 +279,12 @@ const (
 	notDeclared = "the contract does not already use the offering"
 	published   = "the revision that uses the offering is published"
 	// running is the one stopping rule block.RuleDeliver states: past the draft only when the person asked for it
-	running = published + " and the person asked for a running change"
-	noCheckout  = "you hold no checkout of the service"
-	checkout    = "you hold a checkout of the service"
-	afterEdit   = "after pacto_edit on a local folder"
-	tryFirst    = "you hold no checkout and the person wants to try the change before it publishes"
-	needParams  = "you need an offering's parameters, enums or defaults"
+	running    = published + " and the person asked for a running change"
+	noCheckout = "you hold no checkout of the service"
+	checkout   = "you hold a checkout of the service"
+	afterEdit  = "after pacto_edit on a local folder"
+	tryFirst   = "you hold no checkout and the person wants to try the change before it publishes"
+	needParams = "you need an offering's parameters, enums or defaults"
 )
 
 // tunableOnly is what every edit step of pacto_create_infrastructure sets.
