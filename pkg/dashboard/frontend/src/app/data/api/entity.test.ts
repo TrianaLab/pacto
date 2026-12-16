@@ -559,7 +559,12 @@ describe('the frame on every entity page', () => {
     // Overview: To do, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
     expect(heads().slice(0, 4)).toEqual(['To do', 'Uses 3 Add resource', 'Data Add data', 'Is called by 1']);
-    expect(document.querySelector('[data-svc-change]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
+    // r4 M18: the callers and the link to the drawing never sit side by side in one line
+    expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
+    expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
+    // r5 M4: Change switches this page into its edit mode: a button, like More and Code beside it
+    expect(document.querySelector('[data-svc-change]')?.tagName).toBe('BUTTON');
+    expect(document.querySelector('[data-svc-change]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1');
     expect(document.querySelector('[data-svc-addres]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
     expect(document.querySelector('[data-svc-data-add]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&find=database');
     expect(document.body.textContent, 'one Change at the top, no second entry point under the drawing').not.toContain('Edit what payments-service uses');
@@ -574,7 +579,8 @@ describe('the frame on every entity page', () => {
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
     expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent).toBe('Try in a temporary environment');
-    expect(document.querySelector('[data-svc-try]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&try=1');
+    expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
+    expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
     // History: the Audit log about it

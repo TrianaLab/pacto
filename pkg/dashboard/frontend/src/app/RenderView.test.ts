@@ -55,6 +55,17 @@ describe('RenderView', () => {
     expect(document.querySelector('h1.probe')?.textContent).toBe('1');
   });
 
+  it('r4 M1: while the browser demo starts its engine, the skeleton says so, never only that it reads', async () => {
+    const w = window as unknown as { __pactoReady?: Promise<void>; __pactoServe?: unknown };
+    w.__pactoReady = new Promise(() => {}); delete w.__pactoServe;
+    try {
+      AREAS[''] = one(() => new Promise<Record<string, unknown>>(() => {}));
+      app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
+      await settle();
+      expect(document.querySelector('.home-skel [role=status]')?.textContent).toMatch(/^Starting Pacto in your browser/);
+    } finally { delete w.__pactoReady; }
+  });
+
   it('says it is loading while any other page reads, never a blank page (cold test 3, M21)', async () => {
     let done!: () => void;
     AREAS.metrics = one(() => new Promise<Record<string, unknown>>((r) => (done = () => r({ n: 1 }))));

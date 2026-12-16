@@ -241,6 +241,8 @@ body.fs .graph { block-size: calc(100dvh - 230px); }
 .card > h3 { margin: 0 0 var(--sp-2); font: 600 var(--text-base)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .sec { display: flex; flex-direction: column; gap: var(--sp-3); }
 .sec > h2 { margin: var(--sp-3) 0 0; }
+/* a section's flex gap spaces its children: a paragraph's own margins would double it (r4 M18: Is called by) */
+.sec > p { margin-block: 0; }
 .sec > .sub { margin: -6px 0 0; color: var(--c-text-3); font-size: var(--text-sm); max-inline-size: 80ch; }
 .grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(32ch, 100%), 1fr)); }
 .grid.g2 { grid-template-columns: repeat(auto-fit, minmax(min(44ch, 100%), 1fr)); }
