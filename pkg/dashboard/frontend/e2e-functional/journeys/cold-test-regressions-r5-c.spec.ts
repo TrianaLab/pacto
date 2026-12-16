@@ -86,4 +86,64 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(row.locator('.stw')).toContainText(tone === 'warn' ? 'Warning' : 'Problem');
     await expect(row.locator('.stw')).not.toContainText(tone === 'warn' ? 'Problem' : 'Warning');
   });
+  // ── phase 2: forms and panel wording ──
+  test('[UC-SERVICE-BUILD] edge: r5 C16 r4 C17: a field naming another block picks from the blocks that exist, and no placeholder says "a value"', async ({ page }) => {
+    await open(page, build(FEE)); await expect(named(page, 'postgresql')).toBeVisible({ timeout: 30_000 });
+    await named(page, 'postgresql').click();
+    const side = view(page).locator('.cb-side');
+    await expect(side.locator('select[name="p.backup"]'), 'Backup is a choice of the backups that exist').toHaveCount(1);
+    await expect(side.locator('input[name="p.backup"], input[name="p.backupBucket"]'), 'never free text that names nothing').toHaveCount(0);
+    await expect(side.locator('input[placeholder="a value"]')).toHaveCount(0);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 C17: an existing block shows its missing required value as it opens, first, and an edit reads changed', async ({ page }) => {
+    await open(page, build(FEE)); await expect(named(page, 'postgresql')).toBeVisible({ timeout: 30_000 });
+    await named(page, 'postgresql').click();
+    await expect(view(page).locator('[data-cb-missing]'), 'said before any edit').toContainText('Fill in class');
+    await expect(view(page).locator('[data-cb-missing]')).toBeInViewport();
+    const first = view(page).locator('.cb-side fieldset[data-schemaform] > .sf-f').first();
+    await expect(first.locator('[name]'), 'the required field comes first').toHaveAttribute('name', 'p.class');
+    // the native select is drawn as the app's own combobox right after it
+    await expect(first.locator('select[name="p.class"] + .dd [role="combobox"]')).toBeInViewport();
+    await view(page).locator('.cb-side select[name="p.class"]').selectOption('medium', { force: true });
+    await expect(named(page, 'postgresql'), 'an edited existing block reads changed').toContainText('changed');
+    await expect(named(page, 'postgresql')).not.toContainText('not published');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 M15 r4 C17: choices follow the help text, the error clears as the field validates and optional settings fold', async ({ page }) => {
+    await open(page, build(FEE)); await expect(named(page, 'postgresql')).toBeVisible({ timeout: 30_000 });
+    await named(page, 'postgresql').click();
+    const cls = view(page).locator('.cb-side select[name="p.class"]');
+    await expect.poll(() => cls.evaluate((s: HTMLSelectElement) => [...s.options].map((o) => o.value).filter(Boolean))).toEqual(['small', 'medium', 'large']);
+    await expect(cls, 'a required value it lacks is marked as it opens').toHaveAttribute('aria-invalid', 'true', { timeout: 10_000 });
+    await cls.selectOption('small', { force: true });
+    await expect(cls, 'the red border clears as soon as it holds a value').not.toHaveAttribute('aria-invalid', 'true');
+    await expect(view(page).locator('.cb-side [data-sf-more] [name="p.storageGi"]'), 'optional settings fold away').toHaveCount(1);
+    await expect(view(page).locator('.cb-side [data-sf-more]')).not.toHaveAttribute('open', '');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 C5 M1 r4 C17: a backup on a database takes the method the database recommends, and says what it goes on with or', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await pal(page, 'backup');
+    await expect(view(page).locator('[data-cb-attaches]')).toContainText(/(bucket or postgresql|postgresql or bucket)\./);
+    await view(page).locator('[data-cb-remove]').click();
+    await pal(page, 'postgresql');
+    await named(page, 'postgresql').click();
+    await view(page).locator('[data-cb-addbackup]').click();
+    const m = view(page).locator('.cb-side select[name="p.method"]');
+    await expect(m).toHaveValue('databaseNative');
+    await expect(m.locator('option[value="databaseNative"]')).toHaveText(/recommended/);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: r5 M7 r4 C4: the panel shows no raw keys, a plain heading and each variable the app gets with an example', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await pal(page, 'cache');
+    await named(page, 'cache').click();
+    await expect(view(page).locator('.cb-side fieldset[data-schemaform]')).toBeVisible();
+    await expect(view(page).locator('.cb-side'), 'no raw key beside a label').not.toContainText(/evictionPolicy|memoryMiB/);
+    await view(page).locator('[data-cb-back]').click();
+    await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
+    await expect(view(page).locator('.cb-side h2')).not.toContainText(/Connection (uses|calls)/);
+    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('such as', { timeout: 15_000 });
+  });
 });
