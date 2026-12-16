@@ -691,7 +691,7 @@ func TestProvisionedComposed(t *testing.T) {
 	if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseDeleting, Composed: ok}); err != nil {
 		t.Errorf("composed %v refused: %v", ok, err)
 	}
-	for _, c := range []string{"secret/x/y", "Secret", "Secret/Orders", "1Secret/x", "Secret.Apps/x", "Secret/" + strings.Repeat("a", 254)} {
+	for _, c := range []string{"secret/x/y", "Secret", "Secret/Orders", "1Secret/x", "Secret.Apps/x", "Secret/" + strings.Repeat("a", 254), strings.Repeat("A", 64) + "/x", "Secret." + strings.Repeat("a", 254) + "/x"} {
 		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Composed: []string{c}}) == nil {
 			t.Errorf("composed %q accepted", c)
 		}
