@@ -266,11 +266,14 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = []): ChangeIt
     // the edges of a service this publish creates run right after it, in the same change set
     const after = [e.from, e.kind === 'attach' ? ownerOf(c, e.from) : ''].map((i) => node(c, i ?? '')).find((n) => n && isNew(n));
     const tail = after ? `, right after ${after.name} is created` : '';
-    if (e.kind === 'claim') return `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
+    // a new block is its own step (Add ...): its connection says only that the service uses it (cold test 5, C14)
+    if (e.kind === 'claim') return t?.kind === 'offering' && !t.pub && !attachable0(c, e.to) ? `${a} uses ${b}${where}${tail}` : `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
     if (e.kind === 'route') return `${a} is reached through ${b} on its ${e.port} interface${tail}`;
     if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
     return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
   };
+  // each new block placed here is one step and its connection another, so undoing the connection leaves the block listed
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && ownerOf(c, x.id) && !attachable0(c, x.id))) out.push({ text: `Add ${what(n)}` });
   for (const e of draft) {
     // the claim an attachment brings is said with it
     if (e.kind === 'claim' && attachable0(c, e.to)) continue;

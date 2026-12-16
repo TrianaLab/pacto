@@ -3,7 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
@@ -74,6 +74,17 @@
   let navOpen = $state(false);
   // the User menu: who you are, Switch person, Theme, Pacto mode, Connect an agent, Glossary and Sign out
   let menuOpen = $state(false);
+  // the toast's band in the top bar, between the search and the menu on the right; below the bar where it has no room
+  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false);
+  $effect(() => {
+    const t = topEl; if (!t) return;
+    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
+    const ro = new ResizeObserver(fit); ro.observe(t); for (const x of t.children) ro.observe(x); fit();
+    return () => ro.disconnect();
+  });
+  const toastOn = $derived(toastLive() || !!ui.act);
+  // a toast closes as soon as what it is about changes
+  $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
   // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
   const people = () => (window as unknown as { __pactoPeople?: [string, string, string][] }).__pactoPeople ?? [];
   const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
@@ -215,7 +226,7 @@
 
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
-<header class="topbar">
+<header class="topbar" bind:this={topEl}>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
@@ -274,5 +285,5 @@
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>
+<div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

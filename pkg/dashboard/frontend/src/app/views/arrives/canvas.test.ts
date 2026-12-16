@@ -176,7 +176,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), b = svc(c, 'b'), db = offering(c, 'db', 'postgresql');
     const e = edge(connect(c, a.id, b.id, PAIRS));
     edge(connect(c, a.id, db.id, PAIRS));
-    expect(sentencesOf(c)).toEqual(['a calls b and restarts when you publish', 'a gets a postgresql database named db']);
+    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db', 'a calls b and restarts when you publish', 'a uses db']);
     removeEdge(c, e.id);
     removeNode(c, a.id);
     expect(c.edges).toEqual([]);
@@ -342,12 +342,16 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
     const items = changeItemsOf(c, ['test', 'prod']);
-    expect(items.map((i) => i.text)).toEqual(['a gets a postgresql database named db in test and prod', 'db gets a certificate named tls']);
-    expect(items[1].parts).toEqual(['a holds tls in its contract', 'tls goes on db']);
-    expect(sentencesOf(c)).toEqual(['a gets a postgresql database named db', 'db gets a certificate named tls']);
+    // C14 (cold test 5): the new block and its connection are two steps; the attachment and the claim it brings are one
+    expect(items.map((i) => i.text)).toEqual(['Add a postgresql database named db', 'a uses db in test and prod', 'db gets a certificate named tls']);
+    expect(items[2].parts).toEqual(['a holds tls in its contract', 'tls goes on db']);
+    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db', 'a uses db', 'db gets a certificate named tls']);
     // C2: the name is said once when it is the offering's own
     const c2 = empty(), s2 = svc(c2, 'payments-webhooks'), pg = offering(c2, 'postgresql');
     edge(connect(c2, s2.id, pg.id, PAIRS));
+    expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['Add a postgresql database', 'payments-webhooks uses postgresql in test and prod']);
+    // a block already published that a service starts using is one step
+    pg.pub = true;
     expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['payments-webhooks gets a postgresql database in test and prod']);
   });
 

@@ -380,7 +380,7 @@
     return !!hit && (hit === el || el.contains(hit));
   }
   // A note of the dashboard (its toast, a to-do that joined Home, say) never covers what the story points at: while it
-  // would, it stands at the top of the window instead of above the coach's strip, until it goes or the target changes.
+  // would, it stands under the top bars instead of in them, until it goes or the target changes.
   let toastFor: Element | null = null;
   function clearToast(el: Element | null) {
     const t = document.getElementById('toast'), h = document.documentElement;
@@ -566,10 +566,8 @@
   }
   /* The coach's room at the foot of the dashboard's page (--story-dock, set above). */
   :global(#main::after) { content: ''; display: block; block-size: var(--story-dock, 0); }
-  /* The dashboard's own receipts stand above the coach's strip, never over its Next. */
-  :global(html[data-story] #toast) { inset-block-end: calc(var(--story-dock, 0px) + 16px); }
-  /* ...unless it would cover what the story points at (clearToast): then it stands under the top bars. */
-  :global(html[data-story][data-toast-up] #toast) { inset-block-end: auto; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + 8px); }
+  /* The dashboard's toast stands in its top bar; where it would cover what the story points at (clearToast), under it. */
+  :global(html[data-story][data-toast-up] #toast) { inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + 8px); }
   /* A finger gets 44px targets in the story's chrome too, as the dashboard gives its own. */
   @media (pointer: coarse) {
     :global(#pacto-story-root :is(button, a[href])) { min-block-size: 44px; min-inline-size: 44px; }

@@ -8,6 +8,7 @@
   // gesture is a draft of the block changes the other Build editors plan: Review and publish publishes them as one change
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { publishSigned } from '../../data/freshSignIn.ts';
+  import { toast } from '../../ui.svelte.ts';
   import { untrack } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -206,8 +207,9 @@
   // leaving the page asks first while the draft holds a change not published (cold test 5 B1), and only then
   const leaving = (e: BeforeUnloadEvent) => { if (sentences.length) e.preventDefault(); };
   const blocked = $derived(blockedOf(c, offs));
-  // the publish button names what it adds when the change is one offering for the service
-  const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); return items.length === 1 && cl.length === 1 ? `${node(c, cl[0].to)?.offering} for ${scope}` : ''; });
+  // the publish button names what it adds when the change is one offering for the service (a new one is two items: Add
+  // it, then the service uses it)
+  const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); const t = cl.length === 1 ? node(c, cl[0].to) : undefined; return t && items.length === (t.pub ? 1 : 2) ? `${t.offering} for ${scope}` : ''; });
   const left = $derived(changesOf(c, offs, refs).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
@@ -398,25 +400,20 @@
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
     if (!quiet) { sel = r.id; selE(); }
-    flashAt(r.kind === 'attach' ? r.from : r.to, `Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}`);
+    // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
+    const mark = undo.length;
+    toast(`Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}`, { ms: 6000, about: () => c.edges.some((e) => e.id === r.id), act: quiet ? ['Undo connect', () => undoConnect(r.id, mark)] : undefined });
     if (r.kind === 'attach' && r.to === 'env') availOnEnv(node(c, r.from)?.offering ?? '');
     // where both sides run, checked now and not only at review (cold test 4, B2)
     const t = node(c, r.to), self = scope;
     if ((r.kind === 'route' || r.kind === 'dep') && t?.kind === 'service' && runsIn.length) void loadIso(t.name).then((m) => { const envs = m?.stages ?? []; if (r.kind === 'route') gwFacts[t.name] = { owner: m?.team ?? '', envs }; const w = scope === self ? connectWarn({ name: t.name, envs }, { name: self, envs: runsIn }) : ''; if (w && !msg.includes(w)) say(`${msg} ${w}`); });
   }
-  // C11 (cold test 3): a new connection is said next to the block it reaches, on the drawing, for a few seconds (the
-  // status line under the drawing keeps the longer words)
-  let flash = $state<{ text: string; x: number; y: number } | null>(null), flashT: ReturnType<typeof setTimeout> | undefined;
-  let stageEl = $state<HTMLElement>();
-  function flashAt(id: string, text: string) {
-    clearTimeout(flashT);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const g = stageEl?.querySelector(`.iso-n[data-key="${CSS.escape(id)}"]`), st = stageEl?.getBoundingClientRect();
-      if (!g || !st) return;
-      const b = g.getBoundingClientRect();
-      flash = { text, x: Math.max(8, Math.min(b.left + b.width / 2 - st.left, st.width - 8)), y: Math.max(8, b.bottom - st.top + 6) };
-      flashT = setTimeout(() => (flash = null), 6000);
-    }));
+  // Undo connect (cold test 5, C14): removes only the connection the builder made, the block stays; while it is the last
+  // step it is that step undone, so the next Undo removes the block
+  function undoConnect(id: string, mark: number) {
+    if (!c.edges.some((e) => e.id === id)) return;
+    if (undo.length === mark) back(); else edit(() => removeEdge(c, id));
+    say('Disconnected. The block stays: select Undo to remove it too, or drag its ring onto what should use it.');
   }
   // cold test 3 C4: an attachable that names an issuer gets one picked for what it goes on (internal inside the cluster)
   const issuersOf = (o?: Off) => { const t = o?.tune.find((x) => x.k === 'issuer'); return [...new Set(t?.vals ?? (t?.p?.allowed ?? []).flatMap((a) => a.values))]; };
@@ -817,9 +814,8 @@
       <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="cb-stage" bind:this={stageEl} bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
+    <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
       <IsoStage {build} label={scope ? `${scope} in ${env}` : `Build a service in ${env}`} cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} ctrlZoom />
-      {#if flash}<p class="cb-flash" role="status" data-cb-flash style="left: {flash.x}px; top: {flash.y}px">{flash.text}</p>{/if}
     </div>
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
