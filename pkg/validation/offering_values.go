@@ -221,7 +221,7 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 			return
 		}
 		_, isString := v.(string)
-		byName := isString && schemax.SensitiveKey(at[len(at)-1])
+		byName := isString && sensitiveName(c.doc, at)
 		if v == nil || !writeOnlyAt(c.doc, at) && !byName {
 			return // a null removes a value; a number or a flag is no credential by its name (maxContextTokens)
 		}
@@ -231,6 +231,19 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 	}
 	walk(nil, set)
 	return refused
+}
+
+// sensitiveName reports whether the key at path at reads sensitive
+// (schemax.SensitiveKey) on a field that can hold a credential: one the
+// schema types as a number or a boolean holds none, whatever its name or
+// the value written there (a model's maxContextTokens set to a string is
+// a wrong type, never a credential).
+func sensitiveName(doc map[string]any, at []string) bool {
+	switch schemax.NodeAt(doc, at)["type"] {
+	case "integer", "number", "boolean":
+		return false
+	}
+	return schemax.SensitiveKey(at[len(at)-1])
 }
 
 // refuse adds the refusal for a parameter violation at path.
