@@ -7,13 +7,13 @@
 pactoVersion: "2.6"
 service:
   name: observability
-  version: 2.0.0
+  version: 2.1.0
   offering: observability
   summary: An OTLP endpoint and auto-instrumentation per service through the OpenTelemetry Operator
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0
 workload: service
 state:
   type: stateless

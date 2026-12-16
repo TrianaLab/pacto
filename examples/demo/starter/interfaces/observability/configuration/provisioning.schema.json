@@ -4,7 +4,6 @@
   "description": "The common core of telemetry for one service, exported to one backend: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["endpoint"],
   "properties": {
     "exporter": {
       "type": "string",
@@ -15,10 +14,42 @@
     },
     "endpoint": {
       "type": "string",
-      "description": "The backend's HTTPS endpoint.",
+      "description": "The backend's HTTPS endpoint. With backend set, Pacto fills it from that stack's endpoints.otlp in its signed provisioning report.",
       "pattern": "^https://[^\\s]+$",
       "maxLength": 512,
       "x-pacto-tier": "contract"
+    },
+    "backend": {
+      "type": "string",
+      "description": "The stack this service sends to: another service of the registry that serves otlp, as <service>, <service>/<configuration> or either with @<environment> (a bare value means this service's own environment). Pacto fills endpoint from the stack's endpoints.otlp and asks a person while there is none. The stack's owner admits this service in its allow list. Leave endpoint unset with it.",
+      "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)?(@[a-z0-9-]+)?$",
+      "maxLength": 191,
+      "x-pacto-service": "otlp",
+      "x-pacto-fills": {"endpoint": "endpoints.otlp"},
+      "x-pacto-tier": "contract"
+    },
+    "auth": {
+      "type": "object",
+      "x-pacto-tier": "contract",
+      "description": "How the exporter proves who it is. workloadIdentity sends the token of a ServiceAccount Pacto names, so no secret is copied; header sends the Secret headersRef names.",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description": "workloadIdentity (a projected ServiceAccount token whose audience is the endpoint's host) or header (headersRef).",
+          "enum": ["workloadIdentity", "header"],
+          "default": "header",
+          "x-pacto-tier": "contract"
+        },
+        "serviceAccount": {
+          "type": "string",
+          "description": "The ServiceAccount the exporter's token belongs to. Pacto writes it with workloadIdentity: the stack trusts that name from its allow list.",
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+          "maxLength": 63,
+          "default": "",
+          "x-pacto-tier": "contract"
+        }
+      }
     },
     "headersRef": {
       "type": "string",
@@ -39,5 +70,18 @@
     "extensions": {
       "type": "object"
     }
+  },
+  "if": {
+    "required": ["backend"]
+  },
+  "then": {
+    "not": {
+      "required": ["endpoint"]
+    },
+    "x-pacto-refusal": "ParameterOutOfRange",
+    "description": "set endpoint or backend, not both: the backend fills endpoint from its signed report"
+  },
+  "else": {
+    "required": ["endpoint"]
   }
 }

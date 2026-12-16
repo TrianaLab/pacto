@@ -34,9 +34,29 @@ spec:
                   default: "otlp"
                 endpoint:
                   type: "string"
-                  description: "The backend's HTTPS endpoint."
+                  description: "The backend's HTTPS endpoint, which Pacto fills from the backend's signed report when backend is set."
                   pattern: "^https://[^\\s]+$"
                   maxLength: 512
+                backend:
+                  type: string
+                  description: The stack service Pacto filled endpoint from, as <service>, <service>/<configuration> or either with @<environment>.
+                  pattern: "^[a-z0-9-]+(/[a-z0-9-]+)?(@[a-z0-9-]+)?$"
+                  maxLength: 191
+                auth:
+                  type: object
+                  description: How the exporter proves who it is.
+                  properties:
+                    mode:
+                      type: string
+                      description: workloadIdentity (a projected ServiceAccount token whose audience is the endpoint's host) or header (headersRef).
+                      enum: ["workloadIdentity", "header"]
+                      default: "header"
+                    serviceAccount:
+                      type: string
+                      description: The ServiceAccount the exporter's token belongs to, written by Pacto.
+                      pattern: "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+                      maxLength: 63
+                      default: ""
                 headersRef:
                   type: "string"
                   description: "A Secret in the namespace whose key authorization the exporter sends; empty sends none."

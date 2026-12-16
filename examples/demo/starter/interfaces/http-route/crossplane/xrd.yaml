@@ -70,7 +70,7 @@ spec:
                 rewrite:
                   type: string
                   description: The prefix the matched path prefix is replaced with before the request reaches the service.
-                  pattern: "^/[-a-zA-Z0-9._~/]*$"
+                  pattern: "^(/[-a-zA-Z0-9._~/]*)?$"
                   maxLength: 256
                 timeoutSeconds:
                   type: integer
@@ -80,9 +80,9 @@ spec:
                   default: 30
                 gateway:
                   type: string
-                  description: The gateway service the route attaches to; unset, the route runs a Gateway of its own.
-                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
-                  maxLength: 63
+                  description: The gateway service the route attaches to, as <service>, <service>/<configuration> or either with @<environment>; unset, the route runs a Gateway of its own.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?(@[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$"
+                  maxLength: 191
                 interface:
                   type: string
                   description: The service's interface the route sends requests to; Pacto sets port from it.
@@ -94,6 +94,26 @@ spec:
                   minimum: 1
                   maximum: 65535
                   default: 8080
+                backend:
+                  type: object
+                  description: Where a route that is part of another configuration sends requests; Pacto sets it, and the route selects the Kubernetes Service labelled with this claim and served name.
+                  required: [claim, serves, port]
+                  properties:
+                    claim:
+                      type: string
+                      description: The resource name of the configuration the route is part of.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                    serves:
+                      type: string
+                      description: The name that configuration serves through this route.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                    port:
+                      type: integer
+                      description: The port of the Kubernetes Service the served name listens on.
+                      minimum: 1
+                      maximum: 65535
                 extensions:
                   type: object
                   description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
