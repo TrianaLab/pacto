@@ -38,7 +38,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // cold test 3 C2: the picker scopes what the drawing shows, and one sentence beside it says where a change lands
     await expect(view(page).locator('.cb-envp')).toContainText('Show what runs in');
     await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('A change you publish reaches test and prod.');
-    await expect(view(page).locator('.cb-head h1')).not.toContainText(' in ');
+    await expect(view(page).locator('.cb-head h1')).not.toHaveText(/ in /);
     const [from, to] = await publishOffering(page, 'postgresql');
     expect(from && to, 'the review names the version it goes from and to').toBeTruthy();
 

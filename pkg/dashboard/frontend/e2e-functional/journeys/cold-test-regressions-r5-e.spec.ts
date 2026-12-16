@@ -18,8 +18,8 @@ const go = async (page: Page, hash: string) => { await page.evaluate((h) => { lo
 async function publishedService(page: Page, name: string) {
   await open(page, '#/build/service?env=test');
   await view(page).locator('[data-cb-start="scratch"]').click();
-  await view(page).locator('[data-cb-name-input]').fill(name); await view(page).locator('[data-cb-name-input]').press('Tab');
-  await view(page).locator('[data-cb-owner]').fill('payments'); await view(page).locator('[data-cb-owner]').press('Tab');
+  await view(page).locator('[name="svc.name"]').fill(name); await view(page).locator('[name="svc.name"]').press('Tab');
+  await view(page).locator('[name="svc.owner"]').fill('payments'); await view(page).locator('[name="svc.owner"]').press('Tab');
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -242,5 +242,95 @@ test.describe('cold test round 5, lane F', () => {
     await expect(view(page).locator('.stn').filter({ hasText: 'test' }).locator('.g')).toHaveText('✓');
     await view(page).locator('[data-dec-next]').click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to prod`, { timeout: 20_000 });
+  });
+
+  test('r5 C12: a published service\'s owner, domain and interfaces are fields of its details panel, planned like any other change', async ({ page }) => {
+    await open(page, '#/services/payments-webhooks?edit=1&env=test');
+    const me = view(page).locator('.cb-room .iso-n[data-name="payments-webhooks"]').last();
+    await expect(me).toBeVisible({ timeout: 30_000 });
+    await me.click();
+    const side = view(page).locator('.cb-side');
+    await expect(side, 'no "no fields here"').not.toContainText('no fields here');
+    await expect(side.locator('[data-schemaform]'), 'the shared form').toBeVisible();
+    await expect(side.locator('[data-sf-help="owner"]'), 'with its field help').toBeVisible();
+    await expect(side.locator('[name="svc.owner"]')).toHaveValue('payments');
+    await expect(side.locator('[name="svc.name"]'), 'a published name is its registry address').toHaveCount(0);
+    await side.locator('[name="svc.domain"]').fill('e2e-finance'); await side.locator('[name="svc.domain"]').press('Tab');
+    await expect(side.locator('[aria-label="Interface name"]').first()).toBeVisible();
+    await view(page).locator('[data-cb-back]').click();
+    await expect(view(page).locator('[data-cb-changes]')).toContainText('payments-webhooks is in the domain e2e-finance');
+    await view(page).locator('[data-cf-review]').click();
+    await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned through the same review').toBeVisible({ timeout: 20_000 });
+  });
+
+  test('r5 C12: From scratch starts in its team\'s domain, its protocol reads in full, and Open <service> after publishing opens its page', async ({ page }) => {
+    const name = `e2e-own-${Date.now().toString(36)}`;
+    await open(page, '#/build/service?env=test');
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    const side = view(page).locator('.cb-side');
+    await expect(side.locator('[name="svc.domain"]'), 'the domain comes from the owning team').not.toHaveValue('');
+    // the shared dropdown drawn for the select shows the protocol whole (it read "HT…")
+    const proto = side.locator('select[aria-label="Protocol"] + .dd .dd-v').first();
+    await expect(proto).toHaveText('HTTP');
+    expect(await proto.evaluate((el) => el.scrollWidth - el.clientWidth), 'the protocol sizes to its text').toBeLessThanOrEqual(0);
+    await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cf-home]').click();
+    await expect(page, 'its page, not the builder again').toHaveURL(new RegExp(`#/services/${name}$`));
+  });
+
+  test('r4 C15: Create a service and Build > Build a service open the same chooser, From scratch included', async ({ page }) => {
+    await open(page, '#/build');
+    await view(page).locator('[data-createm]').click();
+    await page.getByRole('menuitem', { name: /Create a service/ }).click();
+    await expect(page).toHaveURL(/#\/build\/service$/);
+    await expect(view(page).locator('h2').filter({ hasText: 'Which service?' })).toBeVisible();
+    await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
+    await expect(view(page).locator('[data-cb-start="golden-path"]').first()).toBeVisible();
+    await open(page, '#/build');
+    await view(page).locator('[data-bk-job="service"]').click();
+    await expect(page).toHaveURL(/#\/build\/service$/);
+    await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
+  });
+
+  test('r4 C16: the service picker keeps a single partial match when focus leaves it', async ({ page }) => {
+    await open(page, '#/build/service?env=test');
+    const pick = view(page).locator('[data-cb-pick]');
+    await pick.fill('chargebacks'); await pick.press('Tab');
+    await expect(page).toHaveURL(/#\/services\/chargebacks-service\?edit=1/, { timeout: 15_000 });
+    await expect(view(page).locator('h1')).toHaveText('Editing chargebacks-service');
+  });
+
+  test('r5 M13: the empty Build a service header says what to do first', async ({ page }) => {
+    await open(page, '#/build/service?env=test');
+    await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('Pick a service, or start a new one, to see what runs there.');
+  });
+
+  test('r5 M14: the editor has one title, one exit and one highlighted section from either door, and leaving with changes not published asks first', async ({ page }) => {
+    await open(page, '#/build/service/payments-webhooks');
+    await expect(page, 'Build opens the service page in Edit').toHaveURL(/#\/services\/payments-webhooks\?edit=1/);
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-webhooks');
+    const env = await view(page).locator('[data-cb-envsel]').inputValue();
+    await expect(view(page).locator('[data-cb-done]')).toHaveCount(1);
+    await expect(page.locator('.side [data-route="home"]')).toHaveAttribute('aria-current', /.+/);
+    await expect(page.locator('.side [data-route="build"]')).not.toHaveAttribute('aria-current', /.+/);
+    await open(page, '#/services/payments-webhooks?edit=1');
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-webhooks');
+    await expect(view(page).locator('[data-cb-envsel]'), 'the same environment from both doors').toHaveValue(env);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('postgresql');
+    await view(page).locator('[data-cb-pal="off:postgresql"]').click();
+    await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
+    await page.locator('.side a[href="#/delivery"]').click();
+    await expect(page.locator('[data-leave-why]')).toContainText('not published');
+    await page.locator('[data-leave-stay]').click();
+    await expect(page).toHaveURL(/#\/services\/payments-webhooks\?edit=1/);
+    await page.locator('.side a[href="#/delivery"]').click();
+    await page.locator('[data-leave-go]').click();
+    await expect(page).toHaveURL(/#\/delivery/);
   });
 });

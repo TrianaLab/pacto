@@ -36,7 +36,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await c.click(view(page).locator(`[data-request="${OFFER}"]`));
     await expect(page, 'Request opens Build a service with the offering to add').toHaveURL(/#\/build\/service\?add=postgresql/);
     await view(page).locator('[data-cb-pick]').fill(NO_PG); // a name that names a service opens its builder as it is typed
-    await expect(page).toHaveURL(new RegExp(`#/build/service/${NO_PG}`));
+    await expect(page).toHaveURL(new RegExp(`#/services/${NO_PG}\\?edit=1`));
     await expect(view(page).locator(`.cb-room .iso-n[data-name^="${OFFER}"]`), 'the offering is added at once').toBeVisible({ timeout: 30_000 });
     // what the app receives opens on request from the connection listed under Your changes (cold test 2 M2)
     await c.click(view(page).locator(`[data-cb-conn="${NO_PG} uses ${OFFER}"]`));
