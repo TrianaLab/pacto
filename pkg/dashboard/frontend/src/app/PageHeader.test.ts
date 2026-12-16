@@ -1,0 +1,143 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
+import PageHeader from './PageHeader.svelte';
+import HeaderWithDel from './testdata/HeaderWithDel.svelte';
+import { gpDel } from './kit/del.ts';
+import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
+import { session } from '../lib/session.svelte.ts';
+
+const html = (s: string) => createRawSnippet(() => ({ render: () => s }));
+
+describe('PageHeader', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('draws every header the pages used to write inline: a lead, a version in the title, a tail after the as-of and a second action group', () => {
+    app = mount(PageHeader, { target: document.body, props: {
+      title: 'payments', asOf: '2026-12-08T10:00:00Z', hId: 'title', focusable: true,
+      lead: html('<span class="av">P</span>'), heading: html('<span class="ver2">2.0.0</span>'), tail: html('<span class="t"> · 3 of 4 sources</span>'),
+      actions: html('<a class="btn" href="#/x">X</a>'), actions2: html('<a class="btn" href="#/welcome">W</a>'),
+    } });
+    flushSync();
+    const ph = document.querySelector('.ph')!;
+    expect(ph.firstElementChild?.className).toBe('av');
+    const h = ph.querySelector('h1')!;
+    expect(h.id).toBe('title');
+    expect(h.getAttribute('tabindex')).toBe('-1');
+    expect(h.querySelector('.ver2')?.textContent).toBe('2.0.0');
+    expect(ph.querySelector('.asof .asoflbl')?.textContent).toMatch(/^as of /);
+    expect(ph.querySelector('.asof')?.lastElementChild?.className).toBe('t');
+    expect([...ph.querySelectorAll('.ph-actions')].map((g) => g.textContent)).toEqual(['X', 'W']);
+  });
+
+  it('leaves the title unfocusable and draws no empty action group by default', () => {
+    app = mount(PageHeader, { target: document.body, props: { title: 'Home' } });
+    flushSync();
+    expect(document.querySelector('h1')?.hasAttribute('tabindex')).toBe(false);
+    expect(document.querySelector('.ph-actions')).toBeNull();
+  });
+});
+
+describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; session.data = null; document.body.innerHTML = ''; });
+  const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
+
+  it('says the verdict and the owner line once; a DelMenu in the header keeps only its ask', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform' } });
+    flushSync();
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask for this change');
+    expect(document.querySelector('[data-del]')).toBeNull();
+  });
+
+  it('tells a person on the owner team they can change it, and an agent that a person publishes', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
+    flushSync();
+    expect(lines()).toEqual(['Owned by team platform. You can change it.']);
+    unmount(app);
+    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
+    flushSync();
+    expect(lines()).toEqual([AGENTS_PROPOSE]);
+  });
+
+  it('names both teams when two claim what the page shows, and never splices the fleet label into Owned by team', async () => {
+    const { nav } = await import('./ui.svelte.ts');
+    const was = nav.hash;
+    nav.hash = '#/offerings/postgresql';
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'postgresql', owner: 'platform', claims: ['data', 'platform'] } });
+      flushSync();
+      expect(lines()).toEqual(['Two teams say they own this offering: data and platform. Ask them to agree.']);
+      expect(document.body.textContent).not.toMatch(/Owned by team|owners claim it/);
+      expect(document.querySelector('[data-ask]')).toBeNull();
+    } finally { nav.hash = was; }
+  });
+
+  it('without an owner the DelMenu keeps its own line', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0') } });
+    flushSync();
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+  });
+});
+
+describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('orders the page actions, the primary button, Ask an agent and More, then draws the tabs under the header', () => {
+    app = mount(PageHeader, { target: document.body, props: {
+      title: 'payments-service', actions: html('<a class="btn" href="#/a">Own</a>'), primary: html('<a class="btn primary" href="#/p">Fix it</a>'),
+      ask: { goal: 'Fix payments-service', text: 'x' }, more: html('<div><button type="button" class="ovm-i" data-del="d">Retire</button></div>'),
+      tabs: { items: [['Overview', '#/o', null, 'o'], ['Changes', '#/c', 2, 'c']], cur: 'c' },
+    } });
+    flushSync();
+    const row = document.querySelector('.ph-actions')!;
+    expect([...row.children].map((e) => e.className.split(' ')[0])).toEqual(['btn', 'btn', 'ap', 'ovm']);
+    expect(row.querySelector('.ph-more summary')?.textContent).toBe('More');
+    expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
+    const tabs = document.querySelector('.ph + nav.tabs')!;
+    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
+  });
+});
+
+describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; session.data = null; document.body.innerHTML = ''; });
+  const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
+
+  it('lists the removals as the last rows of More, in red (data-del), never as a menu inside the menu', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
+    const rows = [...document.querySelectorAll('.ph-more .ovm-l > *')];
+    expect(rows.map((e) => e.textContent)).toEqual(['Open it', 'Retire golden path', 'Delete golden path']);
+    expect(rows.slice(1).every((e) => e.hasAttribute('data-del'))).toBe(true);
+    expect(document.querySelectorAll('.ph-more details')).toHaveLength(0);
+  });
+
+  it('shows a person without the right only the ask, never a removal', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    flushSync();
+    expect(document.querySelector('[data-del]')).toBeNull();
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask for this change');
+  });
+
+  it('draws no More when the removals are all it would hold and the person may not remove them', () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], 0, '1.2.0') } });
+    flushSync();
+    expect(document.querySelector('.ph-more')).toBeNull();
+    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(document.querySelector('[data-ask]')).not.toBeNull();
+  });
+});

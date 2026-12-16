@@ -149,8 +149,8 @@ service page and the graph's selected-service panel link to it with **What if
 it becomes unavailable?**. The answer draws one lane per effect, plus the
 sources it could not read, and the gate sits under the lanes that decide it.
 
-![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-light.png#only-light)
-![Change analysis event mode for redis becoming unavailable: 14 consumers break, 2 may degrade and the gate needs a person](assets/screenshots/dashboard-change-analysis-event-dark.png#only-dark)
+![Changes of redis in event mode, redis becoming unavailable: the consumers that break or may degrade](assets/screenshots/dashboard-change-analysis-event-light.png#only-light)
+![Changes of redis in event mode, redis becoming unavailable: the consumers that break or may degrade](assets/screenshots/dashboard-change-analysis-event-dark.png#only-dark)
 
 ## What's next
 

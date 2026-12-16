@@ -31,7 +31,10 @@ type TouchedObject struct {
 	Block       string   `json:"block,omitempty"`
 	Service     string   `json:"service,omitempty"`
 	Environment string   `json:"environment,omitempty"`
-	Legacy      bool     `json:"legacy,omitempty"`
+	// Cluster is the cluster the object lives on, by its id (the
+	// kube-system namespace UID), "" when the inventory could not read it.
+	Cluster string `json:"cluster,omitempty" doc:"The cluster the object lives on, by its id (the kube-system namespace UID); absent when the inventory could not read it"`
+	Legacy  bool   `json:"legacy,omitempty"`
 }
 
 // TouchedPage is one page of touched objects, the cursor of the next (""

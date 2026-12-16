@@ -1,0 +1,137 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/component": "dashboard",
+      "app.kubernetes.io/managed-by": "pacto",
+      "app.kubernetes.io/name": "pacto-dashboard"
+    }
+  },
+  "spec": {
+    "volumes": [
+      {
+        "name": "cache",
+        "emptyDir": {}
+      },
+      {
+        "name": "tmp",
+        "emptyDir": {
+          "sizeLimit": "256Mi"
+        }
+      },
+      {
+        "name": "oci-creds",
+        "secret": {
+          "secretName": "pacto-dashboard-oci-creds",
+          "items": [
+            {
+              "key": ".dockerconfigjson",
+              "path": "config.json"
+            }
+          ],
+          "optional": true
+        }
+      }
+    ],
+    "containers": [
+      {
+        "name": "dashboard",
+        "image": "img:v1",
+        "ports": [
+          {
+            "name": "http",
+            "containerPort": 3000,
+            "protocol": "TCP"
+          },
+          {
+            "name": "otlp-http",
+            "containerPort": 4318,
+            "protocol": "TCP"
+          }
+        ],
+        "env": [
+          {
+            "name": "PACTO_DASHBOARD_PORT",
+            "value": "3000"
+          },
+          {
+            "name": "PACTO_NO_UPDATE_CHECK",
+            "value": "1"
+          },
+          {
+            "name": "PACTO_DASHBOARD_OTLP_RECEIVER",
+            "value": "http://pacto-dashboard.ns:4318"
+          },
+          {
+            "name": "PACTO_INSECURE_REGISTRIES",
+            "value": "registry.local:5000"
+          }
+        ],
+        "resources": {
+          "limits": {
+            "memory": "512Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "128Mi"
+          }
+        },
+        "volumeMounts": [
+          {
+            "name": "cache",
+            "mountPath": "/home/pacto/.cache/pacto"
+          },
+          {
+            "name": "tmp",
+            "mountPath": "/tmp"
+          },
+          {
+            "name": "oci-creds",
+            "readOnly": true,
+            "mountPath": "/home/pacto/.docker"
+          }
+        ],
+        "livenessProbe": {
+          "httpGet": {
+            "path": "/health",
+            "port": 3000
+          },
+          "initialDelaySeconds": 10,
+          "timeoutSeconds": 5,
+          "periodSeconds": 30,
+          "failureThreshold": 3
+        },
+        "readinessProbe": {
+          "httpGet": {
+            "path": "/health",
+            "port": 3000
+          },
+          "initialDelaySeconds": 5,
+          "periodSeconds": 10
+        },
+        "securityContext": {
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "readOnlyRootFilesystem": true,
+          "allowPrivilegeEscalation": false
+        }
+      }
+    ],
+    "terminationGracePeriodSeconds": 10,
+    "serviceAccountName": "pacto-dashboard",
+    "securityContext": {
+      "runAsUser": 65532,
+      "runAsNonRoot": true,
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "imagePullSecrets": [
+      {
+        "name": "regcred"
+      }
+    ]
+  }
+}

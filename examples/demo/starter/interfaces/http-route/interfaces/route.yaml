@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info:
+  title: HTTP route
+  version: 1.0.0
+  description: Any request under the route's path prefix, sent to the service behind the route. The service's own interface describes the operations; the route answers 504 when a request takes longer than timeoutSeconds.
+servers:
+  - url: "{url}"
+    variables:
+      url:
+        default: https://service.apps.example.io/
+        description: The URL in the route's status
+paths:
+  /{path}:
+    parameters:
+      - {name: path, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: forward
+      summary: Send a request to the service behind the route
+      responses:
+        "504": {description: The service did not answer within timeoutSeconds}

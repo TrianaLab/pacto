@@ -127,7 +127,7 @@ func writeDeprecation(b *strings.Builder, name, version string, l *contract.Inte
 	}
 	fmt.Fprintf(b, "# %s %s is deprecated since %s", name, version, l.Deprecated)
 	if l.Successor != "" {
-		fmt.Fprintf(b, "; successor %s", l.Successor)
+		fmt.Fprintf(b, "; replaced by %s", l.Successor)
 	}
 	b.WriteString("\n")
 }

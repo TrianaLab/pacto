@@ -67,9 +67,14 @@ func demoEdgeSource(id string, res detect.Result, e detect.Entry, live detect.Li
 		kind = fleet.SourceKindOTLPReceiver
 	}
 	row := detect.EdgeSourceRow(res, e, id, live)
+	// the backend runs in the cluster it was detected in: its state names it, so the cluster page lists traces
+	var cl *fleet.Cluster
+	if row.ClusterID != "" {
+		cl = &fleet.Cluster{ID: row.ClusterID, Name: row.Cluster, NameSource: fleet.ClusterNameFromContext}
+	}
 	return fleet.NewMemorySource(id, kind, &fleet.Collection{
 		Advisory: true, Observed: edges, ObservedUndeclaredOnly: true, ObservedCautionOnly: cautionOnly,
 		Providers: []fleet.Provider{row},
-		State:     &fleet.SourceState{Status: row.Status, ObservedAt: &live.ReadAt},
+		State:     &fleet.SourceState{Status: row.Status, ObservedAt: &live.ReadAt, Cluster: cl},
 	})
 }

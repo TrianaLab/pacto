@@ -49,7 +49,7 @@ func (q *Query) resolveSuccessor(provider *ServiceRecord, l *contract.InterfaceL
 // otherServiceReason says that a successor is another service, so a
 // consumer moves by changing its dependency, never by widening its range.
 func otherServiceReason(rev *ContractRevision) string {
-	return "the successor is another service, " + rev.Service + ": change the dependency to it"
+	return "the replacement is another service, " + rev.Service + ": change the dependency to it"
 }
 
 // successorRevision is the one revision the successor ref names: the service
@@ -144,7 +144,7 @@ func successorLimitations(providers []OfferingProvider) []Limitation {
 	for _, p := range providers {
 		if s := p.Successor; s != nil && s.Revision == nil {
 			out = append(out, Limitation{Code: LimitationSuccessorUnresolved,
-				Message: fmt.Sprintf("%s's successor %s resolves to no revision in this fleet (%s), so no consumer's range is checked against it", p.Service.Label, s.Ref, s.Reason)})
+				Message: fmt.Sprintf("%s's replacement %s resolves to no revision in this fleet (%s), so no consumer's range is checked against it", p.Service.Label, s.Ref, s.Reason)})
 		}
 	}
 	return out

@@ -780,11 +780,22 @@ func isImportType(artifactType string) bool {
 // catalog copied into the registry with every interface, adapter and
 // offering it lists (start catalog), and an adapter drafted from an
 // inferred offering (start inferred, adapterPlanner), and an edit of a
-// published revision (edit paths, with no start or a revision start).
+// published revision (edit paths, with no start or a revision start). Its
+// next version's summary or owner edit, or a retire, is a lifecycle change
+// of its contract, as an offering's, published from its folder.
 type canonicalPlanner struct{ importPlanner }
+
+// lifecycle says c is the next version of a published interface or
+// adapter: an edit of its contract's summary or owner, or a retire.
+func (canonicalPlanner) lifecycle(c block.Change) bool {
+	return editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire
+}
 
 // Plan plans c through the engine its start names.
 func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if pl.lifecycle(c) {
+		return planLifecycle(ctx, pl.s, c)
+	}
 	if editsCanonical(c) {
 		return planCanonicalEdit(ctx, pl.s, c)
 	}
@@ -806,6 +817,9 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 // Publish copies the imported block or the catalog p planned, or publishes
 // the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.lifecycle(p.Change) {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
+	}
 	if editsCanonical(p.Change) {
 		return publishCanonicalEdit(ctx, pl.s, p, a)
 	}

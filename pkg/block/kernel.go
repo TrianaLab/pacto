@@ -124,11 +124,13 @@ type AcceptRange struct{ Field, Range string }
 
 // AcceptVulnerability is one vulnerability a service owner accepts for
 // the service's newest published version: its id, the last day it is
-// accepted (YYYY-MM-DD) and why.
+// accepted (YYYY-MM-DD) and why. Withdraw ends the exception the version
+// holds for the id instead, with no until: the newest record wins.
 type AcceptVulnerability struct {
-	ID     string `json:"id"`
-	Until  string `json:"until"`
-	Reason string `json:"reason"`
+	ID       string `json:"id"`
+	Until    string `json:"until,omitempty"`
+	Reason   string `json:"reason"`
+	Withdraw bool   `json:"withdraw,omitempty"`
 }
 
 // Edit is a change to a block's values: once and per environment, against
@@ -545,13 +547,13 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
-		return Plan{}, err
+		return k.unplannedInUse(ctx, c, err)
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
 	switch {
 	case removes(c):
-		if r := k.inUse(ctx, spec, c); r != nil {
-			p.Refusals = []refusal.Refusal{*r}
+		if r, uses := k.inUse(ctx, spec, c); r != nil {
+			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
 		}
 	case strayOverlay(c):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
@@ -602,6 +604,24 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// unplannedInUse is the answer to a change no planner plans (err): a removal
+// of a block whose row reads its uses is still refused while anything uses
+// it, with the uses as the impact, since what uses it is the first thing a
+// person must move whoever plans the removal; anything else is err.
+func (k *Kernel) unplannedInUse(ctx context.Context, c Change, err error) (Plan, error) {
+	if !removes(c) {
+		return Plan{}, err
+	}
+	for _, s := range Kinds() {
+		if s.Kind == c.Kind && s.InUse != nil {
+			if r, uses := k.inUse(ctx, s, c); r != nil {
+				return Plan{Kind: c.Kind, Name: c.Name, Change: c, Refusals: []refusal.Refusal{*r}, Impact: uses}, r
+			}
+		}
+	}
+	return Plan{}, err
 }
 
 // strayOverlay says c carries an overlay without importing a block.
@@ -860,7 +880,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 		return Ref{}, err
 	}
 	if removes(p.Change) {
-		if r := k.inUse(ctx, spec, p.Change); r != nil {
+		if r, _ := k.inUse(ctx, spec, p.Change); r != nil {
 			return Ref{}, r
 		}
 	}

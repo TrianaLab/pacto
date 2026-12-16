@@ -305,7 +305,7 @@ func detectedJoins(ctx context.Context, d deps, namespaces []string, policyNS st
 	if err != nil || ref == "" {
 		return app.JoinOptions{}, err
 	}
-	return joinsOn(ctx, dyn, "", ref, policyNS)
+	return app.JoinsOn(ctx, dyn, "", ref, policyNS)
 }
 
 // writeChartDir writes files under dir, which must be absent or empty: an

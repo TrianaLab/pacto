@@ -971,7 +971,7 @@ func TestConsumeSnippet_DeprecatedComment(t *testing.T) {
 		t.Errorf("snippet = %+v", sn)
 	}
 	c.Service.Lifecycle.Successor = "oci://ghcr.io/acme/postgresql-17"
-	if sn := snippetFor(t, ociRev("ghcr.io/acme", c, nil)); sn == nil || !strings.HasPrefix(sn.YAML, "# postgresql 16.1.0 is deprecated since 2026-10-01; successor oci://ghcr.io/acme/postgresql-17\n") {
+	if sn := snippetFor(t, ociRev("ghcr.io/acme", c, nil)); sn == nil || !strings.HasPrefix(sn.YAML, "# postgresql 16.1.0 is deprecated since 2026-10-01; replaced by oci://ghcr.io/acme/postgresql-17\n") {
 		t.Errorf("snippet = %+v", sn)
 	}
 }

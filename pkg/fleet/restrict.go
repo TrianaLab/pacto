@@ -657,9 +657,25 @@ func restrictRevisions(s *FleetSnapshot, hiddenSvc, offeringOnly map[ServiceKey]
 			if offeringOnly[r.ServiceKey] {
 				out[k] = withoutOwnerRightMessage(out[k])
 			}
+			out[k] = withoutHiddenBreaks(out[k], hiddenSvc)
 		}
 	}
 	return out
+}
+
+// withoutHiddenBreaks is r without the accepted breaks of hidden providers,
+// counted in HiddenBreaks; r itself when it accepts none.
+func withoutHiddenBreaks(r *ContractRevision, hiddenSvc map[ServiceKey]bool) *ContractRevision {
+	if r.Provenance == nil || r.Provenance.Acceptances == nil || !slices.ContainsFunc(r.Provenance.Acceptances.Breaks, func(b RevisionAcceptance) bool { return hiddenSvc[b.Provider] }) {
+		return r
+	}
+	c := *r
+	c.Provenance = cloneProvenance(r.Provenance)
+	a := c.Provenance.Acceptances
+	n := len(a.Breaks)
+	a.Breaks = slices.DeleteFunc(a.Breaks, func(b RevisionAcceptance) bool { return hiddenSvc[b.Provider] })
+	a.HiddenBreaks += n - len(a.Breaks)
+	return &c
 }
 
 // gitopsRepositoryHidden reports whether rev's declaration records a
@@ -1684,12 +1700,21 @@ func restrictOffering(out *FleetSnapshot, s *ServiceRecord) {
 }
 
 // recountSources recomputes each source's revision, target and inferred
-// service counts from what out still holds.
+// service counts from what out still holds, and drops the cluster of a source
+// whose cluster out hides.
 func recountSources(out *FleetSnapshot) {
 	out.Sources = slices.Clone(out.Sources)
 	countInferred(out)
+	shown := map[string]bool{}
+	for _, c := range out.Clusters {
+		shown[c.ID] = true
+	}
 	for i := range out.Sources {
 		id := out.Sources[i].ID
+		// a source of a cluster the view hides does not name it
+		if c := out.Sources[i].Cluster; c != nil && !shown[c.ID] {
+			out.Sources[i].Cluster = nil
+		}
 		out.Sources[i].RevisionCount, out.Sources[i].TargetCount = 0, 0
 		for _, r := range out.Revisions {
 			if slices.Contains(r.Sources, id) {

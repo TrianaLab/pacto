@@ -246,6 +246,7 @@ func externalListRef(r *ExternalRecord) EntityRef {
 		ref.CatalogEntry = r.Catalog.Entry
 	}
 	ref.JoinedBy = r.JoinedBy
+	ref.Unclaimed = r.Claim == nil
 	return ref
 }
 

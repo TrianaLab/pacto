@@ -11,8 +11,8 @@ import (
 )
 
 // BuildStaticExport returns the embedded dashboard UI tree (path -> bytes) with
-// index.html rewritten to embed the snapshot as window.__PACTO_STATIC__, so the
-// single-service view renders offline with no backend.
+// index.html embedding the snapshot as window.__PACTO_STATIC__, so its service and contract pages render offline
+// with no backend.
 //
 // [dashboard.EmbeddedUI] is the ONE thing this package still takes from the
 // server package, and it is a byte tree, not behaviour. It cannot move to a leaf
@@ -59,11 +59,10 @@ func buildStaticExport(uiFS fs.FS, d *contractview.ServiceDetails, g *contractvi
 	// graph, its versions, a specific version, per-source breakdown, its dependents,
 	// its cross-references (a deliberate EXPLICIT null) and same-version diff (no changes).
 	routes := []map[string]any{
-		// The offline export is a NON-Fleet host: it serves the single-service legacy UI
-		// and none of the /api/fleet/* product endpoints. Declaring capabilities
-		// explicitly (fleet:false) lets the SPA resolve its host class definitively -- so
-		// it renders the legacy service view (its only UI here) instead of waiting on an
-		// unanswerable capabilities probe, and never offers a dead Fleet nav item.
+		// The offline export is a NON-Fleet host: it serves none of the /api/fleet/*
+		// product endpoints. Declaring capabilities explicitly (fleet:false) switches
+		// the dashboard's router to the offline set (the service and contract pages
+		// drawn from these legacy reads) instead of the fleet pages.
 		{"method": "GET", "path": "/api/capabilities", "response": map[string]any{"fleet": false, "impact": false, "observed": false}},
 		{"method": "GET", "path": "/api/services", "response": []any{}},
 		{"method": "GET", "path": "/api/services/" + d.Name, "response": d},
@@ -88,7 +87,6 @@ func buildStaticExport(uiFS fs.FS, d *contractview.ServiceDetails, g *contractvi
 	payload, _ := json.Marshal(map[string]any{"service": d.Name, "routes": routes})
 
 	script := "<script>window.__PACTO_STATIC__ = " + string(payload) + ";</script>"
-	injected := strings.Replace(string(idx), "</head>", script+"</head>", 1)
-	out["index.html"] = []byte(injected)
+	out["index.html"] = []byte(strings.Replace(string(idx), "</head>", script+"</head>", 1))
 	return out, nil
 }

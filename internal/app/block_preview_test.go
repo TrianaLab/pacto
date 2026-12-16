@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -53,7 +54,7 @@ func environmentsDropper(_ context.Context, dir string, _ map[string]any, _ *fle
 	p := filepath.Join(dir, DefaultContractPath)
 	raw, err := os.ReadFile(p)
 	if err == nil {
-		raw, err = setYAML(raw, []string{"environments"}, nil)
+		raw, err = producer.SetYAML(raw, []string{"environments"}, nil)
 	}
 	if err != nil {
 		return nil, err

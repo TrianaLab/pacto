@@ -165,6 +165,9 @@ func constString(e ast.Expr) (string, bool) {
 
 var fence = regexp.MustCompile("(?m)^ *(```|~~~)")
 
+// A URL is an address, not copy: its path keeps the page's own slug.
+var vocabURL = regexp.MustCompile(`https?://[^\s"'<>)]+`)
+
 // mdTexts are a Markdown file's paragraphs outside fenced code, each read as
 // one line so a list wrapped across lines is read whole.
 func mdTexts(file, src string) []vocabText {
@@ -228,7 +231,7 @@ func vocabProblems(rules []vocabRule, texts []vocabText) []string {
 	var out []string
 	flat := make([]string, len(texts))
 	for i, x := range texts {
-		flat[i] = strings.ReplaceAll(x.text, "\n", " ")
+		flat[i] = vocabURL.ReplaceAllStringFunc(strings.ReplaceAll(x.text, "\n", " "), func(u string) string { return strings.Repeat(" ", len(u)) })
 	}
 	for _, r := range rules {
 		for i, x := range texts {
@@ -301,6 +304,16 @@ func TestVocabularyReadsEverySurface(t *testing.T) {
 	got = vocabProblems(vocabulary(t).Rules[len(vocabulary(t).Rules)-2:], mdTexts("p.md", md))
 	if len(got) != 1 || !strings.HasPrefix(got[0], "p.md:7: oxford-comma") {
 		t.Errorf("Markdown skips fences and reads a wrapped list whole: %v", got)
+	}
+	var blockWord []vocabRule
+	for _, r := range vocabulary(t).Rules {
+		if r.ID == "block-word" {
+			blockWord = append(blockWord, r)
+		}
+	}
+	got = vocabProblems(blockWord, lineTexts("dashboard", "v.svelte", `<a href="https://pacto.run/latest/building-blocks/">Reference</a> a building block`))
+	if len(got) != 1 {
+		t.Errorf("a URL's path is skipped and the copy beside it is read: %v", got)
 	}
 }
 

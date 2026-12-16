@@ -144,6 +144,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `EXTERNAL_VERSION_REQUIRED` | `InvalidDependency` |
 | `FILE_NOT_FOUND` | `InvalidFile` |
 | `HostNotAllowed` | `ConfigurationViolation` |
+| `HostsDisagree` | `ConfigurationViolation` |
 | `IDENTITY_WITHOUT_EXTERNAL` | `InvalidDependency` |
 | `INFERRED_RECORD_INVALID` | `InvalidFile` |
 | `INTERFACE_ABSENT` | `RuntimeDrift` |
@@ -169,6 +170,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `INVALID_READINESS_REVISION` | `InvalidReadiness` |
 | `INVALID_SEMVER` | `InvalidVersion` |
 | `INVALID_SERVICE_LIFECYCLE` | `SchemaViolation` |
+| `INVALID_WORKLOAD_IDENTITY` | `InvalidReference` |
 | `IdentityProviderNotAllowed` | `ConfigurationViolation` |
 | `IssuerNotAllowed` | `ConfigurationViolation` |
 | `NEEDS_PACTO_2_1` | `InvalidVersion` |

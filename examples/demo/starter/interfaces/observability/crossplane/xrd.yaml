@@ -1,0 +1,64 @@
+# The XRD of the observability interface: an OpenTelemetry Collector for one
+# service that exports to one backend, and the Instrumentation its workloads
+# opt into. The core every adapter honours sits at spec, each adapter's
+# extensions at spec.extensions.<adapterKey>, which Pacto validates against
+# that adapter's schema; the adapter picks the Composition. Status carries
+# the outputs the interface declares.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: observabilities.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: observability
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Observability, plural: observabilities}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: An OpenTelemetry Collector for one service that exports to one backend, and the Instrumentation its workloads opt into.
+          properties:
+            spec:
+              type: object
+              required: [endpoint]
+              properties:
+                exporter:
+                  type: "string"
+                  description: "The protocol of the backend: otlp (traces, metrics and logs) or prometheusRemoteWrite (metrics only)."
+                  enum: ["otlp", "prometheusRemoteWrite"]
+                  default: "otlp"
+                endpoint:
+                  type: "string"
+                  description: "The backend's HTTPS endpoint."
+                  pattern: "^https://[^\\s]+$"
+                  maxLength: 512
+                headersRef:
+                  type: "string"
+                  description: "A Secret in the namespace whose key authorization the exporter sends; empty sends none."
+                  pattern: "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+                  maxLength: 253
+                  default: ""
+                samplingRatio:
+                  type: "number"
+                  description: "The share of traces kept, from 0 to 1."
+                  minimum: 0
+                  maximum: 1
+                  default: 0.1
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                otlpEndpoint:
+                  type: string
+                  description: The value of OTEL_EXPORTER_OTLP_ENDPOINT.
+                instrumentation:
+                  type: string
+                  description: The Instrumentation a workload's annotation names, as namespace/name.

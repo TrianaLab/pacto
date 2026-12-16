@@ -1,0 +1,139 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"sync"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"gopkg.in/yaml.v3"
+)
+
+// tabPublished is what a person published in the tab from Path to
+// production: the platform map and the gate blocks it names, newest first.
+// The tab's block registry lists them before its seeded blocks, so every
+// read after a publish (Build, Delivery, a service, a Stage) sees the newest
+// map as an installation's registry would. onMap is the promoter's turn: it
+// gets the map before and after each publish of the platform map.
+type tabPublished struct {
+	mu     sync.Mutex
+	blocks []block.Block
+	onMap  func(was, now block.PlatformMap)
+	// onRevision folds a service's next revision a person published (a
+	// request from Offerings) into the fleet the tab reads
+	onRevision func(fleet.RawRevision) error
+	// onRelease is the promoter's turn after a person published a change of
+	// a published service: it carries the new revision up the service's
+	// Stages (demoDelivery.release); nil carries nothing.
+	onRelease func(rev fleet.RawRevision, who string)
+	// onRequest is the provider's turn after a person published a request
+	// from Offerings: it reports the resources the request added; nil
+	// reports none.
+	onRequest func(rev fleet.RawRevision, c block.Change)
+	// taken are the versions of a service already on their way, published
+	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
+	// knows none.
+	taken func(service string) []string
+}
+
+// takenBy is t's taken, nil-safe.
+func (t *tabPublished) takenBy(service string) []string {
+	if t == nil || t.taken == nil {
+		return nil
+	}
+	return t.taken(service)
+}
+
+// tabStored are the kinds the tab keeps once a person publishes them; every
+// other kind publishes nothing, as before.
+var tabStored = []block.Kind{block.KindLadder, block.KindPolicy}
+
+// stores reports whether t keeps a publish of plan p.
+func (t *tabPublished) stores(p block.Plan) bool {
+	return t != nil && slices.Contains(tabStored, p.Change.Kind) && p.Change.Action != block.ActionDelete && p.Change.Action != block.ActionRetire
+}
+
+// newest is a copy of the published blocks, newest first.
+func (t *tabPublished) newest() []block.Block {
+	if t == nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.blocks)
+}
+
+// publish keeps p's declarations as the newest block of its kind and name,
+// signed by signer, and answers its reference: version ladder-<n> after the
+// seeded map's for the platform map, <name>-<n> for a gate block.
+func (t *tabPublished) publish(p block.Plan, signer string) block.Ref {
+	t.mu.Lock()
+	n := 1
+	for _, b := range t.blocks {
+		if b.Kind == p.Change.Kind && b.Name == p.Name {
+			n++
+		}
+	}
+	repo, tag := demoProducerRegistry+"/"+oci.GatesRepository, p.Name+"-"+strconv.Itoa(n+1)
+	var was block.PlatformMap
+	if p.Change.Kind == block.KindLadder {
+		repo, tag = demoProducerRegistry+"/"+oci.LadderRepository, delivery.LadderTagPrefix+strconv.Itoa(n+4)
+		was = *t.mapLocked()
+	}
+	b := block.Block{Ref: block.Ref{Repo: repo, Version: tag, Digest: digestOf(string(p.Change.Kind) + " " + tag + "\n" + string(p.Declarations))},
+		Kind: p.Change.Kind, Name: p.Name, Version: tag, Files: map[string][]byte{string(p.Change.Kind) + ".yaml": p.Declarations},
+		Provenance: block.Provenance{Signer: "oidc:" + signer}}
+	t.blocks = slices.Insert(t.blocks, 0, b)
+	now, onMap := t.mapLocked(), t.onMap
+	t.mu.Unlock()
+	if p.Change.Kind == block.KindLadder && onMap != nil {
+		onMap(was, *now)
+	}
+	return b.Ref
+}
+
+// platformMap is the newest platform map: the one a person published in
+// the tab, else the seeded one.
+func (t *tabPublished) platformMap() *block.PlatformMap {
+	if t == nil {
+		return demoPlatformMapFacts()
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.mapLocked()
+}
+
+func (t *tabPublished) mapLocked() *block.PlatformMap {
+	for _, b := range t.blocks {
+		if b.Kind == block.KindLadder && b.Name == "platform-map" {
+			var v map[string]any
+			_ = yaml.Unmarshal(b.Declarations(), &v) // the planner wrote it from decoded values
+			if m, err := block.ParsePlatformMap(v); err == nil {
+				return &m
+			}
+		}
+	}
+	return demoPlatformMapFacts()
+}
+
+// list is q's page of the published blocks, for the first page only (the
+// registry pages the seeded ones after them).
+func (t *tabPublished) list(q block.ListQuery) []block.Block {
+	if q.Cursor != "" {
+		return nil
+	}
+	return slices.DeleteFunc(t.newest(), func(b block.Block) bool { return q.Kind != "" && b.Kind != q.Kind })
+}
+
+func (t *tabPublished) resolve(_ context.Context, ref block.Ref) (block.Block, bool) {
+	for _, b := range t.newest() {
+		if b.Ref.Repo == ref.Repo && b.Ref.Digest == ref.Digest {
+			return b, true
+		}
+	}
+	return block.Block{}, false
+}

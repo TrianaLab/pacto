@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -158,5 +160,52 @@ func TestBlockPlanStackWithinBudget(t *testing.T) {
 	res := blockCall(t, stackServer(t, stackDecl(stackValues, "")), "pacto_block_plan", map[string]any{"kind": "service", "name": "obs-platform"})
 	if res.IsError || answerBytes(res) > planBudget(t) || planCapped(t, res) != nil || !strings.Contains(contentText(res), `"parts":`) {
 		t.Fatalf("%d bytes of %d: %s", answerBytes(res), planBudget(t), contentText(res))
+	}
+}
+
+// bigPlanner plans a service whose files are over pacto_block_plan's cap,
+// with no intent when noIntent.
+type bigPlanner struct {
+	echoPlanner
+	noIntent bool
+}
+
+func (b *bigPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := b.echoPlanner.Plan(ctx, c)
+	p.Files["big.txt"] = []byte(strings.Repeat("x", 2*planBudgetBytes))
+	if b.noIntent {
+		p.IntentDigest = ""
+	}
+	return p, err
+}
+
+// planBudgetBytes is over any answer cap a plan reads.
+const planBudgetBytes = 1 << 20
+
+// headDown is a registry whose head reads fail.
+type headDown struct{ fakeBlocks }
+
+func (headDown) Head(context.Context, string) (string, error) { return "", errors.New("registry down") }
+
+// TestRefusedCutPlanAnswersAgainRefused: a plan the kernel refuses after
+// its planner named an intent (the head could not be read) and that is
+// over the cap is cut, and capped.rest answers it again as the refusal; one
+// with no intent is cut with no call to answer it again.
+func TestRefusedCutPlanAnswersAgainRefused(t *testing.T) {
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &bigPlanner{}}, Registry: &headDown{}})
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}))
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme"})
+	c := planCapped(t, res)
+	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.RegistryUnreadable || c == nil || c.Rest == nil {
+		t.Fatalf("refused and cut: capped %+v: %s", c, contentText(res))
+	}
+	if again := blockCall(t, s, c.Rest.Tool, c.Rest.Arguments); structuredRefusal(t, again) == nil {
+		t.Errorf("answered again with no refusal: %s", contentText(again))
+	}
+	// a cut plan with no intent is kept for nobody: no call answers it again
+	k = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &bigPlanner{noIntent: true}}})
+	s = catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}))
+	if c := planCapped(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders"})); c == nil || c.Rest != nil {
+		t.Errorf("no intent: capped %+v", c)
 	}
 }

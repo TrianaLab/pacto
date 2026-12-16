@@ -1,0 +1,8 @@
+# The adapters the secrets-store offering binds: openbao in every environment
+# unless one overrides it under adapters.<environment>, as an environment
+# on awsSecretsManager does:
+#   adapters:
+#     production:
+#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/secrets-store/aws-secrets-manager:1.0.0
+#       values: {region: <region>}
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/secrets-store/openbao:1.0.0

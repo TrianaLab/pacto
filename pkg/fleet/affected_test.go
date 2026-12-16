@@ -398,3 +398,19 @@ func TestAffectedPagesOneJudgment(t *testing.T) {
 		t.Error("another question read the last one's items")
 	}
 }
+
+// TestAffectedItemNamesItsException: an item an exception covers names its
+// last day, signer and reason.
+func TestAffectedItemNamesItsException(t *testing.T) {
+	c := securityCollection()
+	for i := range c.Revisions {
+		if s := c.Revisions[i].Bundle.Contract.Service; s.Name == "payments" && s.Version == "1.0.0" {
+			c.Revisions[i].Exceptions = []vuln.Exception{{ID: "CVE-2026-0001", Until: fixedNow().Add(48 * time.Hour).Truncate(24 * time.Hour), Signer: "ana@acme.com", Reason: "not reachable"}}
+		}
+	}
+	pay := secItem(t, secAffected(t, buildDomainSnap(t, "oci", c), AffectedQuery{Query: "CVE-2026-0001"}), "payments", "1.0.0")
+	want := &AffectedException{ID: "CVE-2026-0001", Until: fixedNow().Add(24 * time.Hour).Format(time.DateOnly), Signer: "ana@acme.com", Reason: "not reachable"}
+	if pay.CoveredBy != vuln.CoveredByException || !reflect.DeepEqual(pay.Exception, want) {
+		t.Fatalf("payments = %+v %+v", pay.CoveredBy, pay.Exception)
+	}
+}

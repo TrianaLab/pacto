@@ -365,7 +365,7 @@ if [ -n "${KEEP_E2E_CLUSTER:-}" ]; then
 
     # Dashboard (Operational Graph + Impact):
     kubectl -n $NS port-forward svc/pacto-dashboard 8080:3000
-    open http://localhost:8080/#/fleet
+    open http://localhost:8080/#/
 
     # Evidence Server (source API):
     kubectl -n $NS port-forward svc/pacto-evidence 8686:8686

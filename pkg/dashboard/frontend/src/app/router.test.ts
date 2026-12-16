@@ -1,0 +1,178 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
+import { navKey } from './ui.svelte.ts';
+
+const PORTED = { ...AREAS };
+
+describe('the port router', () => {
+  afterEach(() => { for (const k of Object.keys(AREAS)) delete AREAS[k]; Object.assign(AREAS, PORTED); });
+
+  it('canonicalises an empty or broken address to Home', () => {
+    for (const h of ['', '#', '#/undefined', '#null']) expect(route(h)).toEqual({ kind: 'redirect', to: '#/' });
+  });
+
+  it('lands the superseded #/fleet scheme on the dashboard addresses', () => {
+    expect(route('#/fleet/services/payments-service')).toEqual({ kind: 'redirect', to: '#/services/payments-service' });
+    expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/' });
+    expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
+    expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+    // a bare catalog kind lands on Build's Offer something, where what no offering uses is edited (#600 M16 phase 10)
+    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/build/offer' });
+    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/build/offer' });
+    expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
+    expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
+    expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+  });
+
+  it('opens the part of the page an anchor after the address names (build-29)', () => {
+    expect(route('#/settings#breakglass')).toEqual({ kind: 'redirect', to: '#/settings?open=breakglass' });
+  });
+
+  it('lands the old ?scope= links on the Showing filter', () => {
+    expect(route('#/?group=team&only=1&scope=fleet')).toEqual({ kind: 'redirect', to: '#/?group=team&only=1&show=all' });
+    expect(route('#/?scope=me&show=all')).toEqual({ kind: 'redirect', to: '#/' });
+    expect(route('#/metrics?scope=team')).toEqual({ kind: 'redirect', to: '#/metrics' });
+    expect(route('#/?scope=other').kind).not.toBe('redirect');
+  });
+
+  it('says nothing is at an address no area serves', () => {
+    const r = route('#/nowhere/acme?tab=x');
+    expect(r.kind).toBe('missing');
+    if (r.kind === 'missing') {
+      expect(r.route.seg).toEqual(['nowhere', 'acme']);
+      expect(r.route.query.get('tab')).toBe('x');
+    }
+  });
+
+  it('lands every old #/fleet address on the page that serves it now', () => {
+    for (const [from, to] of [['#/fleet/targets/t1', '#/targets/t1'], ['#/fleet/people/alice', '#/people/alice'], ['#/fleet/clusters/eu', '#/clusters/eu'],
+      ['#/fleet/repositories/r', '#/repositories/r'], ['#/fleet/feed', '#/audit'], ['#/fleet/owners/payments', '#/teams/payments'], ['#/fleet/impact?old=a', '#/'], ['#/fleet/impact?svc=pay&old=a', '#/services/pay/changes?old=a'], ['#/fleet/revisions/x', '#/'], ['#/fleet/environments/e', '#/']])
+      expect(route(from), from).toEqual({ kind: 'redirect', to });
+  });
+
+  it('resolves a ported area to its chunk, keyed by page', () => {
+    const load = async (): Promise<Area> => ({ pages: [] });
+    AREAS.delivery = load;
+    const r = route('#/delivery/history?q=a');
+    expect(r).toMatchObject({ kind: 'area', key: '/delivery', load });
+  });
+
+  it('resolves a sub-page of another area\'s entity to its own area first', () => {
+    const own = async (): Promise<Area> => ({ pages: [] });
+    const svc = async (): Promise<Area> => ({ pages: [] });
+    AREAS.services = svc;
+    AREAS['services/*/changes'] = own;
+    expect(route('#/services/a/changes')).toMatchObject({ kind: 'area', load: own });
+    expect(route('#/services/a/contract')).toMatchObject({ kind: 'area', load: svc });
+    expect(route('#/services/a')).toMatchObject({ kind: 'area', load: svc });
+  });
+
+  it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
+    expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
+    expect(route('#/offerings/postgresql/request')).toMatchObject({ kind: 'area' });
+    expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
+    expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
+    expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
+    expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
+    expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/golden-paths/http-service/create?x=1' });
+    expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
+    expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
+  });
+
+  it('keys a page without its drill', () => {
+    expect(pageKey('/delivery/stages/')).toBe('/delivery');
+    expect(viewKey('#/services/a?drill=x&tab=c')).toBe('/services/a?tab=c');
+  });
+
+  it('turns every server entity href into the app address, one way for every caller (frontend-09)', () => {
+    for (const [from, to] of [
+      ['/fleet/services/payments', '#/services/payments'], ['/fleet/externals/stripe', '#/externals/stripe'], ['/fleet/owners/team-a', '#/teams/team-a'],
+      ['/fleet/domains/pay', '#/domains/pay'], ['/fleet/offerings/pg', '#/offerings/pg'], ['/fleet/sources/k8s-1', '#/sources/k8s-1'],
+      ['/fleet/targets/eu%2Fpay%2Fapi', '#/targets/eu%2Fpay%2Fapi'], ['/fleet/repositories/r', '#/repositories/r'], ['/fleet/changes/pay?old=a', '#/changes/pay?old=a'],
+      ['/fleet/revisions/x', '#/'], ['/fleet/environments/e', '#/'], ['/fleet/externals', '#/?fold=externals'], ['/fleet/attention', '#/'],
+      ['#/services/a', '#/services/a'], ['/services/a', '#/services/a'], ['', ''], [undefined, ''],
+    ] as [string | undefined, string][]) expect(appHref(from), String(from)).toBe(to);
+    expect(appHref('/fleet/revisions/x', { parentService: 'payments' })).toBe('#/services/payments');
+    expect(route('#/fleet/externals/stripe')).toEqual({ kind: 'redirect', to: '#/externals/stripe' });
+  });
+});
+
+// The route inventory (#600 M16 phase 3): every page sits under a visible nav item, every link the code writes lands on
+// a page, and every deleted address lands on the live page that answers it now.
+const ROOT = join(process.cwd(), 'src/app');
+const sidebar = [...readFileSync(join(ROOT, 'Frame.svelte'), 'utf8').matchAll(/<a [^>]*href="#\/[^"]*" data-route="([a-z-]+)"/g)].map((m) => m[1]);
+// where an address finally lands: a page of an area, or 'missing'
+const land = (h: string): string => {
+  let r = route(h);
+  for (let i = 0; r.kind === 'redirect' && i < 8; i++) r = route(r.to);
+  return r.kind === 'area' ? 'area' : r.kind;
+};
+
+// The deleted addresses and the live page each lands on now.
+const DELETED: [from: string, to: string][] = [
+  ['#/graph', '#/'], ['#/graph?group=team', '#/?group=team'], ['#/feed', '#/audit'], ['#/welcome', '#/'], ['#/me', '#/'], ['#/glossary', '#/?glossary=1'],
+  ['#/changes', '#/'], ['#/changes?svc=payments', '#/services/payments/changes'], ['#/changes?service=payments', '#/services/payments/changes'],
+  ['#/services/payments/versions/2.2.0', '#/services/payments/v/2.2.0'], ['#/services/payments/diff?from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'],
+  ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
+  ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
+  ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
+  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings/agents'],
+  ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
+  ['#/offerings/postgresql/create?step=1&svc=gifts', '#/offerings/postgresql/request?step=1&svc=gifts'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
+  // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
+  ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
+];
+// The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
+// then each still draws its own live page; the phase that lands the new page moves its row into DELETED.
+const LATER: [from: string, phase: number][] = [
+  ['#/services/payments/contract', 7], ['#/externals/stripe/changes', 7], ['#/targets/eu/payments/web', 7], ['#/delivery/published', 8], ['#/delivery/stages', 8],
+  ['#/delivery/autonomy', 8], ['#/build/environments', 9], ['#/build/new?goal=environment', 9], ['#/build/new?goal=gate', 9], ['#/build/new?goal=offer', 9], ['#/build/registry', 9],
+  ['#/metrics/runs', 11], ['#/sources/add-cluster', 11],
+];
+
+// Every '#/...' address the views write, as written in their source (a ${...} part read as a name).
+function written(): [file: string, href: string][] {
+  const out: [string, string][] = [];
+  const walk = (d: string) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f);
+      if (statSync(p).isDirectory()) { if (f !== 'testdata' && f !== '__snapshots__') walk(p); continue; }
+      if (!/\.(svelte|ts)$/.test(f) || /\.test\.ts$|\.fixtures?\./.test(f)) continue;
+      for (const m of readFileSync(p, 'utf8').matchAll(/["'`](#\/[^"'`\s<>{}]*(?:\$\{[^}]*\}[^"'`\s<>{}]*)*)["'`]/g)) out.push([p.slice(ROOT.length + 1), m[1].replace(/\$\{[^}]*\}/g, 'x')]);
+    }
+  };
+  walk(ROOT);
+  return out;
+}
+
+describe('the route inventory (#600 M16 phase 3)', () => {
+  it('puts every area under a visible nav item: the sidebar has three groups and eight items', () => {
+    expect(sidebar).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
+    for (const k of Object.keys(AREAS)) expect(sidebar, `#/${k} lights a nav item`).toContain(navKey('/' + k.replace(/\*/g, 'x') + (k ? '/x' : '')));
+  });
+
+  it('lands every deleted address on the live page that answers it, in one step', () => {
+    for (const [from, to] of DELETED) {
+      expect(route(from), from).toEqual({ kind: 'redirect', to });
+      expect(land(to), to).toBe('area');
+    }
+  });
+
+  it('keeps every address a later phase retargets on a live page until then', () => {
+    for (const [from] of LATER) expect(land(from), from).toBe('area');
+  });
+
+  it('resolves every address the views write: no link leads to Page not found', () => {
+    // an address whose first segment is a name (#/${page}/...) is the caller's, checked where it is built
+    const bad = written().filter(([, h]) => !h.startsWith('#/x') && land(h) !== 'area');
+    expect(bad).toEqual([]);
+  });
+
+  it('says Page not found only for an address nothing answers', () => {
+    expect(land('#/nowhere')).toBe('missing');
+    expect(land('#/teams/payments')).toBe('area');
+    expect(land('#/people/alice@example.com')).toBe('area');
+  });
+});

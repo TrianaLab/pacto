@@ -1,0 +1,15 @@
+# How the velero adapter implements the backup interface: the package that
+# installs its Composition, the interface's composite kind it writes, the
+# Composition every provision picks (the interface has no class, so default)
+# and what it composes. Core fields land at spec.<field>. Its extension
+# volumeSnapshotClass lands on the field of that name the XRD keeps for
+# starter 1.0.0 composites.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/backup-velero:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
+classes:
+  default: backup-velero
+fields:
+  extensions.velero.volumeSnapshotClass: spec.volumeSnapshotClass
+creates:
+  - {group: velero.io, kind: Schedule}
+  - {group: velero.io, kind: Restore}

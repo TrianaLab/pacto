@@ -1,0 +1,81 @@
+// The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
+// where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
+import { actorWord } from '../../../lib/format.ts';
+import { api } from '../../../lib/api.ts';
+import type { components } from '../../../lib/generated/schema';
+import { cached } from '../core.ts';
+import { sigOf } from '../../kit/vocab.ts';
+import { withQ, stamp } from '../../kit/kit.ts';
+
+export type AuditPage = components['schemas']['Auditlog.Page'];
+export type AuditEvent = components['schemas']['Auditlog.Event'];
+
+// What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
+const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX statement'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
+export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
+// The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
+const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded' };
+// A change made outside a plan (the change recorder, io.pacto.action outsidePlan<Outcome>): its outcome in plain words.
+const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
+export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
+export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (outsidePlan(a) ? 'changed' : a) : 'stored');
+// Where an event happened: its environment and the cluster it was seen on, when it names them.
+export const audWhere = (e: { environment?: string; cluster?: string }) => [e.environment, e.cluster && e.cluster !== e.environment ? `on ${e.cluster}` : ''].filter(Boolean).join(' ');
+// The version an event names: its first tag, without the action a record of the same version may append to keep its tag
+// apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
+const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;
+export const audVer = (e: { tags?: string[] | null }) => (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1');
+// When, on the reader's clock with its zone (D6).
+export const audWhen = (t: string) => stamp(t, 'long');
+export const actorShort = (a?: string) => actorWord((a || 'unknown').replace(/ on behalf of .*/, ''));
+export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? a.split(' on behalf of ')[1] : '');
+// Where an event's object lives on the dashboard: a contract's page, an offering, the settings, a data source, else the
+// service it is about.
+export function audObjHref(e: AuditEvent): string {
+  const o = encodeURIComponent(e.object || '');
+  if (!e.object) return '#/audit';
+  if (/vnd\.pacto\.bundle/.test(e.kind)) return `#/services/${o}/contract`;
+  if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
+  if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
+  // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
+  if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
+  if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
+  return `#/services/${o}`;
+}
+// A proposed contract (a draft no fleet source names yet: no subject, a bundle) opens on its service's Changes, compared
+// with what runs by its digest-pinned reference; '' for any other event.
+export function proposalHref(e: AuditEvent): string {
+  if (e.action !== 'proposed' || e.subject || !e.object || !/vnd\.pacto\.bundle/.test(e.kind)) return '';
+  return withQ(`#/services/${encodeURIComponent(e.object)}/changes`, { proposal: `oci://${e.registry}/${e.repository}@${e.digest}` });
+}
+// The status word of an event's signature: only a verified one is fine.
+export function audSigOf(e: AuditEvent): [tone: string, word: string] {
+  if (!e.dangling && e.verdict === 'verified') return ['ok', `verified by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : 'keyless ' + actorShort(e.actor)}`];
+  return sigOf(e);
+}
+// The chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
+// its referrers, newest object first. The Audit log's Chain view draws them all; a page's Audit log section the first.
+export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: AuditEvent[]; refs: AuditEvent[]; last: string };
+export function chainObjs(events: AuditEvent[]): ChainObj[] {
+  const by = new Map<string, ChainObj>();
+  for (const e of [...events].sort((a, b) => a.time.localeCompare(b.time))) {
+    const k = `${e.registry}/${e.repository}|${e.object || ''}`;
+    const o = by.get(k) ?? by.set(k, { k, name: e.object || e.repository, reg: `${e.registry}/${e.repository}`, kind: '', subj: [], refs: [], last: '' }).get(k)!;
+    (e.subject ? o.refs : o.subj).push(e);
+    if (!e.subject && !o.kind) o.kind = kindWord(e.kind);
+    o.last = e.time;
+  }
+  return [...by.values()].sort((a, b) => b.last.localeCompare(a.last));
+}
+
+// A section shows its newest five events and draws its newest object's chain from this many.
+// ponytail: one window for the chain; a section whose object has more events says the chain's oldest are outside the view
+export const AUD_CHAIN = 50;
+// readAuditAbout is the Audit log about some objects (match: a digest or name@version; env: one environment), read once
+// per snapshot. A failed read is null, which the section says is unknown; never an empty log.
+export function readAuditAbout(objs: string[], o: { match?: string; env?: string } = {}): Promise<AuditPage | null> {
+  const ob = [...new Set(objs)].filter(Boolean).slice(0, 50);
+  return cached(`aud:${ob.join(',')}:${o.match ?? ''}:${o.env ?? ''}`, () => api.audit({ ...(ob.length ? { object: ob } : {}), ...(o.match ? { match: o.match } : {}), ...(o.env ? { environment: [o.env] } : {}), limit: AUD_CHAIN })).catch(() => null);
+}
+// The signature states the Audit log filters by, as the reader reads them.
+export const AUD_SIGS: [string, string][] = [['verified', 'verified'], ['unsigned', 'unsigned'], ['invalid', 'invalid'], ['untrusted', 'signer not trusted'], ['dangling', 'dangling (subject missing)'], ['unknown', 'unknown (registry unreachable)']];

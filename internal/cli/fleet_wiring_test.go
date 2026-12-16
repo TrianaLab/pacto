@@ -408,8 +408,15 @@ func TestManagerFleetProvider(t *testing.T) {
 	}
 	// Second call: served from the published snapshot.
 	q2, err := provider(context.Background())
-	if err != nil || q2.SnapshotID() != q.SnapshotID() {
-		t.Fatalf("second call should serve the same snapshot: %v", err)
+	if err != nil || q2 != q {
+		t.Fatalf("second call should serve the same query: %v", err)
+	}
+	// A new snapshot reads a new query.
+	if err := mgr.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if q3, err := provider(context.Background()); err != nil || q3 == q {
+		t.Fatalf("a new snapshot should read a new query: %v", err)
 	}
 
 	// A fresh manager whose first build is triggered with a cancelled context

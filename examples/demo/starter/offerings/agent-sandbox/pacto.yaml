@@ -1,0 +1,27 @@
+# The agent-sandbox offering: the organization's agent-sandbox, one per
+# service. It implements the agent-sandbox interface: its parameter schema
+# is a byte-identical copy of the interface's core, and producers.yaml binds
+# the adapter each environment provisions through (gvisor by default; bind
+# kata per environment). A consumer names it in configurations[].ref with
+# the values the core accepts.
+pactoVersion: "2.6"
+service:
+  name: agent-sandbox
+  version: 2.0.0
+  offering: agent-sandbox
+  summary: Isolated sandboxes for an agent's code, under gVisor or Kata, with a warm pool and default-deny egress
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/agent-sandbox:1.0.0
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

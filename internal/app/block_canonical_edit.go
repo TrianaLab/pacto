@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -94,7 +95,7 @@ func setCanonical(kind block.Kind, files map[string][]byte, key string, v any) e
 // setFile sets segs in the YAML file name of files (a new file when
 // absent) to v.
 func setFile(files map[string][]byte, name string, segs []string, v any) error {
-	data, err := setYAML(files[name], segs, v)
+	data, err := producer.SetYAML(files[name], segs, v)
 	if err == nil {
 		files[name] = data
 	}

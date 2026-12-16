@@ -303,7 +303,7 @@ func deliveryFlows() []deliveryFlow {
 		{"scale-override out of range", day2(delivery.TypeScaleOverride, delivery.Params{Replicas: int32p(5000), ExpiresAt: expires}), refusal.ParameterOutOfRange},
 		{"scale-override for good", day2(delivery.TypeScaleOverride, delivery.Params{Replicas: int32p(3), ExpiresAt: "2099-01-01T00:00:00Z"}), refusal.ParameterOutOfRange},
 		{"rotate-secret", day2(delivery.TypeRotateSecret, delivery.Params{Claim: "payments-secrets", Key: "api-key"}), ""},
-		{"rotate-secret without a key", day2(delivery.TypeRotateSecret, delivery.Params{Claim: "payments-secrets"}), refusal.ParameterRequired},
+		{"rotate-secret every key of a claim", day2(delivery.TypeRotateSecret, delivery.Params{Claim: "payments-secrets"}), ""},
 		{"pause", stage(delivery.TypePause), ""},
 		{"resume", stage(delivery.TypeResume), ""},
 		{"break-glass while off", day2(delivery.TypeBreakGlass, delivery.Params{Role: "view", Minutes: 15}), refusal.NotPermitted},

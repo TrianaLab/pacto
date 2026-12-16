@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -24,16 +23,6 @@ type fakeDrafts struct {
 }
 
 func (f *fakeDrafts) List(context.Context) ([]blockdraft.Draft, error) { return f.pending, f.err }
-
-// Put stores d first, as the newest, under the id "p<n>".
-func (f *fakeDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
-	if f.err != nil {
-		return d, f.err
-	}
-	d.ID = "p" + strconv.Itoa(len(f.pending))
-	f.pending = append([]blockdraft.Draft{d}, f.pending...)
-	return d, nil
-}
 
 func (f *fakeDrafts) Get(_ context.Context, id string) (blockdraft.Draft, error) {
 	if f.err != nil {
@@ -169,69 +158,77 @@ func TestBlockDraftLocalPerson(t *testing.T) {
 	}
 }
 
-// accessChange is Ask for access: payments/checkout added to the allow
-// list of service name.
-func accessChange(name string) BlockChangeInput {
-	return BlockChangeInput{Kind: string(block.KindService), Name: name, Registry: "reg.io/acme",
-		Values: map[string]any{"lgtm": map[string]any{"ingest": map[string]any{"allow": []any{"payments/checkout"}}}}}
+// askDrafts is a drafts store that keeps a person's ask.
+type askDrafts struct {
+	fakeDrafts
+	put []blockdraft.Draft
 }
 
-// TestPersonDraftOnAnyServiceIsStored: a signed-in person stores a draft
-// on a service outside their view, planned for them, as actor class
-// person; a refused plan and a store that fails store nothing.
-func TestPersonDraftOnAnyServiceIsStored(t *testing.T) {
-	base, st, w, _ := draftHost(t)
-	var d BlockDraftView
-	postJSON(t, base+"/api/block/drafts", accessChange("hidden"), http.StatusOK, &d)
-	stored := st.pending[0]
-	expect(t, d.ActorClass == blockdraft.ActorPerson && d.Author == "ana" && d.AuthorSource == "reviewed" && d.IntentDigest == "sha256:i" && d.Name == "hidden",
-		"draft = %+v", d)
-	expect(t, stored.ID == d.ID && stored.Change.Edit != nil && stored.Change.Edit.Values["lgtm"] != nil && len(w.got) == 0, "stored = %+v", stored)
-	w.err = refusal.New(refusal.NotAllowed, "values", "no")
-	postJSON(t, base+"/api/block/drafts", accessChange("seen"), http.StatusForbidden, nil)
-	w.err, st.err = nil, errors.New("drafts unreadable")
-	postJSON(t, base+"/api/block/drafts", accessChange("seen"), http.StatusServiceUnavailable, nil)
-	st.err = nil
-	expect(t, len(st.pending) == 4, "a refused or failed draft was stored: %+v", st.pending)
+func (a *askDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
+	if a.err != nil {
+		return blockdraft.Draft{}, a.err
+	}
+	d.ID = "ask-1"
+	a.put = append(a.put, d)
+	return d, nil
 }
 
-// TestOwnerSeesAccessDraftsOnTheirService: the owner of a service, whose
-// view holds it, lists the draft another person stored there.
-func TestOwnerSeesAccessDraftsOnTheirService(t *testing.T) {
-	base, st, _, o := draftHost(t)
-	postJSON(t, base+"/api/block/drafts", accessChange("seen"), http.StatusOK, nil)
-	o.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "olga", Method: "token"})
-	var page BlockDraftList
-	getJSON(t, serveOptions(t, o)+"/api/block/drafts", http.StatusOK, &page)
-	expect(t, len(page.Drafts) == 3 && page.Drafts[0].ActorClass == blockdraft.ActorPerson && page.Drafts[0].Author == "ana", "page = %+v", page)
-	var d BlockDraftView
-	postJSON(t, serveOptions(t, o)+"/api/block/drafts", accessChange("seen"), http.StatusOK, &d)
-	expect(t, d.AuthorSource == "token" && st.pending[0].Author == "olga", "token draft = %+v", d)
+// askPlanner plans every change with one intent digest.
+type askPlanner struct{}
+
+func (askPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask"}, nil
+}
+
+func (askPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, errors.New("an ask publishes nothing")
+}
+
+// TestBlockDraftAsk: a store that keeps asks serves POST
+// /api/block/drafts/ask; a change outside the viewer's view is refused and
+// stores nothing, and one in view is stored named by the person who asked.
+func TestBlockDraftAsk(t *testing.T) {
+	expectStatus(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{}), Drafts: &fakeDrafts{}})+"/api/block/drafts/ask", http.StatusNotFound)
+	_, _, _, o := draftHost(t)
+	st := &askDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}
+	o.Drafts, o.Blocks = st, block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})
+	base := serveOptions(t, o)
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "hidden", Action: "delete", Registry: "reg.io/acme"}, http.StatusForbidden, nil)
+	expect(t, len(st.put) == 0, "a hidden change was stored: %+v", st.put)
+	var v BlockDraftView
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}, http.StatusOK, &v)
+	expect(t, v.ID == "ask-1" && v.Author == "ana" && v.ActorClass == "person" && v.IntentDigest == "sha256:ask" && len(st.put) == 1, "ask = %+v", v)
+}
+
+// TestBlockDraftAskEdges: an ask nobody signed in for, a view that cannot be
+// read, a delete the kernel refuses and a store that fails store nothing; a
+// local dashboard asks as local and a service account asks as an agent.
+func TestBlockDraftAskEdges(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	o.Blocks = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})
+	seen := BlockChangeInput{Kind: "service", Name: "seen", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}
+	ask := func(o Options, in BlockChangeInput, want int) BlockDraftView {
+		t.Helper()
+		var v BlockDraftView
+		postJSON(t, serveOptions(t, o)+"/api/block/drafts/ask", in, want, map[bool]any{true: &v, false: nil}[want == http.StatusOK])
+		return v
+	}
+	o.Drafts = &askDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}
+	anonymous := o
+	anonymous.Auth = viewerAuth(false, AuthState{})
+	ask(anonymous, seen, http.StatusForbidden)
+	refused := BlockChangeInput{Kind: "service", Name: "seen", Action: "delete", Registry: "reg.io/acme"}
+	ask(o, refused, http.StatusUnprocessableEntity)
+	agent := o
+	agent.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "system:serviceaccount:pacto:pay-agent"})
+	expect(t, ask(agent, seen, http.StatusOK).ActorClass == "agent", "a service account asks as an agent")
+	broken := o
+	broken.View = func(context.Context, *fleet.Query) (*fleet.Query, error) { return nil, errors.New("view down") }
+	ask(broken, seen, http.StatusServiceUnavailable)
+	failing := o
+	failing.Drafts = &askDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}, err: errors.New("store down")}}
+	ask(failing, seen, http.StatusServiceUnavailable)
 	local := o
-	local.Auth = viewerAuth(true, AuthState{})
-	postJSON(t, serveOptions(t, local)+"/api/block/drafts", accessChange("seen"), http.StatusOK, &d)
-	expect(t, d.AuthorSource == "local" && d.Author == "local", "local draft = %+v", d)
-}
-
-// TestAnonymousDraftIsRefused: a caller nobody identified stores nothing.
-func TestAnonymousDraftIsRefused(t *testing.T) {
-	_, st, _, o := draftHost(t)
-	o.Auth = viewerAuth(false, AuthState{})
-	postJSON(t, serveOptions(t, o)+"/api/block/drafts", accessChange("seen"), http.StatusForbidden, nil)
-	expect(t, len(st.pending) == 3, "an anonymous draft was stored: %+v", st.pending)
-}
-
-// TestPublishingAnAccessDraftAsksAFreshSignIn: the owner plans a person's
-// draft again and gets the ticket of a signing login, then publishes it
-// through the pending path bound to its intent digest.
-func TestPublishingAnAccessDraftAsksAFreshSignIn(t *testing.T) {
-	base, _, w, _ := draftHost(t)
-	var d BlockDraftView
-	postJSON(t, base+"/api/block/drafts", accessChange("seen"), http.StatusOK, &d)
-	var plan BlockPlan
-	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: d.ID}, http.StatusOK, &plan)
-	expect(t, plan.SignTicket == "ticket", "plan = %+v", plan)
-	var closed BlockDraftClosed
-	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: d.ID}, http.StatusOK, &closed)
-	expect(t, closed.State == blockdraft.StatePublished && len(w.pending) == 1 && w.pending[0].IntentDigest == "sha256:i", "%+v %+v", closed, w.pending)
+	local.Auth, local.View = viewerAuth(true, AuthState{}), nil
+	expect(t, ask(local, seen, http.StatusOK).Author == "local", "a local dashboard asks as local")
 }

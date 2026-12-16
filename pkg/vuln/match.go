@@ -35,7 +35,7 @@ const maxPackages = 10
 // Verdict is one revision's status for one query. Reason is set when Status
 // is unknown. CoveredBy is vex when a trusted VEX statement takes the finding
 // off (Status notAffected) and exception when a person accepted it (Status
-// stays affected).
+// stays affected); Exception is then the exception that covers it.
 type Verdict struct {
 	Status    string     `json:"status"`
 	Reason    string     `json:"reason,omitempty"`
@@ -44,6 +44,7 @@ type Verdict struct {
 	FixedIn   string     `json:"fixedIn,omitempty"`
 	VEX       *Statement `json:"vex,omitempty"`
 	CoveredBy string     `json:"coveredBy,omitempty"`
+	Exception *Exception `json:"exception,omitempty"`
 	LastScan  time.Time  `json:"lastScan,omitzero"`
 	Scanner   string     `json:"scanner,omitempty"`
 }
@@ -100,8 +101,10 @@ func evalVulnerability(v imageView, q Query, o Options, ex []Exception) Verdict 
 			out.Status = StatusUnderInvestigation
 		}
 	}
-	if out.Status == StatusAffected && excepted(ex, ids, o.Now) {
-		out.CoveredBy = CoveredByException
+	if out.Status == StatusAffected {
+		if x := exceptionFor(ex, ids, o.Now); x != nil {
+			out.CoveredBy, out.Exception = CoveredByException, x
+		}
 	}
 	return out
 }

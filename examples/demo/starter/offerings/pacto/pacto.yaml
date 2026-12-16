@@ -1,0 +1,26 @@
+# The pacto offering: the organization's pacto, one per service. It
+# implements the pacto interface: its parameter schema is a byte-identical
+# copy of the interface's core, and producers.yaml binds the adapter each
+# environment provisions through (helm by default). A consumer names it in
+# configurations[].ref with the values the core accepts.
+pactoVersion: "2.6"
+service:
+  name: pacto
+  version: 2.0.0
+  offering: pacto
+  summary: A child Pacto installation that inherits its parent's publishers and then governs itself
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/pacto:1.0.0
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

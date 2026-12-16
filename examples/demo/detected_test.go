@@ -65,10 +65,10 @@ func checkDeclaredDetectedRow(t *testing.T, p fleet.Provider) {
 }
 
 // checkInferredDetectedRow: every other detected row is inferred, current,
-// on the production cluster and free of a cluster-mismatch limitation.
+// on the hub cluster and free of a cluster-mismatch limitation.
 func checkInferredDetectedRow(t *testing.T, p fleet.Provider) {
 	t.Helper()
-	if p.Provenance != fleet.ProvenanceInferred || p.AsOf == nil || !p.AsOf.Equal(demoClock) || p.Cluster != "production" ||
+	if p.Provenance != fleet.ProvenanceInferred || p.AsOf == nil || !p.AsOf.Equal(demoClock) || p.Cluster != demoHubName ||
 		slices.ContainsFunc(p.Limitations, func(l fleet.Limitation) bool { return l.Code == fleet.LimitationDetectionClusterMismatch }) {
 		t.Errorf("row %+v", p)
 	}
@@ -76,10 +76,10 @@ func checkInferredDetectedRow(t *testing.T, p fleet.Provider) {
 
 // TestDemoProvisioningSuggestion: the demo cluster runs Crossplane, so an
 // offering use nothing reported on suggests accepting its inferred offerings
-// in the production cluster.
+// in the hub cluster.
 func TestDemoProvisioningSuggestion(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
-	const want = "Crossplane detected in production: accept its inferred offerings"
+	const want = "Crossplane detected in " + demoHubName + ": accept its inferred offerings"
 	found := false
 	for _, s := range q.Snapshot().Services {
 		d, err := q.EntityDetail(fleet.KindService, s.Name)

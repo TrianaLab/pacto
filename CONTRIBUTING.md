@@ -114,7 +114,7 @@ To build and test the Go engine:
    ```bash
    export KUBECONFIG=$(mktemp) && kind get kubeconfig --name pacto-og > $KUBECONFIG
    kubectl -n pacto-system port-forward svc/pacto-dashboard 8080:3000
-   open http://localhost:8080/#/fleet
+   open http://localhost:8080/#/
    ```
 
    For the same product story with **no cluster at all**, the in-browser WASM demo

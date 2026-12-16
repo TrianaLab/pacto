@@ -1,0 +1,22 @@
+# The Configuration package of the awsSecretsManager adapter of the
+# secrets-store interface: its Composition
+# secrets-store-aws-secrets-manager. It depends on the secrets-store
+# package, which installs the interface's XRD. Functions are pinned by
+# digest; the comment names the release the digest was read from.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: secrets-store-aws-secrets-manager
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: Secrets from AWS Secrets Manager, synced by External Secrets Operator
+spec:
+  crossplane:
+    version: ">=v2.0.0"
+  dependsOn:
+    - configuration: ghcr.io/trianalab/pacto/catalog/crossplane/secrets-store
+      version: "2.0.0"
+    # v0.13.3
+    - function: xpkg.crossplane.io/crossplane-contrib/function-go-templating
+      version: sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b

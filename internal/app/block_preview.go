@@ -5,6 +5,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // withPreview is req for c: a new service c previews (block.PreviewChanges)
@@ -43,12 +44,12 @@ func previewContract(raw []byte, id string, add []any) []byte {
 		Environments []any `yaml:"environments"`
 	}
 	// ponytail: raw is a contract its engine drafted, so it decodes and its
-	// root and service are mappings setYAML sets.
+	// root and service are mappings producer.SetYAML sets.
 	_ = yaml.Unmarshal(raw, &doc)
-	raw, _ = setYAML(raw, []string{"environments"}, append(doc.Environments, add...))
-	raw, _ = setYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, "", id))
+	raw, _ = producer.SetYAML(raw, []string{"environments"}, append(doc.Environments, add...))
+	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, "", id))
 	if contract.Older(doc.PactoVersion, previewPactoVersion) {
-		raw, _ = setYAML(raw, []string{"pactoVersion"}, previewPactoVersion)
+		raw, _ = producer.SetYAML(raw, []string{"pactoVersion"}, previewPactoVersion)
 	}
 	return raw
 }

@@ -216,24 +216,6 @@ func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 	}
 }
 
-// TestServiceRefUsesUnreadSlotsArePartial: a configuration whose offering
-// schema does not read, and that sets the gateway's name, leaves whether
-// it routes unknown; one that does not set it changes nothing.
-func TestServiceRefUsesUnreadSlotsArePartial(t *testing.T) {
-	snap := routesFleet(t, "")
-	if uses, why := serviceRefUses(snap, fleet.NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(uses) != 0 || !strings.Contains(why, "shop route-a") || strings.Contains(why, "shop db") {
-		t.Fatalf("%+v %q", uses, why)
-	}
-	if uses, why := serviceRefUses(snap, fleet.NewServiceKeyDomain("reg.io/acme", "nowhere")); len(uses) != 0 || why != "" {
-		t.Fatalf("%+v %q", uses, why)
-	}
-	for v, want := range map[string]bool{"edge-gw": true, "edge-gw@ops": true, "edge-gw/gateway": true, "edge-gwx": false, "x": false} {
-		if setsAnywhere(map[string]any{"a": []any{map[string]any{"b": v}}}, "edge-gw") != want || setsAnywhere([]any{3}, "edge-gw") {
-			t.Errorf("%s", v)
-		}
-	}
-}
-
 // routesFleet holds the edge-gw gateway service, an http-route offering
 // whose schema is schema ("" for none in its bundle), shop with routes
 // route-a and route-b on edge-gw and db on another gateway, and blank,
@@ -270,10 +252,9 @@ func routesFleet(t *testing.T, schema string) *fleet.FleetSnapshot {
 	return snap
 }
 
-// TestBlockInUseNamesUsersWithEnvironmentAndCluster: a collector whose
-// backend names obs-platform in another environment is a use naming its
-// business domain, environment and cluster, and deleting obs-platform is
-// refused naming it.
+// TestBlockInUseNamesUsersWithEnvironmentAndCluster: deleting
+// obs-platform, which collectors' backends name, is refused naming each
+// with its business domain, environment and cluster.
 func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
 	const reg = "reg.io/acme"
 	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
@@ -313,18 +294,6 @@ func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
 			t.Fatal(err)
 		}
 		return snap
-	}
-	// The ledger target reports no cluster, which leaves the fleet partial.
-	snap := build(target("checkout", "uid-b", "B", "dev"), target("billing", "uid-c", "", ""), target("ledger", "", "", "prod"))
-	uses, why := serviceRefUses(snap, fleet.NewServiceKeyDomain(reg, "obs-platform"))
-	places := make([]string, len(uses))
-	for i, u := range uses {
-		places[i] = u.Place
-	}
-	want := []string{"payments/audit at telemetry.backend", "payments/billing (cluster uid-c) at telemetry.backend",
-		"payments/checkout (dev, cluster B) at telemetry.backend", "payments/ledger (prod) at telemetry.backend"}
-	if why != "" || !slices.Equal(places, want) || uses[2].Environment != "dev" || uses[2].Cluster != "B" || uses[2].Serves != "otlp" {
-		t.Fatalf("%+v %q", uses, why)
 	}
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: build(target("checkout", "uid-b", "B", "dev"))}})
 	_, err := NewService(nil, nil).BlockKernel().PlanChange(ctx, block.Change{Kind: block.KindService, Name: "obs-platform", Registry: reg, Action: block.ActionDelete})
