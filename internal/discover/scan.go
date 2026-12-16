@@ -532,8 +532,8 @@ type Finding struct {
 var hostRE = regexp.MustCompile(`^(?:([a-z][a-z0-9+.-]*)://)?(?:[^@/]*@)?([a-z0-9]([a-z0-9-]*[a-z0-9])?)((?:\.[a-z0-9-]+)*)(:[0-9]+)?(/.*)?$`)
 
 // Dependencies are the services the workload's environment and the chart
-// values point at, leaving out itself and anything its own manifests define. A dotted name
-// outside the cluster is left to externals.
+// values point at, leaving out itself and anything its own manifests
+// define. A dotted name outside the cluster is left to externals.
 func (sc *Scan) Dependencies(self string) []Finding {
 	out, _ := sc.dependencies(self)
 	return out

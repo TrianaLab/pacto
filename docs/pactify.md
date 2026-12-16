@@ -49,16 +49,14 @@ instead of how to publish it. Then go on to [Put it in your repository](ci.md):
 
 ## 1. See what Pacto would add
 
-From the root of your repository, or of the service's folder in a repository
-that holds several services:
+From the root of your repository:
 
 ```bash
 pacto init --delivery --plan
 ```
 
-When the folder holds several services, the plan names their folders under
-**Next**: pass them all at once, as [Many services at once](#many-services-at-once)
-shows.
+Several services? The plan lists their folders under **Next**; see
+[Many services at once](#many-services-at-once).
 
 `pacto init` reads what is already there, such as the Dockerfile and the
 Kubernetes files ([the full list](#what-pacto-reads-from-your-folder)), and
@@ -295,9 +293,7 @@ pacto delivery approve -n production <name> --decision approve
 
 ## Many services at once
 
-`pacto init` takes several folders and ends with a summary table. Two folders
-that would get the same name, such as `shop/api` and `admin/api`, are named
-`shop-api` and `admin-api`, and the summary says so.
+`pacto init` takes several folders and ends with a summary table.
 `--cluster` drafts a contract for every workload no Pacto describes yet, from
 your current kubeconfig context, in `<out>/<namespace>/<name>`. Pass
 `--namespace`: without it, `--cluster` reads every namespace, system ones
@@ -325,10 +321,7 @@ services.
 ## What Pacto reads from your folder
 
 `pacto init`, `pacto explain` and `pacto pack` read these files at any depth of
-the service folder, except in `tests/`, `test/`, `testdata/`, `fixtures/`,
-`__fixtures__/` and `examples/` folders, which `pacto init` lists as not read.
-A folder that is a library chart (`type: library`) deploys nothing, so
-`pacto init` refuses it. Each value goes into the
+the service folder. Each value goes into the
 [inferred record](contract-reference/inferred-record.md) with its `path:line`,
 never into `pacto.yaml`.
 
@@ -336,7 +329,8 @@ never into `pacto.yaml`.
 |---|---|---|---|---|
 | Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile` | ports from `EXPOSE`, `service.summary` from the `org.opencontainers.image.description` label, a health check from a localhost URL in `HEALTHCHECK` | the `HEALTHCHECK` command and the URL query | `DISCOVERY_UNRESOLVED` for a port set through a variable or a range |
 | OpenAPI, AsyncAPI and gRPC | any `.yaml`, `.yml`, `.json` or `.proto` file that parses as one | one interface per kind: `api`, `events` or `grpc` | GraphQL (`*.graphql`, `*.graphqls`, `*.gql`), which has no Pacto interface type, and package tool files such as `package-lock.json` | `DISCOVERY_AMBIGUOUS` when two files hold one kind, and no interface for that kind |
-| Helm chart | `Chart.yaml`, `Chart.lock`, `values.yaml`, `values-<env>.yaml` and `templates/*.yaml`, up to two folders deep | image, ports and configuration keys, at the root of a values file and under each dependency's alias or name; environments; each locked dependency under `inputs.chartDependencies`; a dependency on each in-cluster service a values URL names | a configuration value beyond the host it names; it never renders a template, downloads a dependency, opens a vendored `charts/*.tgz` or reads a subchart unpacked under `charts/` | `DISCOVERY_CHART_DEPENDENCY_UNLOCKED` for a dependency with no `Chart.lock` digest; `DISCOVERY_AMBIGUOUS` when several components set an image, since each is a contract of its own; `DISCOVERY_UNRESOLVED` once per template with an expression it does not resolve |
+| Helm chart | `Chart.yaml`, `Chart.lock`, `values.yaml`, `values-<env>.yaml` and `templates/*.yaml`, up to two folders deep | image, ports and configuration keys, also under each dependency's alias or name; environments; each locked dependency under `inputs.chartDependencies`; a dependency per in-cluster values URL | a configuration value beyond the host it names; it never renders a template, downloads a dependency, opens a vendored `charts/*.tgz` or reads a subchart unpacked under `charts/` | `DISCOVERY_CHART_DEPENDENCY_UNLOCKED` for a dependency with no `Chart.lock` digest; `DISCOVERY_AMBIGUOUS` when several components set an image; `pacto init` refuses a library chart (`type: library`), which deploys nothing; `DISCOVERY_UNRESOLVED` once per template with an expression it does not resolve |
+| Test and example folders | `tests/`, `test/`, `testdata/`, `fixtures/`, `__fixtures__/` and `examples/` | nothing: `pacto init` lists them as not read as the service | any file in them | |
 | Kubernetes manifests | Deployment, StatefulSet, DaemonSet, Job and CronJob outside a chart's `templates/`, `charts/` and `crds/` folders | image, container ports and environment key names | an environment value beyond the host it names | `DISCOVERY_UNREADABLE` for YAML that does not parse |
 | Kustomize | `kustomization.yaml` and its local `resources` | image from `images`, an environment per `overlays/<env>/` | remote resources and `helmCharts` | `DISCOVERY_UNSUPPORTED_FILE`, naming a remote resource without its credentials |
 | Compose | `compose.yaml` or `docker-compose.yaml` at the folder root | image, container ports and environment keys of the service named like yours (the `service.name` in `pacto.yaml`, else the folder's name), else of the only one | `include`, `extends` from another file and `env_file`; an environment value only for the host it names | `DISCOVERY_AMBIGUOUS` when it lists several services and none is named like yours |
