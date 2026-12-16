@@ -60,7 +60,8 @@ export function limitWords(code: string): string {
   return w ? w[0].toUpperCase() + w.slice(1) : code;
 }
 
-export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
+// wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
+export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○' };
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;

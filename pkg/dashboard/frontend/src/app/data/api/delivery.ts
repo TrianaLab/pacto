@@ -317,9 +317,9 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
   return rows.flatMap((r): Tok[] => {
     const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment));
-    const why = p.reason === 'PromoterNotSeen' ? `paused: promoter not seen${mins(p.asOf)}` : `paused: ${p.message}`;
+    const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in this cluster has not reported${mins(p.asOf)}` : `paused: ${p.message}`;
     return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until the promoter reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', r.frozenReason || 'frozen'] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
+      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in this cluster reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', r.frozenReason || 'frozen'] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
       ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -533,6 +533,8 @@ export type DecisionM = {
   // the attempts Pacto refused on this change since it was asked (an agent's approval, #600 M15r); null when the Audit
   // log does not answer (unknown, never none); absent before it is read
   refused?: Refused[] | null;
+  // a done step's handover to the next one (handoverOf); absent while it waits or when nothing waits after it
+  next?: { text: string; href: string } | null;
 };
 export type Refused = { who: string; at: string; code: string };
 // refusedOn: the refused events about the change's service since the change was asked, who and when, newest first as the
@@ -583,7 +585,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // an environment operation runs on no Stage (its environment names it)
   const stage = op.spec.stage ?? '';
   const svc = row?.service || mv?.service || stage, where0 = A.environment || row?.environment || mv?.environment || stage;
-  const ver = plan?.toVersion || mv?.version || '';
+  // a concluded change keeps its version (r4 M7): the plan's, the moving change's, the version of the digest it moved to,
+  // else the one this page read while it waited
+  const ver = plan?.toVersion || mv?.version || A.versions?.[plan?.to || s.pointer?.after || op.spec.params?.to || ''] || held.find((h) => h.namespace === ns && h.name === name)?.toVersion || '';
   const what = `${svc}${ver ? ' ' + ver : ''}`;
   const may = new Set(A.actions ?? []);
   const waiting = s.phase === 'Held' && !s.outcome;
@@ -596,11 +600,17 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const mayDecide = may.has('approve') || may.has('accept-unknown');
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
-      : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'the promoter is working on it'}.`;
+      : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'Pacto is moving it'}.`;
   const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
   const path = lad ? lad.path : [where0];
   const ri = path.indexOf(where0);
-  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? `${what}: ${st === 'waiting' ? 'waits' : (s.phase || '').toLowerCase()}` : k === ri + 1 ? 'next, once its gate passes' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : 'unknown') : k < ri ? 'ok' : 'pending' })); // a step still ahead is pending, never a green check (cold test 4, C2)
+  // inside the undo window the page reads as the reader decided it (the Approve result, cold test 4 C2)
+  const key = `${ns}/${name}`;
+  const dd = waiting ? dlvDone(key) : '';
+  // where it is, in plain words: the step it waits at (or the Approve just given), the steps it passed, and a step still
+  // ahead pending, never a green check (cold test 4, C2)
+  const here = st === 'done' ? 'runs here' : st === 'failed' ? (s.outcome || 'failed').toLowerCase() : dd === 'approved' ? 'approved, starting' : dd === 'rejected' ? 'rejected' : waiting ? (mayDecide ? 'waits for your approval' : 'waits for a person to approve') : (s.phase || 'moving').toLowerCase();
+  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'unknown') : k < ri ? 'ok' : 'pending' }));
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
   const cw = consumerWords(raise, consumers.length || more.callers === undefined ? consumers : more.callers);
   // the figure answers in the map's words; the server's own
@@ -612,7 +622,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
-  if (blame) facts.push(['Running now', `${row?.version || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}${blame.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`]);
+  // what runs there by its version, and who put it there in words (r4 M12); the digest stays in Details and the Code view
+  if (blame) facts.push(['Running now', `${row?.version || A.versions?.[blame.digest] || blame.digest.slice(0, 19) || 'unknown'}${blame.change?.actor ? ', put there by ' + actorWord(blame.change.actor) : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   if (refusal) facts.push(['Your decision', refusal]);
   if (waiting) facts.push(signerOf(more.caller ?? null));
@@ -621,15 +632,13 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const whyYou = refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
-  const key = `${ns}/${name}`;
   const fail = checks.find((c) => c.tri === 'Problem');
   const owners = plan?.floor?.owners ?? [];
   const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && v.result === 'Fail')?.citation;
   const waits = !waiting ? '' : rd?.score != null && rd.minScore != null ? `Waiting because readiness is ${rd.score} and ${where0} requires ${rd.minScore}.`
     : fail ? `Waiting because a gate does not pass: ${fail.text}.`
     : `Waiting for ${mayDecide ? 'you' : 'a person'} because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`;
-  // inside the undo window the page reads as the reader decided it: no second decision is offered
-  const dd = waiting ? dlvDone(key) : '';
+  // inside the undo window no second decision is offered
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type });
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
@@ -640,12 +649,22 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: waiting ? `${what} waits for ${mayDecide ? 'you' : 'a person'} at the gate into ${where0}` : st === 'done' ? `${what} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: dd === 'approved' ? `${what} is approved: it moves into ${where0} once the Undo window closes` : dd === 'rejected' ? `${what} is rejected: it stays out of ${where0}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : cw.impact,
     facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
+}
+
+// handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
+// in another environment, in words from the data ("Test is done; prod now needs your approval"); null when none waits
+export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'name'>, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string } | null {
+  if (D.st !== 'done' || !D.ver) return null;
+  const hs = (inbox?.held ?? []).filter((h) => h.service === D.svc && h.toVersion === D.ver && h.name !== D.name);
+  const h = hs.find((x) => !x.readOnly) ?? hs[0];
+  if (!h) return null;
+  return { text: `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} is done; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: `#/delivery/decisions/${encodeURIComponent(h.name)}` };
 }
 
 // the Operation as YAML for the Code view: the server's object, keys as the server names them
@@ -707,7 +726,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const D0 = decisionOf(A, model, env, blame, { caller, trust, item });
   // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
   const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller, trust, item }) : D0;
-  return D && { ...D, refused: await refusedOn(A.operation, D.svc) };
+  return D && { ...D, refused: await refusedOn(A.operation, D.svc), next: handoverOf(D, inbox, envOfHeld) };
 }
 
 // ── a Stage's page: one service in one environment, where it comes from, where it is placed and its promotions ─────────
@@ -853,7 +872,7 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
-  if (p.verb === 'approve' && isPromote(h.type)) facts.push(['Approvals', h.question || (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
+  if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
   facts.push(...gateFacts(opKey(p.ns, p.name)));
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
