@@ -238,6 +238,11 @@ func TestGatewayCompositionComposesOneSharedGateway(t *testing.T) {
 			https["allowedRoutes"].(map[string]any)["namespaces"].(map[string]any)["from"] != "All" {
 			t.Errorf("%s: Gateway %v", class, spec)
 		}
+		// Programmed with no dns: the gateway reports its address and composes no endpoint.
+		r = render(t, renderCase{pkg: gatewayPkg, composition: comp, xr: gatewayXR(comp, ""), required: []string{acmeLists}, observed: programmedGateway})
+		if r.composed["DNSEndpoint"] != nil || r.xr["status"].(map[string]any)["address"] != "lb.example.net" {
+			t.Fatalf("%s: no dns: composed %v, status %v", class, r.composed, r.xr["status"])
+		}
 		r = render(t, renderCase{pkg: gatewayPkg, composition: comp, xr: gatewayXR(comp, ", dns: {record: edge-dns}"), required: []string{acmeLists, composedRecord}, observed: programmedGateway})
 		ep := r.composed["DNSEndpoint"]
 		if ep == nil || r.xr["status"].(map[string]any)["address"] != "lb.example.net" {
