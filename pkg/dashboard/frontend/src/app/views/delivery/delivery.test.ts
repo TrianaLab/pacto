@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, ladderDecision, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, refusedOn, handoverOf, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf } from '../../data/api/decision.ts';
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -354,7 +355,7 @@ describe('a decision and a Stage', () => {
     const D = decisionOf(done, modelOf(ENV, INBOX), ENV, blame);
     expect(D.title).toBe('payments-service 1.5.0 to prod');
     expect(D.why).toBe('1.5.0 runs in prod');
-    expect(D.facts).toContainEqual(['Running now', '1.5.0, put there by Pacto (Pacto read only part of its history)']);
+    expect(D.facts).toContainEqual(['Running now', '1.5.0, put there by Pacto']);
   });
 
   it('a done step hands over to the next one in words from the data (cold test 4 C2)', () => {

@@ -55,6 +55,15 @@ describe('Home', () => {
     } finally { frame.sources = null; }
   });
 
+  it('keeps the full-screen header to the tally alone, so the map is the screen tall', async () => {
+    const { frame } = await import('../../data/frame.svelte.ts');
+    frame.sources = { current: 10, total: 12, down: 2, affects: ['workloads'] } as never;
+    try {
+      show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
+      expect(document.querySelector('[data-src-tally]')!.textContent).toBe('2 of 12 data sources did not answer');
+    } finally { frame.sources = null; }
+  });
+
   it('r4 M1: paints before the lead, folds and closing line read, then fills them in', async () => {
     let done!: (x: HomeExtra) => void;
     const later = new Promise<HomeExtra>((r) => (done = r));

@@ -2,7 +2,8 @@
   // viewDelivery (#600, phase M8; M16 phase 8): Now (To decide, Waiting, Moving now and the live map), History (the
   // Timeline filtered to promotions), Published and a decision's page; the Stages and autonomy
   // addresses open the map. The page's data loads before it renders.
-  import { readModel, readToday, readPublished, readRefusals, historyOf, readDecision } from '../../data/api/delivery.ts';
+  import { readModel, readToday, readPublished, readRefusals, historyOf } from '../../data/api/delivery.ts';
+  import { readDecision } from '../../data/api/decision.ts';
   import { readAuditPage, auditQuery } from '../../data/api/ops.ts';
   import { PROMOTIONS } from './DlvHistoryView.svelte';
   import { pageParam } from '../../kit/kit.ts';

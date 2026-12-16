@@ -155,7 +155,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: a reader without the right asks to remove an imported catalog', async ({ page }) => {
     await open(page, '#/build/registry');
     await expect(view(page).locator('.regflow a', { hasText: /^Offering bucket/ }).first(), 'the registry draws each offering it holds').toBeVisible({ timeout: 3000 });
-    await view(page).locator('summary', { hasText: 'Ask for this change' }).filter({ visible: true }).first().click();
+    await view(page).getByRole('button', { name: 'Ask for this change' }).filter({ visible: true }).first().click();
     await expect(menuItem(page, /^Ask to remove imported catalog /), 'a reader without the right asks to remove').toBeVisible({ timeout: 3000 });
     await expect(menuItem(page, /^Remove imported catalog/), 'no removal for a reader without the right').toHaveCount(0);
   });

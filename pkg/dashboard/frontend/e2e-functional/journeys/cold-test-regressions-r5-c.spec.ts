@@ -75,7 +75,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'http-route');
     await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a required field is empty').toBeDisabled();
-    await expect(view(page).locator('[data-cf-blocked]')).toContainText(/needs its .*host/);
+    await expect(view(page).locator('#cf-why')).toContainText(/needs its .*host/);
   });
 
   test('[UC-SERVICE-BUILD] edge: r5 C6: a dependency on Uses reads with the severity the Dependencies fit tile reads', async ({ page }) => {
