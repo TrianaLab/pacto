@@ -191,7 +191,7 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 		pv = "2.6"
 	}
 	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n",
-		pv, s.Name, version, s.Domain, strings.ReplaceAll(s.Name, "-", " "), s.Domain)
+		pv, s.Name, version, s.Domain, strings.TrimSuffix(strings.ReplaceAll(s.Name, "-", " "), " service"), s.Domain)
 	if s.Team != "" {
 		fmt.Fprintf(&b, "  owner:\n    team: %s\n", s.Team)
 	}
