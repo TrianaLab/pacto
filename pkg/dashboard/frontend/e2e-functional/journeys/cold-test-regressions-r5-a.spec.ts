@@ -82,4 +82,66 @@ test.describe('cold test round 5, lane A', () => {
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
     await expect(view(page).locator('[data-cf-review]')).toBeEnabled();
   });
+
+  test('r5 B3: a temporary environment keeps its ID and end time across reloads and its link reopens it on its service', async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await go(page, EDIT); await ready(page);
+    await addCache(page);
+    await tryIt(page);
+    // the status line names the environment and its end, written as every page writes a time: 24 hours, no AM or PM
+    const said = async (p: Page) => {
+      const st = view(p).locator('[data-cb-pv] .cb-pvst');
+      await expect(st).toContainText(/preview-[a-z0-9]+/, { timeout: 30_000 });
+      const t = (await st.textContent()) ?? '';
+      return { env: t.match(/preview-[a-z0-9]+/)?.[0] ?? '', end: t.match(/ends ([^)]*)\)/)?.[1] ?? '' };
+    };
+    const first = await said(page);
+    expect(first.end, 'the end in 24 hours').toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    for (let i = 0; i < 2; i++) {
+      await page.reload(); await settled(page); await ready(page);
+      expect(await said(page), `reload ${i + 1}: the same environment and the same end`).toEqual(first);
+    }
+    // Delivery lists it with the same end, and its link names the service
+    await page.evaluate(() => { location.hash = '#/delivery?focus=env:temporary'; }); await settled(page);
+    const row = page.locator(`[data-tmp="${first.env}"]`);
+    await expect(row).toHaveCount(1, { timeout: 30_000 });
+    await expect(row, 'Delivery says the same end').toContainText(`expires ${first.end}`);
+    const href = (await row.locator('[data-tmp-canvas]').getAttribute('href')) ?? '';
+    expect(href).toContain(`/build/service/${SVC}?`);
+    // the link in a new page reopens the same preview on its service
+    const again = await context.newPage();
+    await go(again, href);
+    await expect(view(again).locator('h1').first()).toContainText(SVC, { timeout: 30_000 });
+    expect(await said(again), 'the link reopens the same preview').toEqual(first);
+    await expect(view(again).locator('[data-cb-pverr]'), 'never "ended or was discarded"').toHaveCount(0);
+  });
+
+  test('r5 C11, M6, r4 M19: the temporary environment says what it runs, how to read it and when the draft moved on', async ({ page }) => {
+    test.setTimeout(180_000);
+    await go(page, `${EDIT}&try=1`); await ready(page);
+    const msg = view(page).locator('[data-cb-msg]');
+    await expect(msg, 'the Try door says what to do first').toContainText('Add or change something');
+    await addCache(page);
+    // no route: said before it starts that it will have no address
+    await expect(view(page).locator('[data-cb-noaddr]')).toContainText('no address');
+    await expect(msg, 'the hint moved on with the change').not.toContainText('Add or change something');
+    await tryIt(page);
+    await expect(msg, 'ready, and the old hint is gone').toContainText('is ready');
+    await expect(view(page).locator('[data-cb-pvruns]'), 'what it runs').toContainText('cache');
+    await expect(view(page).locator('[data-cb-pv] .cli code').first()).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
+    await expect(view(page).locator('[data-cb-pvstale]'), 'it runs the draft').toHaveCount(0);
+    // Undo takes the change out of the draft: the preview says it no longer runs what the drawing shows
+    await view(page).locator('[data-cb-mode="draft"]').click();
+    for (let i = 0; i < 3 && (await bar(page).getAttribute('data-cb-bar')) !== '0'; i++) await view(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
+    await expect(view(page).locator('[data-cb-pvstale]')).toContainText('none of these changes');
+    // the change again plus another: Try again runs the draft as it is now and says so
+    await addCache(page);
+    await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    await expect(view(page).locator('[data-cb-pvupdate]')).toBeVisible({ timeout: 20_000 });
+    await view(page).locator('[data-cb-pvupdate]').click();
+    await expect(view(page).locator('[data-cb-pvsaid]')).toContainText('Updated: it now runs', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-pvruns]')).toContainText('postgresql');
+    await expect(view(page).locator('[data-cb-pvstale]')).toHaveCount(0);
+  });
 });

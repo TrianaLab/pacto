@@ -9,31 +9,33 @@ const base = { agent: false, label: 'the payments team', findings: [], waits: []
 
 describe('preview to-do', () => {
   it('says what a new preview to-do is when it joins the count, once, and never on the first read (cold test 2, M13)', () => {
-    const it0 = previewItem({ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 })!;
+    const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 })!;
     expect(newTodoNote(null, [it0]), 'the first read announces nothing').toBe('');
     expect(newTodoNote([], [it0])).toBe('New to-do on Home: Your preview is ready: try it, then publish or discard');
     expect(newTodoNote([it0], [it0]), 'once').toBe('');
   });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
-    const it0 = previewItem({ name: 'preview-ab12', from: 'staging', ready: true, ttlLeft: 7200 });
-    expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/build/service?env=staging&preview=preview-ab12' });
+    const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 });
+    expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/build/service/payments?env=staging&preview=preview-ab12' });
     const A = attentionOf({ ...base, previews: [it0!] });
     expect(A?.review.map((x) => x.key)).toEqual(['preview:preview-ab12']);
   });
   it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {
-    expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your preview preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
-    expect(previewItem({ name: 'preview-ab12', from: '', ready: true, ttlLeft: 20 })?.why).toContain('1 minute');
-    expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
-    expect(previewItem({ name: 'preview-ab12', from: '', ready: false, ttlLeft: 0 })).toBeNull();
+    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your preview preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
+    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: true, ttlLeft: 20 })?.why).toContain('1 minute');
+    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
+    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 0 })).toBeNull();
     expect(canvasHref('preview-a b')).toBe('#/build/service?preview=preview-a%20b');
+    // the link names the service, so reopening it lands on that service even after the preview ended (r5 B3)
+    expect(canvasHref('preview-ab12', 'pay ments', 'prod')).toBe('#/build/service/pay%20ments?env=prod&preview=preview-ab12');
   });
   it('reads the state of the previews the person owns only, once each', async () => {
     const spy = vi.spyOn(api, 'blockPreviewState').mockImplementation(async (env: string) => {
       if (env === 'preview-gone') throw new Error('404');
-      return { environment: env, owner: 'alice', ready: true, ttlLeft: 900, boxes: [], connections: [], from: 'prod' } as never;
+      return { environment: env, owner: 'alice', ready: true, ttlLeft: 900, boxes: [{ kind: 'service', service: 'payments' }], connections: [], from: 'prod' } as never;
     });
     const got = await previewsOf([{ name: 'preview-ab12', owner: 'alice' }, { name: 'preview-ab12', owner: 'alice' }, { name: 'preview-cd', owner: 'bob' }, { name: 'pr-9', owner: 'alice' }, { name: 'preview-gone', owner: 'alice', from: 'x' }], 'alice');
-    expect(got).toEqual([{ name: 'preview-ab12', from: 'prod', ready: true, ttlLeft: 900 }]);
+    expect(got).toEqual([{ name: 'preview-ab12', service: 'payments', from: 'prod', ready: true, ttlLeft: 900 }]);
     expect(spy).toHaveBeenCalledTimes(2);
     expect(await previewsOf([{ name: 'preview-ab12', owner: '' }], '')).toEqual([]);
     expect((await previewTodos([{ name: 'preview-ab12', owner: 'alice' }], 'alice')).map((x) => x.title)).toEqual(['Your preview is ready: try it, then publish or discard']);

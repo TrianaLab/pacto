@@ -1,6 +1,8 @@
-// The previews this tab started (cold test 1 B10): each service's running preview, kept so the builder reopens it with its
-// status and controls (Extend, Discard, Publish) after the person leaves and comes back, and so the service page can list
-// it under Where it runs. A preview past its end is dropped when read; Discard and Publish drop it at once.
+// The previews this browser started (cold test 1 B10, cold test 5 B3): each service's running preview, kept so the builder
+// reopens it with its status and controls (Extend, Discard, Publish) after the person leaves, reloads or comes back, and so
+// the service page can list it under Where it runs. Kept in this browser (localStorage) one per service, as the builder's
+// drafts are (canvas.ts): its id, end and plans are written once when it starts and read back everywhere, never made
+// again. A preview past its end is dropped when read; Discard and Publish drop it at once.
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
 
@@ -13,11 +15,13 @@ export type KeptPreview = {
   refs: string[];
   // the reviewed plans the preview ran: Publish writes exactly these
   changes: BlockChangeBody[];
+  // the changes it runs, in words, as Your changes said them when it started (r4 M19)
+  runs?: string[];
 };
 
 const KEY = 'pacto-previews';
-const read = (): KeptPreview[] => { try { const v = JSON.parse(sessionStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const write = (v: KeptPreview[]) => { try { if (v.length) sessionStorage.setItem(KEY, JSON.stringify(v)); else sessionStorage.removeItem(KEY); } catch { /* storage off: the preview lives for this page */ } };
+const read = (): KeptPreview[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? Object.values(v) : []; } catch { return []; } };
+const write = (v: KeptPreview[]) => { try { if (v.length) localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(v.map((p) => [p.service, p])))); else localStorage.removeItem(KEY); } catch { /* storage off: the preview lives for this page */ } };
 const live = (p: KeptPreview, now: number) => !p.expires || +new Date(p.expires) > now;
 
 // keepPreview files p as its service's running preview, in place of an older one of the same environment or service

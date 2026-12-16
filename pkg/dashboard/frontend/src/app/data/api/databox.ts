@@ -6,7 +6,7 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
 import { pageRevision, type Revs } from './entity.ts';
-import { withQ } from '../../kit/kit.ts';
+import { withQ, localStamp } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 
@@ -100,7 +100,7 @@ export function storeStatus(b: Backups | null): Pick<Store, 'status' | 'tone'> {
   if (b?.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
   if (!b?.policy) return { status: 'no backup', tone: 'wait' };
   if (!r) return { status: 'backup policy, no run yet', tone: 'wait' };
-  return r.status === 'succeeded' ? { status: `backed up ${new Date(r.at ?? '').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
+  return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's
 // Restore when no service is named. ponytail: one offering-detail read per backup offering, capped; a server query

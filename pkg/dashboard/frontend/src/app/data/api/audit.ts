@@ -5,7 +5,7 @@ import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { sigOf } from '../../kit/vocab.ts';
-import { withQ, stamp } from '../../kit/kit.ts';
+import { withQ, localStamp } from '../../kit/kit.ts';
 
 export type AuditPage = components['schemas']['Auditlog.Page'];
 export type AuditEvent = components['schemas']['Auditlog.Event'];
@@ -25,8 +25,8 @@ export const audWhere = (e: { environment?: string; cluster?: string }) => [e.en
 // apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
 const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;
 export const audVer = (e: { tags?: string[] | null }) => (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1');
-// When, on the reader's clock with its zone (D6).
-export const audWhen = (t: string) => stamp(t, 'long');
+// When, on the reader's clock, written as every page writes a time (localStamp, cold test 5 M10).
+export const audWhen = (t: string) => localStamp(t);
 export const actorShort = (a?: string) => actorWord((a || 'unknown').replace(/ on behalf of .*/, ''));
 export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? a.split(' on behalf of ')[1] : '');
 // Where an event's object lives on the dashboard: a contract's page, an offering, the settings, a data source, else the

@@ -126,9 +126,10 @@ export function attentionOf(i: AttInput): Attention | null {
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.length, known: i.known ?? { decide: true, fix: true } };
 }
 
-// canvasHref opens a preview in the service builder, in the environment it previews from: the builder reads which
-// service it runs and offers Open app, Extend, Discard and Publish
-export const canvasHref = (name: string, from = '') => `#/build/service?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
+// canvasHref opens a preview in the service builder on the service it runs (cold test 5 B3: the link names it, so one
+// reopened after the preview ended still opens that service), in the environment it previews from: the builder offers
+// Open app, Extend, Discard and Publish
+export const canvasHref = (name: string, service = '', from = '') => `#/build/service${service ? '/' + encodeURIComponent(service) : ''}?${from ? `env=${encodeURIComponent(from)}&` : ''}preview=${encodeURIComponent(name)}`;
 
 // The parts of the one answer other pages list, never a new total: Delivery lists the rows of its own the answer holds
 // (all of them while the answer is unread, and for an agent, who has none), the service page its own items.

@@ -8,7 +8,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import OpsGroup from './OpsGroup.svelte';
-  import { plural, withQ } from '../../kit/kit.ts';
+  import { plural, withQ, localStamp } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { showsBackups, addBackupHref, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
@@ -17,7 +17,7 @@
   const [, svc = '', , name = ''] = $derived(route.seg);
   const env = $derived(route.query.get('env') || box?.envs[0] || box?.backups?.environment || '');
   const b = $derived(box?.backups ?? null);
-  const fmtT = (t?: string) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const fmtT = (t?: string) => localStamp(t);
   const RESTORE: Record<string, string> = { snapshot: 'a snapshot', pointInTime: 'a point in time', namespace: 'the whole namespace' };
   // Restore brings this box back; Back up now runs the policy attached to it (the backup configuration it names)
   let ops = $state<ReturnType<typeof OpsGroup>>();

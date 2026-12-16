@@ -414,7 +414,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.keyboard.press('Escape');
     await go(`#/audit?q=${NAME}`);
     // the row itself, never the legend's "retired or deleted"
-    await expect(view(page), 'the Audit log keeps the retire').toContainText(new RegExp(`retired\\s*${NAME} 0\\.1\\.0`), { timeout: 15_000 });
+    await expect(view(page), 'the Audit log keeps the retire, said as the Remove service dialog said it (r5 M10)').toContainText(new RegExp(`removed\\s*${NAME} 0\\.1\\.0`), { timeout: 15_000 });
     await expect(page.getByText(`Reading ${NAME}`), 'no panel waits on a read of it').toHaveCount(0);
   });
 
