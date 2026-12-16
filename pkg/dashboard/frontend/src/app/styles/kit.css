@@ -102,7 +102,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* An empty state: a dashed card on the drawing ground, a mono title, one sentence in Plex Sans and one action */
 .empty { text-align: center; padding: var(--sp-6) var(--sp-4); background: var(--c-canvas); color: var(--c-text-2); border: 1px dashed var(--c-border-strong); border-radius: var(--radius-lg); font: var(--weight-regular) var(--text-sm)/var(--lh-prose) var(--font-sans); }
 .empty b { display: block; color: var(--c-text); font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); margin-bottom: var(--sp-1); }
-.empty > .btn { margin-top: var(--sp-3); }
+.empty > [data-empty-act] { margin-inline: var(--sp-2); } /* the one action after the sentence, the way back after it */
 /* shared:end */
 /* Drawer */
 .drawer-bg { position: fixed; inset: 0; background: var(--c-raw-rgba-0-0-0-45); z-index: var(--z-overlay); }
@@ -145,7 +145,7 @@ table.accept { table-layout: auto; } table.accept td { white-space: normal; }
 .rank figcaption b { font: var(--weight-semibold) var(--text-md) var(--font-display); }
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .bars li { display: grid; grid-template-columns: minmax(10ch, 22ch) minmax(0, 1fr) 4ch; gap: var(--sp-2); align-items: center; font-size: var(--text-sm); }
-.bars li a { color: var(--c-text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars li a { display: block; padding-block: var(--sp-1); color: var(--c-text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a 24px target on the shorter mono line (WCAG 2.5.8) */
 .bars .bar { block-size: 10px; } .bars .bar i { display: block; block-size: 100%; background: var(--c-err); border-radius: var(--radius-0-4px-4px-0); }
 .bars .v { text-align: end; font-variant-numeric: tabular-nums; color: var(--c-text-2); }
 figure { margin: 0; }
@@ -415,3 +415,4 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
    its 36px square, and a fold button (kit/FoldBtn) centres its one line in its 24px box */
 .zoom > button.iso-fit { font-size: var(--text-xs); white-space: nowrap; }
 .fold-b { align-content: center; }
+a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCAG 2.5.8) */
