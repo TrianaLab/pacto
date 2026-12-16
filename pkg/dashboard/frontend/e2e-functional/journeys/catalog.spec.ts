@@ -78,7 +78,7 @@ test.describe('UC-SERVICE error budgets', () => {
     const lad = view(page).locator('.svc-lad');
     await expect(lad.locator('#s-lad')).toContainText('in the order a new version moves through them', { timeout: 20_000 });
     await expect(lad, 'no ladder name or check split on the page').not.toContainText(/ladder main|platform checks \+/);
-    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks? /);
+    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks?\b/);
     const row = view(page).locator('#svc-infra .rows li').first();
     await expect(row).toBeVisible();
     const status = (await row.locator('.r > *').first().boundingBox())!, data = (await view(page).locator('[data-svc-data], section[aria-labelledby="s-data-h"]').first().boundingBox())!;
