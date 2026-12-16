@@ -143,9 +143,10 @@ templates:
          values: {class: public, tls: {certificate: edge-cert}, listeners: [{protocol: https, port: 443, hostname: "edge.obs.${DOMAIN}"}]}}
       - {name: edge-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "edge.obs.${DOMAIN}", issuer: e2e-ca}}
   # obs-platform's configurations: the golden path's eleven with this run's
-  # hosts, CA and identity provider; allow names checkout in each
+  # hosts, CA and identity provider, and none of its per-environment hosts; allow names checkout in each
   # environment kind once the owner admits it (allow).
   stack-values: |
+    environments: []
     configurations:
       - name: lgtm
         ref: "${ref:lgtm}"
@@ -172,6 +173,7 @@ templates:
   # obs-platform with a second stack of its own beside the first: 22
   # changes, two past the bound of one provision.
   stack-doubled: |
+    environments: []
     configurations:
       - name: lgtm
         ref: "${ref:lgtm}"
@@ -219,9 +221,11 @@ templates:
          values: {identityProvider: dex, route: ui-route-2, claims: [{name: groups, values: [observability]}]}}
   # obs-platform with nothing: the stack retired.
   stack-retired: |
+    environments: []
     configurations: []
   # obs-platform without lgtm: its parts only.
   stack-parts: |
+    environments: []
     configurations:
       - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
       - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
