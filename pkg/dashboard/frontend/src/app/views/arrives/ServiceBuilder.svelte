@@ -183,6 +183,8 @@
   const reading = $derived(c.edges.filter((e) => !e.pub && e.kind === 'claim').map((e) => node(c, e.to)?.offering ?? '').filter((o) => cat?.offerings.some((x) => x.n === o) && !rich[o]));
   function changes(): BlockChangeBody[] | Refusal {
     if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
+    // a route planned before Pacto read its gateway's base domains would publish with no host
+    if (gwReading.length) return { code: 'Reading', message: `Pacto is reading where ${andList(gwReading)} ${gwReading.length > 1 ? 'answer' : 'answers'}` };
     const b = blockedOf(c, offs); if (b) return b;
     const { now } = changesOf(c, offs, refs, where);
     const m = mapDirty && map && G && md ? (mapChanges(map, G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
@@ -191,7 +193,6 @@
   // one Review and publish: what plans now, then, right after it publishes and in the same change set, the edges of the
   // services it created (their claims, routes and attachments), planned against the revisions it published
   const flow = createBlockFlow(changes, { named: true, set: true, then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }, where).later });
-  $effect(() => { if (!reading.length && flow.refused?.code === 'Reading') untrack(() => void flow.preview()); });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
   // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)
@@ -202,11 +203,16 @@
   // (a drag, a click in the list, a route's gateway picked in its settings): one that runs in none of the service's
   // environments warns at once with the fix (rule c, cold test 5); the review's blocking finding stays
   const whereAsked = new Set<string>();
+  // the gateways whose read has answered (with facts or none): the review waits for them, then plans again
+  const gwRead = $state<Record<string, boolean>>({});
+  const gwReading = $derived(routeGws.filter((g) => !gwRead[g]));
+  $effect(() => { if (!reading.length && !gwReading.length && flow.refused?.code === 'Reading') untrack(() => void flow.preview()); });
   function whereOf(name: string) {
     if (whereAsked.has(name)) return; whereAsked.add(name);
     const self = scope;
     void gatewayFacts(name).catch(() => null).then((f) => {
       if (f) gwFacts[name] = f;
+      gwRead[name] = true;
       const w = f && self === scope ? connectWarn({ name, ...f }, { name: self, envs: runsIn }) : '';
       if (w && !msg.includes(w)) say(`${msg} ${w}`.trim());
     });
