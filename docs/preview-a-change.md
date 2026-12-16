@@ -16,7 +16,7 @@ at `expires`.
 ```sh
 pacto block plan service/payments --set summary="Payments v2" -o json > payments.json
 pacto block preview --plan payments.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
-pacto fleet entity environment preview-1a2b3c4d
+pacto fleet get --environment preview-1a2b3c4d
 ```
 
 The answer names the preview's id, environment, `expires`, change set and the

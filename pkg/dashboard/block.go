@@ -320,6 +320,7 @@ type BlockPlan struct {
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Render       []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	Notes        []block.Note      `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
 	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
 }
 
@@ -534,7 +535,7 @@ func (s *Server) decodeSet(ctx context.Context, changes []BlockPublishInput, set
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade()}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Grade: p.Grade()}
 	documentDetail(p.Detail, &out)
 	for _, code := range p.NeedsPerson {
 		out.NeedsPerson = append(out.NeedsPerson, string(code))

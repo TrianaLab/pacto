@@ -311,7 +311,7 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // 523.8 KB. The help a cold agent test found missing (the backup and shared
 // gateway examples on pacto_block_plan and pacto_edit, what name and
 // registry take, acceptCommand and the three kinds of temporary environment
-// on pacto_block_publish, and writes apart from caller.writes on
+// on pacto_block_publish, and writes apart from caller.proposesDelivery on
 // pacto_capabilities) measures 526.2 KB. Cold test round 2 (the shared
 // rules on impact, previews, on_behalf_of, backups, attachments and the
 // gateway, the several-offerings example, the registry pacto_capabilities
@@ -321,8 +321,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // 532.9 KB. Cold test round 3 (the consumable argument, the two-person,
 // delivery and preview rules, writesSummary and restartAs, and a backup's own
 // refusal, BackupNotAllowed, in the code enum every tool repeats) brings it to
-// 534.8 KB; the ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 535_300
+// 534.8 KB. Cold test round 5 (one preview section with the person's three
+// acts and what a preview provisions, one certificate rule per route
+// visibility, the example's tiers, the kinds and paging a listing takes)
+// brings it to 536.2 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 536_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -342,8 +345,9 @@ func TestToolsListSizeBudget(t *testing.T) {
 // together: about 153 KB when the agent eval measured them, plus room for
 // the tools still to come. The cold agent test's missing help (see
 // toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB;
-// cold test round 2 brought them to 171.0 KB and round 3 to 171.8 KB.
-const toolChoiceCeiling = 172_300
+// cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
+// round 5 to 173.1 KB.
+const toolChoiceCeiling = 173_600
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a
@@ -673,5 +677,42 @@ func TestCallFailedKeepsAKnownCode(t *testing.T) {
 	}
 	if r := failed("pacto_fleet_get", "NotACode: down"); r.Code != refusal.CallFailed {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// TestRefusalNextStepIsTheSameCall: a refusal at an argument the call left
+// out, as a handler returns it or answers it as a result, names the same
+// call with only that argument added, the CLI flag read as the argument
+// (cold test 5, B6); an argument the call gave or the tool does not take
+// keeps the catalog step.
+func TestRefusalNextStepIsTheSameCall(t *testing.T) {
+	tool := &mcpsdk.Tool{Name: "pacto_block_plan", Annotations: readOnly(false), InputSchema: inputSchema(map[string]property{
+		"kind": {Type: "string"}, "name": {Type: "string"}, "registry": {Type: "string"}, "on_behalf_of": {Type: "string"}}, nil)}
+	call := func(args string, r *refusal.Refusal, asResult bool) *refusal.Refusal {
+		t.Helper()
+		res, _, _ := audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+			if asResult {
+				return refusalResult(r, nil), nil, nil
+			}
+			return nil, nil, r
+		})(context.Background(), rawReq(args), nil)
+		return structuredRefusal(t, res)
+	}
+	for _, asResult := range []bool{false, true} {
+		got := call(`{"kind":"service","name":"payments-webhooks"}`, refusal.New(refusal.NoRegistry, "--registry", "pass --registry"), asResult)
+		if got.MCP != `pacto_block_plan {"kind":"service","name":"payments-webhooks","registry":"<ask the person>"}` {
+			t.Fatalf("as result %v: %q", asResult, got.MCP)
+		}
+	}
+	if got := call(`{"kind":"service","registry":null}`, refusal.New(refusal.ArgumentInvalid, "--on-behalf-of", "m"), false); got.MCP != `pacto_block_plan {"kind":"service","on_behalf_of":"<ask the person>","registry":null}` {
+		t.Fatalf("a flag with dashes: %q", got.MCP)
+	}
+	for args, r := range map[string]*refusal.Refusal{
+		`{"registry":"reg.io/acme"}`: refusal.New(refusal.NoRegistry, "registry", "m"),
+		`{}`:                         refusal.New(refusal.NoRegistry, "configurations.db.values.registry", "m"),
+	} {
+		if got := call(args, r, false); got.MCP != r.MCP {
+			t.Errorf("%s at %s: %q", args, r.Path, got.MCP)
+		}
 	}
 }

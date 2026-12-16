@@ -200,3 +200,44 @@ func refusedWith(err error, code refusal.Code) bool {
 	var r *refusal.Refusal
 	return errors.As(err, &r) && r.Code == code
 }
+
+// TestRouteServesNoEnvironment: once Runs reads where both run, a route
+// through a gateway that runs in no environment the service runs in is the
+// note RouteServesNoEnvironment naming whom to ask; one shared environment,
+// a side that runs nowhere yet or no Runs port judges nothing.
+func TestRouteServesNoEnvironment(t *testing.T) {
+	reg := gatewayRegistry()
+	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/team-gw", Digest: "sha256:team-gw"}, Kind: KindService, Name: "team-gw",
+		Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(gatewayService("team-gw", "class: internal"), "version: 1.0.0}", "version: 1.0.0, owner: {team: team-b}}", 1))}})
+	plan := func(runs map[string][]string, gw string) []Note {
+		t.Helper()
+		o := Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService(gw, "internal")}}, Registry: reg}
+		if runs != nil {
+			o.Runs = func(_ context.Context, repo string) []string { return runs[repo] }
+		}
+		p, err := NewKernel(o).PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Notes
+	}
+	apart := map[string][]string{"reg.io/acme/team-gw": {"dev", "staging"}, "reg.io/acme/edge-gw": {"dev"}, "reg.io/acme/orders": {"test", "prod"}}
+	n := plan(apart, "team-gw")
+	if len(n) != 1 || n[0].Code != refusal.RouteServesNoEnvironment || n[0].Path != "configurations.route-team-gw.values.gateway" ||
+		n[0].Message != "route route-team-gw goes through team-gw, which runs only in dev, staging, while orders runs in test, prod: the route would answer nowhere" ||
+		n[0].Next != "ask team-b to run team-gw in test, prod, or route through a gateway that runs there" {
+		t.Fatalf("apart: %+v", n)
+	}
+	if n := plan(apart, "edge-gw"); len(n) != 1 || !strings.HasPrefix(n[0].Next, "ask the team that runs edge-gw ") {
+		t.Fatalf("no owner: %+v", n)
+	}
+	for name, runs := range map[string]map[string][]string{
+		"shared":         {"reg.io/acme/team-gw": {"dev", "prod"}, "reg.io/acme/orders": {"test", "prod"}},
+		"service unread": {"reg.io/acme/team-gw": {"dev"}},
+		"no port":        nil,
+	} {
+		if n := plan(runs, "team-gw"); len(n) != 0 {
+			t.Errorf("%s: %+v", name, n)
+		}
+	}
+}

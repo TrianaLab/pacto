@@ -595,6 +595,8 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
 
+` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers+" "+block.RuleSharedTLS) + `
+
 upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
 names: the path's change since the recorded revision is merged over the
@@ -623,7 +625,7 @@ published block a golden-path:, catalog: or import: start pins, as pacto
 block get --detail schema --path does.
 
 ` + blockFlowGuide,
-		Example: `  # Add a PostgreSQL database with a nightly backup, a route through the shared gateway and a certificate to a published service
+		Example: `  # Add a PostgreSQL database with a nightly backup and a route through the shared gateway to a published service
   ` + block.ServiceEditCLIExample + `
 
   # What declaring the workload invoices would publish

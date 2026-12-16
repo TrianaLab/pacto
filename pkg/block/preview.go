@@ -251,7 +251,7 @@ func previewEdit(ref Ref, set func(env string) map[string]any) (Change, error) {
 // unchanged afterwards.
 type Preview struct {
 	ID          string        `json:"id" doc:"The preview's id"`
-	Environment string        `json:"environment" doc:"The preview's environment, preview-<id>: read it as fleet entity environment/<name>"`
+	Environment string        `json:"environment" doc:"The preview's environment, preview-<id>: read it with pacto fleet get --environment <name> or pacto_fleet_get environment"`
 	Expires     string        `json:"expires" doc:"When the promoter retires the environment, RFC 3339"`
 	ChangeSet   string        `json:"changeSet" doc:"The change set every preview publish names"`
 	Steps       []PublishStep `json:"steps" doc:"Each previewed revision in publish order; steps[i] runs reviewed change i"`

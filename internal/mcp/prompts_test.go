@@ -123,7 +123,7 @@ func TestCreatePromptFollowsPattern(t *testing.T) {
 
 func TestCreatePromptUsesPlanGateAndTunableOnly(t *testing.T) {
 	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil)
-	for _, want := range []string{"Set only the parameters the offering schema marks x-pacto-tier: tunable", "contract-tier values come from the offering and you never set them",
+	for _, want := range []string{"Values marked x-pacto-tier contract are set once for every environment", "never invent a value with no default and no enum",
 		"Proceed when predicted reads Proceeds or Held and no entry in verdicts", heldOnUnknown, "act on the refusal code's next step", "type delivery.pacto.trianalab.io/provision",
 		"checkout of <service>"} {
 		if !strings.Contains(text, want) {

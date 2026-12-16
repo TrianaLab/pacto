@@ -75,12 +75,12 @@ func TestAgentHelpNamesTheMissingSteps(t *testing.T) {
 		desc[tool.Name] = tool.Description + string(in)
 	}
 	for tool, wants := range map[string][]string{
-		"pacto_block_plan": {`schedule: "0 2 * * *"`, "attach [{attachable: nightly, target: db}]", "gateway: edge-gateway", "attach [{attachable: tls, target: web}]",
+		"pacto_block_plan": {`schedule: "0 2 * * *"`, "attach [{attachable: nightly, target: db}]", `"gateway":"edge-gateway"`, "attach [{attachable: tls, target: web}]",
 			"pacto_block_get detail input_schema", "the service's repository under registry", "default the registry pacto_capabilities reports",
 			block.RuleBackup, block.RuleAttach, block.RuleGateway, block.ServiceEditNoTLSExample, "Only when the app serves TLS itself", "pacto_create_infrastructure", `pacto_fleet_get {service: "payments-webhooks"}`},
 		"pacto_edit":          {"schedule", "pacto_block_get detail input_schema", "pacto_block_plan kind service", block.RuleBackup, block.RuleImpact},
 		"pacto_block_publish": {block.RuleTwoPeople, block.RuleDeliver, "acceptCommand", "pacto block preview", "lifetime temporary", block.RulePreview, block.RuleOnBehalfOf[1:], block.RulePreviewValues},
-		"pacto_capabilities":  {"caller.writes (whether you may propose and cancel delivery operations"},
+		"pacto_capabilities":  {"caller.proposesDelivery (whether you may propose and cancel delivery operations"},
 	} {
 		for _, w := range wants {
 			if !strings.Contains(desc[tool], w) {

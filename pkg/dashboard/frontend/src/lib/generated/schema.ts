@@ -2655,7 +2655,7 @@ export interface components {
         "Block.Preview": {
             /** @description The change set every preview publish names */
             changeSet: string;
-            /** @description The preview's environment, preview-<id>: read it as fleet entity environment/<name> */
+            /** @description The preview's environment, preview-<id>: read it with pacto fleet get --environment <name> or pacto_fleet_get environment */
             environment: string;
             /** @description When the promoter retires the environment, RFC 3339 */
             expires: string;
@@ -3006,6 +3006,8 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
+            notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
@@ -5672,6 +5674,8 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
+            notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             path: string;

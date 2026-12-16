@@ -287,8 +287,9 @@ const (
 	needParams = "you need an offering's parameters, enums or defaults"
 )
 
-// tunableOnly is what every edit step of pacto_create_infrastructure sets.
-const tunableOnly = "Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. "
+// tunableOnly is what every edit step of pacto_create_infrastructure says
+// of an offering's values: the one tier rule the examples state.
+const tunableOnly = "Values marked x-pacto-tier contract are set once for every environment and tunable ones may also differ per environment; never invent a value with no default and no enum. "
 
 // several is what the create flow says of more than one offering.
 const several = "Several offerings go in one change; put one on another with attach [{attachable, target}], such as a backup on its database. " + block.RuleSharedTLS + " "
@@ -321,7 +322,7 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	}
 	steps = append(steps, edit)
 	if s("pacto_block_publish") {
-		steps = append(steps, s.do("Preview: before a person publishes, try the plan with pacto_block_publish preview. "+block.RulePreview+" "+block.RulePreviewValues,
+		steps = append(steps, s.do("Preview, with no checkout only (a preview takes the intent_digest pacto_block_plan answers, which a checkout's pacto_edit never makes): before a person publishes, try the plan with pacto_block_publish preview. "+block.RulePreview+" "+block.RulePreviewValues,
 			"pacto_block_publish").onlyWhen(tryFirst))
 	}
 	publish := say("Publish with a checkout: run pacto publish in the folder so a Stage can take the revision. Skip this step when the contract already used the offerings.")

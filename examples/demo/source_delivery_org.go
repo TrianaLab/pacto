@@ -292,6 +292,21 @@ func (d *demoDelivery) hasStages(service string) bool {
 	return slices.ContainsFunc(d.stages, func(st *delivery.StageObject) bool { return st.Spec.Service.Name == service })
 }
 
+// runsIn is the environments service has Stages in, each once, in the
+// order the Stages were made: where the review judges a route through a
+// shared gateway, as the builder reads it.
+func (d *demoDelivery) runsIn(service string) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for _, st := range d.stages {
+		if st.Spec.Service.Name == service && !slices.Contains(out, st.Spec.Environment) {
+			out = append(out, st.Spec.Environment)
+		}
+	}
+	return out
+}
+
 // carry is the promoter offering next to st: a promote held there for an
 // older version gives way to it; a Stage whose policy takes changes on its
 // own moves to it at once, any other holds it for a person of the service's

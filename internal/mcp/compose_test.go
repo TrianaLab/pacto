@@ -232,7 +232,7 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 	}
 	assertInstallationParts(t, got)
 	caller := got["caller"].(map[string]any)
-	for key, want := range map[string]any{"user": "local", "callerSource": "local", "class": "agent", "policyError": "", "writes": true} {
+	for key, want := range map[string]any{"user": "local", "callerSource": "local", "class": "agent", "policyError": "", "proposesDelivery": true, "writes": nil} {
 		if caller[key] != want {
 			t.Errorf("caller.%s = %#v, want %#v", key, caller[key], want)
 		}
@@ -262,7 +262,7 @@ func capabilitiesUnreadablePolicy(t *testing.T) {
 	m.Delivery.Caller = delivery.Caller{Identity: delivery.Identity{User: "alice"}, Class: delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"}),
 		PolicyErr: "configmaps is forbidden"}
 	caller := capabilitiesOf(t, Authoring{}, m)["caller"].(map[string]any)
-	if caller["policyError"] != "configmaps is forbidden" || caller["class"] != string(delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"})) || caller["writes"] != false {
+	if caller["policyError"] != "configmaps is forbidden" || caller["class"] != string(delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"})) || caller["proposesDelivery"] != false || caller["writes"] != nil {
 		t.Errorf("unreadable policy caller = %+v", caller)
 	}
 }

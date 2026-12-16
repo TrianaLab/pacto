@@ -83,6 +83,7 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Use:   "list",
 		Short: "List the blocks a registry's organization index or the installation's catalogs hold, one page at a time",
 		Long: `Lists the blocks a registry's organization index holds, one page at a time.
+` + wrapHelp(block.ListPaging) + `
 --source catalogs lists instead the offerings and golden paths of every
 catalog the installation reads (blocks.catalogs), each catalog read only once
 its signature verifies, and each entry with its publisher and whether
@@ -164,7 +165,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
-	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)")
+	f.StringVar(&kind, "kind", "", "list only blocks of this kind, one of: "+strings.Join(block.KindNames(), ", ")+" (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)")
 	f.StringVar(&state, "state", "", "list only blocks in this state: built, draft or inferred")
 	f.StringVar(&source, "source", "", "list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)")
 	f.BoolVar(&q.Consumable, "consumable", false, "list only the offerings you may consume (implies --kind offering)")
@@ -257,9 +258,9 @@ func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.
 			return true, err
 		}
 		return true, printBlockSchema(cmd, v, g.output, page, "--cursor ")
-	case g.detail != blockDetailBlock:
+	case !slices.Contains([]string{blockDetailBlock, blockDetailInput}, g.detail):
 		return true, refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+g.detail+": use "+strings.Join([]string{blockDetailBlock, blockDetailSchema,
-			blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
+			blockDetailInput, blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
 	case g.field != "" || g.cursor != "" || g.limit != 0:
 		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
 	}
@@ -313,6 +314,10 @@ kind's own document, with no registry.`,
 			if provider != "" {
 				return printSetup(cmd, v, g.output, b, provider)
 			}
+			if g.detail == blockDetailInput { // the JSON Schema pacto_block_get detail input_schema answers
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
+				return err
+			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
 			if len(b.Params) > 0 {
@@ -327,7 +332,7 @@ kind's own document, with no registry.`,
 	}
 	f := cmd.Flags()
 	f.StringVarP(&g.output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
-	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+
+	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+blockDetailInput+" (the JSON Schema of the values a consumer sends), "+
 		blockDetailInstall+" (for a producer, what installing it takes per member), "+blockDetailConsumers+" (who uses any revision of it) or "+
 		blockDetailHistory+" (its published versions)")
 	f.StringVar(&g.cluster, "cluster", "", "with --detail install, the one member to read")
@@ -343,6 +348,7 @@ kind's own document, with no registry.`,
 const (
 	blockDetailBlock     = "block"
 	blockDetailSchema    = "schema"
+	blockDetailInput     = "input_schema"
 	blockDetailInstall   = "install"
 	blockDetailConsumers = "consumers"
 	blockDetailHistory   = "history"

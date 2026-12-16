@@ -43,7 +43,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns})
 }
 
 // producerReader reads producer packages and schemas with the CLI's
@@ -459,7 +459,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // newest declaration (listPlacements).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
-// the caller may consume in the fleet the registry publishes.
+// the caller may consume in the fleet the registry publishes. With no
+// registry named it is NoRegistry, and an index that could not be read at
+// all is RegistryUnreadable: never an empty page (cold test 5, C21).
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
@@ -478,10 +480,10 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
-	// push of host/path/<name> keeps its entry in the index of a repository
-	// under it: read the candidates such a push writes to.
-	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
+	rd, err := g.index(ctx, q.Registry)
+	if err != nil {
+		return block.ListPage{}, err
+	}
 	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
 	}
@@ -495,6 +497,22 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
+}
+
+// index reads the organization index of registry: q.Registry is a prefix
+// (host/path) the blocks are pushed under, and a push of host/path/<name>
+// keeps its entry in the index of a repository under it, so it reads the
+// candidates such a push writes to. No registry is NoRegistry and an index
+// that could not be read at all RegistryUnreadable (cold test 5, C21).
+func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
+	if registry == "" {
+		return nil, refusal.New(refusal.NoRegistry, "registry", "the blocks are listed from a registry's organization index: pass --registry <host/path>")
+	}
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
+	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer"))
+	}
+	return rd, nil
 }
 
 // envOfferingUse is what a page of environment offerings says of them:

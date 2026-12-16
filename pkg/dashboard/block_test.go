@@ -882,3 +882,12 @@ func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanViewCarriesNotes: the notes a plan found that do not stop it
+// (RouteServesNoEnvironment) reach the review, code and next step whole.
+func TestPlanViewCarriesNotes(t *testing.T) {
+	n := block.Note{Code: refusal.RouteServesNoEnvironment, Path: "configurations.r.values.gateway", Message: "the route would answer nowhere", Next: "ask team-b"}
+	if v := planView(block.Plan{Kind: block.KindService, Notes: []block.Note{n}}, ""); len(v.Notes) != 1 || v.Notes[0] != n {
+		t.Fatalf("%+v", v.Notes)
+	}
+}
