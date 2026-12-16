@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -182,5 +183,36 @@ func TestNoConnectionNowPartWithoutConnection(t *testing.T) {
 	to := composed(c2, map[string]map[string]any{"grafana-db": {"backupBucket": "backups"}, "backups": nil})
 	if p := checkoutPlan(from, to); len(p.Notes) != 0 {
 		t.Fatalf("got %+v", p.Notes)
+	}
+}
+
+// TestRemovedStackPartsOrphanWithDataKept: retiring the stack keeps the
+// data of its stateful parts: grafana-db, backups and telemetry each plan
+// a delete with DeletionPolicy Orphan and a DataKept note.
+func TestRemovedStackPartsOrphanWithDataKept(t *testing.T) {
+	from := composed(c1, lgtmStack)
+	stateful := []string{"backups", "grafana-db", "telemetry"}
+	for _, name := range stateful {
+		r := from.ConfigRefs[name]
+		r.Offering.State = &contract.State{Type: contract.StateStateful}
+		from.ConfigRefs[name] = r
+	}
+	p := planProvision(from, Revision{Digest: c2, ContractRef: "oci://reg.example/pactos/invoices@" + c2, Bundle: bundle("invoices", "0.4.0")}, nil)
+	var orphaned, noted []string
+	for _, c := range p.Changes {
+		if c.Action != ProvisionDelete {
+			t.Fatalf("%+v", c)
+		}
+		if c.DeletionPolicy == DeletionOrphan {
+			orphaned = append(orphaned, c.Configuration)
+		}
+	}
+	for _, n := range p.Notes {
+		if n.Code == string(refusal.DataKept) {
+			noted = append(noted, n.Configuration)
+		}
+	}
+	if len(p.Changes) != 11 || !slices.Equal(orphaned, stateful) || !slices.Equal(noted, stateful) {
+		t.Fatalf("%d changes, orphaned %v, noted %v", len(p.Changes), orphaned, noted)
 	}
 }

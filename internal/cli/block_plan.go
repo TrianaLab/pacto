@@ -910,6 +910,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
+	if r := p.RemoveParts; r != nil {
+		_, _ = fmt.Fprintf(w, "proposes: %s: %s (plan again without them to remove them)\n", r.Heading, strings.Join(r.Configurations, ", "))
+	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}

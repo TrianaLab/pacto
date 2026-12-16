@@ -442,16 +442,19 @@ func (k *Kernel) servers(ctx context.Context, registry, serves string) string {
 // of its repository that set a value (Use.Via). A plan that no longer
 // serves a name a use needs is BlockInUse, naming each user; one whose
 // uses could not be read is refused too, since unknown is never "not in
-// use". A plan of a service that serves nothing reaches none.
+// use". A plan of a service that serves nothing reaches none. A dropped
+// head no use needs proposes its parts (removedHeads).
 func (k *Kernel) usersBehind(ctx context.Context, p *Plan) []refusal.Refusal {
 	if p.Kind != KindService || k.o.Uses == nil {
 		return nil
 	}
-	now, was := k.servedNames(ctx, declaredContract(*p)), k.servedNames(ctx, k.headContract(ctx, *p))
+	declared, head := declaredContract(*p), k.headContract(ctx, *p)
+	now, was := k.servedNames(ctx, declared), k.servedNames(ctx, head)
 	if len(now) == 0 && len(was) == 0 {
 		return nil
 	}
 	uses, err := k.o.Uses(ctx, KindService, Ref{Repo: path.Join(serviceRegistry(*p), p.Name)})
+	k.removedHeads(ctx, p, head, declared, uses, err)
 	for _, u := range uses {
 		if u.Via != "" {
 			p.Impact = append(p.Impact, Affected{Service: u.Service, Why: u.Service + " uses " + p.Name + " at " + u.Via})

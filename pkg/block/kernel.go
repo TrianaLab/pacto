@@ -228,6 +228,9 @@ type Plan struct {
 	// objects itself (a placement's namespace and limits) sets them.
 	Render   []Object
 	Refusals []refusal.Refusal
+	// RemoveParts, set when the plan drops a head no use needs, proposes
+	// the parts only it used (removedHeads); nil for none.
+	RemoveParts *PartRemoval
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.

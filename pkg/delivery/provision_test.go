@@ -554,3 +554,22 @@ func TestUseNamedBackendStays(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// TestProvisionTooLargeNamesTheOriginGoldenPath: a service created from a
+// golden path that outgrows a plan is told to create another service from
+// that golden path; one with no origin is not.
+func TestProvisionTooLargeNamesTheOriginGoldenPath(t *testing.T) {
+	var refs []validation.ResolvedConfigRef
+	for i := range MaxProvisionChanges + 2 {
+		r := offeringRef(c3, pgSchema, false)
+		r.Name = "db" + string(rune('a'+i))
+		refs = append(refs, r)
+	}
+	to := consumer(c2, "", refs...)
+	to.Bundle.Contract.Service.Origin = &contract.Origin{Ref: "oci://ghcr.io/acme/templates/observability-stack:1.0.0", Digest: "sha256:x"}
+	p := planProvision(Revision{}, to, nil)
+	if len(p.Unknown) != 1 || !strings.Contains(p.Unknown[0], "22 changes") ||
+		!strings.HasSuffix(p.Unknown[0], "; create another service from the observability-stack golden path") {
+		t.Fatalf("%v", p.Unknown)
+	}
+}

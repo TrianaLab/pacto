@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -477,10 +478,21 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
-		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them", refusal.ProvisionTooLarge, n, MaxProvisionChanges))
+		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them%s",
+			refusal.ProvisionTooLarge, n, MaxProvisionChanges, originHint(in.To.Bundle.Contract.Service.Origin)))
 		p.Changes = p.Changes[:MaxProvisionChanges]
 	}
 	return p
+}
+
+// originHint is the ProvisionTooLarge hint for a service created from a
+// golden path (the last segment of its origin's repository): another
+// service from it holds what does not fit. "" with no origin.
+func originHint(o *contract.Origin) string {
+	if o == nil {
+		return ""
+	}
+	return "; create another service from the " + path.Base(contract.OCIRepository(o.Ref)) + " golden path"
 }
 
 // connect labels c with the head it is a part of (PartOf, SharedBy) in the
