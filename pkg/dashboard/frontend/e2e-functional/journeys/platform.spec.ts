@@ -287,7 +287,7 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
   await page.waitForFunction(() => typeof (window as unknown as { __pactoSignIn?: unknown }).__pactoSignIn === 'function', null, { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __pactoSignIn: (h: string, fresh: boolean) => void }).__pactoSignIn('', true));
   const s = page.locator('#pacto-signin');
-  await expect(s.getByRole('button', { name: `Sign in again as ${as}` })).toHaveAttribute('value', as);
+  await expect(s.getByTestId('demo-signin-submit'), 'the button signs in as ?as=, taken as text').toHaveAttribute('value', as);
   expect(await s.locator('img').count(), 'no element injected from the URL').toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss), 'no script ran from the URL').toBeUndefined();
   await s.getByRole('button', { name: 'Cancel' }).click();
