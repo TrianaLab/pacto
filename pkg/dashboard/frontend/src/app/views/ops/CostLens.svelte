@@ -8,6 +8,7 @@
   import { costSpec, promptOf } from '../../kit/prompts.ts';
   import { plural, withQ, pathOf, asOfText, money } from '../../kit/kit.ts';
   import { COST_BY, costBy, type Cost } from '../../data/api/ops.ts';
+  import { keyName } from '../../data/api/findings.ts';
   import { scope, showTeams } from '../../kit/scope.ts';
   import type { Route } from '../../router.ts';
 
@@ -29,8 +30,8 @@
   }));
   const pct = (x: number, all: number) => (all ? Math.round((x / all) * 100) + '%' : 'Unknown');
   const each = (f: (g: (typeof G)[number]) => string) => G.map(f).join(' · ');
-  // a service key names its namespace before the name (registry.pacto.demo%2Fstory/payments): the row reads the name
-  const label = (k: string, unknown: boolean) => (unknown ? `(no ${by === 'team' ? 'owner' : by})` : by === 'service' ? k.replace(/^service:/, '').split('/').pop()! : k.replace(/^(team|dri|service):/, ''));
+  // a service key names its domain before the name (registry.pacto.demo%2Fstory/payments): the row reads the name
+  const label = (k: string, unknown: boolean) => (unknown ? `(no ${by === 'team' ? 'owner' : by})` : by === 'service' ? keyName(k.replace(/^service:/, '')) : k.replace(/^(team|dri|service):/, ''));
   const apiBy = $derived(COST_BY.find(([m]) => m === by)![1]);
 </script>
 

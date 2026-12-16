@@ -240,6 +240,9 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: to-do
+        heading: h2:To do
+        aboveFold: true
       - id: pacto-see-would
         heading: h2:What did Pacto see, and what would a contract say?
         aboveFold: true
@@ -262,6 +265,9 @@ routes:
     landmarks:
       - id: title
         heading: h1
+        aboveFold: true
+      - id: to-do
+        heading: h2:To do
         aboveFold: true
       - id: pacto-see-would
         heading: h2:What did Pacto see, and what would a contract say?
@@ -598,12 +604,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: developer-uses
+        heading: h2:How a developer uses it
+        aboveFold: true
       - id: start-from-create
         heading: h2:What does http-service start from, and what did it create?
         aboveFold: true
-      - id: developer-uses
-        heading: h2:How a developer uses it
-        aboveFold: false
       - id: audit-log
         heading: h2:Audit log events about http-service, newest
         aboveFold: false
@@ -622,12 +628,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: developer-uses
+        heading: h2:How a developer uses it
+        aboveFold: true
       - id: start-from-create
         heading: h2:What does http-service start from, and what did it create?
         aboveFold: true
-      - id: developer-uses
-        heading: h2:How a developer uses it
-        aboveFold: false
       - id: bundled-offerings
         heading: h2:Bundled offerings…
         aboveFold: false
@@ -905,9 +911,6 @@ routes:
       - id: flows-into-production
         heading: h2:What flows into prod, and where does it go?
         aboveFold: true
-      - id: who-approves
-        heading: h2:Who approves
-        aboveFold: false
       - id: platform-gates
         heading: h2:Platform gates team platform, view only
         optional: true
@@ -1114,13 +1117,14 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: to-do
+        heading: h2:To do
+        aboveFold: true
       - id: affect-where-run
         heading: h2:Who does affect, where does it run, and who depends on it?
         aboveFold: true
       - id: affected-revisions
         heading: h2:Affected revisions…
-      - id: what-to-do
-        heading: h2:What to do
       - id: at-gate-into
         heading: h2:At the gate into prod critical or above, scans no older than hours
       - id: audit-log

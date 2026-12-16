@@ -170,7 +170,7 @@ body.me-mode #mini { } body.me-mode #mini:not(#\#):not(#\#):not(#\#) { display: 
 
 
 .zoom { position: absolute; inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); display: flex; flex-direction: column; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); overflow: hidden; }
-.zoom button { inline-size: 36px; block-size: 36px; border: 0; background: none; color: var(--c-text-2); cursor: pointer; font-size: var(--text-md); line-height: 1; }
+.zoom button { min-inline-size: 36px; block-size: 36px; padding: 0 var(--sp-1); white-space: nowrap; border: 0; background: none; color: var(--c-text-2); cursor: pointer; font-size: var(--text-md); line-height: 1; }
 .zoom button + button { border-top: 1px solid var(--c-border); }
 .zoom button:hover { background: var(--c-surface-hover); }
 
@@ -1137,7 +1137,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .kpi { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start; } /* values line up across the row however the labels wrap */
 .bgrid, .grid { align-items: start; } /* cards size to their content: no empty bottoms */
 .cards > .dcard { display: flex; flex-direction: column; } .cards > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
-.pe-add .btn { min-height: 34px; }
+.pe-add .btn { min-height: 34px; flex: none; white-space: nowrap; } /* the field gives up the width, never the label */
 .fade-end { mask-image: linear-gradient(to right, var(--c-raw-h000) calc(100% - 40px), transparent); } .fade-start { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px); } .fade-start.fade-end { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px, var(--c-raw-h000) calc(100% - 40px), transparent); }
 .board, .bfig, .form { align-items: start; }
 /* Settings: labelled rows grouped in cards */
@@ -1969,7 +1969,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */
 .iso-ui { position: absolute; display: flex; gap: var(--sp-2); align-items: center; z-index: var(--z-raised); }
 .iso-ui.tl { inset-block-start: var(--sp-3); inset-inline-start: var(--sp-3); flex-wrap: wrap; max-inline-size: calc(100% - 70px); }
-.iso-ui.br { inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); gap: 0; } /* the zoom stack is one joined control: .iso-ui's gap would split it */
+.iso-ui.br { inset-block-end: var(--sp-3); inset-inline-end: var(--sp-3); gap: 0; } .iso-ui button, .iso-ui .btn { white-space: nowrap; } /* a scene control's label never breaks, whatever the font */ /* the zoom stack is one joined control: .iso-ui's gap would split it */
 .iso-crumb { display: inline-flex; align-items: center; gap: var(--iso-gap-6); min-block-size: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-2); }
 .iso-crumb button { border: 0; background: none; color: var(--c-accent); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 .iso-tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 300px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
@@ -2072,3 +2072,5 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .tag-t { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a chip's text in its own box, so the ellipsis paints (it never does on the flex chip itself) */
 .purpose.src-gap { margin-top: var(--sp-1); }
 @media (min-width: 701px) { .mgrid:not(#\#):not(#\#):not(#\#) { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* Metrics: every chart in a two-column grid (maintainer, 2026-12-14) */
+/* a page's own actions at the top of the rail beside its model (TodoRail acts) */
+.mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }
