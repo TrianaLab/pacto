@@ -5,7 +5,7 @@
 import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
-import { pageRevision, type Revs } from './entity.ts';
+import { pageRevision, loadIso, type Revs } from './entity.ts';
 import { withQ } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
@@ -17,14 +17,17 @@ export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split
 
 // The configurations of a service's published revision (pageRevision), each with the offering it claims; null when Pacto could not read it
 // uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)
-type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null } };
+type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null }; environments?: { items?: { name: string }[] | null } };
 // the published revision of a service (pageRevision) as the fleet details it; null when Pacto could not read it
-const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
+const serviceOf = async (service: string) => {
   const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
   const key = l.entities?.find((e) => e.label === service)?.key;
-  if (!key) return null;
   // the detail reads entity.ts detail() keeps (det:<kind>:<key>): the service page that shows both reads each once
-  const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
+  return key ? cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key)) : null;
+};
+const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
+  const d = await serviceOf(service);
+  if (!d) return null;
   const rev = d.entity.kind === 'service' ? pageRevision((d as { service: Revs }).service)?.key : undefined;
   const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
@@ -37,6 +40,31 @@ export async function boxesOf(service: string): Promise<{ name: string; ref: str
   const names = new Set(items.map((c) => c.name ?? ''));
   return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '', values: Object.fromEntries((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? ''])) }));
 }
+// A gateway's base domain in each environment it runs in (r5 B4): the part under "*." of a wildcard host its published
+// configurations serve, as each environment's values set it (the service's environment differences), else as set once;
+// '' where none is. owner and envs: its team and the environments its Stages deliver. null when Pacto could not read it.
+// Any service reads this way, so where the other end of a connection runs is read by one call.
+export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string> };
+const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
+type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
+export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
+  const [m, cfgs, d] = await Promise.all([loadIso(name), boxesOf(name), serviceOf(name).catch(() => null)]);
+  if (!m) return null;
+  const envs = m.stages ?? [];
+  // a revision Pacto could not read has unknown domains, never none
+  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined };
+}
+// the base domain of each environment from a service's configuration values and its environments' differences: a
+// configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
+export function domainsFrom(cfgs: readonly { name: string; values: Record<string, string> }[], diffs: readonly Diff[], envs: readonly string[]): Record<string, string> {
+  const once = Object.fromEntries(cfgs.map((x) => [x.name, Object.entries(x.values).find(([k, v]) => /host(name)?$/i.test(k) && v.startsWith('*.'))?.[1].slice(2) ?? '']));
+  const ds = diffs.filter((x) => x.configuration in once && /host/i.test(x.path + JSON.stringify(x.values ?? {})));
+  const wild = (v: unknown) => (typeof v === 'string' ? (v.startsWith('*.') ? v.slice(2) : '') : WILD.exec(JSON.stringify(v ?? null))?.[1] ?? '');
+  const domainIn = (env: string) => Object.keys(once).map((cfg) => { const own = ds.filter((x) => x.configuration === cfg); return own.length ? own.map((x) => wild(x.values?.[env])).find(Boolean) ?? '' : once[cfg]; }).find(Boolean) ?? '';
+  return Object.fromEntries(envs.map((e) => [e, domainIn(e)]));
+}
+// the environments a service's published revision declares (its values files), null unread
+export const declaredOf = async (service: string): Promise<string[] | null> => { const r = await revisionOf(service); return r ? (r.environments?.items ?? []).map((e) => e.name) : null; };
 // the interfaces of a service's published revision a gateway can route (HTTP and gRPC ones; an event interface is not
 // routed), each with its port, 0 when the contract names none; null unread
 export async function portsOf(service: string): Promise<{ name: string; port: number; protocol: 'http' | 'grpc' }[] | null> {

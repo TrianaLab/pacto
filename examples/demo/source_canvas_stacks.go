@@ -31,6 +31,7 @@ const (
 	stackGateway = "edge-gateway"
 	stackTeam    = "team-bookings"
 	stackBigEnv  = "qa"
+	stackDomain  = "apps.example.io" // the gateway's base domain: its wildcard listener, each route's host under it
 )
 
 // stackService is one service of the bookings stack: the interface it
@@ -136,12 +137,13 @@ func (s stackService) files(refs map[string]string) fstest.MapFS {
 	}
 	switch {
 	case s.name == stackGateway:
-		// a public gateway serves its certificate, so a public route through it plans (the starter shared-gateway's shape)
-		claim("gateway", "gateway", "class: public, listeners: [{protocol: https, port: 443, hostname: bookings.apps.example.io}], tls: {certificate: gateway-tls}")
+		// a public gateway serves its certificate, so a public route through it plans (the starter shared-gateway's shape);
+		// its wildcard listener is its base domain, the one each route's public address goes under
+		claim("gateway", "gateway", "class: public, listeners: [{protocol: https, port: 443, hostname: '*."+stackDomain+"'}], tls: {certificate: gateway-tls}")
 		claim("gateway-tls", "certificate", "host: bookings.apps.example.io, issuer: letsencrypt-prod")
 	case s.route != "":
 		route := s.route + "-route"
-		claim(route+"-"+stackGateway+"-api", route, fmt.Sprintf("host: %s.%s, visibility: public, gateway: %s, interface: api", s.name, stackGateway, stackGateway))
+		claim(route+"-"+stackGateway+"-api", route, fmt.Sprintf("host: %s.%s, visibility: public, gateway: %s, interface: api", s.name, stackDomain, stackGateway))
 	}
 	switch s.db {
 	case "backup":

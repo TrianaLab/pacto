@@ -490,5 +490,11 @@ func TestFieldDescriptionsSayNoAdapterKind(t *testing.T) {
 		if field && !strings.Contains(filepath.ToSlash(p), "/adapters/") && strings.Contains(string(b), "ClusterIssuer") {
 			t.Errorf("%s names ClusterIssuer: say an issuer from the installation's allowed list", p)
 		}
+		// cold test 5 M7: the form's help says cache servers; Valkey is its adapter's (the XRD stays the one its
+		// Valkey package publishes)
+		portable := strings.Contains(filepath.ToSlash(p), "/interfaces/") || strings.Contains(filepath.ToSlash(p), "/offerings/")
+		if strings.HasSuffix(p, ".schema.json") && portable && strings.Contains(string(b), "Valkey") {
+			t.Errorf("%s names Valkey: say what the field means in plain words", p)
+		}
 	})
 }

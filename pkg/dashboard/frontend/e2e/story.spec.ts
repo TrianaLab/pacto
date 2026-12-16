@@ -127,8 +127,8 @@ test.describe('the demo story', () => {
     await page.getByTestId('demo-signin-submit').click({ timeout: T });
     await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE} 2.2.1 is published.`, { timeout: T });
     await held(page, 'publish', 'prod');
-    // 3: the service reads 2.2.1 waiting at prod once the promoter brings it there; 2.2.0 waits no more.
-    await expect(app(page).locator('.ph-verdict')).toHaveText('2.2.1 is waiting for you at prod.', { timeout: T });
+    // 3: the service names approving 2.2.1 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
+    await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.2.1 into prod.', { timeout: T });
     await app(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
     await expect(app(page).locator('h1')).toHaveText(`${SERVICE} 2.2.1 to prod`, { timeout: T });
     await expect(app(page).locator('.ph-verdict')).toHaveText('Waiting for you because prod needs a person from team payments-leads to approve.');

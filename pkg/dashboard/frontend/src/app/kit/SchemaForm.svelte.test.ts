@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -28,7 +28,7 @@ describe('SchemaForm', () => {
         const c = el.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="p.${l.k}"]`);
         expect(c, l.k).not.toBeNull();
         if (l.s.writeOnly) { expect(c!.disabled).toBe(true); continue; }
-        if (l.s.enum) expect([...c!.options].map((o) => o.value).filter(Boolean)).toEqual(l.s.enum.map(String));
+        if (l.s.enum) expect([...c!.options].map((o) => o.value).filter(Boolean)).toEqual(choicesOf(l.s));
         else if (l.s.type === 'boolean') expect([...c!.options].map((o) => o.value).filter(Boolean)).toEqual(['true', 'false']);
         else if (l.s.type === 'integer' || l.s.type === 'number') expect([c!.type, c!.min, c!.max]).toEqual(['number', String(l.s.minimum ?? ''), String(l.s.maximum ?? '')]);
         else expect(c!.type).toBe('text');
@@ -98,7 +98,7 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(check).toHaveBeenCalled();
     expect(el.querySelector('.ferr')).toBeNull();
-    expect(el.querySelector('[name="p.storageGi"]')!.closest('label')!.querySelector('span')!.textContent).toBe('Storage (GiB) * storageGi');
+    expect(el.querySelector('[name="p.storageGi"]')!.closest('label')!.querySelector('span')!.textContent).toBe('Storage (GiB) *');
     const c = el.querySelector<HTMLSelectElement>('[name="p.class"]')!;
     c.value = 'large'; c.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     await waitCheck();
@@ -109,7 +109,7 @@ describe('SchemaForm', () => {
     const schema: JsonSchema = { type: 'object', required: ['size', 'storageGi'], properties: { size: { type: 'string', enum: ['small', 'large'], default: 'small' }, storageGi: { type: 'integer' } } };
     const el = show({ schema, vals: held({}), check: null });
     const lab = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('label')!.querySelector('span')!.textContent;
-    expect([lab('size'), lab('storageGi')]).toEqual(['Size size', 'Storage (GiB) * storageGi']);
+    expect([lab('size'), lab('storageGi')]).toEqual(['Size', 'Storage (GiB) *']);
   });
   it('secretsNeverInCode: a writeOnly field takes no literal and shows none, even one an address carried', () => {
     const el = show({ schema: { type: 'object', properties: { password: { type: 'string', writeOnly: true } } }, vals: held({ password: 'hunter2' }), check: null });
@@ -148,7 +148,7 @@ describe('SchemaForm', () => {
     const schema: JsonSchema = { type: 'object', required: ['region'], properties: { method: { type: 'string', enum: ['a', 'b'], default: 'b' }, region: { type: 'string', enum: ['eu', 'us'] }, tls: { type: 'boolean' } } };
     const el = show({ schema, vals: held({}), check: null });
     const opts = (k: string) => [...el.querySelector<HTMLSelectElement>(`[name="p.${k}"]`)!.options].map((o) => o.textContent);
-    expect([opts('method'), opts('region'), opts('tls')]).toEqual([['a', 'b'], ['Choose one', 'eu', 'us'], ['Not set', 'true', 'false']]);
+    expect([opts('method'), opts('region'), opts('tls')]).toEqual([['a', 'b'], ['Choose one', 'eu', 'us'], ['Not set', 'on', 'off']]);
   });
   it('M6: says a cron schedule in words, with its time zone, next to the field', () => {
     expect(cronWords('0 2 * * *')).toBe('Every day at 02:00 UTC');
@@ -188,12 +188,68 @@ describe('SchemaForm', () => {
     // plain words for network jargon in parameter names (cold test 3, M24)
     expect([labelOf('egressCIDRs'), labelOf('ingressCidrs'), labelOf('cpuMillis')]).toEqual(['Outbound address ranges', 'Inbound address ranges', 'CPU']);
     expect([labelOf('backup.retentionDays'), labelOf('max_context_tokens')]).toEqual(['Retention', 'Max context tokens']);
-    expect([exampleOf('schedule', {}), exampleOf('n', { type: 'integer', minimum: 2 }), exampleOf('n', { type: 'number' }), exampleOf('x', {}), exampleOf('x', { default: 3 })]).toEqual(['0 3 * * *', '2', '1', 'a value', '3']);
+    expect([exampleOf('schedule', {}), exampleOf('n', { type: 'integer', minimum: 2 }), exampleOf('n', { type: 'number' }), exampleOf('x', {}), exampleOf('x', { default: 3 })]).toEqual(['0 3 * * *', '2', '1', 'x', '3']);
     expect(allowsOf({ minimum: 1 })).toBe('at least 1');
     expect(allowsOf({ maximum: 9, maxLength: 4 })).toBe('at most 9; at most 4 characters');
     expect(allowsOf({ minLength: 1, maxLength: 4, default: { a: 1 } })).toBe('1 to 4 characters; default {"a":1}');
     expect([inlineError({ type: 'integer' }, '1.5'), inlineError({ type: 'number', minimum: 2 }, '1'), inlineError({ type: 'number', maximum: 2 }, '3'), inlineError({ type: 'number' }, '3')]).toEqual(['Use a whole number.', 'Use a number of at least 2.', 'Use a number of at most 2.', '']);
     expect([inlineError({ maxLength: 2 }, 'abc'), inlineError({ minLength: 4 }, 'abc'), inlineError({ pattern: '(' }, 'x'), inlineError({}, '')]).toEqual(['Use at most 2 characters.', 'Use at least 4 characters.', '', '']);
+  });
+  // ── cold test 5 (r5 C16, C17, M15, M7) ──
+  it('r5 M15: lists choices in the order the description names them, else in the schema order', () => {
+    const cls: JsonSchema = { type: 'string', enum: ['large', 'medium', 'small'], description: 'The named size: small runs one instance, medium a primary and one replica, large a primary and two replicas.' };
+    expect(choicesOf(cls)).toEqual(['small', 'medium', 'large']);
+    expect(choicesOf({ type: 'string', enum: ['b', 'a'], description: 'Pick a.' })).toEqual(['b', 'a']);
+    const el = show({ schema: { type: 'object', required: ['class'], properties: { class: cls } }, vals: held({}), check: null });
+    expect([...el.querySelector<HTMLSelectElement>('[name="p.class"]')!.options].map((o) => o.value)).toEqual(['', 'small', 'medium', 'large']);
+  });
+  it('r5 M7: a label never shows its raw key, and a choice reads in words', () => {
+    const el = show({ schema: { type: 'object', properties: { evictionPolicy: { type: 'string', enum: ['allkeys-lru', 'noeviction'], default: 'allkeys-lru' }, memoryMiB: { type: 'integer' } } }, vals: held({}), check: null });
+    expect(el.textContent).not.toContain('evictionPolicy');
+    expect(el.textContent).not.toContain('memoryMiB');
+    expect([...el.querySelector<HTMLSelectElement>('[name="p.evictionPolicy"]')!.options].map((o) => o.textContent)).toEqual(['least recently used keys first', 'nothing: writes fail when it is full']);
+  });
+  it('r5 M15: required fields come first and the optional ones without a value of their own fold under More settings', () => {
+    const schema: JsonSchema = { type: 'object', required: ['class'], properties: { storageGi: { type: 'integer', default: 10 }, note: { type: 'string' }, class: { type: 'string', enum: ['small'] }, gateway: { type: 'string' } } };
+    const el = show({ schema, vals: held({ gateway: 'edge' }), check: null });
+    const top = [...el.querySelectorAll(':scope fieldset > .sf-f [name]')].map((x) => x.getAttribute('name'));
+    expect(top).toEqual(['p.class', 'p.gateway']);
+    const more = el.querySelector<HTMLDetailsElement>('[data-sf-more]')!;
+    expect([more.open, [...more.querySelectorAll('[name]')].map((x) => x.getAttribute('name'))]).toEqual([false, ['p.storageGi', 'p.note']]);
+    // a form with nothing required folds nothing
+    expect(show({ schema: { type: 'object', properties: { a: { type: 'string' } } }, vals: held({}), check: null }).querySelector('[data-sf-more]')).toBeNull();
+  });
+  it('r5 M15: a field\'s refusal clears the moment its value changes, before the next check answers', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['class'], properties: { class: { type: 'string', enum: ['small', 'large'] } } };
+    const check = vi.fn(async (v: Record<string, unknown>) => (v.class ? [] : [{ code: 'ParameterRequired', path: 'values.class', message: 'values.class is required: set class' }]));
+    const el = show({ schema, vals: held({}), check, eager: true });
+    await waitCheck();
+    const sel = el.querySelector<HTMLSelectElement>('[name="p.class"]')!;
+    expect([sel.getAttribute('aria-invalid'), el.querySelector('.ferr[data-err="class"]')?.getAttribute('data-code')]).toEqual(['true', 'ParameterRequired']);
+    sel.value = 'small'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect([sel.getAttribute('aria-invalid'), el.querySelector('.ferr[data-err="class"]')]).toEqual([null, null]);
+  });
+  it('r5 C17: a form for something that exists refuses a missing required value as soon as it opens', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['class'], properties: { class: { type: 'string', enum: ['small'] } } };
+    const check = vi.fn(async () => [{ code: 'ParameterRequired', path: 'values.class', message: 'values.class is required: set class' }]);
+    const el = show({ schema, vals: held({}), check, eager: true });
+    await waitCheck();
+    expect(el.querySelector('.ferr[data-err="class"]')?.getAttribute('data-code')).toBe('ParameterRequired');
+  });
+  it('r5 C16: a field naming another block is a choice of the blocks that exist, with a real example, never "a value"', () => {
+    const backup: JsonSchema = { type: 'string', 'x-pacto-dependency': 'backup', pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' };
+    expect(exampleOf('backup', backup)).toBe('backup');
+    expect([exampleOf('extensions', { type: 'object' }), exampleOf('readerAuthRef', { type: 'string' })]).toEqual(['{}', 'reader-auth-ref']);
+    const el = show({ schema: { type: 'object', properties: { backup, other: { ...backup, enum: ['nightly'] }, extensions: { type: 'object' } } }, vals: held({}), check: null });
+    expect(el.querySelector('select[name="p.backup"]'), 'none exists yet: still a choice, never free text').not.toBeNull();
+    expect([...el.querySelector<HTMLSelectElement>('select[name="p.other"]')!.options].map((o) => o.value)).toEqual(['', 'nightly']);
+    expect(el.innerHTML).not.toContain('a value');
+  });
+  it('r5 C5: the choice the attach target recommends says so', () => {
+    const el = show({ schema: { type: 'object', properties: { method: { type: 'string', enum: ['csiSnapshot', 'databaseNative'], default: 'csiSnapshot', 'x-pacto-recommended': 'databaseNative' } } }, vals: held({}), check: null });
+    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['csiSnapshot', 'databaseNative (recommended)']);
   });
 });
 

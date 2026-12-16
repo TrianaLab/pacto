@@ -58,11 +58,7 @@ func TestDemoStackClaims(t *testing.T) {
 	if len(newest) != len(bookingsStack) {
 		t.Fatalf("revisions of %d stack services, want %d", len(newest), len(bookingsStack))
 	}
-	gw := newest[stackGateway].Contract
-	// the gateway and the certificate its https listener serves
-	if gw.Workload != "" || len(gw.Configurations) != 2 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") || !strings.Contains(gw.Configurations[1].Ref, "/offerings/certificate@") {
-		t.Errorf("gateway = workload %v, configurations %+v", gw.Workload, gw.Configurations)
-	}
+	stackGatewayClaims(t, newest[stackGateway].Contract)
 	routes := stackRoutes(t, newest)
 	if routes != 6 {
 		t.Errorf("%d routes through %s, want 6", routes, stackGateway)
@@ -72,6 +68,19 @@ func TestDemoStackClaims(t *testing.T) {
 		if err != nil || (v.Policy != nil) != policy || len(v.Restore) == 0 {
 			t.Errorf("%s backups = %+v (%v), want a policy %v", svc, v, err, policy)
 		}
+	}
+}
+
+// stackGatewayClaims: the gateway runs no workload, claims the gateway
+// offering and the certificate its https listener serves, and its one
+// wildcard listener is its base domain (r5 B4).
+func stackGatewayClaims(t *testing.T, gw *contract.Contract) {
+	t.Helper()
+	if gw.Workload != "" || len(gw.Configurations) != 2 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") || !strings.Contains(gw.Configurations[1].Ref, "/offerings/certificate@") {
+		t.Errorf("gateway = workload %v, configurations %+v", gw.Workload, gw.Configurations)
+	}
+	if ls, _ := gw.Configurations[0].Values["listeners"].([]any); len(ls) != 1 || ls[0].(map[string]any)["hostname"] != "*."+stackDomain {
+		t.Errorf("gateway listeners = %v, want one serving *.%s", gw.Configurations[0].Values["listeners"], stackDomain)
 	}
 }
 
@@ -87,6 +96,10 @@ func stackRoutes(t *testing.T, newest map[string]*fleet.ContractRevision) int {
 			routes++
 			if c.Values["gateway"] != stackGateway {
 				t.Errorf("%s %s routes through %v", s.name, c.Name, c.Values["gateway"])
+			}
+			// r5 B4: each public address is under the gateway's base domain, never a host with no domain
+			if c.Values["host"] != s.name+"."+stackDomain {
+				t.Errorf("%s %s answers at %v", s.name, c.Name, c.Values["host"])
 			}
 		}
 	}

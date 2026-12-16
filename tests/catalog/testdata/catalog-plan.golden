@@ -43,7 +43,7 @@ copy interface interfaces/vcluster:1.0.0
 copy interface interfaces/model:1.0.0
 copy interface interfaces/bucket:1.0.0
 copy interface interfaces/queue:1.1.0
-copy interface interfaces/cache:1.1.0
+copy interface interfaces/cache:1.1.1
 copy interface interfaces/certificate:1.1.0
 copy interface interfaces/dns-record:1.1.0
 copy interface interfaces/http-route:1.1.0
@@ -62,7 +62,7 @@ rewrite adapter adapters/model/kserve:1.0.0
 rewrite adapter adapters/model/envoy-ai-gateway:1.0.0
 rewrite adapter adapters/bucket/seaweedfs:1.1.0
 rewrite adapter adapters/queue/nats-jetstream:1.1.0
-rewrite adapter adapters/cache/valkey:1.1.0
+rewrite adapter adapters/cache/valkey:1.1.1
 rewrite adapter adapters/certificate/cert-manager:1.1.0
 rewrite adapter adapters/dns-record/external-dns:1.1.0
 rewrite adapter adapters/http-route/gateway-api:1.1.0
@@ -88,7 +88,7 @@ rewrite offering dns-record:2.1.0
 rewrite offering vcluster:2.0.0
 rewrite offering secrets-store:2.1.0
 rewrite offering agent-sandbox:2.0.0
-rewrite offering cache:2.1.0
+rewrite offering cache:2.1.1
 rewrite offering observability:2.1.0
 rewrite offering backup:2.1.0
 rewrite offering model:2.0.0

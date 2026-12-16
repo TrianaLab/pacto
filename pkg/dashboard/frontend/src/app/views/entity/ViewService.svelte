@@ -42,16 +42,18 @@
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
+  import { type ServiceModel, envCounts, useTone } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
   import ViewCreated from './ViewCreated.svelte';
   import { createdNamed } from '../../data/created.ts';
   import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
-  import { attention, att, todoOf } from '../../data/attention.svelte.ts';
+  import { attention, att, todoOf, nextOf } from '../../data/attention.svelte.ts';
+  import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf } from '../../data/api/databox.ts';
+  import { boxesOf, gatewayFacts, type GatewayFacts } from '../../data/api/databox.ts';
+  import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
   let { m }: { m: ServiceModel } = $props();
@@ -76,12 +78,14 @@
   // (what runs where as Where it runs reads it: its Stages, else its targets)
   const runs = $derived(andList((ladderRows(m)?.rows ?? []).filter((r) => r.vers.length).map((r) => `${r.env} runs ${andList(r.vers)}`)));
   const undelivered = $derived(m.undelivered ? `${m.undelivered} is published, not delivered yet${runs ? `: ${runs}` : ''}.` : '');
-  const verdict = $derived([undelivered, dec ? (dec.ver && dec.env ? `${dec.ver} is waiting ${dec.acts.length ? 'for you' : 'for a person'} at ${dec.env}.` : dec.title) : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
+  // what happens next (cold test 5 rule b): the one model the builder's publish result and Delivery read (nextOf), the
+  // decision that delivers the published version, else the delivery still ahead of it
+  const next = $derived(nextOf(A, m.name, m.undelivered ?? ''));
+  const verdict = $derived([undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
   const probOf = (pk?: string) => m.problems.find((x) => x.pk === pk);
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
   type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean };
-  const TRI: Record<string, [string, string]> = { 'in-range': ['ok', 'OK'], 'out-of-range': ['err', 'Problem'] };
   const PH: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
   // the machine strings fold under Details: each claim's pinned digest
   const pinned = $derived(m.claims.filter((c) => c.digest));
@@ -90,14 +94,16 @@
   $effect(() => { const n = m.name; void storesOf(n).then((r) => { if (n === m.name) data = dataOfferings(r ?? []); }); });
   const uses = $derived.by<Use[]>(() => {
     const prov = new Set(m.claims.map((c) => c.provider));
-    // a finding about the dependency (it names it as its provider) makes it a Problem whatever its range reads
-    const bad = (n: string) => m.problems.some((x) => x.dim === 'deps' && x.ref?.name === n && x.sev !== 'unknown') || m.deps.find((d) => d.name === n)?.rangeStatus === 'out-of-range';
+    // a finding about the dependency (it names it as its provider) decides its mark whatever its range reads, with the
+    // severity the strip's Dependencies fit reads (useTone, cold test 5 C6)
+    const toneOf = (n: string, range = m.deps.find((d) => d.name === n)?.rangeStatus ?? '') => useTone(m.problems, n, range);
     // Can't tell always says why (cold test 2, B1): a version published and not delivered yet has no report, else the
     // provider reports nothing, or Pacto reads no version of the dependency to check its range against
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
-    const cl = m.claims.filter((c) => !data.has(c.offering)).map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
-    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = bad(d.name) ? TRI['out-of-range'] : TRI[d.rangeStatus] ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), what: `routes ${r.route} through it`, tone: 'ok', word: 'Route' }));
+    const cl = m.claims.filter((c) => !data.has(c.offering)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), ...routeStatus(r.route, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, m.stages ?? [], r.host) }));
     return [...cl, ...ds, ...rt];
   });
 
@@ -136,8 +142,11 @@
   // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
   // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
   // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
-  let gw = $state(false), via = $state<{ gateway: string; route: string }[]>([]);
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) gw = true; via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name })); })); });
+  let gw = $state(false), via = $state<{ gateway: string; route: string; host: string }[]>([]);
+  // each gateway's facts (where it runs, its base domains): the routes' status here, and a gateway's own base domain (r5 B4)
+  let gwOf = $state<Record<string, GatewayFacts>>({});
+  const readGw = (g: string) => { if (!gwOf[g]) void gatewayFacts(g).then((f) => { if (f) gwOf[g] = f; }); };
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name, host: x.values.host ?? '' })); via.forEach((r) => readGw(r.gateway)); }); }); });
   const callers = $derived([...m.consumers.map((c) => ({ name: c.name, how: '' })), ...(m.routedBy ?? []).filter((r) => !m.consumers.some((c) => c.name === r.service)).map((r) => ({ name: r.service, how: `route ${r.route}` }))]);
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
@@ -155,7 +164,7 @@
 {#if editing}<ServiceBuilder svc={m.name} embedded />
 {:else}
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a><a class="btn" href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.ready ? 'ready' : 'starting'}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Try in a temporary environment'}</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {#if gwOf[m.name]?.domains && domainWords(gwOf[m.name].domains!)}<span data-svc-basedomain>{domainWords(gwOf[m.name].domains!)}</span> · {/if}{/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<a class={`btn${dec || fix1?.raw ? '' : ' primary'}`} href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</a><a class="btn" href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.ready ? 'ready' : 'starting'}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Try in a temporary environment'}</a>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 {#if fresh}<ViewCreated c={fresh} banner />{/if}
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
@@ -163,6 +172,7 @@
 <section class="sec svc-todo" aria-labelledby="s-todo-h"><h2 class="h4" id="s-todo-h">To do {#if A}<span class="more" id="s-todo">{todo.length} of {A.label}'s {A.total}</span>{/if}</h2>
   {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
 <SvcLadder {m} title="Where it runs" note={undelivered} />
+{#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <DataStores svc={m.name} add={mayEdit} />

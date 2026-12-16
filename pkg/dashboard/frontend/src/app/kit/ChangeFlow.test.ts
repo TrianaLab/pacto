@@ -14,7 +14,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[] }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -170,11 +170,30 @@ describe('ChangeFlow', () => {
     const { q } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'W', text: 'a warning' }, { code: 'RouteServesNoEnvironment', text: 'the route answers nowhere', fix: 'ask team-b', block: true, href: '#/services/gw' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-verdict]')!.textContent).toContain('Not ready to publish');
+    expect(q('[data-cf-check]')!.textContent, 'a blocking finding says it is a problem').toContain('Problem: the route answers nowhere');
     expect(q('[data-tri="OK"]')).toBeNull();
     expect(q('[data-cf-check]')!.getAttribute('data-cf-check'), 'the blocking finding first').toBe('RouteServesNoEnvironment');
     expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.title).toBe('Fix the problems above first');
+  });
+
+  it('r5 C2: a step that happens after publishing is a Next step, never a warning, and leaves the verdict ready', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q, d } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, deliver 1.9.0 to test and prod; then pay uses postgresql.' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-verdict]')!.getAttribute('data-cf-verdict')).toBe('ok');
+    expect(q('[data-cf-check]'), 'no finding').toBeNull();
+    expect(q('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]')!.textContent).toContain('After publishing, deliver 1.9.0 to test and prod; then pay uses postgresql.');
+    expect(d.textContent, 'never a fix before publishing').not.toContain('Fix: Deliver');
+    expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(false);
+  });
+
+  it('r5 C4: Who publishes says why the owner of a shared gateway does not sign', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], gateways: [{ name: 'edge-gateway', owner: 'team-bookings' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed. edge-gateway belongs to team bookings, who do not need to sign: routes are owned by the service that calls the gateway.');
   });
 
   it('r4 B1: the result names the next step and links to it', async () => {

@@ -166,8 +166,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
     await side.locator('select[name="p.visibility"]').selectOption('public', { force: true });
-    await side.locator('input[name="p.host"]').fill('webhooks.apps.example.io');
-    await side.locator('input[name="p.host"]').press('Tab');
+    // a route through a shared gateway takes its address in each environment under Public address (r5 B4)
+    for (const env of ['test', 'prod']) { const a = side.locator(`[data-cb-addr="${env}"] input`); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
@@ -176,7 +176,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
     await expect(r, 'the words of the review').toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway.', { timeout: 20_000 });
-    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need|has no owner Pacto can read; nobody needs) to accept the route/);
+    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: routes are owned by the service that calls the gateway|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
   test('[UC-SERVICE-BUILD] edge: M12 the service drawing\'s labels stay readable on screen', async ({ page }) => {
@@ -470,7 +470,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets: [a-z_]+(, [a-z_]+)+\.$/);
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables:$/);
+    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^[A-Za-z_]+$/);
     await view(page).locator('[data-cb-rename] > summary').click();
     await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
     await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);

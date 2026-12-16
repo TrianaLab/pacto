@@ -475,6 +475,13 @@ const (
 	// gateway and service run in no environment in common, so the route
 	// answers nowhere.
 	RouteServesNoEnvironment Code = "RouteServesNoEnvironment"
+	// VersionOutOfRange: a block the review adds or changes uses a
+	// version the service's dependency on it does not accept.
+	VersionOutOfRange Code = "VersionOutOfRange"
+	// GatewayHasNoBaseDomain: a route through a shared gateway that has
+	// no base domain in an environment the route serves, so it has no
+	// public address there.
+	GatewayHasNoBaseDomain Code = "GatewayHasNoBaseDomain"
 	// SecretInBlock: a building block carries what reads as a credential
 	// (a private key, a cloud key, a token, a password in a connection
 	// string or on a secret-named field). The refusal names the file, line,
@@ -845,4 +852,6 @@ var catalog = []Entry{
 	{Code: StageHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the cluster for a Stage of the block's name and read one written by hand: the promoter applies the block over it only when the document's adopts names its uid, and otherwise leaves it as it is", Next: "set adopts to the uid the note names to adopt it, or name the block another way", MCP: "pacto_block_plan"},
 	{Code: PlacementHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the tag placement beside the delivery policy and read a placement policy pushed by hand: publishing a placement block whose adopts names its digest adopts it, so where services run is a block in OCI, signed and audited like every other", Next: "set adopts to the digest the note names to adopt it", MCP: "pacto_block_plan"},
 	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
+	{Code: VersionOutOfRange, Family: FamilyInfo, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
+	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
 }

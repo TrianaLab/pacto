@@ -4,7 +4,7 @@
 // Pure: the data layer hands it what it read.
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, FAMILY, itemPk, svcOf } from './api/findings.ts';
-import { GATE_ID } from '../kit/vocab.ts';
+import { GATE_ID, gateName } from '../kit/vocab.ts';
 
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 
@@ -56,7 +56,8 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
 
 // One release check as a checklist row: the gate, its result and the threshold that applies at this exact Stage.
 export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number } };
-export type Check = { gate: string; label: string; tri: Tri; text: string };
+// wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
+export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean };
 const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
 // a gate's id in words: pacto.provisionTarget is the "provision target" gate
@@ -67,9 +68,8 @@ export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]
   .replace(new RegExp(GATE_ID, 'g'), (_, g: string, at: number) => { const w = gateWords(g); return at === 0 || /[.?!]\s*$/.test(q.slice(0, at)) ? w[0].toUpperCase() + w.slice(1) : w; });
 const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
 // the check's own words: a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
-export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m): Check {
+export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
   const tri = checkTri(v.result);
-  const label = gateLabel(v.gate);
   const c = v.citation;
   const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `${label} ${c.score} of ${c.minScore}` : label;
   const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
@@ -125,3 +125,35 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
   return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,
     said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
 }
+
+// The gates that apply to a change (cold test 4 C3, cold test 5 C6): the one list the decision page, its confirm step, the
+// service page's ladder strip and the Stage draw, counted by checkCount. The step's gates as the map reads them, release
+// checks only (soak and verify judge a release after it lands), each named as every page names it (gateName) with its
+// result: the change's own release check for that gate where its operation ran one, else the gate's state on the step; a
+// person's approval it waits for reads as waiting. A release check the step draws no gate for (a check every promote runs)
+// is listed only when it does not pass; with no step read (a flat organization) the operation's checks are the list.
+export type StepGate = { type: string; state: string; rule?: string };
+// the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
+const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
+  'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
+const verdictType = (g: string) => VERDICT_TYPE[g] ?? (g.startsWith('pacto.') ? '' : 'verify');
+const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
+export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
+  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
+  if (!pre.length) return checklistOf(vs, q, prose);
+  // the change's worst check of a gate type: a failure, then an unknown, then a pass
+  const rank = (v: GateVerdict) => (v.result === 'Fail' ? 0 : v.result === 'Pass' ? 2 : 1);
+  const own = (t: string) => (vs ?? []).filter((v) => verdictType(v.gate) === t).sort((a, b) => rank(a) - rank(b))[0];
+  const rows = pre.map((g): Check => {
+    const label = gateName(g.type), v = own(g.type);
+    if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
+    const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
+    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${g.rule ? ', ' + lower(g.rule) : ''}`, ...(wait ? { wait } : {}) };
+  });
+  const drawn = new Set(pre.map((g) => g.type));
+  return [...rows, ...(vs ?? []).filter((v) => v.result !== 'Pass' && !drawn.has(verdictType(v.gate))).map((v) => checkOf(v, q, prose))];
+}
+// the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
+// cannot tell, else every gate passes
+export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
+  cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK') ? 'unknown' : 'ok';

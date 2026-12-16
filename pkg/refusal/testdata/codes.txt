@@ -316,3 +316,5 @@ STAGE_UNREAD
 STAGE_HAND_WRITTEN
 PLACEMENT_HAND_WRITTEN
 RouteServesNoEnvironment
+VersionOutOfRange
+GatewayHasNoBaseDomain

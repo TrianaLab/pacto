@@ -340,7 +340,7 @@ pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.
 fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
 fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
 .sf-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
-.sf-key { font-size: var(--text-2xs); font-weight: var(--weight-regular); }
+.sf-more > summary { cursor: pointer; color: var(--c-text-2); } .sf-more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; margin-top: var(--sp-3); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .btn.danger { color: var(--c-err); border-color: var(--c-err-border); }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }

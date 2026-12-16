@@ -9,6 +9,7 @@
   // says so instead of Who publishes, and offers no publish.
   import type { Snippet } from 'svelte';
   import { andList, plural, withQ } from './kit.ts';
+  import { readiness, type Check as Finding } from './readiness.ts';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
@@ -27,13 +28,14 @@
   // checks: what would be flagged after publishing, said before it (cold test 3, C9): a plain sentence and one fix each;
   // callers: the services that call this one, named in What changes even when none of them needs a change
   // block: a finding that stops the publish (the change cannot work as drawn); the review's verdict is the worst finding's
-  export type Check = { code: string; text: string; fix?: string; block?: boolean; href?: string; act?: string };
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null }: Props = $props();
-  // one row per sentence: two resources that raise the same check read once
-  const warns = $derived(checks.filter((x, i) => checks.findIndex((y) => y.text === x.text) === i).sort((a, b) => Number(!!b.block) - Number(!!a.block)));
-  // the one verdict: a problem or a blocking finding stops the publish; a warning is never shown under a green tick
-  const stops = $derived(warns.filter((w) => w.block).length);
+  // next: a step that only happens after publishing, listed under Next step and never lowering the verdict (readiness.ts)
+  export type Check = Finding;
+  // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[] };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [] }: Props = $props();
+  // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
+  const ready = $derived(readiness(checks));
+  const stops = $derived(ready.state === 'blocked');
   let useFrom = $state(false);
   $effect(() => { if (!from) useFrom = false; });
   // the drawer is drawn on the page itself, so no box around the form (a sticky bar, a card) clips it under the top bar
@@ -56,6 +58,7 @@
   const n = $derived(sentences.length);
   const rev = $derived(commit ? 'Review' : 'Review and publish');
   // removing a sentence edits the draft: the plan is read again for what is left
+  const TRI = { blocked: 'Problem', warn: 'Warning', ok: 'OK' } as const, GLYPH = { blocked: ['err', '✕'], warn: ['warn', '▲'], ok: ['ok', '✓'] } as const;
   const drop = (s: Sentence) => { s.remove?.(); flow.reset(); if (n > 1) void flow.preview(); };
 </script>
 
@@ -67,13 +70,14 @@
   {#if version}<p class="more" data-cf-version>{version}</p>{/if}{#each notes as x (x)}<p class="more" data-cf-note>{x}</p>{/each}
   <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `It also affects ${andList(reached)}.` : callers.length ? `${andList(callers)} ${callers.length === 1 ? 'calls' : 'call'} ${name}; none of them needs a change.` : 'No other service is affected.'}{grade ? ` ${grade === 'NON_BREAKING' ? 'Nothing that is published breaks.' : grade === 'BREAKING' ? 'It breaks what is published: the services that use it need a change too.' : 'It may break what is published.'}` : ''}{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
-  <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}{#if stops}<li data-tri="Problem" data-cf-verdict="blocked"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Not ready to publish: fix {stops > 1 ? `these ${stops} problems` : 'this problem'} first.</span></li>{:else if warns.length}<li data-tri="Warning" data-cf-verdict="warn"><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">You can publish, but read {warns.length > 1 ? `these ${warns.length} warnings` : 'this warning'} first.</span></li>{:else}<li data-tri="OK" data-cf-verdict="ok"><span class="g g-ok" aria-hidden="true">✓</span> <span class="t1">Ready to publish: Pacto checked the change and found no problem.</span></li>{/if}{/if}{#each warns as w (w.text)}<li data-tri={w.block ? 'Problem' : 'Warning'} data-cf-check={w.code}><span class="t1"><span class="g {w.block ? 'g-err' : 'g-warn'}" aria-hidden="true">{w.block ? '✕' : '▲'}</span> {w.text}{#if w.fix}{' '}<b>Fix:</b> {#if w.href}<a href={w.href} data-cf-fix={w.code}>{w.fix}</a>{:else}{w.fix}{/if}{/if}</span></li>{/each}</ul>
+  <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/each}{:else if plans.length}<li data-tri={TRI[ready.state]} data-cf-verdict={ready.state}><span class="g g-{GLYPH[ready.state][0]}" aria-hidden="true">{GLYPH[ready.state][1]}</span> <span class="t1">{ready.text}</span></li>{/if}{#each ready.findings as w (w.text)}<li data-tri={w.block ? 'Problem' : 'Warning'} data-cf-check={w.code}><span class="t1"><span class="g {w.block ? 'g-err' : 'g-warn'}" aria-hidden="true">{w.block ? '✕' : '▲'}</span> {w.block ? 'Problem: ' : ''}{w.text}{#if w.fix}{' '}<b>Fix:</b> {#if w.href}<a href={w.href} data-cf-fix={w.code}>{w.fix}</a>{:else}{w.fix}{/if}{/if}</span></li>{/each}</ul>
+  {#if ready.next.length && !commit}<h4 class="h4">Next step</h4><ul class="rows" aria-label="Next step">{#each ready.next as x (x.text)}<li data-cf-nextstep={x.code}><span class="t1"><span class="g g-wait" aria-hidden="true">→</span> {x.text}{#if x.href && x.act}{' '}<a href={x.href}>{x.act}</a>{/if}</span></li>{/each}</ul>{/if}
   {#if commit}{#if yaml}<details class="md" open><summary>What to commit (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
-  <p data-cf-who>{whoPublishes(person)}</p>{/if}{/if}
-  <div class="actions">{#if n && !commit}<button type="button" class="btn primary" data-cf-publish="1" disabled={!!stops || (useFrom && from ? !from.ready : !flow.ready)} title={stops ? 'Fix the problems above first' : useFrom && from && !from.ready ? 'It waits until the preview is ready' : undefined} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
+  <p data-cf-who>{whoPublishes({ ...person, gateways })}</p>{/if}{/if}
+  <div class="actions">{#if n && !commit}<button type="button" class="btn primary" data-cf-publish="1" disabled={stops || (useFrom && from ? !from.ready : !flow.ready)} title={stops ? 'Fix the problems above first' : useFrom && from && !from.ready ? 'It waits until the preview is ready' : undefined} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</button>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
 {/snippet}
 
 <ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>

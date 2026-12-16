@@ -94,6 +94,17 @@ export function withFindings(st: Status | null, problems: Pick<Problem, 'dim' | 
   return finish(dims);
 }
 
+// useTone: how a dependency reads on the service page's Uses, from the same findings and the same tone the strip's
+// Dependencies fit reads (withFindings), so Uses never says Problem beside a strip that says warnings (cold test 5 C6).
+// A finding that names the dependency decides; without one its range does; null when neither says (the caller's
+// fallback: a claim's phase, else Can't tell).
+const USE_WORD: Record<string, string> = { err: 'Problem', warn: 'Warning' };
+export function useTone(problems: readonly Pick<Problem, 'dim' | 'sev' | 'ref'>[], name: string, range = ''): [string, string] | null {
+  const s = problems.filter((x) => x.dim === 'deps' && x.ref?.name === name).map((x) => tone(x.sev)).filter((t) => USE_WORD[t]).sort((a, b) => RANK[b] - RANK[a])[0];
+  if (s) return [s, USE_WORD[s]];
+  return range === 'out-of-range' ? ['err', 'Problem'] : range === 'in-range' ? ['ok', 'OK'] : null;
+}
+
 // The list state of an entity, from the server's compliance word.
 
 // ── problems ─────────────────────────────────────────────────────────────────

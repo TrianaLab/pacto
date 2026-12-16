@@ -17,7 +17,7 @@ const page = async (offering: string) => {
 describe('the request page', () => {
   it('C8: a route shows its address, the gateway it goes through and whether that gateway\'s owner must accept it', async () => {
     boxes.mockResolvedValue([{ name: 'web', ref: 'r', offering: 'http-route', uses: [], gateway: 'edge-gateway', values: { host: 'webhooks.apps.example.io', path: '/hooks', gateway: 'edge-gateway' } }]);
-    expect(await page('http-route')).toBe('web answers at https://webhooks.apps.example.io/hooks through edge-gateway. edge-gateway belongs to platform, who do not need to accept the route.');
+    expect(await page('http-route')).toBe('web answers at https://webhooks.apps.example.io/hooks through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: routes are owned by the service that calls the gateway.');
   });
   it('an offering with no address shows none', async () => {
     boxes.mockResolvedValue([{ name: 'db', ref: 'r', offering: 'postgresql', uses: [], gateway: '', values: { size: 'm' } }]);
