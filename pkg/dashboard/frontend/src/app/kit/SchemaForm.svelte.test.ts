@@ -232,6 +232,17 @@ describe('SchemaForm', () => {
     // a form with nothing required folds nothing
     expect(show({ schema: { type: 'object', properties: { a: { type: 'string' } } }, vals: held({}), check: null }).querySelector('[data-sf-more]')).toBeNull();
   });
+  it('keeps a field the person empties where it is when the parent builds the schema again (the builder\'s service name)', () => {
+    const base = (): JsonSchema => ({ type: 'object', required: ['owner'], properties: { owner: { type: 'string' }, name: { type: 'string' } } });
+    const props = $state({ schema: base(), vals: held({ owner: 'payments', name: 'svc' }), check: null });
+    const el = show(props);
+    const input = el.querySelector<HTMLInputElement>('[name="p.name"]')!;
+    input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    const before = [input.isConnected, !!el.querySelector('[data-sf-more] [name="p.name"]')];
+    props.schema = base(); flushSync();
+    expect(before).toEqual([true, false]);
+    expect([input.isConnected, el.querySelector('[data-sf-more] [name="p.name"]')]).toEqual([true, null]);
+  });
   it('r5 M15: a field\'s refusal clears the moment its value changes, before the next check answers', async () => {
     vi.useFakeTimers();
     const schema: JsonSchema = { type: 'object', required: ['class'], properties: { class: { type: 'string', enum: ['small', 'large'] } } };

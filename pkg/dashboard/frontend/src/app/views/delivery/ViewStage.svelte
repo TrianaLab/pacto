@@ -4,7 +4,7 @@
   // adds, the gates on the way in with their results (the list a decision draws; the platform's edited in Path to
   // production), the operations (their only home, each valid by state: Freeze and
   // Unfreeze never both), Emergency access under More and the Timeline. The page's data loads before it renders.
-  import { readStage } from '../../data/api/delivery.ts';
+  import { readStage } from '../../data/api/decision.ts';
   import { loadIso } from '../../data/api/entity.ts';
   import PageHeader from '../../PageHeader.svelte';
   import type { Route } from '../../router.ts';

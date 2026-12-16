@@ -237,10 +237,15 @@
   const keyNames = $derived(all.map((l) => l.k));
   // required fields first, then the fields naming another block and the optional ones that hold a value of their own;
   // the other optional fields fold away under More settings (cold test 5 M15). Split once per schema, so a field never
-  // jumps out of the fold as it is typed.
+  // jumps out of the fold as it is typed: the values are copied untracked, since reading a key of the untracked proxy
+  // would track it and fold a field the person just emptied.
   const own = (l: Leaf, v: Record<string, string>) => !!l.s['x-pacto-dependency'] || (v[l.k] != null && v[l.k] !== '' && v[l.k] !== String(l.s.default ?? ''));
-  const split = $derived.by(() => { const v = untrack(() => vals), req = all.filter((l) => l.required);
-    const shown = req.length ? [...req, ...all.filter((l) => !l.required && own(l, v))] : all;
+  // keyed by the fields' names and required marks, never the schema object: a parent that builds its schema again as a
+  // value changes would otherwise split again
+  const fieldSet = $derived(all.map((l) => l.k + (l.required ? '*' : '')).join('|'));
+  const shownKeys = $derived.by(() => { void fieldSet; const a = untrack(() => all), v = untrack(() => ({ ...vals })), req = a.filter((l) => l.required);
+    return new Set((req.length ? [...req, ...a.filter((l) => !l.required && own(l, v))] : a).map((l) => l.k)); });
+  const split = $derived.by(() => { const shown = all.filter((l) => shownKeys.has(l.k)).sort((a, b) => Number(!!b.required) - Number(!!a.required));
     return { shown, folded: all.filter((l) => !shown.includes(l)) }; });
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
   // or the form arrived with values (a shared link, Back from Review), never on a fresh form or one the page proposed (catalog-02)

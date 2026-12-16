@@ -96,7 +96,8 @@
 
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
-    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(sources)}</a>{/if}{/snippet}
+    <!-- full screen keeps the header one line, so the map is the screen tall: what the down sources may miss stays on Home -->
+    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(fs ? { total: sources.total, down: sources.down } : sources)}</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}

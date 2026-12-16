@@ -6,7 +6,8 @@ import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
-import { decisionOf, decisionPlan, modelOf, setHeld } from './api/delivery.ts';
+import { decisionPlan, modelOf, setHeld } from './api/delivery.ts';
+import { decisionOf } from './api/decision.ts';
 import { DIM, FAMILY } from './api/findings.ts';
 
 type Item = Parameters<typeof findingOf>[0];

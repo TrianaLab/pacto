@@ -2198,7 +2198,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 @media (max-width: 1100px) { .cb-root { block-size: auto; } .cb-app, .cb-app.np, .cb-app.ns { grid-template-columns: minmax(0, 1fr); } .cb-room { order: -1; } .cb-stage { flex: none; block-size: 60dvh; } .cb-pal, .cb-side { max-block-size: 60dvh; } .cb-head { flex-wrap: wrap; } .cb-tools { flex-wrap: wrap; } }
 .cb-room .cb-bar { position: static; margin: 0; box-shadow: none; border-top: 1px solid var(--c-border); padding: var(--sp-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .cb-room .cb-bar > .actions { display: contents; } .cb-room .cb-bar > .actions > .btn { flex: none; white-space: nowrap; } /* cold test 5 C18: Review and publish on the row of Undo, never wrapped */
-.cb-room .cb-bar [data-cf-blocked] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
+.cb-room .cb-bar [data-act-why] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
 .cb-room .cb-bar > .cb-status { flex: 1 1 100%; justify-content: flex-start; }
 .cb-status > p:not(.all) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* cold test 4 M3: two lines, the rest on Show all */
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }

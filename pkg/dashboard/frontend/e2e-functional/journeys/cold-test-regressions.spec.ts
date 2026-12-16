@@ -95,9 +95,9 @@ test.describe('cold-test regressions', () => {
   test('r1 B8: a service created from a golden path is a valid contract once published', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="golden-path"]').first().click();
-    const name = view(page).locator('[data-cb-name-input]');
+    const name = view(page).locator('[name="svc.name"]');
     await name.fill('e2e-r1b8-svc'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Build e2e-r1b8-svc');
+    await expect(view(page).locator('h1')).toHaveText('Editing e2e-r1b8-svc');
     await view(page).locator('[data-cf-review]').click();
     await expect(drawer(page).locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });
     await publishes(page, drawer(page).locator('[data-cf-publish]'));
@@ -196,7 +196,7 @@ test.describe('cold-test regressions', () => {
     // the shared rule: while a required field is empty, Review and publish is closed with the reason beside it
     if (await view(page).locator('[data-cb-missing]').filter({ visible: true }).count()) {
       await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
-      await expect(view(page).locator('[data-cf-blocked]')).toBeVisible();
+      await expect(view(page).locator('#cf-why')).toBeVisible();
     }
     await publish(page);
     // what was published keeps the gateway: never "Not set" after the publish

@@ -162,7 +162,7 @@ test.describe('cold test round 5, lane C', () => {
     expect(Math.abs(zoom1.y - zoom0.y), 'the zoom buttons keep their place as the status changes').toBeLessThan(2);
     // a blocked reason wraps inside the bar
     await pal(page, 'http-route');
-    const why = view(page).locator('[data-cf-blocked]');
+    const why = view(page).locator('#cf-why');
     await expect(why).toBeVisible();
     const cut = await why.evaluate((e) => { const r = e.getBoundingClientRect(), st = document.querySelector('.cb-room')!.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || r.right > st.right + 1 || getComputedStyle(e).whiteSpace === 'nowrap'; });
     expect(cut, 'the reason publishing is blocked shows whole').toBe(false);

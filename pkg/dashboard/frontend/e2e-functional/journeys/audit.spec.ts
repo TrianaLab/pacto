@@ -293,7 +293,8 @@ test.describe('UC-OWNERS', () => {
     const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
     await expect(rail).toBeVisible({ timeout: 20_000 });
     await expect(rail.locator('#mq-decide ~ ol .mq-i [data-act]').first(), 'a decision has its act').toBeVisible();
-    await expect(rail.locator('#mq-fix ~ ol .mq-i').first().getByRole('button', { name: 'Fix' })).toBeVisible();
+    // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
+    await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
     await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ problems?(, \d+ of them in the to do list)?, worst first/);

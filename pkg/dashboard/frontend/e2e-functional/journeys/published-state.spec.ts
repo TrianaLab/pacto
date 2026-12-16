@@ -80,7 +80,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-result] .callout')).toContainText(`${SVC} ${to} is published.`);
     await expect(view(page).locator('[data-cf-kept]')).toHaveText('This demo keeps your changes in this browser.');
     await go(page, '#/delivery');
-    await expect(view(page).locator('#dl-moving, #lm-host').first(), 'Delivery shows it on its way').toContainText(`${SVC} ${to}`, { timeout: 20_000 });
+    // Moving now under the ladder map, or the map itself once it draws the change on its step
+    await expect(view(page).locator('#dl-moving, #lm-host').filter({ hasText: `${SVC} ${to}` }).first(), 'Delivery shows it on its way').toBeVisible({ timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it`).toContainText(`v${to}`, { timeout: 45_000 });
     await go(page, `#/services/${SVC}/changes`);
