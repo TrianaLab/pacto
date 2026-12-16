@@ -537,10 +537,16 @@ sc_retired() {
     [ -z "$rest" ]
   }
   eventually 100 gone || sc_fail "retiring $svc in $env left what its result does not list as kept: ${rest:-a composite} (kept: $(tr '\n' ' ' <<<"$kept"))"
-  local x
+  # The garbage collector strips the deleted composite's ownerReferences
+  # from what it orphans after the composite is gone, not with it.
+  local x owned
+  # shellcheck disable=SC2329  # eventually runs it
+  unowned() {
+    owned="$(kubectl -n "$ns" get all,secrets,configmaps,pvc -l "crossplane.io/composite=$1" -o json | jq -r '.items[] | select(.metadata.ownerReferences // [] | any(.kind != "ReplicaSet" and .controller == true and (.apiVersion | startswith("'"$GROUP"'")))) | .metadata.name')"
+    [ -z "$owned" ]
+  }
   for x in $orphaned; do
-    [ -z "$(kubectl -n "$ns" get all,secrets,configmaps,pvc -l "crossplane.io/composite=$x" -o json | jq -r '.items[] | select(.metadata.ownerReferences // [] | any(.kind != "ReplicaSet" and .controller == true and (.apiVersion | startswith("'"$GROUP"'")))) | .metadata.name')" ] \
-      || sc_fail "the orphaned objects of $x still belong to its deleted composite"
+    eventually 40 unowned "$x" || sc_fail "the orphaned objects of $x still belong to its deleted composite: $(tr '\n' ' ' <<<"$owned")"
   done
   pass "retiring $svc in $env left nothing${kept:+ but what its result lists as kept: $(tr '\n' ' ' <<<"$kept")}"
 }
