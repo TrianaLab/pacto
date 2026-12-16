@@ -28,29 +28,29 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, EDIT); await ready(page);
     expect.soft(await warns(page), 'nothing to lose: leaving asks nothing').toBe(false);
     await addCache(page);
-    await expect(bar(page)).toHaveAttribute('data-cb-bar', '1');
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '2');
     expect.soft(await warns(page), 'an unpublished change: leaving asks first').toBe(true);
     await page.reload(); await settled(page); await ready(page);
-    await expect(bar(page), 'the draft came back after a reload').toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
+    await expect(bar(page), 'the draft came back after a reload').toHaveAttribute('data-cb-bar', '2', { timeout: 20_000 });
     // the testers' reload: the same address in a new tab (or the browser opened again), the publishes kept, the draft too
     await page.close();
     const again = await context.newPage();
     await go(again, EDIT); await ready(again);
-    await expect(bar(again), 'the draft came back in a new tab').toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
+    await expect(bar(again), 'the draft came back in a new tab').toHaveAttribute('data-cb-bar', '2', { timeout: 20_000 });
     await expect(view(again).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(1);
     // the environments read after the draft opened never swap it for another
     await again.waitForTimeout(6_000);
-    await expect(bar(again)).toHaveAttribute('data-cb-bar', '1');
+    await expect(bar(again)).toHaveAttribute('data-cb-bar', '2');
   });
 
   test('r4: starting a temporary environment adds nothing to Your changes', async ({ page }) => {
     await go(page, EDIT); await ready(page);
     await addCache(page);
-    await expect(bar(page)).toHaveAttribute('data-cb-bar', '1');
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '2');
     await tryIt(page);
     // live ticks fold the preview's revision into the fleet: the draft is what the person made, no more and no less
     await page.waitForTimeout(6_000);
-    await expect(bar(page), 'the draft still holds the one change').toHaveAttribute('data-cb-bar', '1');
+    await expect(bar(page), 'the draft still holds the two changes').toHaveAttribute('data-cb-bar', '2');
     await expect(view(page).locator('[data-cf-review]'), 'and it can be published').toBeEnabled();
     // taken back out of the draft, the cache the preview runs never comes back into the drawing on its own
     await view(page).locator('[data-cb-mode="draft"]').click();
@@ -70,7 +70,7 @@ test.describe('cold test round 5, lane A', () => {
     await view(page).locator('[data-cb-discard]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
     await page.waitForTimeout(6_000);
-    await expect(bar(page), 'the draft keeps the cache after the discard').toHaveAttribute('data-cb-bar', '1');
+    await expect(bar(page), 'the draft keeps the cache after the discard').toHaveAttribute('data-cb-bar', '2');
     await expect(view(page).locator('[data-cf-review]'), 'Review and publish stays enabled').toBeEnabled();
     // the service page: Uses lists what is published, never what was tried
     await page.evaluate((h) => { location.hash = h; }, `#/services/${SVC}`); await settled(page);
@@ -79,7 +79,7 @@ test.describe('cold test round 5, lane A', () => {
     await expect(view(page).locator('#svc-infra .rows a', { hasText: /^cache$/ }), 'Uses names no cache').toHaveCount(0);
     // edit mode offers the cache as a change again, and it publishes
     await page.evaluate((h) => { location.hash = h; }, EDIT); await settled(page); await ready(page);
-    await expect(bar(page)).toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '2', { timeout: 20_000 });
     await expect(view(page).locator('[data-cf-review]')).toBeEnabled();
   });
 
@@ -143,5 +143,92 @@ test.describe('cold test round 5, lane A', () => {
     await expect(view(page).locator('[data-cb-pvsaid]')).toContainText('Updated: it now runs', { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-pvruns]')).toContainText('postgresql');
     await expect(view(page).locator('[data-cb-pvstale]')).toHaveCount(0);
+  });
+  test('r5 C7: a to-do toast shows once and only for a to-do that was created', async ({ page }) => {
+    test.setTimeout(240_000);
+    // every toast the page raises, across reloads (the page keeps its log in sessionStorage)
+    await page.addInitScript(() => {
+      // each toast once per time it shows: a toast raised again on the next page load is logged again
+      let prev = '';
+      new MutationObserver(() => { const t = document.querySelector('#toast:not([hidden])') as HTMLElement | null; const x = t?.innerText.trim() ?? ''; if (x && x !== prev) sessionStorage.setItem('r5c7', JSON.stringify([...JSON.parse(sessionStorage.getItem('r5c7') || '[]'), x])); prev = x; })
+        .observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+      // the testers' slow reads: while __miss is set, the delivery read of the environments fails, as a busy host's does
+      // right after a page load (r5miss sets it from the load on)
+      const w = window as unknown as { __miss?: boolean };
+      w.__miss = sessionStorage.getItem('r5miss') === '1';
+      let real: ((...a: unknown[]) => Promise<unknown>) | undefined;
+      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => (w.__miss && /^\/api\/delivery\/environments\b/.test(p) ? Promise.resolve({ status: 503, body: '{"code":"Unavailable","message":"busy"}', contentType: 'application/json' }) : real!(m, p, ...r))), set: (f) => { real = f; } });
+    });
+    const miss = (on: boolean) => page.evaluate((x) => { (window as unknown as { __miss?: boolean }).__miss = x; sessionStorage.setItem('r5miss', x ? '1' : ''); }, on);
+    const todos = async () => (JSON.parse((await page.evaluate(() => sessionStorage.getItem('r5c7'))) || '[]') as string[]).filter((x) => x.startsWith('New to-do'));
+    await go(page, EDIT); await ready(page);
+    await addCache(page);
+    await tryIt(page);
+    // the preview's to-do is announced at most once, however many times the page loads while it runs
+    const reload = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await page.reload(); await settled(page); await page.waitForTimeout(6_000); };
+    await page.waitForTimeout(6_000);
+    for (const h of [EDIT, '#/', EDIT]) await reload(h);
+    // a page load whose first read misses the preview never makes its to-do look new on the next read
+    for (const h of [EDIT, '#/']) {
+      await miss(true); await page.evaluate((x) => { location.hash = x; }, h); await page.reload(); await settled(page); await page.waitForTimeout(3_000);
+      await miss(false); await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page); await page.waitForTimeout(5_000);
+    }
+    expect((await todos()).length, 'announced at most once').toBeLessThanOrEqual(1);
+    // Home lists the to-do it announced, and the badge reads Home's count
+    await reload('#/');
+    const sum = page.locator('#mq-sum');
+    await expect(sum).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#me-queue'), 'Home lists the preview to-do').toContainText('Your preview is ready');
+    for (let i = 0; i < 3; i++) {
+      expect(Number(await page.locator('#nav-att').textContent()), 'the badge reads Home\'s count').toBe(Number((await sum.textContent())?.match(/= (\d+)/)?.[1]));
+      await page.waitForTimeout(2_500);
+    }
+    // discarded, it asks nothing: no to-do toast on any later page load
+    await reload(EDIT); await ready(page);
+    await view(page).locator('[data-cb-discard]').click();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
+    const was = (await todos()).length;
+    for (const h of ['#/', EDIT]) await reload(h);
+    expect(await todos(), 'no to-do toast for a preview that was discarded').toHaveLength(was);
+  });
+
+  test('r5 C8: the Connected toast closes when the connection is removed and never covers the drawing or the action bar', async ({ page }) => {
+    for (const [w, h] of [[1280, 800], [1440, 900]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await go(page, EDIT); await ready(page);
+      await addCache(page);
+      const t = page.locator('#toast');
+      await expect(t).toContainText(`Connected: ${SVC} uses cache`);
+      const box = (await t.boundingBox())!;
+      expect(box.width, `${w}: never squeezed to a word a line`).toBeGreaterThanOrEqual(280);
+      expect(box.x + box.width, `${w}: never clipped`).toBeLessThanOrEqual(w);
+      for (const sel of ['.cb-stage', '.cb-bar', '.cb-side', '.cb-pal']) {
+        const r = await view(page).locator(sel).first().boundingBox();
+        if (!r) continue;
+        const hit = box.x < r.x + r.width && box.x + box.width > r.x && box.y < r.y + r.height && box.y + box.height > r.y;
+        expect(hit, `${w}: the toast covers ${sel}`).toBe(false);
+      }
+      // the connection removed: the toast that said it goes at once
+      await view(page).locator('[data-cb-undo]').click();
+      await expect(t, `${w}: gone with the connection`).toBeHidden({ timeout: 1_000 });
+      for (let i = 0; i < 3 && (await bar(page).getAttribute('data-cb-bar')) !== '0'; i++) await view(page).locator('[data-cb-undo]').click();
+      await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
+    }
+  });
+
+  test('r5 C14: Undo connect removes only the auto-made connection', async ({ page }) => {
+    await go(page, EDIT); await ready(page);
+    await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    const list = view(page).locator('[data-cb-changes] li');
+    // two steps the person sees: the block, then its connection
+    await expect(list).toHaveText([/^Add a redis/, new RegExp(`^${SVC} uses redis`)]);
+    await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
+    await expect(list, 'the block stays, unconnected').toHaveText([/^redis waits for a service to use it/]);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toBeVisible();
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
+    // then one Undo removes the block
+    await view(page).locator('[data-cb-undo]').click();
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
+    await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toHaveCount(0);
   });
 });

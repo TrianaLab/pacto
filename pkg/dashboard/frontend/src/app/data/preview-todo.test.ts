@@ -1,7 +1,7 @@
 // Home's preview to-do (#452 Lane M item 12): a ready preview asks its requester to try it, then publish or discard it;
 // under an hour left it reminds them it ends; it opens the canvas in Preview.
 import { describe, it, expect, vi } from 'vitest';
-import { attentionOf, canvasHref, newTodoNote } from './attention.svelte.ts';
+import { attentionOf, canvasHref, newTodoNote, keepKnown } from './attention.svelte.ts';
 import { previewItem, previewsOf, previewTodos } from './previewTodo.ts';
 import { api } from '../../lib/api.ts';
 
@@ -13,6 +13,15 @@ describe('preview to-do', () => {
     expect(newTodoNote(null, [it0]), 'the first read announces nothing').toBe('');
     expect(newTodoNote([], [it0])).toBe('New to-do on Home: Your preview is ready: try it, then publish or discard');
     expect(newTodoNote([it0], [it0]), 'once').toBe('');
+    // cold test 5, C7: a read that missed it once makes it look new on the next; one already seen in this browser (on an
+    // earlier page load) is never announced again
+    expect(newTodoNote([], [it0], new Set([it0.key])), 'seen before: never again').toBe('');
+  });
+  it('keeps the preview to-dos when the delivery read misses, so the count never flips (cold test 5, C7)', () => {
+    const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 })!;
+    const prev = { ...base, previews: [it0], known: { decide: true, fix: true } };
+    expect(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: false, fix: true } }))!.total).toBe(1);
+    expect(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: true, fix: true } }))!.total, 'an answered read moves it').toBe(0);
   });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 });
