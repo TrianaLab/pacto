@@ -2,6 +2,6 @@
 // so the dashboard's Content-Security-Policy can refuse every inline script.
 (function () {
   var t = localStorage.getItem('pacto-theme');
-  // Dark unless the reader chose light.
-  document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+  // Light unless the reader chose dark.
+  document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
 })();

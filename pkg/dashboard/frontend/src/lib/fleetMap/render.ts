@@ -53,7 +53,7 @@ export function readPalette(el: Element = document.documentElement): Palette {
     ok: g('--c-ok'), warn: g('--c-warn'), err: g('--c-err'), info: g('--c-info'), neutral: g('--c-neutral'),
     accent: g('--c-accent'), errBg: g('--c-err-border'),
     sans: g('--font-sans') || 'sans-serif', display: g('--font-display') || 'serif',
-    dark: document.documentElement.dataset.theme !== 'light',
+    dark: document.documentElement.dataset.theme === 'dark',
   };
 }
 

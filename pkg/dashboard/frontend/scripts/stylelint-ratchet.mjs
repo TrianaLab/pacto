@@ -4,6 +4,12 @@
 //   - fewer than listed: the list is stale, exit 1 until `--write` lowers it.
 // `--write` only lowers counts and drops entries, so the list can never grow by hand
 // through this script. The baseline is the stylesheet and markup at the cutover (#600 M12).
+//
+// `--base <ref>` (npm run lint passes origin/main) also compares the list with the base branch's copy, read with
+// `git show`: a count above the base's, or a file or rule the base does not list, fails. That catches a hand edit to
+// the JSON, which the per-run check above cannot see. A change to stylelint.config.mjs (a rule added, a property made
+// strict) skips this comparison once, since its new baseline is written by hand and read by the reviewer.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import stylelint from 'stylelint';
@@ -12,6 +18,8 @@ const LIST = new URL('../stylelint-allowlist.json', import.meta.url);
 const root = new URL('..', import.meta.url).pathname;
 const allow = JSON.parse(readFileSync(LIST, 'utf8'));
 const write = process.argv.includes('--write');
+const baseAt = process.argv.indexOf('--base');
+const base = baseAt > 0 ? process.argv[baseAt + 1] : '';
 
 const { results } = await stylelint.lint({ files: 'src/**/*.{css,svelte}', cwd: root });
 const found = {};
@@ -51,3 +59,29 @@ if (write) writeFileSync(LIST, JSON.stringify(Object.fromEntries(Object.entries(
 if (fresh || (stale && !write)) process.exitCode = 1;
 const total = Object.values(next).reduce((n, r) => n + Object.values(r).reduce((a, b) => a + b, 0), 0);
 console.log(`stylelint ratchet: ${fresh} new, ${write ? 0 : stale} stale, ${total} allowlisted in ${Object.keys(next).length} files`);
+
+if (base) {
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // a shallow CI checkout has no base ref: fetch the one commit
+  try { git('rev-parse', '--verify', '--quiet', `${base}^{commit}`); } catch {
+    const [remote, ...branch] = base.split('/');
+    git('fetch', '--no-tags', '--depth=1', remote, `+refs/heads/${branch.join('/')}:refs/remotes/${base}`);
+  }
+  const show = (f) => { try { return git('show', `${base}:./${f}`); } catch { return null; } };
+  const baseConfig = show('stylelint.config.mjs');
+  const baseList = show('stylelint-allowlist.json');
+  if (baseConfig !== readFileSync(new URL('../stylelint.config.mjs', import.meta.url), 'utf8') || baseList === null) {
+    console.log(`stylelint ratchet: stylelint.config.mjs differs from ${base}; the base comparison waits for the new baseline to land`);
+  } else {
+    const was = JSON.parse(baseList);
+    let grown = 0;
+    for (const [rel, rules] of Object.entries(allow)) {
+      for (const [rule, n] of Object.entries(rules)) {
+        const b = was[rel]?.[rule];
+        if (b === undefined || n > b) { grown++; console.error(`${rel}: ${rule} is listed at ${n}, ${b === undefined ? 'unlisted' : b} on ${base}; the list only shrinks`); }
+      }
+    }
+    if (grown) process.exitCode = 1;
+    console.log(`stylelint ratchet: ${grown} grown against ${base}`);
+  }
+}

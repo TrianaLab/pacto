@@ -4,6 +4,7 @@ import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, placeEdge
 import { mapAnswer, nodesPage, recordingContext, type Call } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 import { L2, L3, kForGap } from './view';
+import { themeMaps } from '../../app/styles/wcag';
 
 const P: Palette = {
   bg: 'bg', raised: 'raised', border: 'border', borderStrong: 'strong', text: 'text', text2: 'text2', text3: 'text3',
@@ -312,10 +313,8 @@ describe('fleet map render', () => {
 
   /** The colour tokens of one theme block of the dashboard stylesheet. */
   function themeTokens(light: boolean): Palette {
-    const css = readFileSync(`${process.cwd()}/src/app/styles/tokens.css`, 'utf8');
-    const at = css.indexOf('[data-theme="light"]');
-    const block = light ? css.slice(at) : css.slice(0, at);
-    const t = (n: string) => new RegExp(`--c-${n}:\\s*(#[0-9a-fA-F]+)`).exec(block)![1];
+    const tokens = themeMaps(readFileSync(`${process.cwd()}/src/app/styles/tokens.css`, 'utf8'))[light ? 'light' : 'dark'];
+    const t = (n: string) => tokens[`--c-${n}`];
     return { ...P, bg: t('surface'), text3: t('text-3'), info: t('info'), warn: t('warn'), err: t('err'), neutral: t('neutral'), accent: t('accent'), dark: !light };
   }
 

@@ -178,7 +178,7 @@ for (const [w, h] of [[1440, 900], [1280, 800]] as const) for (const theme of ['
     test.skip(info.project.name !== 'desktop', 'the desktop and laptop windows');
     test.setTimeout(300_000);
     await page.setViewportSize({ width: w, height: h });
-    if (theme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
+    await page.addInitScript((t) => { try { localStorage.setItem('pacto-theme', t); } catch { /* private mode */ } }, theme);
     // every animation frame: whether the story is scrolling the window (from its scrollBy until the window stays put for
     // three frames) and whether the spotlight shows
     await page.addInitScript(() => {

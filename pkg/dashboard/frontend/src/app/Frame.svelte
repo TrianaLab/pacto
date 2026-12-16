@@ -52,8 +52,8 @@
   const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current); })());
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
-  // Theme: dark unless the reader chose light (public/theme.js applies it before first paint); ?theme= overrides it.
-  let theme = $state(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+  // Theme: light unless the reader chose dark (public/theme.js applies it before first paint); ?theme= overrides it.
+  let theme = $state(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const qTheme = new URLSearchParams(location.search).get('theme');
   if (qTheme === 'light' || qTheme === 'dark') theme = qTheme;
   $effect(() => {
