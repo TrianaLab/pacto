@@ -27,8 +27,9 @@ type capabilitiesAnswer struct {
 	Observed  bool               `json:"observed"`
 	Delivery  bool               `json:"delivery"`
 	Caller    capabilitiesCaller `json:"caller"`
-	// Writes is whether this server exposes any write; Caller.Writes is
-	// only whether the caller may propose and cancel delivery operations.
+	// Writes is whether this server exposes any write, the one writes
+	// field; Caller.ProposesDelivery is whether the caller may propose and
+	// cancel delivery operations (cold test 5, C22).
 	Writes    bool      `json:"writes"`
 	Transport string    `json:"transport"`
 	AsOf      time.Time `json:"asOf"`
@@ -39,8 +40,8 @@ type capabilitiesAnswer struct {
 	// to ask the person (cold test r2 B7).
 	Registry       *string `json:"registry"`
 	RegistrySource string  `json:"registrySource"`
-	// WritesSummary says in one sentence what writes, caller.writes and
-	// registry mean together for the caller (cold test r3 C14).
+	// WritesSummary says in one sentence what writes,
+	// caller.proposesDelivery and registry mean together for the caller (cold test r3 C14).
 	WritesSummary string `json:"writesSummary"`
 	// RestartAs, on a server that lacks the fleet or delivery, is the one
 	// command to ask the person for (cold test r3 B6).
@@ -73,12 +74,12 @@ func registryOf(m Modes, inst fleet.Installation) (*string, string) {
 // classAsOf, when they were read (at startup over stdio, where the write
 // tools also follow that class; pacto_delivery_caller reads it live).
 type capabilitiesCaller struct {
-	User         string               `json:"user"`
-	CallerSource string               `json:"callerSource"`
-	Class        *delivery.ActorClass `json:"class,omitempty"`
-	PolicyError  *string              `json:"policyError,omitempty"`
-	ClassAsOf    *time.Time           `json:"classAsOf,omitempty"`
-	Writes       bool                 `json:"writes"`
+	User             string               `json:"user"`
+	CallerSource     string               `json:"callerSource"`
+	Class            *delivery.ActorClass `json:"class,omitempty"`
+	PolicyError      *string              `json:"policyError,omitempty"`
+	ClassAsOf        *time.Time           `json:"classAsOf,omitempty"`
+	ProposesDelivery bool                 `json:"proposesDelivery"`
 	// FleetOnly is a caller whose token reads the fleet only; Hint says how
 	// to get a token that also reaches the cluster.
 	FleetOnly bool   `json:"fleetOnly,omitempty"`
@@ -95,7 +96,7 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"whether fleet, impact, observed edges and delivery are available, who you are to it (caller.user with callerSource " +
 			"reviewed, token or local; with delivery your class, whether the identity policy was read and classAsOf, when the class was read; " +
 			"fleetOnly, with a hint, when your token reads the fleet only), writes (whether this server exposes any write: block drafts, " +
-			"pacto_publish, a bundle's mutating operations or delivery), caller.writes (whether you may propose and cancel delivery operations, " +
+			"pacto_publish, a bundle's mutating operations or delivery), caller.proposesDelivery (whether you may propose and cancel delivery operations, " +
 			"from your class; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
 			"registry is the registry pacto_block_list, pacto_block_get and pacto_block_plan read when a call names none, with registrySource; " +
@@ -133,7 +134,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	}
 	if d := m.Delivery; d != nil {
 		out.Modes = append(out.Modes, "delivery")
-		out.Delivery, out.Caller.Writes = true, d.Writes
+		out.Delivery, out.Caller.ProposesDelivery = true, d.Writes
 		in.DeliveryWired, in.DeliveryProbed = true, d.Installed != nil
 		if d.Installed != nil {
 			// As the dashboard: a probe that fails is not proof of absence.
@@ -155,7 +156,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Modes = append(out.Modes, "publish")
 		out.Writes = true // pacto_publish pushes to the registry
 	}
-	out.Writes = out.Writes || out.Caller.Writes || localWrites(m)
+	out.Writes = out.Writes || out.Caller.ProposesDelivery || localWrites(m)
 	out.Installation = q.Installation(in)
 	out.Registry, out.RegistrySource = registryOf(m, out.Installation)
 	out.WritesSummary = writesSummary(m, out)
@@ -191,11 +192,11 @@ func writesSummary(m Modes, out capabilitiesAnswer) string {
 		s = "You may write " + strings.Join(may, ", ")
 	}
 	switch {
-	case out.Caller.Writes:
+	case out.Caller.ProposesDelivery:
 		s += "; you may propose and cancel delivery operations, and a person approves them"
 	case m.Delivery == nil:
 		s += "; you may not propose or cancel delivery operations, since this server serves no delivery"
-	case !out.Caller.Writes:
+	case !out.Caller.ProposesDelivery:
 		s += "; you may not propose or cancel delivery operations, since your class is not agent"
 	}
 	if localWrites(m) && out.Registry == nil {

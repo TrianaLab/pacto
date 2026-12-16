@@ -49,7 +49,7 @@ func TestCapabilitiesRestartAs(t *testing.T) {
 }
 
 // TestCapabilitiesSayWritesInOneSentence (cold test r3 C14): writes,
-// caller.writes and a null registry read as one sentence.
+// caller.proposesDelivery and a null registry read as one sentence.
 func TestCapabilitiesSayWritesInOneSentence(t *testing.T) {
 	got, _ := capabilitiesOf(t, Authoring{}, defaultModes())["writesSummary"].(string)
 	for _, want := range []string{"You may write block drafts", "you may not propose or cancel delivery operations", "no registry"} {
