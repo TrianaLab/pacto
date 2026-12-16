@@ -47,7 +47,7 @@ func previewPublishes(t *testing.T, w *blockWorld, edit string, oci []string) {
 		t.Fatalf("%+v", entry)
 	}
 	if out, _, err = w.run(t, append([]string{"preview", "--plan", edit}, oci...)...); err != nil || !strings.Contains(out, "0 published service/invoices oci://") ||
-		!strings.Contains(out, "read it with: pacto fleet entity environment preview-") {
+		!strings.Contains(out, "read it with: pacto fleet get --environment preview-") {
 		t.Fatalf("%v %s", err, out)
 	}
 }

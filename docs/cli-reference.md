@@ -295,7 +295,7 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
 ```
       --cluster string      with --detail install, the one member to read
       --cursor string       with --detail schema, consumers or history, the cursor the previous page printed
-      --detail string       what to read: block (the block), schema (its fields, explained), install (for a producer, what installing it takes per member), consumers (who uses any revision of it) or history (its published versions) (default "block")
+      --detail string       what to read: block (the block), schema (its fields, explained), input_schema (the JSON Schema of the values a consumer sends), install (for a producer, what installing it takes per member), consumers (who uses any revision of it) or history (its published versions) (default "block")
   -h, --help[=true|false]   help for get
       --limit int           with --detail schema, consumers or history, the most entries on one page (at most 50)
   -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
@@ -307,6 +307,9 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
 ### `pacto block list`
 
 Lists the blocks a registry's organization index holds, one page at a time.
+A page holds at most 50 blocks, in the index's order: pass the cursor a page
+answers, with the same arguments, for the next. A page reads the registry
+live, so it is never pinned and can shift when the index changes.
 --source catalogs lists instead the offerings and golden paths of every
 catalog the installation reads (blocks.catalogs), each catalog read only once
 its signature verifies, and each entry with its publisher and whether
@@ -351,7 +354,7 @@ pacto block list [flags]
       --environment string        with --touched, keep only the objects of this environment
   -h, --help[=true|false]         help for list
       --installation string       with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial
-      --kind string               list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)
+      --kind string               list only blocks of this kind, one of: service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter, stage (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
       --q string                  keep only the blocks or objects whose name holds this text, ignoring case
@@ -446,18 +449,30 @@ naming the targets that do. A route's gateway value names the service that
 owns the shared gateway (edge-gateway), never a Gateway resource: the plan
 pins that service at its newest digest and lists it in impact, so routing
 through it declares no dependency (add_dependencies is for calling a
-service). A public route through a shared gateway serves the gateway's
-certificate, so it takes no certificate of its own. Behind a shared gateway,
-ask the person whether the app also serves TLS itself: only then add a
-certificate on the service, whose host is the name clients reach the app on
-directly, never the route's host. An installation that imported the starter
-catalog offers agent-sandbox, backup, bucket, cache, certificate,
-dns-record, gateway, grpc-route, http-route, model, observability,
-oidc-auth, pacto, postgresql, queue, secrets-store and vcluster. Read an
-offering's parameters, their enums and defaults with pacto_block_get detail
-input_schema (from the CLI: pacto block get &lt;ref&gt; --detail schema); a value
-with no default and no enum, such as a backup's storageLocation or a
-certificate's issuer, is the platform team's: ask the person for it.
+service). A route's visibility is public or internal; there is no private. A
+public route through a shared gateway serves the gateway's certificate and
+takes none of its own; a public route with no gateway takes a certificate on
+the route, attach [{attachable: tls, target: web}]; an internal route is
+reached inside the cluster only and takes no certificate. An installation
+that imported the starter catalog offers agent-sandbox, backup, bucket,
+cache, certificate, dns-record, gateway, grpc-route, http-route, model,
+observability, oidc-auth, pacto, postgresql, queue, secrets-store and
+vcluster. Read an offering's parameters, their enums and defaults with
+pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
+input_schema); a value with no default and no enum, such as a backup's
+storageLocation or a certificate's issuer, is the platform team's: ask the
+person for it.
+
+The example below is the one pacto_block_plan shows. In the example, class
+and version (x-pacto-tier contract) are set once for every environment and
+schedule (x-pacto-tier tunable) may also differ per environment with
+set_environment_values; pacto_block_get detail input_schema (pacto block get
+&lt;ref&gt; --detail input_schema) shows each field's tier, enum and default. Only
+when the app serves TLS itself and the person says so, add
+{"name":"tls","ref":"&lt;certificate&gt;","values":{"host":"&lt;app-host&gt;","issuer":"&lt;issuer&gt;"}}
+and attach it to the service itself (attach {attachable: tls, target: ""},
+--attach tls= on the CLI); its host is the name clients reach the app on
+directly, never the route's host.
 
 upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -497,20 +512,26 @@ Temporary environments: there are three ways to get one.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
 
-A preview runs the planned services, with the offerings they use, in a
-temporary environment. pacto block preview starts it at once; an agent's
-preview, extend and discard is a draft, and it starts when the person
-accepts it. A plan with needsPerson codes refuses a preview. It is ready
-when pacto_fleet_get (pacto mcp --fleet only; else ask the person) reads
-every box of environment preview-&lt;id&gt; ready. A preview's revision never
-moves the head, so publish its intent_digest, then discard the preview or
-let its ttl end it; a discard before the expiry waits for a person (pacto
-delivery approve). pacto block preview is for people; an agent uses
-pacto_block_publish preview. The default environment offering is vcluster:
-its values take class (vcluster-small or vcluster-standard, with no default)
-and kubernetesVersion (default 1.36), such as {class: vcluster-small}; it
-takes no target. Use vcluster-small unless the person asks for more. pacto
-block get &lt;offering&gt; --detail schema lists its parameters.
+A preview takes the person up to three times: they accept the preview draft,
+accept the publish draft and approve a discard before the expiry (letting
+its ttl end it needs nobody). It runs the planned services, with every
+offering they use and the plan's values, in a temporary environment
+preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
+its values name (name one that is not production's), a certificate is issued
+by its issuer and a route serves its host through its gateway. pacto block
+preview starts it at once and is for people; an agent's pacto_block_publish
+preview, extend and discard is a draft that starts when the person accepts
+it. A plan with needsPerson codes refuses a preview. Read it with pacto
+fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
+mcp --fleet only; else ask the person): it is ready when every box reads
+ready. A preview never moves the head, so afterwards publish the
+intent_digest of the plan you previewed, then discard the preview (pacto
+delivery approve, by a person) or let its ttl end it. The default
+environment offering is vcluster: its values take class (vcluster-small or
+vcluster-standard, with no default) and kubernetesVersion (default 1.36),
+such as {class: vcluster-small}; it takes no target. Use vcluster-small
+unless the person asks for more. pacto block get &lt;offering&gt; --detail
+input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -545,10 +566,10 @@ pacto block plan <kind>[/<name>] [flags]
 **Examples:**
 
 ```
-  # Add a PostgreSQL database with a nightly backup, a route through the shared gateway and a certificate to a published service
+  # Add a PostgreSQL database with a nightly backup and a route through the shared gateway to a published service
   pacto block plan service/payments-webhooks --registry <registry> \
-    --set 'add_configuration_refs=[{"name":"db","ref":"<postgresql>","values":{"class":"small","version":"17"}},{"name":"nightly","ref":"<backup>","values":{"schedule":"0 2 * * *","storageLocation":"<location>"}},{"name":"web","ref":"<http-route>","values":{"host":"<host>","visibility":"public","gateway":"edge-gateway"}},{"name":"tls","ref":"<certificate>","values":{"host":"<app-host>","issuer":"<issuer>"}}]' \
-    --attach nightly=db --attach tls=
+    --set 'add_configuration_refs=[{"name":"db","ref":"<postgresql>","values":{"class":"small","version":"17"}},{"name":"nightly","ref":"<backup>","values":{"schedule":"0 2 * * *","storageLocation":"<location>"}},{"name":"web","ref":"<http-route>","values":{"host":"<host>","visibility":"public","gateway":"edge-gateway"}}]' \
+    --attach nightly=db
 
   # What declaring the workload invoices would publish
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme
@@ -706,20 +727,26 @@ Temporary environments: there are three ways to get one.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
 
-A preview runs the planned services, with the offerings they use, in a
-temporary environment. pacto block preview starts it at once; an agent's
-preview, extend and discard is a draft, and it starts when the person
-accepts it. A plan with needsPerson codes refuses a preview. It is ready
-when pacto_fleet_get (pacto mcp --fleet only; else ask the person) reads
-every box of environment preview-&lt;id&gt; ready. A preview's revision never
-moves the head, so publish its intent_digest, then discard the preview or
-let its ttl end it; a discard before the expiry waits for a person (pacto
-delivery approve). pacto block preview is for people; an agent uses
-pacto_block_publish preview. The default environment offering is vcluster:
-its values take class (vcluster-small or vcluster-standard, with no default)
-and kubernetesVersion (default 1.36), such as {class: vcluster-small}; it
-takes no target. Use vcluster-small unless the person asks for more. pacto
-block get &lt;offering&gt; --detail schema lists its parameters.
+A preview takes the person up to three times: they accept the preview draft,
+accept the publish draft and approve a discard before the expiry (letting
+its ttl end it needs nobody). It runs the planned services, with every
+offering they use and the plan's values, in a temporary environment
+preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
+its values name (name one that is not production's), a certificate is issued
+by its issuer and a route serves its host through its gateway. pacto block
+preview starts it at once and is for people; an agent's pacto_block_publish
+preview, extend and discard is a draft that starts when the person accepts
+it. A plan with needsPerson codes refuses a preview. Read it with pacto
+fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
+mcp --fleet only; else ask the person): it is ready when every box reads
+ready. A preview never moves the head, so afterwards publish the
+intent_digest of the plan you previewed, then discard the preview (pacto
+delivery approve, by a person) or let its ttl end it. The default
+environment offering is vcluster: its values take class (vcluster-small or
+vcluster-standard, with no default) and kubernetesVersion (default 1.36),
+such as {class: vcluster-small}; it takes no target. Use vcluster-small
+unless the person asks for more. pacto block get &lt;offering&gt; --detail
+input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -758,7 +785,7 @@ pacto block preview [flags]
   pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"class":"vcluster-small"}'
 
   # Read the preview's environment
-  pacto fleet entity environment preview-1a2b3c4d
+  pacto fleet get --environment preview-1a2b3c4d
 
   # Give it two more hours from now
   pacto block preview --extend oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:... --ttl 2h
@@ -2839,6 +2866,7 @@ pacto fleet get [service] [flags]
 **Flags:**
 
 ```
+      --environment string          inspect a preview's environment, preview-<id>: its owner, expires, whether it is ready and each box's state, as pacto_fleet_get environment answers it
       --error-budget[=true|false]   also read, with your cluster credentials, the error budget the delivery promoter last read on each Stage of the service
   -h, --help[=true|false]           help for get
       --installation string         read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the service is the child service's name or domain/name

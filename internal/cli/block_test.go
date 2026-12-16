@@ -627,6 +627,10 @@ func TestBlockGet(t *testing.T) {
 	if out, _, err = w.run(t, "get", ref, "-o", "json"); err != nil || !strings.Contains(out, `"setup": [`) || !strings.Contains(out, `"inputSchema": {`) {
 		t.Fatalf("%v %s", err, out)
 	}
+	// --detail input_schema answers the JSON Schema pacto_block_get detail input_schema does (cold test 5, M17)
+	if out, _, err = w.run(t, "get", ref, "--detail", "input_schema"); err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"properties"`) {
+		t.Fatalf("input_schema: %v %s", err, out)
+	}
 	if _, _, err = w.run(t, "get", "oci://r/acme/offerings/pg:1.0.0"); !isCode(err, refusal.BlockRefNotPinned) {
 		t.Fatal(err)
 	}

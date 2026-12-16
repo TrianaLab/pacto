@@ -9,22 +9,30 @@ const (
 	RuleImpact = "pacto_block_plan answers who a change affects with the plan (impact, or detail.impact on a service edit), so no pacto_impact call follows a plan. " +
 		"After pacto_edit on a local folder, call pacto_impact on the edit before you publish it."
 
-	// RulePreview is what a preview holds, who starts, extends and ends
-	// it, when it is ready and the order of publish and discard.
-	RulePreview = "A preview runs the planned services, with the offerings they use, in a temporary environment. pacto block preview starts it " +
-		"at once; an agent's preview, extend and discard is a draft, and it starts when the person accepts it. A plan with needsPerson codes refuses " +
-		"a preview. It is ready when pacto_fleet_get (pacto mcp --fleet only; else ask the person) reads every box of environment preview-<id> ready. " +
-		"A preview's revision never moves the head, so publish its intent_digest, then discard the preview or let its ttl end it; a discard before " +
-		"the expiry waits for a person (pacto delivery approve). pacto block preview is for people; an agent uses pacto_block_publish preview."
+	// RulePreview is the one preview section every surface states: how
+	// often the person acts, what a preview provisions, who starts it, the
+	// one read path and which digest publishes afterwards (cold test 5,
+	// C23 and M19).
+	RulePreview = "A preview takes the person up to three times: they accept the preview draft, accept the publish draft and approve a " +
+		"discard before the expiry (letting its ttl end it needs nobody). It runs the planned services, with every offering they use and " +
+		"the plan's values, in a temporary environment preview-<id>; nothing is stubbed, so a backup writes to the storageLocation its values " +
+		"name (name one that is not production's), a certificate is issued by its issuer and a route serves its host through its gateway. " +
+		"pacto block preview starts it at once and is for people; an agent's pacto_block_publish preview, extend and discard is a draft that " +
+		"starts when the person accepts it. A plan with needsPerson codes refuses a preview. Read it with pacto fleet get --environment " +
+		"preview-<id>, or pacto_fleet_get environment (pacto mcp --fleet only; else ask the person): it is ready when every box reads ready. " +
+		"A preview never moves the head, so afterwards publish the intent_digest of the plan you previewed, then discard the preview " +
+		"(pacto delivery approve, by a person) or let its ttl end it."
 
 	// RuleTwoPeople is the two-person rule every agent write follows.
 	RuleTwoPeople = "The two-person rule, to tell the person up front: you write a draft and the person named on_behalf_of accepts it with their " +
 		"own signature; you never publish or approve. needsPerson codes and floor.human also wait for a person."
 
-	// RuleDeliver is what publishing does and how far an agent goes.
-	RuleDeliver = "Accepting the draft only publishes the revision; a promote and a provision on a Stage make it run. Ask the person which " +
-		"environment it should reach. Stop once the person accepts the draft unless they asked for a running change; then start with " +
-		"pacto delivery status --service <name>, which names each environment's Stage."
+	// RuleDeliver is what the person's "publish" means and how far an
+	// agent goes (cold test 5, C24).
+	RuleDeliver = "When the person says publish, they mean accept the block draft: that publishes the revision, and nothing runs yet. " +
+		"A promote and a provision on a Stage make it run; ask the person before each, and which environment it should reach. Stop once " +
+		"the draft is accepted unless they asked for a running change; then start with pacto delivery status --service <name>, which names " +
+		"each environment's Stage."
 
 	// RuleReads is the one read tool for each object.
 	RuleReads = "Read a service, a target, an offering or a preview environment with pacto_fleet_get; any other entity (an owner, a business " +
@@ -38,7 +46,7 @@ const (
 	// RuleOfferings is where an offering's names and allowed values come
 	// from.
 	RuleOfferings = "An installation that imported the starter catalog offers " + StarterOfferings + ". Read an offering's parameters, " +
-		"their enums and defaults with pacto_block_get detail input_schema (from the CLI: pacto block get <ref> --detail schema); a value with no default and no enum, such as a backup's " +
+		"their enums and defaults with pacto_block_get detail input_schema (pacto block get <ref> --detail input_schema); a value with no default and no enum, such as a backup's " +
 		"storageLocation or a certificate's issuer, is the platform team's: ask the person for it."
 
 	// RuleOnBehalfOf is the person an agent acts for, as every surface
@@ -75,39 +83,49 @@ const (
 	// through a shared gateway declares.
 	RuleGateway = "A route's gateway value names the service that owns the shared gateway (edge-gateway), never a Gateway resource: the plan pins that " +
 		"service at its newest digest and lists it in impact, so routing through it declares no dependency (add_dependencies is for calling a service). " +
-		"A public route through a shared gateway serves the gateway's certificate, so it takes no certificate of its own. " + RuleSharedTLS
+		RuleRouteTLS
 
-	// RuleSharedTLS is when a service behind a shared gateway takes a
-	// certificate of its own, and which host it carries.
-	RuleSharedTLS = "Behind a shared gateway, ask the person whether the app also serves TLS itself: only then add a certificate on the " +
-		"service, whose host is the name clients reach the app on directly, never the route's host."
+	// RuleRouteTLS is the certificate each route visibility takes (cold
+	// test 5, C20).
+	RuleRouteTLS = "A route's visibility is public or internal; there is no private. A public route through a shared gateway serves " +
+		"the gateway's certificate and takes none of its own; a public route with no gateway takes a certificate on the route, " +
+		"attach [{attachable: tls, target: web}]; an internal route is reached inside the cluster only and takes no certificate."
+
+	// RuleSharedTLS is when a service takes a certificate of its own, the
+	// one addition to the example every surface shows.
+	RuleSharedTLS = "Only when the app serves TLS itself and the person says so, add " + tlsRef + " and attach it to the service itself " +
+		"(attach {attachable: tls, target: \"\"}, --attach tls= on the CLI); its host is the name clients reach the app on directly, " +
+		"never the route's host."
+
+	// RuleExampleTiers is what the example's values are (cold test 5,
+	// M18).
+	RuleExampleTiers = "In the example, class and version (x-pacto-tier contract) are set once for every environment and schedule " +
+		"(x-pacto-tier tunable) may also differ per environment with set_environment_values; pacto_block_get detail input_schema " +
+		"(pacto block get <ref> --detail input_schema) shows each field's tier, enum and default."
 )
 
-// ServiceEditExample is one change that adds several offerings to a
-// published service, as pacto_block_plan's edit takes it: the database
-// with its required values, a backup attached to it, a route through the
-// shared gateway and a certificate on the service.
-const ServiceEditExample = `{add_configuration_refs: [` + serviceEditRefs + `, ` +
-	`{name: tls, ref: <certificate>, values: {host: <app-host>, issuer: <issuer>}}], ` +
-	`attach: [{attachable: nightly, target: db}, {attachable: tls, target: ""}]}`
-
-// ServiceEditNoTLSExample is ServiceEditExample without the certificate,
-// the usual change: a certificate is only for an app that serves TLS itself.
-const ServiceEditNoTLSExample = `{add_configuration_refs: [` + serviceEditRefs + `], attach: [{attachable: nightly, target: db}]}`
-
-const serviceEditRefs = `{name: db, ref: <postgresql>, values: {class: small, version: "17"}}, ` +
-	`{name: nightly, ref: <backup>, values: {schedule: "0 2 * * *", storageLocation: <location>}}, ` +
-	`{name: web, ref: <http-route>, values: {host: <host>, visibility: public, gateway: edge-gateway}}`
-
-// ServiceEditCLIExample is ServiceEditExample on the CLI: --set takes
-// each pacto_edit field as <field>=<JSON>, the same edit object, and
-// --attach each attachment.
-const ServiceEditCLIExample = `pacto block plan service/payments-webhooks --registry <registry> \
-    --set 'add_configuration_refs=[{"name":"db","ref":"<postgresql>","values":{"class":"small","version":"17"}},` +
+// serviceEditRefs are the configurations of the one example every surface
+// shows: the database with its required values, a backup attached to it
+// and a route through the shared gateway, as JSON both the CLI and MCP
+// take.
+const serviceEditRefs = `{"name":"db","ref":"<postgresql>","values":{"class":"small","version":"17"}},` +
 	`{"name":"nightly","ref":"<backup>","values":{"schedule":"0 2 * * *","storageLocation":"<location>"}},` +
-	`{"name":"web","ref":"<http-route>","values":{"host":"<host>","visibility":"public","gateway":"edge-gateway"}},` +
-	`{"name":"tls","ref":"<certificate>","values":{"host":"<app-host>","issuer":"<issuer>"}}]' \
-    --attach nightly=db --attach tls=`
+	`{"name":"web","ref":"<http-route>","values":{"host":"<host>","visibility":"public","gateway":"edge-gateway"}}`
+
+// tlsRef is the certificate RuleSharedTLS adds to the example.
+const tlsRef = `{"name":"tls","ref":"<certificate>","values":{"host":"<app-host>","issuer":"<issuer>"}}`
+
+// ServiceEditNoTLSExample is the example as pacto_block_plan's edit takes
+// it: no certificate, which RuleSharedTLS adds only for an app that serves
+// TLS itself.
+const ServiceEditNoTLSExample = `{"add_configuration_refs":[` + serviceEditRefs + `],"attach":[{"attachable":"nightly","target":"db"}]}`
+
+// ServiceEditCLIExample is the same example on the CLI: --set takes each
+// pacto_edit field as <field>=<JSON>, the same edit object, and --attach
+// each attachment.
+const ServiceEditCLIExample = `pacto block plan service/payments-webhooks --registry <registry> \
+    --set 'add_configuration_refs=[` + serviceEditRefs + `]' \
+    --attach nightly=db`
 
 // ChangeChain is the one sequence from a plan to a running change of a
 // published service, a folder or none (cold test r2 B8), in the commands

@@ -33,7 +33,7 @@ var blockFlowGuide = `Temporary environments: there are three ways to get one.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
 
-` + wrapHelp(block.RulePreview+" "+block.RulePreviewValues+" pacto block get <offering> --detail schema lists its parameters.") + `
+` + wrapHelp(block.RulePreview+" "+block.RulePreviewValues+" pacto block get <offering> --detail input_schema lists its parameters.") + `
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -79,7 +79,7 @@ which supersedes it, and the environment stays. A later end needs no person.
   pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"class":"vcluster-small"}'
 
   # Read the preview's environment
-  pacto fleet entity environment preview-1a2b3c4d
+  pacto fleet get --environment preview-1a2b3c4d
 
   # Give it two more hours from now
   pacto block preview --extend oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:... --ttl 2h
@@ -206,7 +206,7 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	for i, s := range pv.Steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}
-	_, _ = fmt.Fprintf(w, "read it with: pacto fleet entity environment %s\n", pv.Environment)
+	_, _ = fmt.Fprintf(w, "read it with: pacto fleet get --environment %s\n", pv.Environment)
 	return err
 }
 

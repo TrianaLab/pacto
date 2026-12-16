@@ -230,7 +230,7 @@ func fleetDetailRows() []surfaceRow {
 			{"", "pacto_fleet_get.backups", "GET /api/fleet/backups?configuration", whyBackupsRead},
 			{"", "", "GET /api/fleet/backups?service", whyBackupsRead},
 			{"", "", "GET /api/fleet/backups?environment", "browser only: the data box page reads the runs of the environment it shows; pacto_fleet_get reads those of the environment the service runs in"},
-			{"", "pacto_fleet_get.environment", "GET /api/block/preview/state?environment", "a preview as it runs: the canvas reads it and an agent reads the same with pacto_fleet_get environment; the CLI starts a preview with pacto block preview and prints its environment, which the other two follow"},
+			{"fleet get --environment", "pacto_fleet_get.environment", "GET /api/block/preview/state?environment", ""},
 			{"fleet graph <service>", "pacto_fleet_graph.service", "GET /api/fleet/services/{name}/graph?name",
 				"the CLI and MCP also root at external:<identity>; the dashboard focuses an external in its neighborhood graph"},
 			{"fleet graph --max-depth", "pacto_fleet_graph.max_depth", "GET /api/fleet/services/{name}/graph?maxDepth", ""},

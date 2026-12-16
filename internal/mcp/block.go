@@ -334,8 +334,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		Name:        "pacto_block_list",
 		Annotations: readOnly(true),
 		Description: "List the building blocks a registry's organization index holds (services, offerings, golden paths and every kind " +
-			"a story registers), one page at a time, in the index's order: pass a page's nextCursor as cursor with the same arguments for the next. A page reads the registry live, so it is never pinned: " +
-			"pinned is false and a page can shift when the index changes. partial says why a page may miss blocks. touched lists instead the " +
+			"a story registers), one page at a time. " + block.ListPaging + " The cursor is the page's nextCursor and pinned is false. partial says why a page may miss blocks. touched lists instead the " +
 			"objects Pacto touches, by relation: managed (Pacto wrote them), adopted or wrapped (ownership moved to Pacto) and observed (Pacto only reads them), " +
 			"read with this server's own cluster credentials, so only a stdio server lists them. source catalogs lists " +
 			"instead the offerings and golden paths of the catalogs the installation reads, each with its catalog, publisher, trust " +
@@ -343,7 +342,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"used); limitations names each catalog left out and why, and asOf says when they were read. Import an entry with " +
 			"pacto_block_plan start {import: \"<catalog>/<name>\"}.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"kind":         {Type: "string", Description: "List only blocks of this kind"},
+			"kind":         {Type: "string", Description: "List only blocks of this kind, one of: " + strings.Join(block.KindNames(), ", ")},
 			"registry":     {Type: "string", Description: registryProp},
 			"touched":      {Type: "boolean", Description: "List the objects Pacto touches instead of blocks"},
 			"relation":     {Type: "string", Enum: []string{"managed", "adopted", "wrapped", "observed"}, Description: "With touched, list only objects of this relation"},
@@ -450,9 +449,9 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"To change one service as the dashboard's service builder does, read it with pacto_fleet_get {service: \"payments-webhooks\"}, then plan kind service " +
 			"with edit add_configuration_refs (use an offering), attach [{attachable, target}] (put one configuration on another), add_dependencies " +
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
-			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; class and version are starter postgresql values; other parameters from pacto_block_get detail input_schema; " +
+			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; " +
 			"ask the person for storageLocation and hosts): a database, a nightly backup on it and a route through the shared gateway edge-gateway is edit " +
-			block.ServiceEditNoTLSExample + ". Only when the app serves TLS itself and the person says so, add {name: tls, ref: <certificate>, values: {host, issuer}} with attach {attachable: tls, target: \"\"}. " +
+			block.ServiceEditNoTLSExample + ". " + block.RuleExampleTiers + " " + block.RuleSharedTLS + " " +
 			block.RuleBackup + " " + block.RuleAttach + " " + block.RuleGateway + " " +
 			"For infrastructure from an offering, follow the pacto_create_infrastructure prompt. " + block.RuleImpact + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{

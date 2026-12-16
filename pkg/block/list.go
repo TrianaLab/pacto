@@ -74,13 +74,25 @@ func listRefusal(q ListQuery) *refusal.Refusal {
 	return nil
 }
 
-// unknownKind refuses a listing of a kind Pacto does not know, naming the
-// kinds it does and the one kind spelled with dashes for underscores.
-func unknownKind(kind Kind) *refusal.Refusal {
+// KindNames are the kinds Pacto knows, in Kinds order: what a listing's
+// kind takes on the CLI and over MCP alike (cold test 5, M17).
+func KindNames() []string {
 	var names []string
 	for _, s := range Kinds() {
 		names = append(names, string(s.Kind))
 	}
+	return names
+}
+
+// ListPaging is how a listing pages, the one sentence pacto block list and
+// pacto_block_list state (cold test 5, M17).
+var ListPaging = fmt.Sprintf("A page holds at most %d blocks, in the index's order: pass the cursor a page answers, with the same "+
+	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", MaxListPage)
+
+// unknownKind refuses a listing of a kind Pacto does not know, naming the
+// kinds it does and the one kind spelled with dashes for underscores.
+func unknownKind(kind Kind) *refusal.Refusal {
+	names := KindNames()
 	closest := strings.ReplaceAll(string(kind), "_", "-")
 	if !slices.Contains(names, closest) {
 		closest = ""

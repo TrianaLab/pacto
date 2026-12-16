@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func TestBlockPlanAttachFlag(t *testing.T) {
 
 // TestBlockPlanSetTakesEditFields (cold test r2 C14): the CLI example of
 // the several-offerings change, block.ServiceEditCLIExample, is the same
-// edit object pacto_block_plan's edit takes: --set <field>=<JSON> sets
+// edit object as pacto_block_plan's example, block.ServiceEditNoTLSExample: --set <field>=<JSON> sets
 // each pacto_edit field and --attach each attachment.
 func TestBlockPlanSetTakesEditFields(t *testing.T) {
 	var argv []string
@@ -56,14 +57,9 @@ func TestBlockPlanSetTakesEditFields(t *testing.T) {
 	}
 	var cli block.Change
 	expect(t, a.paths(&cli) == nil, "paths")
-	mcp, err := block.ChangeArgs{Kind: "service", Edit: map[string]any{
-		"add_configuration_refs": []any{
-			map[string]any{"name": "db", "ref": "<postgresql>", "values": map[string]any{"class": "small", "version": "17"}},
-			map[string]any{"name": "nightly", "ref": "<backup>", "values": map[string]any{"schedule": "0 2 * * *", "storageLocation": "<location>"}},
-			map[string]any{"name": "web", "ref": "<http-route>", "values": map[string]any{"host": "<host>", "visibility": "public", "gateway": "edge-gateway"}},
-			map[string]any{"name": "tls", "ref": "<certificate>", "values": map[string]any{"host": "<app-host>", "issuer": "<issuer>"}},
-		},
-		block.AttachPath: []any{map[string]any{"attachable": "nightly", "target": "db"}, map[string]any{"attachable": "tls", "target": ""}},
-	}}.Change()
+	// the one example pacto_block_plan shows (cold test 5, C20): no certificate on either surface
+	var edit map[string]any
+	expect(t, json.Unmarshal([]byte(block.ServiceEditNoTLSExample), &edit) == nil, "the MCP example is JSON")
+	mcp, err := block.ChangeArgs{Kind: "service", Edit: edit}.Change()
 	expect(t, err == nil && reflect.DeepEqual(cli.Edit.Set, mcp.Edit.Set), "cli %v\nmcp %v", cli.Edit.Set, mcp.Edit.Set)
 }

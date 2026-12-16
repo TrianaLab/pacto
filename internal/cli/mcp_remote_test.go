@@ -821,7 +821,7 @@ func TestRemoteMCPFleetOnlyCaller(t *testing.T) {
 		ca.viewer = authn.Person{User: viewerSA}
 		caller := remoteCapabilitiesCaller(t, w.h, "viewer")
 		hint, _ := caller["hint"].(string)
-		expect(t, caller["fleetOnly"] == true && caller["writes"] == false &&
+		expect(t, caller["fleetOnly"] == true && caller["proposesDelivery"] == false &&
 			strings.Contains(hint, "--audience pacto-dashboard --audience <your cluster's API audience>"), "fleet-only caller: %v", caller)
 		expect(t, !slices.Contains(w.tokens, "for-the-cluster") && !slices.Contains(w.tokens, "viewer"), "a client was built for the viewer: %v", w.tokens)
 		// alice holds a credential: exchanged, reviewed, no fleetOnly.
@@ -834,7 +834,7 @@ func TestRemoteMCPFleetOnlyCaller(t *testing.T) {
 		expect(t, !hasPrefixed(names, "pacto_delivery_") && slices.Contains(names, "pacto_capabilities"), "fleet-only tools: %v", names)
 		expect(t, len(w.cfgs) == 0, "a client was built for the viewer: %v", w.cfgs)
 		caller := remoteCapabilitiesCaller(t, w.h, "viewer")
-		expect(t, caller["fleetOnly"] == true && caller["class"] == nil && caller["writes"] == false, "fleet-only caller: %v", caller)
+		expect(t, caller["fleetOnly"] == true && caller["class"] == nil && caller["proposesDelivery"] == false, "fleet-only caller: %v", caller)
 		names = remoteToolNames(t, w.h, "good")
 		expect(t, slices.Contains(names, "pacto_delivery_operation_propose") && slices.Contains(names, "pacto_delivery_cancel"), "agent tools: %v", names)
 	})

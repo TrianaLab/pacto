@@ -321,8 +321,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // 532.9 KB. Cold test round 3 (the consumable argument, the two-person,
 // delivery and preview rules, writesSummary and restartAs, and a backup's own
 // refusal, BackupNotAllowed, in the code enum every tool repeats) brings it to
-// 534.8 KB; the ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 535_300
+// 534.8 KB. Cold test round 5 (one preview section with the person's three
+// acts and what a preview provisions, one certificate rule per route
+// visibility, the example's tiers, the kinds and paging a listing takes)
+// brings it to 536.2 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 536_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -342,8 +345,9 @@ func TestToolsListSizeBudget(t *testing.T) {
 // together: about 153 KB when the agent eval measured them, plus room for
 // the tools still to come. The cold agent test's missing help (see
 // toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB;
-// cold test round 2 brought them to 171.0 KB and round 3 to 171.8 KB.
-const toolChoiceCeiling = 172_300
+// cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
+// round 5 to 173.1 KB.
+const toolChoiceCeiling = 173_600
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a

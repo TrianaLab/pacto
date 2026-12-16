@@ -154,7 +154,7 @@ func TestCreateInfrastructureBranchesOnModes(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"postgresql", "backup", "no pacto publish follows", "preview", "attach", "serves TLS itself",
-		"which environment", "Stop once the person accepts the draft", "pacto delivery status --service payments", "pacto_block_get detail input_schema",
+		"which environment", "Stop once the draft is accepted", "pacto delivery status --service payments", "pacto_block_get detail input_schema",
 		"vcluster-small", "two-person rule"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the prompt lacks %q:\n%s", want, text)
@@ -200,7 +200,7 @@ func TestAgentContextStatesTheRules(t *testing.T) {
 	for _, want := range []string{
 		"Read a service, a target, an offering or a preview environment with pacto_fleet_get",
 		"backup, bucket, cache, certificate", "vcluster-small",
-		"A preview's revision never moves the head", "two-person rule",
+		"A preview never moves the head", "two-person rule",
 		"pacto delivery status --service", "which environment",
 	} {
 		if !strings.Contains(text, want) {
