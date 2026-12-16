@@ -471,6 +471,10 @@ const (
 	// by hand at the tag placement beside the delivery policy, and says
 	// whether publishing adopts it (adopts names its digest).
 	PlacementHandWritten Code = "PLACEMENT_HAND_WRITTEN"
+	// RouteServesNoEnvironment: a route through a shared gateway whose
+	// gateway and service run in no environment in common, so the route
+	// answers nowhere.
+	RouteServesNoEnvironment Code = "RouteServesNoEnvironment"
 	// SecretInBlock: a building block carries what reads as a credential
 	// (a private key, a cloud key, a token, a password in a connection
 	// string or on a secret-named field). The refusal names the file, line,
@@ -687,6 +691,7 @@ var catalog = []Entry{
 	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
 	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
 	{Code: AttachmentNotAccepted, Family: FamilyParameters, Meaning: "Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it", Next: "attach it to a target that accepts it, or choose an adapter that consumes it in every environment", MCP: "pacto_block_plan"},
+	{Code: RouteServesNoEnvironment, Family: FamilyParameters, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},

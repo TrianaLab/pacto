@@ -31,7 +31,7 @@
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, routeApartCheck, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -192,7 +192,10 @@
   const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published. ${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
   // C9: what Pacto flags after the publish, said in the review: a resource this adds is ready before the version that
   // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
-  const checks = $derived(nextV ? c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => ({ code: 'PROVISIONING_NONCONFORMANT', text: `Until ${nextV} is delivered, the workload of ${scope} does not read the ${node(c, e.to)?.name} connection Secret, and Pacto flags it on ${scope}.`, fix: `Deliver ${nextV} after you publish.` })) : []);
+  // the review's findings, the blocking ones first (ChangeFlow sorts): a route that would answer nowhere, then what the
+  // service does not use until its new version is delivered
+  const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => { const x = gwFacts[g] ? routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }) : null; return x ? [x] : []; }));
+  const checks = $derived([...routeChecks, ...(nextV ? c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => ({ code: 'PROVISIONING_NONCONFORMANT', text: `${node(c, e.to)?.name} is ready before ${scope} uses it: until ${nextV} is delivered, the running ${scope} does not use ${node(c, e.to)?.name}, and Pacto flags this on ${scope}.`, fix: `Deliver ${nextV} after you publish.`, href: `#/services/${encodeURIComponent(scope)}` })) : [])]);
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   const blocked = $derived(blockedOf(c, offs));

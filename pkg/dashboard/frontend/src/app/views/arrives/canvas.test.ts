@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, scopeState, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, issuerHint, defaultIssuer, blockCodeOf, scopeState, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -524,6 +524,8 @@ describe('the canvas model (#452 Lane M)', () => {
     const v = { host: 'webhooks.apps.example.io', path: '/in', gateway: 'edge-gateway' };
     expect(routeWords('web', v, { owner: 'platform', envs: ['prod'] }, { name: 'pay', envs: ['prod'] }))
       .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to platform, who do not need to accept the route.');
+    expect(routeApartCheck('r', { name: 'edge', owner: 'team-b', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'RouteServesNoEnvironment', block: true, fix: 'Ask team-b to run edge in test and prod, or pick a gateway that runs there.', href: '#/services/edge' });
+    expect(routeApartCheck('r', { name: 'edge', owner: '', envs: ['prod'] }, { name: 'pay', envs: ['test', 'prod'] }), 'a shared environment').toBeNull();
     expect(routeWords('web', { gateway: 'edge-gateway' }), 'facts not read yet').toBe('web answers at the host you set on it through edge-gateway.');
     expect(routeWords('web', {}, undefined, undefined, 'web.example.io'), 'its own gateway, the host guessed').toBe('web answers at https://web.example.io/.');
   });
@@ -607,6 +609,12 @@ describe('seedRevision', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };
     seedRevision(c, c.nodes[0], [{ name: 'db', offering: 'postgresql', uses: [] }, { name: 'x', offering: 'unknown', uses: [] }], [{ name: 'cache', offering: 'cache' }], (o) => o !== 'unknown');
     expect(c.nodes.map((n) => n.id)).toEqual(['stage:svc', 'box:svc:db', 'use:svc:cache']);
+  });
+  it('r4 C10: a published box carries the values it was published with, a changed one keeps the draft', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }, { id: 'box:svc:db', kind: 'offering', name: 'db', offering: 'postgresql', pub: true, changed: true, values: { storage: '20' } }], edges: [] };
+    seedRevision(c, c.nodes[0], [{ name: 'r', offering: 'http-route', uses: [], values: { gateway: 'edge', host: 'a.b' } }, { name: 'db', offering: 'postgresql', uses: [], values: { storage: '10' } }], [], () => true);
+    expect(c.nodes.find((n) => n.id === 'box:svc:r')!.values).toEqual({ gateway: 'edge', host: 'a.b' });
+    expect(c.nodes.find((n) => n.id === 'box:svc:db')!.values).toEqual({ storage: '20' });
   });
   it('C12: a claim never shares its id with the block it claims, so selecting the box shows the box, also in a draft saved before', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };

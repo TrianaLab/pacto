@@ -667,15 +667,17 @@ export function connectionsOf(c: Canvas, sid: string): { id: string; text: strin
 // claims a known offering, each offering it depends on with no configuration of it, and what its configurations attach to
 // each other. Keyed by configuration name (cold test 2, C6): a block drawn here that published a configuration becomes its
 // box (box:<svc>:<cfg>), its edges with it, so a reopened draft never holds the published copy and the draft copy both.
-type Seed = { name: string; offering: string; uses: readonly string[] };
+type Seed = { name: string; offering: string; uses: readonly string[]; values?: Readonly<Record<string, string>> };
 export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps: readonly { name: string; offering?: string }[], known: (offering: string) => boolean) {
   const owned = (f: (n: CNode) => boolean) => c.nodes.find((n) => n.kind === 'offering' && ownerOf(c, n.id) === svc.id && f(n));
   for (const cfg of cfgs) {
     const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
     if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
-    if (n && !n.values) n.values = {}; // a draft saved before boxes held their values
+    // a published box shows the values it was published with (cold test 4, C10): a route keeps its gateway and host, so
+    // the drawing after a reload is the one before the publish; a box the draft changed keeps the draft's values
+    if (n && (!n.values || (n.pub && !n.changed))) n.values = { ...(cfg.values ?? {}) };
     if (n || !known(cfg.offering)) continue;
-    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, values: {} });
+    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, values: { ...(cfg.values ?? {}) } });
     c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
   }
   for (const d of deps) {
@@ -695,10 +697,17 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
 // What a route through a gateway service reaches, said from the facts (cold test 2, C8): who owns the gateway, and that its
 // owner does not accept the route (the kernel pins the gateway's published version and asks no second person; see
 // pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
+// whether a gateway and a service share no environment, once Pacto read where both run
+export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
+// The blocking finding of a route through a gateway that runs nowhere its service runs (cold test 4, B2): the route would
+// answer nowhere, so the review stops on it and says whom to ask.
+export function routeApartCheck(route: string, gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) {
+  if (!apartOf(gw, svc)) return null;
+  return { code: 'RouteServesNoEnvironment', block: true, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
+}
 export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
   const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;
-  const apart = gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e));
-  return apart ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
+  return apartOf(gw, svc) ? `${who}. ${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : who;
 }
 
 // Where a route answers, the gateway it goes through and whether that gateway's owner must accept it, from its values (host

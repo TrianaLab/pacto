@@ -171,6 +171,7 @@ ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
 AttachmentNotAccepted
+RouteServesNoEnvironment
 NoPrincipal
 SelfPrincipal
 NotAPerson

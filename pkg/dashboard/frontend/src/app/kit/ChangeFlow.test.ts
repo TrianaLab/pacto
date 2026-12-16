@@ -151,8 +151,10 @@ describe('ChangeFlow', () => {
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     const dr = document.querySelector('[data-cf-drawer]')!;
     expect([...dr.querySelectorAll('h2, h3')].filter((h) => /Review and publish/.test(h.textContent ?? '')).length, 'one heading').toBe(1);
-    const warn = [...dr.querySelectorAll('[data-tri="Warning"]')];
+    const warn = [...dr.querySelectorAll('[data-tri="Warning"][data-cf-check]')];
     expect(warn.length, 'identical checks once').toBe(1);
+    expect(dr.querySelector('[data-tri="OK"]'), 'never a green tick next to a warning').toBeNull();
+    expect(dr.querySelector('[data-cf-verdict]')!.getAttribute('data-cf-verdict')).toBe('warn');
     expect(warn[0].textContent).toContain('does not read the cache connection Secret');
     expect(warn[0].textContent).toContain('Deliver 1.2.0 after you publish.');
     expect(warn[0].textContent, 'no raw code').not.toContain('PROVISIONING');
@@ -161,6 +163,18 @@ describe('ChangeFlow', () => {
     const opts = [...dr.querySelectorAll<HTMLInputElement>('[data-cf-from] input[type=radio]')];
     opts[1].click(); flushSync();
     expect(dr.querySelector('[data-cf-gone]')!.textContent, 'warns before the preview goes').toContain('removes the temporary environment pv-1');
+  });
+
+  it('r4 B2: the verdict is the worst finding: a blocking finding says Not ready, comes first and closes Publish', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'W', text: 'a warning' }, { code: 'RouteServesNoEnvironment', text: 'the route answers nowhere', fix: 'ask team-b', block: true, href: '#/services/gw' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-verdict]')!.textContent).toContain('Not ready to publish');
+    expect(q('[data-tri="OK"]')).toBeNull();
+    expect(q('[data-cf-check]')!.getAttribute('data-cf-check'), 'the blocking finding first').toBe('RouteServesNoEnvironment');
+    expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
+    expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>('[data-cf-publish]')!.title).toBe('Fix the problems above first');
   });
 
   it('C8: the review button and its reason come from one check: closed, with the reason beside it, never a code', () => {
