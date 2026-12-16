@@ -544,7 +544,7 @@ jobs:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 90 # the x1000 stress shard boots the story grown to 5000 services
+    timeout-minutes: 100 # the x1000 stress shard boots the story grown to 5000 services, after a 10-minute browser install
     strategy:
       fail-fast: false
       matrix:
