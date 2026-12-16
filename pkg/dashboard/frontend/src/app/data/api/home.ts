@@ -355,7 +355,9 @@ export function installPalette(wait = 200) {
     palT = setTimeout(async () => {
       const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s), placeItems(s)]);
       // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
-      const here = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+      // (only while that service exists: a removed one's old page brings no Change or Deliver, cold test 4 C14)
+      const at = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+      const here = at && (await resolve('service', decodeURIComponent(at)).catch(() => null)) ? at : undefined;
       // (a named service only when the search names exactly one, so its commands never crowd out the other results)
       const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
       const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];

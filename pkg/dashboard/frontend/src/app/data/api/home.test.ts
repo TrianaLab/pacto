@@ -161,6 +161,20 @@ describe('home data: the palette index', () => {
   });
 });
 
+describe('home data: the palette on a removed service\'s old page (cold test 4, C14)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
+  afterEach(() => { vi.useRealTimers(); location.hash = ''; });
+  it('brings the commands of the service whose page is open only while that service exists', async () => {
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities: p.name === 'orders' ? [{ key: 'service:orders', kind: 'service', label: 'orders' }] : [] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    const cmds = async (hash: string) => { location.hash = hash; installPalette(10); palette.query('database'); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => x.k === 'Action' && / (orders|gone-svc)$/.test(x.t)).map((x) => x.t); };
+    expect(await cmds('#/services/orders')).toContain('Add a database to orders');
+    expect(await cmds('#/services/gone-svc'), 'a removed service offers no Change, Deliver or Add a database').toEqual([]);
+  });
+});
+
 describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
   beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
   // subscriptions keeps a backed-up postgresql database; edge-gateway stores nothing
