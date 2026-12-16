@@ -14,9 +14,10 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
-// BlockDrafts is the pending agent drafts the dashboard's /mcp stores
-// (pkg/blockdraft/registry).
+// BlockDrafts is the pending drafts the dashboard's /mcp and its people
+// store (pkg/blockdraft/registry).
 type BlockDrafts interface {
+	Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, error)
 	List(ctx context.Context) ([]blockdraft.Draft, error)
 	Get(ctx context.Context, id string) (blockdraft.Draft, error)
 	Close(ctx context.Context, id, state, by, ref string) error
@@ -29,7 +30,7 @@ type BlockDraftView struct {
 	Name         string    `json:"name,omitempty" doc:"The block's name"`
 	Author       string    `json:"author" doc:"Who planned the draft, as the server knew them"`
 	AuthorSource string    `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
-	ActorClass   string    `json:"actorClass" doc:"Always agent: a draft is an agent's, unsigned and never applied"`
+	ActorClass   string    `json:"actorClass" enum:"agent,person" doc:"agent or person: an agent's draft over /mcp, or a person's on any service (Ask for access); either is unsigned and never applied"`
 	IntentDigest string    `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
 	CreatedAt    time.Time `json:"createdAt"`
 	ExpiresAt    time.Time `json:"expiresAt" doc:"After it the draft is no longer pending"`
@@ -76,6 +77,10 @@ type BlockDraftClosed struct {
 
 type blockDraftClosedOutput struct{ Body BlockDraftClosed }
 
+type blockDraftCreateInput struct{ Body BlockChangeInput }
+
+type blockDraftCreatedOutput struct{ Body BlockDraftView }
+
 func draftView(d blockdraft.Draft) BlockDraftView {
 	return BlockDraftView{ID: d.ID, Kind: string(d.Kind), Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
 		IntentDigest: d.IntentDigest, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
@@ -107,6 +112,13 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 	})
 	if w := s.opts.BlockWrites; w != nil {
 		huma.Register(api, huma.Operation{
+			OperationID: "block-draft-create", Method: http.MethodPost, Path: "/api/block/drafts", Tags: []string{"Blocks"},
+			Summary:     "Store a draft on any service for its owner",
+			Description: "Plans the change for you, as POST /api/block/drafts/plan plans a pending draft, and stores it as a pending draft by you, actor class person, on any service, such as Ask for access adding your service to another's allow list. It writes no block: the owner sees it among the pending drafts and publishes it with a fresh sign-in. A caller nobody identified is refused.",
+		}, func(ctx context.Context, in *blockDraftCreateInput) (*blockDraftCreatedOutput, error) {
+			return s.createDraft(ctx, st, w, in.Body)
+		})
+		huma.Register(api, huma.Operation{
 			OperationID: "block-draft-plan", Method: http.MethodPost, Path: "/api/block/drafts/plan", Tags: []string{"Blocks"},
 			Summary:     "Plan a pending agent draft for you",
 			Description: "Plans the change of a pending draft in your view again, as pacto block plan plans it for you, whatever its kind, and writes nothing: the plan you review and, on a shared dashboard, the ticket that starts your signing login (/auth/sign?ticket=<signTicket>&return=<page>) before POST /api/block/drafts/publish.",
@@ -130,6 +142,39 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 			return s.publishDraft(ctx, st, w, in.Body)
 		})
 	}
+}
+
+// createDraft plans change in for the signed-in person and stores it as
+// their pending draft; a refused plan stores nothing.
+func (s *Server) createDraft(ctx context.Context, st BlockDrafts, w BlockWriter, in BlockChangeInput) (*blockDraftCreatedOutput, error) {
+	_, c, err := s.blockChange(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	p, _, err := w.PlanPending(requestFrom(ctx), c)
+	if err != nil {
+		out := planView(p, "")
+		return nil, planError(err, &out)
+	}
+	d, err := st.Put(ctx, blockdraft.Draft{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: p.IntentDigest,
+		Author: s.draftPerson(ctx), AuthorSource: s.draftAuthorSource(ctx), ActorClass: blockdraft.ActorPerson})
+	if err != nil {
+		return nil, blockError(err)
+	}
+	return &blockDraftCreatedOutput{Body: draftView(d)}, nil
+}
+
+// draftAuthorSource is how the dashboard knows the person behind a
+// drafts request: a verified token subject, a signed-in person or the
+// local user.
+func (s *Server) draftAuthorSource(ctx context.Context) string {
+	switch a := s.authState(ctx); {
+	case a.Method == "token":
+		return "token"
+	case a.SignedIn:
+		return "reviewed"
+	}
+	return "local"
 }
 
 // draftPerson names the person behind a drafts request.

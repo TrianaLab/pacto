@@ -28,7 +28,12 @@ const (
 	StateWithdrawn = "withdrawn"
 )
 
-// Draft is one pending agent draft.
+// ActorPerson is the ActorClass of a draft a signed-in person stored on
+// any service, such as "Ask for access" on the service whose allow list
+// admits theirs; an agent's draft is "agent".
+const ActorPerson = "person"
+
+// Draft is one pending draft, an agent's or a person's.
 type Draft struct {
 	// ID names the draft: its expiry (Unix seconds) and a content digest.
 	ID           string       `json:"id"`
@@ -37,7 +42,8 @@ type Draft struct {
 	Change       block.Change `json:"change"`
 	IntentDigest string       `json:"intentDigest"`
 	// Author is the caller as the server knew them, AuthorSource how
-	// (reviewed by the apiserver, a verified token subject or local).
+	// (reviewed by the apiserver, a verified token subject or local), and
+	// ActorClass agent or person (ActorPerson).
 	Author       string    `json:"author"`
 	AuthorSource string    `json:"authorSource"`
 	ActorClass   string    `json:"actorClass"`

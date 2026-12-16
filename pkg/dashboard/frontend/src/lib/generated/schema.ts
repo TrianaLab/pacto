@@ -57,7 +57,11 @@ export interface paths {
          */
         get: operations["block-drafts"];
         put?: never;
-        post?: never;
+        /**
+         * Store a draft on any service for its owner
+         * @description Plans the change for you, as POST /api/block/drafts/plan plans a pending draft, and stores it as a pending draft by you, actor class person, on any service, such as Ask for access adding your service to another's allow list. It writes no block: the owner sees it among the pending drafts and publishes it with a fresh sign-in. A caller nobody identified is refused.
+         */
+        post: operations["block-draft-create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1738,6 +1742,7 @@ export interface components {
             command: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Next"];
             path: string;
             subject?: string;
         };
@@ -2349,8 +2354,11 @@ export interface components {
             nextCursor?: string;
         };
         BlockDraftView: {
-            /** @description Always agent: a draft is an agent's, unsigned and never applied */
-            actorClass: string;
+            /**
+             * @description agent or person: an agent's draft over /mcp, or a person's on any service (Ask for access); either is unsigned and never applied
+             * @enum {string}
+             */
+            actorClass: "agent" | "person";
             /** @description Who planned the draft, as the server knew them */
             author: string;
             /**
@@ -3320,6 +3328,7 @@ export interface components {
             field?: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Next"];
             path: string;
             subject?: string;
         };
@@ -3503,6 +3512,7 @@ export interface components {
             command?: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Next"];
             path: string;
             subject?: string;
         };
@@ -4997,6 +5007,7 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            next?: components["schemas"]["Refusal.Next"];
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             path: string;
@@ -12445,12 +12456,18 @@ export interface components {
              */
             status: string;
         };
+        "Refusal.Next": {
+            add_configuration_refs?: string;
+            draft?: string;
+            set?: string;
+        };
         "Refusal.Refusal": {
             cli: string;
             closest?: string;
             code: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Next"];
             path: string;
             subject?: string;
         };
@@ -13653,6 +13670,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockDraftList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockChangeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockDraftView"];
                 };
             };
             /** @description Error */
