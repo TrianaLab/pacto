@@ -144,7 +144,8 @@ describe('Frame', () => {
     // the dialog loads with the first sign-in (SignInDialog)
     const shown = async (h2: string) => { flushSync(); await vi.waitFor(() => expect(document.querySelector('#dlg-root #pacto-signin h2')?.textContent).toBe(h2)); };
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '#/delivery', fresh: true } }));
-    await shown('Simulated sign-in');
+    await shown('Sign in again to sign this change');
+    expect(document.querySelector('[data-testid="demo-signin-submit"]')!.textContent, 'the name the header shows, never the id').toBe('Sign in again as Alice');
     (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
     flushSync();
     await Promise.resolve(); await Promise.resolve();
@@ -168,28 +169,39 @@ describe('Frame', () => {
     location.hash = '';
   });
 
-  it('a publish waiting on the sign-in hears whether the person signed in again, over the dialog it was asked from (M10)', async () => {
-    const w = window as unknown as { __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
+  it('a publish asked from inside a dialog signs in inside that dialog and says why (cold test 5 C10)', async () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
+    w.__pactoPeople = [['alice', 'Alice', 'team payments']];
     w.__pactoAs = 'alice';
     w.__pactoSetPersona = async () => '';
     app = mount(Frame, { target: document.body, props });
     flushSync();
-    await new Promise((ok) => setTimeout(ok)); // a hashchange an earlier test queued closes dialogs: let it pass first
+    await new Promise((ok) => setTimeout(ok));
     openDialog({ kind: 'connect' });
     flushSync();
+    const host = document.querySelector<HTMLElement>('#dlg-root .dlg')!;
+    const from = document.createElement('button'); host.append(from); from.focus();
     const heard: boolean[] = [];
-    const ask = async () => { window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, done: (ok: boolean) => heard.push(ok) } })); flushSync(); await vi.waitFor(() => expect(document.querySelector('#pacto-signin')).not.toBeNull()); };
+    const ask = async () => { window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, why: 'this removal', from, done: (ok: boolean) => heard.push(ok) } })); flushSync(); await vi.waitFor(() => expect(document.querySelector('#pacto-signin')).not.toBeNull()); };
     await ask();
+    expect(host.contains(document.querySelector('#pacto-signin')), 'inside the dialog that asked, never on top of it').toBe(true);
+    expect(ui.dialog?.kind, 'the dialog that asked stays open').toBe('connect');
+    expect(document.querySelector('#pacto-signin h2')!.textContent).toBe('Sign in again to sign this removal');
+    expect(document.querySelector('[data-testid="demo-signin-submit"]')!.textContent).toBe('Sign in again as Alice');
     (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
     flushSync(); await vi.waitFor(() => expect(heard).toEqual([true]));
-    expect(ui.dialog?.kind, 'the dialog the publish was asked from comes back').toBe('connect');
-    await ask();
+    expect(document.querySelector('#pacto-signin')).toBeNull();
+    expect(ui.dialog?.kind).toBe('connect');
+    // a busy publish disabled the control that asked, so focus left it: the open dialog still draws it
+    window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, why: 'this revision', from: null, done: (ok: boolean) => heard.push(ok) } })); flushSync();
+    await vi.waitFor(() => expect(host.contains(document.querySelector('#pacto-signin'))).toBe(true));
     (document.querySelector('[data-testid="demo-signin-cancel"]') as HTMLButtonElement).click();
-    flushSync(); await vi.waitFor(() => expect(heard).toEqual([true, false]));
+    flushSync(); await vi.waitFor(() => expect(heard, 'Cancel publishes nothing').toEqual([true, false]));
     await ask();
     closeDialog(); flushSync();
-    expect(heard, 'closed any other way, it publishes nothing').toEqual([true, false, false]);
-    delete w.__pactoAs; delete w.__pactoSetPersona;
+    await vi.waitFor(() => expect(heard, 'the dialog that asked closed: nothing is published').toEqual([true, false, false]));
+    expect(document.querySelector('#pacto-signin')).toBeNull();
+    delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoSetPersona;
   });
 
   it('opens the Glossary over the page from #/?glossary=<word>, on that word', async () => {

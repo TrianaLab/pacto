@@ -5,7 +5,8 @@ import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { PAL_ACTIONS, PAL_TERMS, svcCommands, asksRestore, restoreTarget } from '../../palette.ts';
-import { canChange } from '../../../lib/session.svelte.ts';
+import { canChange, actor } from '../../../lib/session.svelte.ts';
+import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
@@ -422,11 +423,11 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string; sai
   if (!intentDigest) throw new Error('Pacto has no plan of this acceptance yet: close this and open Accept range again');
   // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
   const m = await import('../freshSignIn.ts');
-  if (!(await m.freshSignIn([p]))) return { said: m.NOT_SIGNED };
+  if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
   let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
   try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
   if (a.refusal) throw new Error(refusalText(a.refusal as never));
-  return { receipt: a.record ? `Signed record ${a.record}` : a.state };
+  return { receipt: a.record ? signedSaid(actor().name) : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
 // A decision's id (approve:<namespace>/<name>) is planned by Delivery's data layer; on a page that has not loaded it yet

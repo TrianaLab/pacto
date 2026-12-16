@@ -20,6 +20,10 @@ export const W = {
   pendingDrafts: 'Pending drafts',
 } as const;
 
+// What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and
+// where the record is kept; never the record's raw ID
+export const signedSaid = (who: string) => `Signed as ${who || 'you'}. The Audit log keeps the record.`;
+
 // The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request, Remove a
 // request from a contract. The menu
 // item and the dialog's button say the same verb.

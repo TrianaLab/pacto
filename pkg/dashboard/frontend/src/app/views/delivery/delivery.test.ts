@@ -201,6 +201,18 @@ describe('the Delivery data layer', () => {
     expect(H.map((h) => h.ref)).toEqual(['oci://ghcr.io/acme/pay@sha256:b', 'oci://ghcr.io/acme/pay:1.5.0@sha256:a']);
   });
 
+  it('says a signed decision in words, never its raw record ID (r4 M5)', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({ approval: 'approval-7f3a9c' })), cancel: vi.fn(), undo: vi.fn() } as never);
+      vi.advanceTimersByTime(11000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(ui.toast).toMatch(/^Signed as .+\. The Audit log keeps the record\.$/);
+      expect(ui.toast).not.toContain('approval-7f3a9c');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('plans a decision from the inbox and writes it only after the undo window', async () => {
     vi.useFakeTimers();
     try {

@@ -277,7 +277,7 @@ describe('home data: Accept range', () => {
     const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
     const p = await acceptPlan('accept:range:orders');
     expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
-    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: 'Signed record rec-1' });
+    expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: expect.stringMatching(/^Signed as .+\. The Audit log keeps the record\.$/) });
     expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
   });
 

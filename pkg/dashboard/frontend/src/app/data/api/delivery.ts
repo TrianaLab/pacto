@@ -7,7 +7,7 @@ import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, checklistOf, gateWords, questionWords, type Check } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
-import { W } from '../../kit/words.ts';
+import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
@@ -924,7 +924,7 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
   const key = opKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
-  const t = setTimeout(() => { if (!undone) { written = write(); written.then((r) => { settled(key); const rec = (r as { approval?: string } | null)?.approval; if (caller?.user || rec) toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}${rec ? `: record ${rec}` : ''}`, 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
+  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key); toast(signedSaid(actor().name), 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
   return { undo: async () => {
     undone = true; clearTimeout(t);
     if (!written) { undecide(key); return; }
@@ -950,7 +950,7 @@ async function ladderConfirm(id: string): Promise<Done> {
   let undone = false;
   const t = setTimeout(() => {
     if (undone) return;
-    api.deliveryLadderConfirm(l.proposalDigest).then((r) => { forget(); void loadInbox(); lmRefresh(); toast(`Signed${caller?.user ? ` as ${caller.user}` : ''}: ladder record ${r.record.slice(0, 19)}`, 6000); },
+    api.deliveryLadderConfirm(l.proposalDigest).then(() => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
       // a host with no signing for a person: the command signs it, as whoever runs it
       (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000));
   }, WINDOW);

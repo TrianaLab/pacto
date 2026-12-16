@@ -62,6 +62,7 @@ describe('ChangeFlow', () => {
     expect([...d.querySelectorAll('.cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Summary: payments']);
     expect(q('[data-cf-impact]')!.textContent).toBe('It also affects checkout and ledger.');
     expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed.');
+    expect(q('[data-cf-signs]')!.textContent, 'the fresh sign-in is said before Publish (r4 M5)').toBe('Publish asks you to sign in again: that sign-in signs the change.');
     expect(q('[data-cf-publish]')!.textContent).toBe('Publish 2 changes');
     expect(q('details.md summary')!.textContent).toBe('Show the change (YAML)');
     expect(q('details.md')!.hasAttribute('open')).toBe(false);

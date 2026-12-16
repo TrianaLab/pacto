@@ -228,10 +228,12 @@
   const after = $derived(flow.published.length && scope ? nextOf(attention(), scope, published.ver ?? '') : null);
   function publishedWords(steps: { status?: string; name?: string; ref?: string; kind?: string }[], claimed: string[]) {
     const done = steps.filter((x) => x.status === 'published' && x.name);
-    const vs = done.map((x) => `${x.name}${/:([^@/]+)(@|$)/.exec(x.ref ?? '')?.[1] ? ' ' + /:([^@/]+)(@|$)/.exec(x.ref ?? '')![1] : ''}`);
+    // the result above already says the first one published (r4 M5): this line names only the others
+    const said = flow.published[0]?.ref;
+    const vs = done.filter((x) => x.ref !== said).map((x) => `${x.name}${/:([^@/]+)(@|$)/.exec(x.ref ?? '')?.[1] ? ' ' + /:([^@/]+)(@|$)/.exec(x.ref ?? '')![1] : ''}`);
     const kept = pv ? ` The temporary environment ${pv.environment} keeps running until ${clock(pv.expires)}: discard it when you are done.` : '';
     const ver = /:([^@/]+)(@|$)/.exec(done.find((x) => x.name === scope)?.ref ?? '')?.[1] ?? '';
-    return { ver, text: `${vs.length ? [...new Set(vs)].join(', ') : scope} published.${kept}`, follow: claimed.map((o) => ({ offering: o, href: requestResultHref(scope, o, done.find((x) => x.name === scope)?.ref ?? '') })) };
+    return { ver, text: `${vs.length ? `${[...new Set(vs)].join(', ')} published.` : ''}${kept}`.trim(), follow: claimed.map((o) => ({ offering: o, href: requestResultHref(scope, o, done.find((x) => x.name === scope)?.ref ?? '') })) };
   }
   const clock = (t?: string) => (t ? new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : 'its end');
   // what the publish left for the next round (a new service's edges, a call to a service that had no revision yet)
@@ -626,7 +628,7 @@
   async function publishPreviewed() {
     if (!pv) return;
     try {
-      const r = await publishSigned(pvChanges as { intentDigest?: string }[], () => api.blockPublishSet({ changes: pvChanges as never, changeSet: pv!.changeSet }));
+      const r = await publishSigned(pvChanges as { intentDigest?: string }[], () => api.blockPublishSet({ changes: pvChanges as never, changeSet: pv!.changeSet }), 'this revision');
       if (!r) return;
       const bad = r.steps?.find((x) => x.status === 'failed');
       if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
