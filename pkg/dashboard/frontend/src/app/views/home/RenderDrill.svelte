@@ -67,7 +67,7 @@
   const title = $derived(M ? (M.ent ? (M.items.length ? `Why does ${M.svc} need attention?` : `Pacto has no open finding for ${M.svc}`) : M.items.length ? `Why does ${M.svc} show ${G[worst]} on ${M.label}?` : `Pacto has no open finding for ${M.svc} on ${M.label}`) : 'Pacto cannot read this drill');
   const callers = $derived((nb?.edges ?? []).filter((e) => e.to?.label === M?.svc && e.relation === 'dependency').map((e) => e.from));
   // the team asked to fix it: the service's owner, which the neighbourhood's focus node carries when its ref does not
-  const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.entity?.owner || '');
+  const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.owner || M?.items[0]?.entity?.owner || '');
   const LEVELS: Record<string, { crumb: string; dir?: 'in' | 'out' }> = { fleet: { crumb: 'fleet' }, svc: { crumb: '' }, finding: { crumb: 'the cause', dir: 'in' }, reach: { crumb: 'what it affects', dir: 'out' } };
   const dp = $derived(((p.get('dp') || 'fleet,svc').split(',').filter((x) => LEVELS[x])));
   const cur = $derived(dp[dp.length - 1] || 'svc');

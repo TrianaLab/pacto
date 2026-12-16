@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
-import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
@@ -491,5 +491,27 @@ describe('the builder\'s drawing (cold test 2 C6)', () => {
     expect(scaleIn(400, 460, resized(400, 460, [0, -200, 800, 1000], scene, 0.5))).toBeCloseTo(0.5);
     // a camera that shows part of the scene (an edit past the floor) keeps its scale whatever the stage does
     expect(scaleIn(200, 500, resized(200, 500, [0, 0, 400, 500], [0, 0, 900, 900], 1))).toBeCloseTo(1);
+  });
+});
+
+describe('kindOfOffering (#600 M16 phase 13c)', () => {
+  it('gives every starter catalog offering its own model from its interface family, and a neutral block to a kind with none', () => {
+    // name and family, as catalog/starter/interfaces/*/pacto.yaml declare them
+    const starter: [string, string, string][] = [['postgresql', 'relational', 'offering-database'], ['cache', 'keyValue', 'offering-cache'], ['queue', 'queue', 'offering-queue'], ['bucket', 'object', 'offering-bucket'], ['certificate', 'certificate', 'offering-certificate'], ['dns-record', 'dns', 'offering-dns'], ['http-route', 'route', 'offering-route'], ['oidc-auth', 'authentication', 'offering-identity'], ['secrets-store', 'secrets', 'offering-secrets'], ['observability', 'telemetry', 'offering-observability'], ['backup', 'backup', 'offering-backup'], ['agent-sandbox', 'agent', 'offering-sandbox'], ['vcluster', 'cluster', 'offering-cluster'], ['model', 'model', 'offering-model'], ['pacto', 'controlPlane', 'offering']];
+    for (const [n, fam, k] of starter) { expect(kindOfOffering(n, fam), n).toBe(k); expect(kindOfOffering(n), `${n} by its name alone`).toBe(k); }
+    expect(kindOfOffering('api-gateway')).toBe('offering-gateway');
+    expect(kindOfOffering('orders-db', 'relational'), 'the family wins over a name that says nothing').toBe('offering-database');
+    expect(kindOfOffering('preview-env')).toBe('environment-offering');
+    expect(kindOfOffering('something-else')).toBe('offering');
+    // a whole word, never a fragment: 'author' is no auth, an agent that is no sandbox family is no sandbox
+    expect(kindOfOffering('author-api')).toBe('offering');
+    expect(kindOfOffering('pay-agent')).toBe('offering');
+    expect(kindOfOffering('objectstore'), 'the demo platform\'s own object store').toBe('offering-bucket');
+    expect(kindOfOffering('certmanager')).toBe('offering');
+    // the interface family decides before the name
+    expect(kindOfOffering('redis-backup', 'backup')).toBe('offering-backup');
+    expect(kindOfOffering('pay-agent', 'agent')).toBe('offering-sandbox');
+    expect(kindOfOffering('orders-db', 'unknownFamily'), 'an unknown family falls back to the name').toBe('offering-database');
+    for (const k of new Set(starter.map((x) => x[2]).concat('offering-gateway', 'golden-path-http', 'golden-path-worker', 'golden-path-agent'))) expect(M[k]?.[3]().length, `${k} is drawn`).toBeGreaterThan(2);
   });
 });

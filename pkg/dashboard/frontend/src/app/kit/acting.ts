@@ -54,7 +54,9 @@ export async function undoAct() {
 
 // Every data-act button on the page opens its confirm dialog. Returns the uninstaller.
 export function installActing() {
-  const onclick = (e: MouseEvent) => { const a = (e.target as Element).closest<HTMLElement>('[data-act]'); if (!a) return; e.preventDefault(); e.stopPropagation(); void openAct(a.dataset.act!); };
+  const onclick = (e: MouseEvent) => { const a = (e.target as Element).closest<HTMLElement>('[data-act]'); if (!a) return; e.preventDefault(); e.stopPropagation(); if (a.getAttribute('aria-busy') === 'true') return;
+    // the plan reads before its dialog opens: the button says it is working at once, and a second press waits
+    a.setAttribute('aria-busy', 'true'); void openAct(a.dataset.act!).finally(() => a.removeAttribute('aria-busy')); };
   document.addEventListener('click', onclick);
   return () => document.removeEventListener('click', onclick);
 }

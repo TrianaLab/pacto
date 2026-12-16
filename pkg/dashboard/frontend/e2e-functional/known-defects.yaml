@@ -13,7 +13,7 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
-  - { defect: D-301, finding: delivery-301, match: '^delivery-stages@(1440|390) link-target:#/delivery/decisions/.+$', got: 'not-found' }
+  - { defect: D-301, finding: delivery-301, match: '^(delivery|delivery-stages|delivery-autonomy)@(1440|390) link-target:#/delivery/decisions/.+$', got: 'not-found' }
   # Offerings' How it is built is read-only since Build builds (13b-2): its adapter fields live on the Build page
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built@(1440|390) button:.+$', got: 'missing' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering@(1440|390) button:Change owner > .+$', got: 'missing' }
@@ -52,6 +52,20 @@ asymmetry:
   # add, so it draws the builder's controls, and the request form's own controls are gone
   - { spec: UC-OFFER-REQUEST, asserts: 'data-cb-pick', match: '^offering-create (extra|missing) ' }
   - { spec: UC-BACKUP, asserts: 'data-db-', match: '^service-data-box extra ' }
+  # ---- M16 13d/13e: the team page draws its slice of the one to do rail beside a narrower drawing; its Problems fold
+  # counts every problem and never repeats a rail item, so Message owner lives on Home's Problems (UC-ASK-OWNER) ----
+  - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner extra button:(Approve|Confirm|Fix|Ask an agent|Show # more|Show all #)( > .+)?$' }
+  - { spec: UC-OWNERS, asserts: 'its Problems fold counts the rest', match: '^owner (copy|missing|extra) button:Problems# .*worst.*$' }
+  - { spec: UC-ASK-OWNER, asserts: 'Home''s Problems fold keeps every problem row', match: '^owner missing link:Message owner$' }
+  - { spec: UC-OWNERS, asserts: 'the drawing beside the rail opens at Services', match: '^owner effect button:(Names|Services) \(baseline (current|text), real (text|current)\)$' }
+  # ---- M16 13c/13e: an offering card folds What you can choose; what you cannot request folds under the grid ----
+  - { spec: UC-OFFER-REQUEST, asserts: 'what you can choose folds on each card', match: '^(offerings|x-offerings-cat) extra button:(What you can choose|Not available to you \(#\))$' }
+  - { spec: UC-OFFER-REQUEST, asserts: 'an agent sandbox is drawn as its own model', match: '^x-build-ladder missing button:Environment offering \(provisions an environment\)$' }
+  # ---- M16 13d/13e: the service page's findings sit in its to do rail; All findings never repeats one; full screen is
+  # the map alone; the unowned lens keeps only the services that declare no owner ----
+  - { spec: UC-SERVICE, asserts: 'never repeats an item the rail shows', match: '^service missing (button:Prompt to fix all of these( > .+)?|link:Message owner|link:.*Fix: .+)$' }
+  - { spec: UC-MAP, asserts: 'full screen is the map alone', match: '^graph missing button:Coverage and match.*$' }
+  - { spec: UC-HOME, asserts: 'the unowned lens lists only the services that declare no owner', match: '^x-home-inferred (missing link:in the full list|copy button:Problems# services in this view => button:Problems# service in this view)$' }
   # ---- M15l (product DRY audit, platform group): one surface per object, one term per concept ----
   # P2: connecting a system is a data source; Integrations keeps the read switches and links to Data sources
   - { spec: UC-SETTINGS, asserts: 'data-sg="integrations"', match: '^(settings|x-settings-breakglass) (missing|copy|extra) (select:Backstage token|text:Backstage|toggle:Backstage|link:Open in Data sources)( > .+)?$' }
@@ -176,7 +190,7 @@ asymmetry:
   # Offerings' How it is built is read-only (its editor moved to Build)
   - { spec: UC-OFFER-AUTHOR, asserts: 'the CLI path is the same plan', match: '^build-offering extra .+$' }
   - { spec: UC-GP-ACCEPT, asserts: 'the impact names the services created from it', match: '^build-golden-path extra .+$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^(x-offer-step3|build-goal-offer) extra tab:Interface #$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^(x-offer-step[34]|build-goal-offer) extra tab:Interface #$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'the offering its placement pins', match: '^x-build-env extra button:<catalog tiles>$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built missing .+$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering missing button:(Change owner|Ask for this change|Ask to (delete|retire) \* \*)( > .+)?$' }
@@ -229,6 +243,10 @@ asymmetry:
   - { spec: UC-AUDIT, asserts: 'subject hidden by the filters', match: '^(domain|owner) extra button:subject hidden by the filters$' }
   # the catalog row's CRUD cell: Import a catalog plans its document (crud.spec.ts CRUD: catalogs)
   - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
+  # a reader without the right sees Ask to remove under More where the baseline removed outright, and the registry's flow
+  # draws the demo's bucket offering the baseline's catalog does not hold (platform.spec.ts UC-SHARE-CATALOG)
+  - { spec: UC-SHARE-CATALOG, asserts: 'a reader without the right asks to remove', match: '^build-registry (missing button:Remove imported .+|extra button:(Ask for this change|Ask to remove imported \* \*))$' }
+  - { spec: UC-SHARE-CATALOG, asserts: 'the registry draws each offering it holds', match: '^build-registry extra link:Offering bucket.*$' }
   # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
   - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }
   # the server serves no CI caller text and the baseline's pacto-actions v2 snippet names a retired action, so the CI

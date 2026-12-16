@@ -121,11 +121,13 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 });
 test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] edge: a runtime problem offers Message owner, which opens the owning team', async ({ page }) => {
-    // the team's problems sit under More details (the team page is its members, contact and to-do count, #600 M16 phase 11)
-    await open(page, '#/owners/payments?more=1');
-    const m = view(page).getByRole('link', { name: 'Message owner' }).first();
+    // a team page lists only the problems its to do rail does not (#600 M16 phase 13d), and the rail's card has Why? and
+    // Fix; Home's Problems fold keeps every problem row, each runtime one with Message owner
+    await open(page, '#/');
+    await view(page).locator('#ov-needs > summary').click({ timeout: 3000 });
+    // an owned service's row opens its team (an unowned one's opens the services that declare no owner)
+    const m = view(page).locator('#ov-needs a[href^="#/teams/"]', { hasText: 'Message owner' }).first();
     await expect(m, 'a runtime problem line offers Message owner').toBeVisible({ timeout: 3000 });
-    await expect(m).toHaveAttribute('href', /#\/teams\//, { timeout: 3000 });
   });
 });
 
@@ -317,7 +319,7 @@ test.describe('UC-SEARCH-SUGGEST', () => {
 
 // ---- Settings and its overlays (#/settings) ----
 test.describe('UC-SETTINGS', () => {
-  test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, and switches Form, Code and History', async ({ page }) => {
+  test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, opens its Code and its History', async ({ page }) => {
     await open(page, '#/settings/advanced', { as: 'pat' });
     await expect(title(page)).toContainText('Settings');
     await expect(view(page)).toContainText('Pacto governs itself');
@@ -326,9 +328,10 @@ test.describe('UC-SETTINGS', () => {
     const level = view(page).locator('[data-sg=profile]');
     await selects(level.getByRole('combobox', { name: /^Pacto mode$/ }));
     await selects(level.getByRole('combobox', { name: /^Scope$/ }));
-    // the switch is Form and Code ("Edit as"); the schema is read from the chart, named in the line above it
-    const sw = view(page).getByRole('group', { name: /^(Edit|Show) as$/ });
-    for (const v of ['Code', 'Form']) await sw.getByRole('button', { name: new RegExp(`^${v}$`) }).click({ timeout: 3000 });
+    // the header's Code is the one Code entry (#600 M16 phase 13e): it shows the settings YAML, and no Form | Code switch
+    // repeats it under the tabs
+    await expect(view(page).getByRole('group', { name: /^(Edit|Show) as$/ })).toHaveCount(0);
+    await view(page).locator('.ph .code-btn').click({ timeout: 3000 }); await expect(dlg(page)).toContainText('settings.yaml'); await page.keyboard.press('Escape');
     await view(page).locator('[data-sg=history] summary').click({ timeout: 3000 }); await expect(view(page).locator('[data-sg=history]')).toContainText(/version \d+ is current/);
     await act(page, 'Reset overrides to default'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
   });

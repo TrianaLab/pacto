@@ -47,7 +47,7 @@ await p.go('#/build/path'); ok((await p.locator('#app .metro .mt-map').count()) 
 // the live part starts in the first screen: Home's to do list, Delivery's To decide (the ladders follow it, as drawn), the full-screen map
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const q = w === 1440 ? p : await open(w, h);
-  for (const [r, sel, name] of [['#/', '#me-queue', 'Home: To do'], ['#/delivery', '#dl-decide', 'Delivery: To decide'], ['#/?full=1', '#mapwrap .graph', 'Fleet map: the map']]) {
+  for (const [r, sel, name] of [['#/', '#me-queue', 'Home: To do'], ['#/delivery', '#todo-rail', 'Delivery: To decide'], ['#/?full=1', '#mapwrap .graph', 'Fleet map: the map']]) {
     await q.go(r); await q.evaluate(() => scrollTo(0, 0));
     const top = await q.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => x.getBoundingClientRect().height > 0); return e ? Math.round(e.getBoundingClientRect().top) : 99999; }, sel);
     ok(top < h, `${w} ${name} starts in the first screen (top ${top} < ${h})`);

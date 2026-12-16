@@ -30,12 +30,12 @@
   import type { Implementation } from '../../data/api/canonical.ts';
   import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
-  import { offeringCode, requestHref, usedByText, withFacts, type OfferingPage } from '../../data/api/offerings.ts';
+  import { offeringCode, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
   import { starterNote } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page)
-  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string]>; avail?: Snippet };
+  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
   let { page, name, route, mine = null, edit = null }: { page: OfferingPage | null; name: string; route: Route; mine?: Set<string> | null; edit?: Edit | null } = $props();
   const tab = $derived(route.query.get('tab') === 'built' ? 'built' : route.query.get('tab') === 'history' ? 'history' : 'overview');
   const seeHref = $derived(`#/offerings/${encodeURIComponent(name)}`), editHref = $derived(`#/build/offer/${encodeURIComponent(name)}`);
@@ -48,8 +48,8 @@
   // each service once, so the table's rows equal Used by (an item per version or environment folds into its service)
   const cs = $derived((d?.consumers.items ?? []).filter((c, i, all) => all.findIndex((x) => x.consumer.label === c.consumer.label) === i).map((c) => ({ ...c, _muted: false })));
   const envs = $derived(d?.availability.byEnvironment ?? []);
-  // where it works, from its bindings: a default adapter serves every environment; otherwise the environments it runs in
-  const worksIn = $derived(page?.d?.entity.implementation?.adapters.some((b) => !b.environment) ? 'every environment' : envs.length ? envs.map((e) => e.environment || 'unnamed environment').join(' · ') : d ? 'no environment yet' : 'unknown');
+  // where it works, in the card's wording: its bindings first, then where it was seen available
+  const works = $derived(o ? worksIn(o) : 'unknown');
   // the offering's 30-day cost in each currency an OpenCost source reports for it (none: every figure Unknown)
   const costAm = $derived((page?.cost?.items ?? []).find((r) => !r.unknown && o && (r.key === o.key || r.key.replace(/^offering:/, '').split('/').pop() === o.n))?.amounts ?? []);
   const costSrc = (cur: string) => (page?.cost?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');
@@ -84,7 +84,7 @@
     {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => t.k).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks)}{:else}<Impl {impl} {name} {asks} />{/if}
     {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto holds, so what teams ask for is its own parameters.`}</p>{/if}
     {#if engine}<p class="more off-who">Pacto creates the request; {engine.name}'s <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows. <a href="#/sources?focus=src:crossplane">Producers and cloud identity</a></p>{/if}
-    {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>Works in: {worksIn}.</p>{/if}
+    {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>{o ? worksInText(o) : 'Where it works is unknown'}.</p>{/if}
     <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="producer" text="producer" /> version drops</h2><p class="more">Which fields the next version drops is unknown until a next version is published: Pacto then compares it with the installed one. Requests keep working on the installed version.</p></section>
     {#if ref}<SetupPanel {ref} tool={name} />{/if}{/if}
   {:else if tab === 'history'}
@@ -92,10 +92,12 @@
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
-    <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => t.k).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{worksIn}</dd>{/if}</dl>
-    <Fig question="Who uses {name}, and where do its resources run?" {answer}>
+    <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => t.k).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
+    {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
-    </Fig>
+    </Fig>{/snippet}
+    <!-- Build's page lays its owner's to do rail beside the drawing; the Offerings page draws the drawing alone -->
+    {#if edit?.todo && !inferred}{@render edit.todo(fig)}{:else}{@render fig()}{/if}
     <Tv n={cs.length}><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '50%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '50%', v: (c) => c.compatibility || 'any version' }]} /></Tv>
     <div class="folds"><Fold title="What a service may set">{#snippet summary()}{plural(o.tune.length, 'parameter')}; anything else is refused{/snippet}<Shape {o} big /></Fold></div>
     {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(page?.cost?.meta?.asOf || d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each costAm as a (a.currency)}<li><span class="t1">Resources of {name}{costAm.length > 1 ? ' in ' + a.currency : ''}</span><span class="r">{money(a.amount, a.currency)}</span><span class="s">from OpenCost on {costSrc(a.currency)}{page?.cost?.meta?.asOf ? ' · as of ' + asOfText(page.cost.meta.asOf) : ''}</span></li>{:else}{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'unnamed environment'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}{/each}</ul><p class="more">{costAm.length ? 'A figure OpenCost does not report stays Unknown' : 'Every figure is Unknown until OpenCost prices it'}, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>{/if}

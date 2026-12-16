@@ -194,9 +194,6 @@ routes:
       - id: needs-you
         heading: h2:To do
         aboveFold: true
-      - id: by-domain
-        heading: h2:Domains by attention domain
-        aboveFold: false
     actions:
       - Domain
       - Team
@@ -212,32 +209,30 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: where-it-runs
+        heading: h2:Where it runs…
       - id: to-do
         heading: h2:To do…
         aboveFold: true
-      - id: where-it-runs
-        heading: h2:Where it runs…
+      - id: around-every-version
+        heading: h2:What is around payments-reconciler, and does every version fit?
       - id: uses
         heading: h2:Uses…
       - id: data
         heading: h2:Data…
       - id: called-by
         heading: h2:Is called by
-      - id: around-every-version
-        heading: h2:What is around payments-reconciler, and does every version fit?
       - id: pacto-did
         heading: h2:What Pacto did last hours
       - id: all-findings
-        heading: h2:All findings
+        heading: h2:All findings…
     actions:
       - 'Agent prompt: …'
       - Deprecate service
       - Remove request postgresql
       - Remove request objectstore
       - '{ } Code'
-      - Prompt to fix all of these
       - Why?
-      - Message owner
       - Rescan in CI
       - Previous page
       - Next page
@@ -453,6 +448,9 @@ routes:
       - id: members
         heading: h2:Members
         aboveFold: true
+      - id: to-do
+        heading: h2:To do
+        aboveFold: true
       - id: what-does-payments
         heading: h2:What does payments run?
         aboveFold: true
@@ -469,7 +467,6 @@ routes:
       - 'Agent prompt: …'
       - '{ } Code'
       - Why?
-      - Message owner
       - Details
       - Previous page
       - Next page
@@ -823,15 +820,15 @@ routes:
       - id: to-decide
         heading: h2:To decide…
         aboveFold: true
+      - id: ladders
+        heading: h2:Ladders…
+        aboveFold: true
       - id: waiting
         heading: h2:Waiting
         optional: true
       - id: moving-now
         heading: h2:Moving now
         optional: true
-      - id: ladders
-        heading: h2:Ladders…
-        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
@@ -851,15 +848,15 @@ routes:
       - id: to-decide
         heading: h2:To decide…
         aboveFold: true
+      - id: ladders
+        heading: h2:Ladders…
+        aboveFold: true
       - id: waiting
         heading: h2:Waiting
         optional: true
       - id: moving-now
         heading: h2:Moving now
         optional: true
-      - id: ladders
-        heading: h2:Ladders…
-        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
@@ -880,15 +877,15 @@ routes:
       - id: to-decide
         heading: h2:To decide…
         aboveFold: true
+      - id: ladders
+        heading: h2:Ladders…
+        aboveFold: true
       - id: waiting
         heading: h2:Waiting
         optional: true
       - id: moving-now
         heading: h2:Moving now
         optional: true
-      - id: ladders
-        heading: h2:Ladders…
-        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
@@ -953,15 +950,18 @@ routes:
       - id: ladder
         heading: h2:Ladder…
         aboveFold: true
-      - id: who-approves
-        heading: h2:Who approves
+      - id: to-do
+        heading: h2:To do
         aboveFold: true
-      - id: platform-gates
-        heading: h2:Platform gates team platform, view only
-        optional: true
       - id: flows-into-production
         heading: h2:What flows into prod, and where does it go?
         aboveFold: true
+      - id: who-approves
+        heading: h2:Who approves
+        aboveFold: false
+      - id: platform-gates
+        heading: h2:Platform gates team platform, view only
+        optional: true
       - id: audit-log
         heading: h2:Audit log …
         aboveFold: false

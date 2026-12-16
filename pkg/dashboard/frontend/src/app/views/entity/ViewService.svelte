@@ -4,9 +4,9 @@
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
-  // "is it OK?" above the fold: the verdict sentence and its one primary action, its part of the one to do list, Where it
-  // runs (each box opens its Stage), Uses (dependencies and claimed offerings in one list) and Is called by, then the
-  // isometric neighbourhood with the shared drawing controls; the rest folds under More details. Changes is its own
+  // "is it OK?" above the fold: the verdict sentence and its one primary action, Where it runs (each box opens its Stage),
+  // its part of the one to do list (the kit's rail, beside the isometric neighbourhood and its shared drawing controls),
+  // Uses (dependencies and claimed offerings in one list) and Is called by; the rest folds under More details. Changes is its own
   // address (the changes area); History is its Timeline and contract changes; Cost its OpenCost rows. Operations live on
   // each Stage page. One truth: the strip, the verdict and the drawing read the same statusOf answer.
   import Crumb from '../../kit/Crumb.svelte';
@@ -32,7 +32,6 @@
   import CostSection from './CostSection.svelte';
   import SvcChangeLog from './SvcChangeLog.svelte';
   import FixFlow from '../../kit/FixFlow.svelte';
-  import { findingKey } from '../../data/api/findings.ts';
   import Wins from './Wins.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import SecSection from './SecSection.svelte';
@@ -49,7 +48,8 @@
   import { createdNamed } from '../../data/created.ts';
   import { canChange } from '../../../lib/session.svelte.ts';
   import { scopeQuery } from '../../data/api/home.ts';
-  import { attention, att, todoOf, nextOf } from '../../data/attention.svelte.ts';
+  import TodoRail from '../../kit/TodoRail.svelte';
+  import { attention, todoOf, nextOf } from '../../data/attention.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
   import { boxesOf, attachmentsOf, gatewayFacts, type GatewayFacts } from '../../data/api/databox.ts';
@@ -82,7 +82,8 @@
   // decision that delivers the published version, else the delivery still ahead of it
   const next = $derived(nextOf(A, m.name, m.undelivered ?? ''));
   const verdict = $derived([undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
-  const probOf = (pk?: string) => m.problems.find((x) => x.pk === pk);
+  // All findings never repeats a finding the to do rail shows
+  const rest = $derived.by(() => { const shown = new Set(todo.flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
   type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean };
@@ -162,7 +163,6 @@
   const answer = $derived(`${plural(callers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
-{#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href} data-why>Why?</a>{#if x.raw && fixLineOf(x.raw)}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
 <!-- the same scene in its Edit mode (#452 item 15, cold test 3 C1): the whole page, what it uses, what calls it and what it calls -->
 {#if editing}<ServiceBuilder svc={m.name} embedded />
 {:else}
@@ -172,27 +172,25 @@
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<section class="sec svc-todo" aria-labelledby="s-todo-h"><h2 class="h4" id="s-todo-h">To do {#if A}<span class="more" id="s-todo">{todo.length} of {A.label}'s {A.total}</span>{/if}</h2>
-  {#if todo.length}<ol class="mq-l">{#each todo as x (x.key)}{@render todoRow(x)}{/each}</ol>{:else if A}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> Nothing to do on {m.name} for {A.label}.</p>{:else if att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}</section>
 <SvcLadder {m} title="Where it runs" note={undelivered} />
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
+<TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="btn sm" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <DataStores svc={m.name} add={mayEdit} />
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{callers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
-<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
-  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Findings of ' + m.name, empty: 'No finding: every dimension checks out.' }} /></section>
+  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal - (m.problems.length - rest.length)}{rest.length < m.problems.length ? ' more than the to do list' : ''}</span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'No other finding: the to do list shows every one.' : 'No finding: every dimension checks out.' }} /></section>
   <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
   {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
   <div class="folds">
     <Fold id="s-where" title="Targets" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown">
       {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
       {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}
-      {#if m.budgets && m.budgets.read !== 'not-read'}<p class="rowlab">{gateName('waves')} <span class="more">the error budget, as Pacto observed it{m.budgets.read !== 'read' ? `; ${m.budgets.read}: ${m.budgets.reason || 'some Stages could not be read'}, so a missing Stage is unknown` : ''}</span></p>{#if m.budgets.items?.length}<ul class="rows svc-budget">{#each m.budgets.items as b (b.stage)}<li><a class="t1" href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(b.environment)}">{b.environment}</a><span class="r" title={b.query ? `${b.source || b.sourceType || 'a source'}: ${b.query}` : undefined}><span class="stw">{#if b.completeness === 'complete' && b.remaining != null}<span class="g g-{b.remaining < 0 ? 'err' : b.remaining < 20 ? 'warn' : 'ok'}" aria-hidden="true">{b.remaining < 0 ? '✕' : b.remaining < 20 ? '▲' : '✓'}</span>{b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}{:else}<span class="g g-unknown" aria-hidden="true">?</span>Unknown{/if}</span></span><span class="s">{b.completeness === 'complete' ? `${b.source || b.sourceType || 'a source'}${b.asOf ? `, as of ${asOfText(b.asOf)}` : ''}` : b.why || 'no source answered'}</span></li>{/each}</ul>{:else if m.budgets.read === 'read'}<p class="more">No Stage of {m.name} reads an error budget.</p>{/if}{/if}
+      {#if m.budgets && m.budgets.read !== 'not-read'}<p class="rowlab">{gateName('waves')} <span class="more">the error budget, as Pacto observed it{m.budgets.read !== 'read' ? `; ${m.budgets.read}: ${m.budgets.reason || 'some Stages could not be read'}, so a missing Stage is unknown` : ''}</span></p>{#if m.budgets.items?.length}<ul class="rows svc-budget">{#each m.budgets.items as b (b.stage)}<li><a class="t1" href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(b.environment)}">{b.environment}</a><span class="r" title={b.query ? `${b.source || b.sourceType || 'a source'}: ${b.query}` : undefined}>{#if b.completeness === 'complete' && b.remaining != null}<Sw status={b.remaining < 0 ? 'err' : b.remaining < 20 ? 'warn' : 'ok'} word={b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`} />{:else}<Sw status="unknown" word="Unknown" />{/if}</span><span class="s">{b.completeness === 'complete' ? `${b.source || b.sourceType || 'a source'}${b.asOf ? `, as of ${asOfText(b.asOf)}` : ''}` : b.why || 'no source answered'}</span></li>{/each}</ul>{:else if m.budgets.read === 'read'}<p class="more">No Stage of {m.name} reads an error budget.</p>{/if}{/if}
       <p class="rowlab">By Stage and cluster</p><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<a class="aggb" href={g.href}>{g.place} on cluster {g.cluster} <b>{g.n}</b> {#each ['NonCompliant', 'Warning', 'Unknown'].filter((c) => g.c[c]) as c (c)}<span class="g g-{TT(c)}">{G[TT(c)]}</span>{g.c[c]} {/each}</a>{/each}</div>
       <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', nComp('NonCompliant')], ['Warning', '▲ warnings', nComp('Warning')], ['Unknown', '? unknown', nComp('Unknown')]]} />
       <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, m.targets.filter((t) => t.cluster === c).length])} />

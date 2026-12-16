@@ -16,12 +16,8 @@ import { machineFactor, walkDemo } from './page';
 //   iPhone                open-ready 38 ms after DOMContentLoaded; frame 1 2.33 s after the wasm response
 // Measured on 2026-11-30 before the redesign: desktop frame 1 p50 2.49 s and p95 2.90 s after the wasm response, the
 // iPhone's p50 2.21 s and p95 5.4 s. The budgets are never loosened silently.
-// Measured locally on 2026-12-16, eight runs: frame 1 401 to 495 ms after engine-ready (CI's scale leg: 689 ms, before
-// machineFactor). The engine's worker fetches app.wasm itself, and Chromium refuses network conditions on a worker
-// target ("Not supported"), so the 10 Mbit/s throttle never reaches that download (it measures 1 s, not 8 s): the wasm
-// compile that streams during a real download lands after it instead. Desktop frame 1 is therefore measured from
-// engine-ready, the boot the visitor waits for once the engine is there; its budget is twice the slowest measured run.
-const FRAME1_AFTER_ENGINE_MS = 1_000;
+// Measured locally on 2026-12-16 with the engine's worker throttled too: download 8.55 s; frame 1 2.50 s after the wasm
+// response (416 ms after engine-ready).
 const OPEN_MS = 1_500;
 const FRAME1_MS = { desktop: 3_000, webkit: 6_000 } as const;
 // Start to frame 1: what is left of the download when Start is pressed, plus the boot
@@ -44,12 +40,13 @@ async function marks(page: Page): Promise<Marks> {
 }
 
 /** The app.wasm download, start and end on the epoch clock, from the request's own timing. */
-function wasmDownload(page: Page): () => { start: number; end: number } | null {
-  let got: { start: number; end: number } | null = null;
-  page.on('requestfinished', (r) => {
+function wasmDownload(page: Page): () => { start: number; end: number; bytes: number } | null {
+  let got: { start: number; end: number; bytes: number } | null = null;
+  page.on('requestfinished', async (r) => {
     if (!/\/app\.wasm(\?|$)/.test(r.url())) return;
     const t = r.timing();
-    got = { start: t.startTime, end: t.startTime + t.responseEnd };
+    const { responseBodySize } = await r.sizes();
+    got = { start: t.startTime, end: t.startTime + t.responseEnd, bytes: responseBodySize };
   });
   return () => got;
 }
@@ -71,25 +68,47 @@ function report(name: string, m: Marks, clicked: number, wasm: { start: number; 
     download: Math.round(wasm.end - wasm.start),
     engineAfterWasm: Math.round(m.engine - wasm.end),
     frame1AfterWasm: Math.round(m.frame1 - wasm.end),
-    frame1AfterEngine: Math.round(m.frame1 - m.engine),
     startToFrame1: Math.round(m.frame1 - clicked),
   };
   console.log(`${name} story timing (ms): ${JSON.stringify(r)}`);
   return r;
 }
 
-test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'the WebKit run is below');
-  test.setTimeout(240_000);
+/** The 10 Mbit/s network with a 40 ms round trip and no cache, on the page and on the engine's worker. A dedicated
+ * worker is its own target in current Chromium and the page's emulation never reaches its fetch of app.wasm: unthrottled,
+ * the wasm landed at ~40 Mbit/s, ahead of its streaming compile, and the rest of the compile counted as boot (5.6 s
+ * against 5.5 s on CI, 2026-12-16). The worker is held at its start until it carries the same conditions; only the
+ * rule form of the emulation is supported on a worker target. */
+async function throttle(page: Page) {
+  const net = { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 5e6 / 8 };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (10e6 / 8), uploadThroughput: (5e6 / 8) });
+  await cdp.send('Network.emulateNetworkConditions', net);
+  // ponytail: the non-flat session protocol, since a Playwright CDPSession cannot address a child session by id
+  let id = 0;
+  cdp.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
+    const send = (method: string, params: object) => void cdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: ++id, method, params }) }).catch(() => {});
+    if (targetInfo.type === 'worker') {
+      send('Network.enable', {});
+      send('Network.setCacheDisabled', { cacheDisabled: true });
+      send('Network.emulateNetworkConditionsByRule', { offline: false, matchedNetworkConditions: [{ urlPattern: '', ...net }] });
+    }
+    send('Runtime.runIfWaitingForDebugger', {});
+  });
+  await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
+}
+
+test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the WebKit run is below');
+  test.setTimeout(240_000);
+  await throttle(page);
   const { m, clicked, wasm } = await walkToFrame1(page);
   const r = report('desktop', m, clicked, wasm);
+  expect(r.download, 'app.wasm came over the 10 Mbit/s network, so its compile overlaps the download as on the reference').toBeGreaterThanOrEqual(0.9 * wasm.bytes * 8 / 10e3);
   const k = await machineFactor(page, 'desktop');
   expect(r.openAfterDcl, 'the opening is interactive after DOMContentLoaded').toBeLessThanOrEqual(OPEN_MS * k);
-  expect(r.frame1AfterEngine, 'frame 1 is interactive soon after the engine answers').toBeLessThanOrEqual(FRAME1_AFTER_ENGINE_MS * k);
+  expect(r.frame1AfterWasm, 'frame 1 is interactive after the engine lands').toBeLessThanOrEqual(FRAME1_MS.desktop * k);
   // Start is pressed at once, so the wait is the rest of the download plus the boot.
   expect(r.startToFrame1, 'Start to frame 1').toBeLessThanOrEqual(Math.max(0, wasm.end - clicked) + PAST_DOWNLOAD_MS.desktop * k);
 });

@@ -1095,9 +1095,28 @@ func (q *Query) serviceListRef(s *ServiceRecord, created OriginCount) EntityRef 
 		ref.Created, ref.NonCompliant, ref.Signature = created.Services, created.NonCompliant, q.pathSignature(s)
 		rev := newestReadable(serviceRevisions(q.snap, s))
 		ref.NoReadiness = rev != nil && rev.Contract.Readiness == nil
+		if rev != nil {
+			ref.Skeleton = skeletonOf(rev.Contract.Interfaces)
+		}
 	}
 	ref.Owner = ownerLabel(q.ownershipState(s))
 	return ref
+}
+
+// skeletonOf is the shape of the service a golden path starts: an agent when
+// it exposes tools (an mcp interface), an http service when it serves an
+// openapi or grpc interface, and a worker otherwise.
+func skeletonOf(ifaces []contract.Interface) string {
+	shape := "worker"
+	for _, i := range ifaces {
+		switch i.Type {
+		case contract.InterfaceTypeMCP:
+			return "agent"
+		case contract.InterfaceTypeOpenAPI, contract.InterfaceTypeGRPC:
+			shape = "http"
+		}
+	}
+	return shape
 }
 
 // ownerListRefs is one row per owner with the number of services it claims.

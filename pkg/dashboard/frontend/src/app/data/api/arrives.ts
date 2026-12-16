@@ -14,7 +14,7 @@ import { plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import type { Route } from '../../router.ts';
-import type { Iface } from './canonical.ts';
+import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout } from './entity.ts';
 import { readAffected, readVGates, vulnRuleWords } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
@@ -122,7 +122,7 @@ export function starterNote(o: Pick<Off, 'n' | 'from' | 'prov'>): string {
 // What runs behind each starter offering, the STARTER src: the producer its Crossplane package composes
 // (catalog/starter/crossplane/<name>), product copy a palette tile's title names
 export const STARTER_SRC: Record<string, string> = {
-  'http-route': 'Envoy Gateway', certificate: 'cert-manager', 'dns-record': 'external-dns', 'oidc-auth': 'Dex',
+  gateway: 'Gateway API', 'http-route': 'Envoy Gateway', 'grpc-route': 'Gateway API', certificate: 'cert-manager', 'dns-record': 'external-dns', 'oidc-auth': 'Dex',
   postgresql: 'CloudNativePG or AWS RDS through Crossplane, per environment', vcluster: 'vcluster chart', 'secrets-store': 'External Secrets Operator',
   cache: 'Valkey operator', 'agent-sandbox': 'kubernetes-sigs/agent-sandbox', observability: 'OpenTelemetry Operator',
   backup: 'Velero with CSI snapshots, or the database\'s own backup', model: 'KServe + vLLM, or an AI gateway to Anthropic, OpenAI or Bedrock',
@@ -131,7 +131,7 @@ export const STARTER_SRC: Record<string, string> = {
 // From an interface: each interface the catalog holds with an adapter, as a card; an offering built on it is the same
 // thing on every platform, with the adapter each environment binds picked in Where can teams use it.
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
-  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, i.fam].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
+  src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
 export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],

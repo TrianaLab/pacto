@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sw from './kit/Sw.svelte';
   // openCode: the exact declarations Pacto generates or reconciles, as the server returns them. Copy,
   // download one file or the bundle, and the diff against what runs when the server reports one.
   import Dialog from './Dialog.svelte';
@@ -30,7 +31,7 @@
     {#if code.files.length > 1}<div class="seg codefiles" role="group" aria-label="Files">{#each code.files as x, i (x.name)}<button type="button" data-codefile={i} aria-pressed={i === fi} onclick={() => (fi = i)}>{x.name}</button>{/each}</div>{/if}
     <p class="more"><b>{f.name}</b> · {f.kind}</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code codeview" tabindex="0" aria-label={f.name}>{#each f.text.split('\n') as line, li}{#if li}{'\n'}{/if}{#each yamlLine(line) as s}{#if s.c}<span class={s.c}>{s.t}</span>{:else}{s.t}{/if}{/each}{/each}</pre>
     <div class="actions"><button type="button" class="btn" data-codecopy={fi} onclick={() => copyText(f.text, 'YAML copied')}>Copy</button><button type="button" class="btn" data-codedl={fi} onclick={() => download(fi)}>Download {f.name}</button>{#if code.files.length > 1}<button type="button" class="btn" data-codedl="all" onclick={() => download('all')}>Download the bundle (Kustomize)</button>{/if}</div>
-    {#if f.diff}<h3 class="h4">Diff against what runs <span class="more">desired from the declaration, live from the cluster</span></h3><pre class="code diff">{#each f.diff as [m, l], i}{#if i}{'\n'}{/if}<span class={m === '-' ? 'd' : m === '+' ? 'a' : ''}>{m} {l}</span>{/each}</pre>{:else if f.nodiff}<p class="more"><span class="stw"><span class="g g-ok" aria-hidden="true">✓</span>matches what runs: no diff</span></p>{/if}
+    {#if f.diff}<h3 class="h4">Diff against what runs <span class="more">desired from the declaration, live from the cluster</span></h3><pre class="code diff">{#each f.diff as [m, l], i}{#if i}{'\n'}{/if}<span class={m === '-' ? 'd' : m === '+' ? 'a' : ''}>{m} {l}</span>{/each}</pre>{:else if f.nodiff}<p class="more"><Sw status="ok" word="matches what runs: no diff" /></p>{/if}
     <p class="callout info">Pacto publishes these declarations when you publish, and Pacto in each cluster applies them there.</p>
     <p class="agentline" title={note}><span class="more">An AI agent connected to Pacto makes the same change with its tool</span> <span class="mono">{code.mcp}</span><span class="visually-hidden">{' · ' + note}</span></p>
     {#if aud}<h3 class="h4">Audit log of {aud.dataset.audRef}</h3><Cli s={aud.dataset.audCmd ?? ''} />{/if}

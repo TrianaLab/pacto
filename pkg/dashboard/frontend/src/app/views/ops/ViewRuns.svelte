@@ -10,7 +10,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import { plural, withQ, pathOf, detailHref, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, pageParam, short } from '../../kit/kit.ts';
   import { RUN_PER } from '../../data/api/ops.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
@@ -23,8 +23,10 @@
   const verdict = (r: RunRecord) => r.gate?.verdict || '';
   const consumers = (r: RunRecord) => { const c = r.consumers; return c ? c.compatible + c.incompatible + c.blocking + c.unclassified + c.unknown : null; };
   // a revision that is a bundle digest shows its first 12 hex digits, as the short revisions; the title keeps it whole
-  const rev = (r: RunRecord) => { const x = r.newRevision || ''; return /^sha256:[0-9a-f]{64}$/.test(x) ? x.slice(7, 19) : x; };
-  const runName = (r: RunRecord) => [r.type || r.kind, r.service, rev(r)].filter(Boolean).join(' ');
+  const rev = (r: RunRecord) => short(r.newRevision || '');
+  // the kind and the service; the short revision beside it is Code, never copy
+  const runLabel = (r: RunRecord) => [r.type || r.kind, r.service].filter(Boolean).join(' ');
+  const runName = (r: RunRecord) => [runLabel(r), rev(r)].filter(Boolean).join(' ');
   // the classification enum in words: NON_BREAKING reads non-breaking
   const words = (x?: string) => (x ? x.toLowerCase().replace(/_/g, '-') : 'Unknown');
   const actor = (r: RunRecord) => (r.actorClass ? ` · ${r.actorClass}${r.delegated ? ', delegated' : ''}` : '');
@@ -42,12 +44,12 @@
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
-  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runName(r)}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{r.recordedAt.slice(0, 16).replace('T', ' ')}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
+  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision} <code class="mono">{rev(r)}</code>{/if}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{r.recordedAt.slice(0, 16).replace('T', ' ')}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<p class="empty">No run record makes up this figure.</p>{/if}
   </Fig>
   <Tv n={plural(total, 'row')}><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}
-    <Drawer title={runName(one)} closeHref={close} hint={one.id}><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}" title={one.newRevision}>{rev(one)}</a></dd>{/if}<dt>outcome</dt><dd>{one.outcome || 'Unknown'}</dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{words(one.classification)}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl>{#snippet foot()}<a class="btn" href={close}>Close</a>{/snippet}</Drawer>
+    <Drawer title={runLabel(one)} closeHref={close} hint={one.id}><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}" title={one.newRevision}><code class="mono">{rev(one)}</code></a></dd>{/if}<dt>outcome</dt><dd>{one.outcome || 'Unknown'}</dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{words(one.classification)}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl>{#snippet foot()}<a class="btn" href={close}>Close</a>{/snippet}</Drawer>
   {/if}
 {/if}

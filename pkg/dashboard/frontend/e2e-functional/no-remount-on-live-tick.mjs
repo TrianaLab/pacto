@@ -62,7 +62,7 @@ async function worker(list, base = BASE, pre = false) { const { ctx, p } = await
           const e = C[0]; if (!e) return null; e.scrollIntoView({ block: 'center' }); e.setAttribute('data-nrm', '1'); return { kind: kind(e), label: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) }; }, { sel, tried: [...tried], kindOf });
         if (!pick) break; tried.add(pick.kind); if (kindOf === 'open') { const key = area + '|' + pick.kind; if (SEEN.has(key)) continue; SEEN.add(key); }
         await p.evaluate(() => window.__openMark());
-        try { await p.locator('[data-nrm]').first().click({ timeout: 2000 }); } catch { continue; } await p.waitForTimeout(400);
+        try { await p.locator('[data-nrm]').first().click({ timeout: 2000 }); } catch { continue; } await p.waitForTimeout(400); await p.evaluate(() => window.__settle(150, 2000)); /* what the open reads, and a face its text asks for, land before the tick */
         const o = await p.evaluate(() => window.__opened()).catch(() => null); if (!o) continue; nr++;
         // what opened may still read (a dialog that shows Reading… first): its content lands before the ticks, never during them
         await p.waitForFunction(() => ![...document.querySelectorAll('[role=dialog], .dlg, .mt-card, .drawer')].some((d) => d.querySelector('[aria-busy="true"]') || [...d.querySelectorAll('[role=status], .more')].some((e) => /^Reading /.test(e.textContent.trim()))), null, { timeout: 10000 }).catch(() => {}); await p.evaluate(() => window.__settle(150, 3000));

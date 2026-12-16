@@ -98,6 +98,9 @@ export async function interfaceStart(n: string): Promise<{ ref: string; adapters
   return null;
 }
 
+// An interface family as a person reads it: the schema's camelCase in words ('keyValue' -> 'key value').
+export const famLabel = (f: string) => f.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+
 // The categories and families the filters offer, from the interfaces read, sorted.
 export function facetsOf(ifaces: readonly Iface[] | null): { cats: string[]; fams: string[] } {
   const s = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();

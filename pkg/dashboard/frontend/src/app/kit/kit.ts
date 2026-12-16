@@ -203,3 +203,10 @@ export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id 
 
 // offWhy is the first reason an action cannot run, or '' when it can: each rule is [blocks, why]. kit/Act shows it.
 export const offWhy = (...rules: [unknown, string][]): string => rules.find(([b]) => b)?.[1] ?? '';
+
+// capture keeps a drag's pointer on el; a pointer already gone (a lifted finger, a synthetic event) has nothing to capture
+export const capture = (el: Element | undefined | null, id: number) => { try { el?.setPointerCapture?.(id); } catch { /* NotFoundError: no active pointer */ } };
+
+// A service list row's owner label names a team, unless its owners disagree ('2 owners claim it') or only contacts are
+// declared: those labels are no team to open or message.
+export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);

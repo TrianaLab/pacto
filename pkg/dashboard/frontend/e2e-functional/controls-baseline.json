@@ -19864,10 +19864,6 @@
    "kind": "canvas",
    "eff": "text+ctl+tip"
   },
-  "link:# things to do for the * team": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:*": {
    "kind": "link",
    "eff": "nav"
@@ -20447,10 +20443,6 @@
   "canvas:Fleet map grouped by *. The list beside the map ": {
    "kind": "canvas",
    "eff": "text+ctl+tip"
-  },
-  "link:# things to do for the * team": {
-   "kind": "link",
-   "eff": "nav"
   },
   "link:*": {
    "kind": "link",

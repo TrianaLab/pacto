@@ -229,8 +229,10 @@
     // a form for something that exists already (a block opened in the builder): a required value it lacks is refused at
     // once, never only after an edit (cold test 5 C17)
     eager?: boolean;
+    // the values it arrives with are the page's proposals (an offering's snippet), never the person's
+    proposed?: boolean;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, proposed = false }: Props = $props();
   const all = $derived(leaves(schema));
   const keyNames = $derived(all.map((l) => l.k));
   // required fields first, then the fields naming another block and the optional ones that hold a value of their own;
@@ -241,8 +243,8 @@
     const shown = req.length ? [...req, ...all.filter((l) => !l.required && own(l, v))] : all;
     return { shown, folded: all.filter((l) => !shown.includes(l)) }; });
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
-  // or the form arrived with values (a shared link, Back from Review), never on a fresh form (catalog-02)
-  let touched = $state(untrack(() => eager || Object.values(vals).some((v) => v != null && v !== '')));
+  // or the form arrived with values (a shared link, Back from Review), never on a fresh form or one the page proposed (catalog-02)
+  let touched = $state(untrack(() => eager || (!proposed && Object.values(vals).some((v) => v != null && v !== ''))));
   const shown = (r: Refusal) => touched || r.code !== 'ParameterRequired';
   // a field with no value starts at its schema default
   $effect(() => { for (const l of all) if (vals[l.k] == null && l.s.default != null) untrack(() => (vals[l.k] = String(l.s.default))); });

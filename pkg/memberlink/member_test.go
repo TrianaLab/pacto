@@ -268,21 +268,23 @@ func TestMemberBoundsInFlight(t *testing.T) {
 }
 
 func TestMemberAnswerAfterDropClosesQuietly(t *testing.T) {
-	answered := make(chan struct{})
+	answered, done := make(chan struct{}), make(chan struct{})
 	srv, roots, out := reviewHub(t, []Review{{ID: 1, Group: "apps", Resource: "deployments"}}, 0)
 	m := newTestMember(srv.URL, roots, func(ctx context.Context, _ Review) Answer {
 		<-ctx.Done()
+		// the session has returned, so its socket is closed: the answer's send fails every time, never only when the
+		// close wins the race
+		<-done
 		defer close(answered)
 		return Answer{}
 	})
-	done := make(chan struct{})
 	go func() { defer close(done); _, _ = m.session(context.Background(), hubURL(t, srv.URL)) }()
 	<-out
 	<-done
 	<-answered
-	// ponytail: a sleep, not a hook: the late answer's failed send closes the socket; 50 ms left it unrun under -race
-	// on a loaded runner (the coverage gate saw it), so 500 ms; a test hook in answer if this still flakes
-	time.Sleep(500 * time.Millisecond)
+	// the late answer's failed send closes the socket; nothing observes it, so the test gives it a second (50 ms
+	// was too short under -race on a hosted runner, and the exact coverage gate missed the line)
+	time.Sleep(time.Second)
 }
 
 func TestPingIntervalIs30s(t *testing.T) {

@@ -3,10 +3,11 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
+  import Shapes from './Shapes.svelte';
   import { navTo } from '../kit/kit.ts';
   import { isoEnts } from '../kit/post.ts';
   type Props = {
@@ -238,16 +239,15 @@
   const TIPST: Record<St, string> = { ok: 'ok', attention: 'warn', unknown: 'neutral', breaking: 'err' };
 </script>
 
-{#snippet shapes(list: Shape[])}{#each list as s, i (i)}{#if s.e === 'polygon'}<polygon class={s.c} points={s.p} />{:else if s.e === 'path'}<path class={s.c} d={s.d} />{:else if s.e === 'ellipse'}<ellipse class={s.c} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} />{:else}<circle class={s.c} cx={s.cx} cy={s.cy} r={s.r} />{/if}{/each}{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="iso-stage {cls}" style="--iso-top: {top + 4}px" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
   <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}
-        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
-        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
-        {:else}<g class={p.cls}><title>{p.title}</title>{@render shapes(p.faces)}{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
+        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
+        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
+        {:else}<g class={p.cls}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
       {/each}
       {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- conduit labels after every conduit, so no conduit that shares a lane draws over a label -->

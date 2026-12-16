@@ -9,7 +9,7 @@
   import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
-  import MeQueueHTML from './MeQueueHTML.svelte';
+  import TodoRail from '../kit/TodoRail.svelte';
   import FleetTable from './FleetTable.svelte';
   import { neighbourhood } from '../iso/scenes.ts';
   import { scene, type St } from '../iso/geo.ts';
@@ -23,7 +23,7 @@
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -226,7 +226,7 @@
   }
   // drag pans, the wheel zooms about the pointer, a click on a service opens its 3D neighbourhood
   let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
-  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; try { cv?.setPointerCapture?.(e.pointerId); } catch { /* no active pointer (a synthetic event): nothing to capture */ } }
+  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; capture(cv, e.pointerId); }
   function move(e: PointerEvent) {
     if (!cv) return;
     if (!drag) {
@@ -377,7 +377,7 @@
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->
 <!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
 <div class="mapwrap fleet-view" class:has-q={!svc && queue} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
-  {#if !svc && queue}<MeQueueHTML {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />{/if}
+  {#if !svc && queue}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}

@@ -53,7 +53,7 @@ export const MOCK_ROUTES = `#/
 #/people/sven.T
 #/?group=env
 #/build/advanced
-#/settings?code=1
+#/settings/advanced
 #/offerings/postgresql/create?step=2
 #/clusters/eu-prod
 #/domains/shipping
@@ -159,7 +159,7 @@ export const MOCK_OVERLAYS = [
   ['#/services/invoices', 'keys', 'showHelp()'],
   ['#/services/invoices', 'agents', 'openAgents()'],
   ['#/services/invoices', 'connect', 'openConnect()'],
-  ['#/services/invoices', 'prompt-drawer', "document.querySelector('.prob-row [data-ap-prev]')?.click()"],
+  ['#/services/invoices', 'prompt-drawer', "document.querySelector('#todo-rail [data-ap-prev], .prob-row [data-ap-prev]')?.click()"],
   ['#/build/new?goal=offer&step=3', 'code', 'openCode(0)'],
   ['#/delivery', 'vuln-gate', "[...document.querySelectorAll('[data-gate]')].find((b) => b.dataset.gate.includes('|vuln|'))?.click()"],
   ['#/vulnerabilities/CVE-2026-48213', 'code-drawer', 'openCode(0)'],

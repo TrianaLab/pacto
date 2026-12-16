@@ -354,7 +354,7 @@ describe('a decision and a Stage', () => {
     const D = decisionOf(done, modelOf(ENV, INBOX), ENV, blame);
     expect(D.title).toBe('payments-service 1.5.0 to prod');
     expect(D.why).toBe('1.5.0 runs in prod');
-    expect(D.facts).toContainEqual(['Running now', '1.5.0, put there by Pacto']);
+    expect(D.facts).toContainEqual(['Running now', '1.5.0, put there by Pacto (Pacto read only part of its history)']);
   });
 
   it('a done step hands over to the next one in words from the data (cold test 4 C2)', () => {
@@ -446,24 +446,24 @@ describe('Delivery pages', () => {
     try {
       app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
       await settle();
-      expect([...document.querySelectorAll('#dl-decide .nu-t')].map((a) => a.firstChild!.textContent)).toEqual(['payments-webhooks 1.9.0 → test', 'payments-service 2.2.0 → prod', 'payments-webhooks 1.8.0 → prod']);
-      expect(document.querySelector('#dl-decide [data-newer]')!.textContent).toBe('Replaced by 1.9.0, a newer version');
+      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-service 2.2.0', 'payments-webhooks 1.8.0']);
+      expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, a newer version');
     } finally { att.input = null; }
   });
 
-  it('draws Now in order: To decide, Moving now, then the ladders live, gates on their steps and chips', async () => {
+  it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
-    expect([...document.querySelectorAll('main h2, body > h2, section > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['nu-h', 'nm-h', 'lm-h']);
-    expect(document.querySelector('#nu-h')!.textContent).toMatch(/^To decide 1/);
-    expect([...document.querySelectorAll('#dl-decide [data-act]')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
+    expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
+    expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide 1/);
+    expect([...document.querySelectorAll('#todo-rail [data-act]')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
     expect(document.querySelector('.lm-key [data-key="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
     expect(document.querySelector('.lm-key [data-key="checks"]')!.textContent).toBe('6 +1checks on a step: 6 the platform sets, 1 a service adds');
-    expect(document.querySelector('#dl-decide .apb')!.getAttribute('title')).toMatch(/^A prompt for your coding agent: /);
+    expect(document.querySelector('#todo-rail .apb')!.getAttribute('title')).toMatch(/^A prompt for your coding agent: /);
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
     expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
@@ -473,8 +473,8 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('[data-edge="staging>prod"]:not(.mt-sfold) .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
     expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
-    expect(document.querySelector('#nu-n')!.textContent).toBe('1');
-    expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
+    expect(document.querySelector('#mq-n')!.textContent).toBe('1');
+    expect(document.querySelector('#todo-rail [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
     // read-only: no field, select or removal anywhere on the page
@@ -533,7 +533,7 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-    expect(document.querySelector('#dl-decide')!.textContent).toContain('Nothing waits for your decision.');
+    expect(document.querySelector('#todo-rail')!.textContent).toContain('Nothing to decide.');
   });
 
   it('draws no promotion order when no ladder is declared', async () => {

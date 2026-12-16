@@ -5,6 +5,7 @@
   // never counts as safe. Rescan runs pacto ci scan in the service's CI (#600 M15l): a fresh scan, no republish. The
   // exceptions in force link to the Security lens's list, filtered to this service.
   import Fold from '../../kit/Fold.svelte';
+  import Calm from '../../kit/Calm.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
@@ -43,7 +44,7 @@
 <Fold id="s-sec" title="Security" summary={sbom || sec ? summary : 'Unknown: no SBOM'} open={opened}>
   {#if sec && !(sec.status === 'unknown' && sec.reason === 'noSbom')}<dl class="kvg"><dt>SBOM</dt><dd><Sw status="ok" word="present" /> {sec.format || sbom?.format || 'unknown format'}{#if sec.sbomRef} · <Copyable full={sec.sbomRef} shown={sec.sbomRef.length > 36 ? sec.sbomRef.slice(0, 34) + '…' : sec.sbomRef} />{/if}</dd><dt>packages</dt><dd>{fmt(sec.packages)}</dd>{#if sec.lastScan}<dt>last scan</dt><dd><Sw status={sec.status === 'scanned' ? 'ok' : 'warn'} word={localStamp(sec.lastScan)} />{scanAge(sec.lastScan, promptCtx.asOf) ? `, ${scanAge(sec.lastScan, promptCtx.asOf)}` : ''}{sec.scanner ? ` by ${sec.scanner}` : ''}{sec.reason === 'scanTooOld' ? ' ' : ''}{#if sec.reason === 'scanTooOld'}<span class="mono">ScanTooOld</span>{/if}</dd>{/if}<dt>vulnerabilities</dt><dd>{#if sec.status !== 'scanned'}<Sw status="unknown" word="unknown" /> <span class="mono">{sec.reason}</span>: never safe, the production gate waits for a person{:else if counts}<Sw status={sec.open.critical || sec.open.high ? 'err' : 'warn'} word={counts} />{:else}<Sw status="ok" word="no open vulnerabilities" />{/if}{#if sec.notAffected}{' · '}{fmt(sec.notAffected)} not affected (VEX){/if}{#if sec.exceptions}{' · '}<a href={excHref} data-secexc>{fmt(sec.exceptions)} {SECW.covered}</a>{/if}{#if sec.version}{' · '}revision {sec.version}{/if}</dd></dl>
     {#if sec.status === 'scanned'}<h3 class="h4">Open vulnerabilities <span class="more">{fmt(nOpen)}{sec.notAffected ? ` · ${fmt(sec.notAffected)} not affected (VEX)` : ''}</span></h3><p class="sev-strip" role="img" aria-label={VSEV.map(([k, l]) => `${l} ${sec!.open[k]}`).join(', ')}>{#each VSEV as [k, l] (k)}<span class="sev-c sev-{k}{sec.open[k] ? '' : ' zero'}"><b>{sec.open[k]}</b> {l}</span>{/each}</p>
-      {#if pkgs}<Focus spec={pkgs} />{:else}<p class="calm"><span class="g g-ok" aria-hidden="true">✓</span> No package in the last scan has an open advisory.</p>{/if}{/if}
+      {#if pkgs}<Focus spec={pkgs} />{:else}<Calm>No package in the last scan has an open advisory.</Calm>{/if}{/if}
   {:else if !sbom}<p class="callout warn" role="status"><b>Unknown</b> No SBOM is attached to this image, so Pacto cannot tell which packages it carries. Unknown is never safe: the production gate waits for a person (unknown reason <span class="mono">noSbom</span>).</p>
     {#if inferred}<p class="more">Declare the service and let <span class="mono">pacto ci</span> generate the SBOM on its next build, or point <span class="mono">publish.sbom</span> at your own.</p><div class="actions"><AgentPrompt spec={declare} /></div><!-- Declare it is the page header's action -->
     {:else}<p class="more">Let <span class="mono">pacto ci</span> generate the SBOM on its next build, or point <span class="mono">publish.sbom</span> at your own.</p>{/if}

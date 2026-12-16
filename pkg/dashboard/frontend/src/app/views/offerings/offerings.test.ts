@@ -56,7 +56,7 @@ describe('the catalog pages', () => {
     const fold = document.querySelector('[data-not-available]')!;
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (2)');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
-    expect(document.querySelector('[data-partial]')?.textContent).toContain('may still exist');
+    expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
     // consumer only: making offerings is Build's, one link at the foot; no table, no Audit log, no New offering
     expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/offer');
     expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
@@ -72,18 +72,50 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9');
   });
 
-  it('groups the offerings by interface category and family and filters by them (CI11)', () => {
-    const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] }];
-    show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql' }), off({ n: 'redis', key: 'redis' })], ifaces } });
-    // each card names its kind in words, and the cards share one grid (cold test 2, M1): no heading row per group
-    expect([...document.querySelectorAll('.offcards .off-kind')].map((h) => h.getAttribute('data-grp'))).toEqual(['database · relational', null]);
-    // a card with no category says other, so every card's title stands on the same line
-    expect(document.querySelectorAll('.offcards .off-kind')[1]?.textContent).toBe('other');
-    expect(document.querySelector('.offcards > .off-grp')).toBeNull();
-    expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database', '#/offerings?fam=relational']);
+  it('draws every category in one grid, each card led by its model with its category as a small label, filtered by category and then family (CI11, 13c)', () => {
+    const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] }, { n: 'cache', key: 'cache', v: '1.0.0', cat: 'cache', fam: 'keyValue', adapters: [], offerings: [] }];
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql', envs: ['test', 'prod'] }), off({ n: 'redis', key: 'redis', envs: [], envsPartial: true }), off({ n: 'pacto', key: 'pacto' })], ifaces } });
+    expect(document.querySelectorAll('.off-grp, .offcards h3.h5'), 'no heading per category').toHaveLength(0);
+    expect(document.querySelectorAll('.offcards'), 'one grid').toHaveLength(1);
+    const cards = [...document.querySelectorAll('.offcards > article')];
+    expect(cards.map((c) => c.querySelector('[data-model]')?.getAttribute('data-model')), 'every card leads with its model, the neutral block where its kind has none').toEqual(['offering-database', 'offering-cache', 'offering']);
+    expect(cards.every((c) => c.firstElementChild?.classList.contains('ocard-fig'))).toBe(true);
+    expect(cards[0].querySelector('[data-cat]')?.textContent).toBe('database · relational');
+    expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Works in test · prod', 'Where it works is unknown', null]);
+    // what you can choose is folded on the card
+    expect(cards[0].querySelector('details.ocard-ch > summary')?.textContent).toBe('What you can choose');
+    expect(cards[0].querySelector('details.ocard-ch .shape')).not.toBeNull();
+    // one filter row: the categories; a family only once its category is chosen
+    expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=cache', '#/offerings?cat=database']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
-    show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [], ifaces } });
-    expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements cache');
+    show('#/offerings?cat=database', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational' })], ifaces } });
+    expect([...document.querySelectorAll('.off-filt .off-fam a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database&fam=relational']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // a family reads as words, never the schema's camelCase
+    show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [off({ n: 'redis', key: 'redis', cat: 'cache', fam: 'keyValue' })], ifaces } });
+    expect([...document.querySelectorAll('.off-filt .off-fam a')].map((a) => a.textContent?.trim())).toEqual(['key value']);
+    expect(document.querySelector('[data-cat]')?.textContent).toBe('cache · key value');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings?cat=queue', { catalog: { ...cat, offerings: [], ifaces } });
+    expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements queue');
+  });
+
+  it('pages a catalog of 200 offerings: one page of cards, each with its model, and the pager for the rest (13c)', () => {
+    const many = Array.from({ length: 100 }, (_, i) => off({ n: `off-${i}`, key: `off-${i}` }));
+    show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many, total: 200 } } });
+    const cards = document.querySelectorAll('.offcards > article');
+    expect(cards).toHaveLength(100);
+    expect([...cards].every((c) => c.querySelector('svg.iso-mdl [class]'))).toBe(true);
+    expect(document.querySelector('.pager')?.textContent).toMatch(/1–100 of 200 offerings you can request/);
+    expect(document.querySelector('.tabs a')?.textContent, 'the tab counts what the pager pages').toMatch(/200/);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // 300 declared, 2 you can request: two cards and no pager; the fold counts all the rest and names how to list them
+    const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
+    show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
+    expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
+    expect(document.querySelector('.pager')).toBeNull();
+    expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (299)');
+    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared: pacto fleet entities --kind offering');
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
@@ -98,9 +130,10 @@ describe('the catalog pages', () => {
   });
 
   it('Start a new service: each golden path with Start from it, the found ones left to Build (M16 phase 10)', () => {
-    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', sig: '', created: 0, shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
     expect(document.body.textContent).toContain('A golden path is a template for starting a new service.');
-    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create']]);
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create'], ['Start from it', '#/golden-paths/agent-service/create']]);
+    expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
   it('describes each golden path on its card, and explains the Agent fold (cold test 2, M1)', () => {
@@ -387,7 +420,8 @@ describe('the catalog pages', () => {
     const tune = [{ k: 'backupRetentionDays', kind: 'range' as const, range: [1, 35] as [number, number], def: '7' }, { k: 'egressCIDRs', kind: 'any' as const, type: 'array' }];
     show('#/offerings?tab=add&for=gifts', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql', tune, fixed: ['engine'] }), off({ n: 'cache', key: 'cache', cat: 'cache', fam: 'keyValue', iface: 'cache', from: ['starter-catalog'] })], ifaces } });
     expect(document.querySelector('[data-adding-to]')?.textContent).toContain('Adding to gifts');
-    expect([...document.querySelectorAll('.off-filt .off-fl')].map((x) => x.textContent)).toEqual(['Category', 'Type']);
+    // a family row shows once its category is chosen
+    expect([...document.querySelectorAll('.off-filt .off-fl')].map((x) => x.textContent)).toEqual(['Category']);
     // no row of empty squares on a card: its parts show only on the offering page, with their names
     expect(document.querySelector('.offcards .shape .cells')).toBeNull();
     expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tnk')].map((x) => [x.textContent, x.getAttribute('title')])).toEqual([['Backup retention (days)', 'Backup retention (days) · parameter backupRetentionDays'], ['Outbound address ranges', 'Outbound address ranges · parameter egressCIDRs']]);

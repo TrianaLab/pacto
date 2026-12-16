@@ -61,6 +61,9 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 		}
 		msg = countOf(len(uses), "consumer") + verb + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
 	}
+	if routes := routesStillUse(uses, path.Base(r.Repo)); routes != "" && c.Kind != KindCatalog {
+		msg = routes + " (" + places(uses) + "): move them to another gateway or remove them first"
+	}
 	if err != nil {
 		// what it sees uses r, and what it could not read may too: refused either way
 		msg = strings.TrimSuffix(msg, ": move or retire them first") + "; and what uses it elsewhere could not be read (" + err.Error() + ")"

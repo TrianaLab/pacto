@@ -850,7 +850,7 @@ crud:
       mcp: pacto_fleet_entity
       cli: fleet get
       dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"interface\""}
-      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] happy: the catalog groups offerings by interface, an offering's How it is built lists its bindings"
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] happy: the catalog labels and filters offerings by interface, an offering's How it is built lists its bindings"
     update:
       api: block-plan
       mcp: pacto_block_plan
@@ -962,7 +962,7 @@ crud:
 
   agent-draft:
     block: "n/a: an agent's draft is a pending plan of any kind a person publishes with a fresh login"
-    editor: map/MeQueueHTML.svelte
+    editor: kit/TodoRail.svelte
     create:
       api: "n/a: an agent plans a draft over the shared /mcp the dashboard serves beside its API, never through the API"
       mcp: pacto_block_plan

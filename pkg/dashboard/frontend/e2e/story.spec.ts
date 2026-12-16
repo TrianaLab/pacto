@@ -218,6 +218,8 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-detected')).toBeVisible({ timeout: T });
     await page.keyboard.press('Escape'); // closes the Fix dialog, never the story
     await expect(page.getByTestId('story-bar')).toBeVisible();
+    // the story takes no key while a dialog is still open, so the arrow waits for the Fix dialog to be gone
+    await expect(page.locator('[aria-modal="true"], dialog[open]')).toHaveCount(0, { timeout: T });
     await narration(page).focus();
     await page.keyboard.press('ArrowRight');
     await at(page, 'publish');
@@ -385,6 +387,8 @@ test.describe('the demo story by touch', () => {
       at('pointerup', 195 + d / 2);
     }, dx);
     await page.goto('/?frame=fix');
+    // a Skip tapped before Home lists the row moves on as a skipped step, so the reader taps it once the row is there
+    await expect(page.locator('#me-queue [data-fix="checks:payments-service:lifecycle"]')).toBeVisible({ timeout: T });
     const thumb = page.getByTestId('story-thumb');
     await thumb.getByRole('button', { name: 'Skip' }).tap({ timeout: T });
     await expect(thumb.getByRole('button', { name: 'Next' })).toBeVisible({ timeout: T });

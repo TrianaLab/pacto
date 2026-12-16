@@ -44,7 +44,7 @@ func previewContract(raw []byte, id string, add []any) []byte {
 		Environments []any `yaml:"environments"`
 	}
 	// ponytail: raw is a contract its engine drafted, so it decodes and its
-	// root and service are mappings setYAML sets.
+	// root and service are mappings producer.SetYAML sets.
 	_ = yaml.Unmarshal(raw, &doc)
 	raw, _ = producer.SetYAML(raw, []string{"environments"}, append(doc.Environments, add...))
 	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, block.PreviewVersion(doc.Service.Version, "", id, false))

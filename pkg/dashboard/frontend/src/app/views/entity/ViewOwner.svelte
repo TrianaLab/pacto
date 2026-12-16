@@ -1,6 +1,6 @@
 <script lang="ts">
-  // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, one to-do count (the attention
-  // model with this team as the scope, the number Home shows for it) and the 2D drawing of what it runs; who relies on
+  // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
+  // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
   // it, every service it owns, its folds and its Audit log sit under More details.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -15,6 +15,7 @@
   import Fold from '../../kit/Fold.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import FleetMap from '../../map/FleetMap.svelte';
+  import TodoRail from '../../kit/TodoRail.svelte';
   import OwnerEdit from './OwnerEdit.svelte';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
@@ -27,6 +28,8 @@
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
   $effect(() => { void live.tick; const k = tk; let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
   const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
+  // the Problems fold never repeats a problem the to do rail shows
+  const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
@@ -55,9 +58,8 @@
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.name} verdict={problemsSaid(m.err, m.warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
-<p class="tm-todo" id="o-todo">{#if T}<a href={withQ('#/', { show: m.name })}><b>{T.total}</b> {T.total === 1 ? 'thing' : 'things'} to do for the {m.name} team</a>{:else}<span class="more">To do for the {m.name} team: counting</span>{/if}</p>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} /></div>
-<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>
+<TodoRail model={T} of={{ name: m.name, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
 <details class="fold" id="o-more" open={p.get('more') === '1'}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <section class="sec"><h2>Every service it owns</h2>
@@ -68,7 +70,7 @@
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <div class="folds">
-  <Fold title="Problems" summary="{plural(m.problemsTotal, 'problem')}, worst first" open><ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns has a problem.' }} /></Fold>
+  <Fold title="Problems" summary="{plural(m.problemsTotal, 'problem')}{rest.length < m.problems.length ? `, ${m.problems.length - rest.length} of them in the to do list` : ''}, worst first" open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
   {#if m.repos}<Fold title="Repositories" summary={plural(m.repos.length, 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
   <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {plural(o.services ?? 0, 'service')}</a>{/each}</div></Fold>
   <Fold title="Delivery" summary="{m.stages ? plural(m.stages.length, 'Stage') : 'Stages unknown'} · {pending.length} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>

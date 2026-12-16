@@ -237,7 +237,6 @@ type Server struct {
 
 	// feed remembers the changes between the snapshots the server read.
 	feed *feedRing
-
 	// liveStreams counts the open /api/live/stream answers.
 	liveStreams atomic.Int32
 }

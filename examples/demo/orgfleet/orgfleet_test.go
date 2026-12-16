@@ -24,15 +24,17 @@ func TestShowcaseValid(t *testing.T) {
 	}
 }
 
-// TestSummaryNamesServiceOnce: a service named for what it is (chargebacks-service) reads "The chargebacks service",
-// never "service service" (cold test 4, C19).
-func TestSummaryNamesServiceOnce(t *testing.T) {
-	s := Service{Name: "chargebacks-service", Domain: "payments"}
-	b, _, err := s.Bundle("1.0.0", "", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := b.Contract.Service.Summary; got != "The chargebacks service of the payments domain" {
-		t.Errorf("summary %q", got)
+// TestSummaryWords: a new version says "the chargebacks service", never
+// "chargebacks service service"; a published version keeps its words.
+func TestSummaryWords(t *testing.T) {
+	s, _ := ByName("chargebacks-service")
+	for v, want := range map[string]string{s.Version(0): "The chargebacks service service of the payments domain", s.Version(2): "The chargebacks service of the payments domain"} {
+		b, _, err := s.Bundle(v, "", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Contract.Service.Summary; got != want {
+			t.Errorf("%s: summary %q, want %q", v, got, want)
+		}
 	}
 }

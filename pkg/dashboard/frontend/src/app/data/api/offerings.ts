@@ -36,16 +36,21 @@ export type Off = {
   // the environment labels where it is available, from its detail; undefined when Pacto did not read it. envsPartial:
   // some environment's state is unknown, so a label missing from envs is unknown, never unavailable
   envs?: string[]; envsPartial?: boolean;
+  // where its bindings place it, from the list row's implementation: every: a default adapter serves every environment;
+  // envs: the environments an adapter binds. Absent when it implements no interface.
+  bound?: { every: boolean; envs: string[] };
   // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
 };
-export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; url?: string; acceptable?: boolean; _muted?: boolean };
+export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
   golden: Gp[]; gpTotal: number;
   // the canonical interfaces, null when Pacto could not read them (unknown, never none)
   ifaces?: Iface[] | null;
+  // the page of offerings the viewer may request that Offerings draws as cards; absent: the requestable ones read here
+  req?: ReqPage | null;
   asOf: string; partial: boolean; limits: string[];
 };
 
@@ -237,8 +242,20 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
+    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))] } : undefined,
   };
 }
+
+// Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
+// environment), then the environments where it was seen available; 'unknown' when neither is read.
+export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
+  if (o.bound?.every) return 'every environment';
+  if (o.bound?.envs.length) return o.bound.envs.join(' · ');
+  if (!o.envs) return 'unknown';
+  if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
+  return o.envsPartial ? 'unknown' : 'no environment yet';
+}
+export const worksInText = (o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>) => { const w = worksIn(o); return w === 'unknown' ? 'Where it works is unknown' : `Works in ${w}`; };
 
 export function inferredOf(r: ProductEntityRef): Off {
   const f = r.inferredOffering;
@@ -252,7 +269,7 @@ export function inferredOf(r: ProductEntityRef): Off {
 }
 
 export function goldenOf(list: ProductEntityList): Gp[] {
-  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0, summary: r.summary || undefined }));
+  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0, summary: r.summary || undefined, shape: r.skeleton }));
   for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, sig: 'signature Unknown', created: 0, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
   return out;
 }
@@ -289,16 +306,12 @@ const consumableList = () => cached('offerings:consumable', async () => {
   return { ...first, entities: rows };
 });
 
-// One page of the catalog's offerings: its own offerings on page 1 (with what Pacto found), the declared offerings at that
-// page's offset after it, with the catalog's total so Offerings states it and pages.
-export type PickPage = { offerings: Off[]; total: number; page: number };
-export async function pickPage(page: number): Promise<PickPage> {
-  if (page <= 1) return catalog().then((c) => ({ offerings: c.offerings, total: c.offTotal, page: 1 }));
-  return cached(`offerings:pick:${page}`, async () => {
-    const [all, cons] = await Promise.all([api.fleetEntities({ kinds: ['offering'], limit: LIMIT, offset: (page - 1) * LIMIT }), consumableList().catch(() => null)]);
-    const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
-    return { offerings: (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))), total: all.total, page };
-  });
+// One page of the offerings the viewer may request (the consumable rows, read whole once per snapshot), of one interface
+// category and family when the address names them, with how many there are: the tab's count and the pager's agree.
+export type ReqPage = { offerings: Off[]; total: number };
+export async function requestablePage(page: number, cat = '', fam = ''): Promise<ReqPage> {
+  const rows = ((await consumableList()).entities ?? []).filter((r) => (!cat || r.category === cat) && (!fam || r.family === fam));
+  return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)), total: rows.length };
 }
 
 // mergeCatalog folds catalog c into the one known before it (cold test 1 B9). A partial answer that lists none of a kind
@@ -345,16 +358,6 @@ async function readWholeCatalog(): Promise<Catalog> {
     partial: !cons || !inf || !gps0 || answers.some((a) => a.meta?.completeness === 'partial' || a.truncated) || gps.inferredTemplates?.completeness === 'partial',
     limits: [...new Set(limits.filter(Boolean))],
   };
-}
-
-// The catalog's offerings of one interface category and family (fleet-entities category, family): the server keeps them
-// over every page, so a filter never narrows one page only.
-export function filteredOfferings(cat: string, fam: string): Promise<{ offerings: Off[]; total: number }> {
-  return cached(`offerings:filter:${cat}:${fam}`, async () => {
-    const [all, cons] = await Promise.all([api.fleetEntities({ kinds: ['offering'], category: cat || undefined, family: fam || undefined, limit: LIMIT }), consumableList().catch(() => null)]);
-    const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
-    return { offerings: (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))), total: all.total };
-  });
 }
 
 // The catalog with every declared offering's facts, when its one page holds them all (the catalog's own fleets); past one

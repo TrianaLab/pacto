@@ -13,19 +13,19 @@ const crash = (e) => ok(false, 'crashed: ' + e.message.split('\n')[0] + ' ' + ((
 const isPrompt = (t, w) => ok(!/mcpServers|https?:\/\/pacto\.acme\.io\/mcp|pacto mcp --dashboard|"url"/.test(t) && /## Goal/.test(t) && /## Must not/.test(t), 'task prompt, no connect config: ' + w);
 const isConn = (t, w) => ok(!/## Goal|## Must not|## Evidence|Use the Pacto MCP tools/.test(t), 'no task text in connect copy: ' + w);
 const viaDrawer = async (sel, w) => { await p.click(sel); await p.waitForTimeout(300); isPrompt(await p.inputValue('#ap-ta'), w + ' drawer'); await p.click('[data-ap-copyta]'); await p.waitForTimeout(200); isPrompt(await clip(), w + ' copy'); };
-try { await p.goto(BASE + R('#/services/invoices')); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); // a slow runner draws the rows after the page loads
+try { await p.goto(BASE + R('#/')); /* a service page's findings sit in its to do rail; Home's Problems fold keeps the rows */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); // a slow runner draws the rows after the page loads
 ok(!(await p.$('.prob-row [data-ap]')), 'no second copy button on a row'); ok((await p.$$('.prob-row .ap button')).length === (await p.$$('.prob-row')).length, 'one prompt button per row');
-await p.click('#s-more > summary').catch(() => {}); await p.waitForTimeout(200); /* every finding sits under More details */ await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
+await p.click('#ov-needs > summary'); await p.waitForTimeout(200); /* the rows sit in the folded Problems */ await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
 await viaDrawer('.apall', 'fixall');
 await p.click('.dlg [data-connect]'); await p.waitForTimeout(300); ok(await p.isVisible('#cn-body'), 'drawer -> connect');
 await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); let t = await clip(); isConn(t, 'json'); ok(t.includes('mcpServers') && (ENV.REAL ? /"url": "[^"]+\/mcp"/.test(t) : t.includes('"url": "https://pacto.acme.io/mcp"')), 'connect json names mcpServers and the url');
 await p.click('[data-cnscope="authoring"]'); await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); t = await clip(); isConn(t, 'json'); ok(t.includes('/mcp?scope=authoring'), 'scope narrowing in the connect json ' + (t.includes('/mcp?scope=authoring') ? '' : t)); ok(!(await p.locator('#cn-cli').count()), 'no CLI line without real flags'); await p.keyboard.press('Escape');
 ok(!(await p.$('.side-connect')), 'no sidebar connect link'); ok(!(await p.$('#app [data-agents]')), 'no footer agents button');
-await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer('#dl-decide [data-ap-prev]', 'decision'); /* To decide carries one prompt for the decisions it lists */ await p.keyboard.press('Escape');
+await p.goto(BASE + '#/delivery'); await p.waitForTimeout(800); await viaDrawer('#todo-rail [data-ap-prev]', 'decision'); /* To decide carries one prompt for the decisions it lists */ await p.keyboard.press('Escape');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agent prompt for this page'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); isPrompt(await clip(), 'palette page');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'fix all in scope'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(500); isPrompt(await clip(), 'palette scope');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'agents: what'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok(await p.isVisible('.agt'), 'palette -> Agents'); await p.keyboard.press('Escape');
-await p.evaluate(() => document.querySelector('.nu a').focus()); await p.keyboard.press('a'); await p.waitForTimeout(200); isPrompt(await clip(), 'key a');
+await p.evaluate(() => document.querySelector('#todo-rail .mq-main').focus()); /* a to do rail item: a copies its prompt (or the page's) */ await p.keyboard.press('a'); await p.waitForTimeout(200); isPrompt(await clip(), 'key a');
 await p.click('#user-btn'); await p.click('#user-menu >> text=Connect an agent'); await p.waitForTimeout(200); ok(await p.isVisible('#cn-body'), 'User menu -> Connect an agent'); await p.keyboard.press('Escape');
 } catch (e) { crash(e); }
 try { await p.goto(BASE + (ENV.REAL ? '#/build/new?goal=offer&use=redis&step=4' : '#/build/new?goal=offer&use=cache&step=4')); await p.waitForTimeout(800); /* the retired wizard had its own Copy YAML; the create flow's YAML copy is Code */

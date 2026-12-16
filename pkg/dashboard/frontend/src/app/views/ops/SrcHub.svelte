@@ -75,10 +75,11 @@
   const tnOf = (uid: string, hub = false): TN | null => { if (!touched) return null; const a = touched.by[uid], b = hub ? touched.by[''] : undefined; return a || b ? { m: (a?.m ?? 0) + (b?.m ?? 0), o: (a?.o ?? 0) + (b?.o ?? 0) } : touched.whole ? { m: 0, o: 0 } : null; };
   // a zoomed cluster's Audit log: the events about the services it runs, as its page reads them
   let clAud = $state<Aud | null>(null);
+  let clReading = $state(false);
   $effect(() => {
     const n = f.startsWith('cl:') ? f.slice(3) : '';
-    clAud = null;
-    if (n) void loadCluster(n).then((r) => { if (f === 'cl:' + n && 'model' in r && r.model) clAud = r.model.aud; }, () => {});
+    clAud = null; clReading = !!n;
+    if (n) void loadCluster(n).then((r) => { if (f === 'cl:' + n && 'model' in r && r.model) clAud = r.model.aud; }, () => {}).finally(() => { if (f === 'cl:' + n) clReading = false; });
   });
   // srcLines(): a line from Pacto to each group, drawn after layout and again when the page resizes
   function lines() {
@@ -119,7 +120,7 @@
       <dl class="kv">{#if c}<dt>state</dt><dd>{c.state}{c.reason ? `: ${c.reason}` : ''}</dd><dt>last snapshot</dt><dd>{c.snapshotAsOf ? ago(c.snapshotAsOf) : 'Unknown'}</dd><dt>environments</dt><dd>{#each (c.environments ?? []).filter((e) => e.name) as e, i (e.name)}{#if i}, {/if}<a href={envHref(e.name!)}>{e.name}</a>{:else}none advertised{/each}</dd>{#if c.approver}<dt>approved by</dt><dd>{c.approver}</dd>{/if}{:else}<dt>members</dt><dd>{plural(members.length, 'cluster')}</dd><dt>join requests</dt><dd class="mono">{CL?.repository}</dd>{/if}</dl>
       <div class="actions">{#if c}<MemberActs name={f.slice(3)} uid={c.uid} keyID={c.keyID ?? ''} repo={CL?.repository ?? ''} pending={c.state === 'pending'} canApprove={!!CL?.canApprove} envs={(c.environments ?? []).map((e) => e.name ?? '')} />{/if}{#if c?.state !== 'pending'}<a class="btn" href={detailHref('cl', f.slice(3))}>Services in {f.slice(3)}</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/if}</div>
       {#if hub}<p class="more">The hub runs Pacto itself; it leaves the fleet only when Pacto is uninstalled.</p>{/if}
-      {#if clAud}<AuditSection {...clAud} ref="cluster/{f.slice(3)}" fold />{/if}
+      {#if clAud}<AuditSection {...clAud} ref="cluster/{f.slice(3)}" fold />{:else if clReading}<p class="more" aria-busy="true">Reading the Audit log…</p>{/if}
     {:else if f.startsWith('fed:')}{@const x = (byId.pacto?.I ?? []).find((y) => fedName(y.n) === f.slice(4))}
       <!-- the child installation card: what the hub reads of it, read-only; what it did not read is Unknown -->
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{f.slice(4)} <span class="more">child installation, read-only</span></h2>

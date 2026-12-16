@@ -175,7 +175,7 @@ usecases:
     actions: [Create, test, prod, + New environment, + New ladder]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
-    cli: [pacto delivery environments, pacto delivery lifecycle]
+    cli: [pacto delivery environments, pacto delivery lifecycle, pacto block preview]
     mcp: [pacto_delivery_environments, pacto_delivery_lifecycle]
     stories: [467, 511-S5]
     docs: [Deliver a change]
@@ -298,7 +298,9 @@ usecases:
     title: From a problem, message the owner, rescan in CI, explain the cause or prompt an agent to fix everything
     kind: write
     routes: [service, owner, home]
-    actions: [Message owner, Rescan in CI, 'Why?', Prompt to fix all of these, Approve, Details]
+    # Message owner sits on Home's folded Problems rows and the service's Prompt to fix all only when findings outside its
+    # to do rail remain (13d): the journeys assert Message owner; the parity inventory lists controls every visit shows
+    actions: [Rescan in CI, 'Why?', Approve, Details]
     sections: ['One truth per entity', 'Attention rail']
     stories: [460]
   # ---- parity: agent, CLI and operator surfaces with a dashboard side ----

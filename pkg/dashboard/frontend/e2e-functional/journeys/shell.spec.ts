@@ -64,7 +64,7 @@ test.describe('permissions', () => {
   // the platform's objects are team platform's (lib/session.svelte.ts canChange): alice is on team payments
   const PLATFORM_PAGE = /^#\/(offerings|golden-paths|build|clusters|sources|settings)\b/;
   test('[UC-AGENT] edge: as alice, no Delete, Remove or Retire on any platform-object route, and the owner line asks instead', async ({ page }) => {
-    test.setTimeout(600_000);
+    test.setTimeout(900_000); // a page per platform route, each a full engine boot that runs past 15 s on a busy hosted runner
     const found: string[] = [];
     let asks = 0;
     for (const r of ROUTES.filter((x) => PLATFORM_PAGE.test(x.dashboard))) {

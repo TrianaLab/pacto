@@ -88,3 +88,28 @@ describe('pending drafts beside their object (P8)', () => {
       expect(src(f), f).toMatch(/<PendingDrafts\b/);
   });
 });
+
+// #600 M16 phase 13d, the sweep for concepts drawn more than one way: each has one kit component and its call sites use it
+describe('one rendering per concept', () => {
+  it('draws a status word only through kit/Sw.svelte', () => {
+    const bad = files.filter((f) => f.rel !== 'kit/Sw.svelte' && /class="stw"/.test(f.src)).map((f) => f.rel);
+    expect(bad).toEqual([]);
+  });
+  it('draws a to do list only through kit/TodoRail.svelte, on Home and on every entity page that has one', () => {
+    for (const f of ['map/FleetMap.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewOwner.svelte', 'views/delivery/ViewStage.svelte', 'views/arrives/BuildOfferPage.svelte']) expect(src(f), f).toMatch(/<TodoRail\b/);
+    expect(src('views/entity/ViewService.svelte'), 'no local todoRow snippet').not.toMatch(/todoRow/);
+  });
+  it('draws a calm empty state only through kit/Calm.svelte', () => {
+    expect(files.filter((f) => f.rel !== 'kit/Calm.svelte' && /class="calm"><span class="g g-ok"/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+  it('shortens a digest only through kit.ts short(), one look for every short digest', () => {
+    expect(files.filter((f) => /(digest|Digest|record|\.to)\b[^;\n]{0,30}\.slice\((0|7), (12|19)\)|replace\('sha256:', ''\)\.slice/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+  it('draws Why? only through kit/WhyLink.svelte and a decision\'s buttons only through kit/Acts.svelte', () => {
+    expect(files.filter((f) => f.rel !== 'kit/WhyLink.svelte' && /<a [^>]*>Why\?<\/a>/.test(f.src)).map((f) => f.rel)).toEqual([]);
+    expect(files.filter((f) => f.rel !== 'kit/Acts.svelte' && /\{#each [^}]*\bacts\b[^}]* as \[a, l\]/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+  it('asks for a change only through kit/OwnerLine.svelte, which says who reviews it', () => {
+    expect(files.filter((f) => f.rel !== 'kit/OwnerLine.svelte' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+});

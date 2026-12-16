@@ -317,7 +317,7 @@ func TestLifecycleAttentionSuccessorOutOfRange(t *testing.T) {
 		t.Fatalf("no item for app16: %+v", items)
 	}
 	want := AttentionItem{
-		Entity: it.Entity, Service: "app16", Label: "app16 uses pg", Severity: severityError,
+		Entity: it.Entity, Service: "app16", Owner: it.Owner, Label: "app16 uses pg", Severity: severityError,
 		Code: CodeSuccessorOutOfRange, Category: categoryLifecycle, Summary: "Its range excludes the provider's replacement",
 		Reason:   "app16 accepts pg ^16.0.0, which excludes 17.0.0, the version that replaces it",
 		NextStep: "Widen the range in the contract of app16 to accept 17.0.0", NextAction: editContract(),

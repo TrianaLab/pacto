@@ -51,7 +51,8 @@ export const DELIVERY: Story = {
       id: 'see', act: 'see', pace: 'hold', action: 'Open the change waiting at prod.', detected: 'decision opened',
       narration: 'Delivery shows what is moving to production and what waits for you. payments-service 2.2.0 waits at the gate into prod. Open it.',
       route: () => stay(path() === '/delivery' || onDecision(), '#/delivery'),
-      target: () => (decision ? q<HTMLElement>(`#app a[href="${decision}"]`) : null),
+      // the to do rail shows three decisions and folds the rest: Show more first when this one is folded
+      target: () => (decision ? q<HTMLElement>(`#app a[href="${decision}"]`) ?? q<HTMLElement>('#todo-rail button.mq-more[aria-expanded="false"]') : null),
       done: onDecision,
       result: verdict,
       async skip() { location.hash = decision; await until(onDecision); },

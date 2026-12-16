@@ -9,7 +9,7 @@ name: Layout matrix (full)
 # It runs every night on main, on demand, and on the changesets Version PR, where
 # ci.yml calls it (job layout-full, which runs only when the changes job's
 # version_pr output is true: on the Version PR and on its merge-queue run). Merging the Version PR is what cuts a release, so
-# no release ships without a green full pass. A failure is a failed job.
+# no release ships without a green full matrix. A failure is a failed job.
 #
 # The suite's jobs split over the shards (JOB_SHARD in e2e-functional/run.sh); if shards
 # near their timeout, add shards.

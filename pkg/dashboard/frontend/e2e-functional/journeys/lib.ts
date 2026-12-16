@@ -105,6 +105,8 @@ export async function suggest(page: Page, input: Locator, prefix: string): Promi
   await input.fill(''); await input.pressSequentially(prefix, { delay: 40 }); await page.waitForTimeout(400);
   const ids = ((await input.getAttribute('aria-controls')) || '').split(/\s+/).filter(Boolean);
   const opts = ids.length ? page.locator(ids.map((i) => `#${i} [role=option]`).join(', ')) : page.locator('[role=listbox]:visible [role=option]');
+  // the suggestions read the fleet first: on a slow runner they arrive after the pause, so they are waited for, never forever
+  await opts.first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
   return (await opts.allTextContents()).map((s) => s.trim()).filter(Boolean);
 }
 

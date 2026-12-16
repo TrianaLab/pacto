@@ -94,7 +94,7 @@ func TestLifecycleAttentionDeprecatedWarning(t *testing.T) {
 		t.Fatalf("no item for pinned: %+v", items)
 	}
 	want := AttentionItem{
-		Entity: it.Entity, Service: "pinned", Label: "pinned uses pg", Severity: severityWarning,
+		Entity: it.Entity, Service: "pinned", Owner: it.Owner, Label: "pinned uses pg", Severity: severityWarning,
 		Code: "DEPENDENCY_SERVICE_DEPRECATED", Category: categoryLifecycle, Summary: "Uses a deprecated provider",
 		Reason:   "pg@16.1.0 is deprecated since 2026-01-01; replaced by oci://ghcr.io/acme/pg:17.0.0",
 		NextStep: "Move pinned to oci://ghcr.io/acme/pg:17.0.0",

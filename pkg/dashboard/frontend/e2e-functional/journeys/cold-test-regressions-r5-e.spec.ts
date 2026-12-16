@@ -215,11 +215,11 @@ test.describe('cold test round 5, lane F', () => {
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     const ver = (await view(page).locator('[data-cf-result]').innerText()).match(/payments-webhooks (\d+\.\d+\.\d+)/)![1];
     // r4 C1: the change just published leads To decide; the older one waiting for the same service says a newer replaced it
-    await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#dl-decide .nu-t').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} → test`);
-    const more = view(page).locator('#dl-decide').getByRole('button', { name: /^Show \d+ more$/ });
+    await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
+    const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show \d+ more$/ });
     if (await more.count()) await more.click(); // the replaced one comes last
-    await expect(view(page).locator('#dl-decide .nu-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, a newer version`);
-    await view(page).locator('#dl-decide .nu-t').first().click();
+    await expect(view(page).locator('#todo-rail .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, a newer version`);
+    await view(page).locator('#todo-rail .mq-main').first().click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
     // r4 C2: a step still ahead is pending, never a green check, in plain words
     const fig = view(page).locator('figure.fig2').filter({ hasText: 'Where is it now?' });

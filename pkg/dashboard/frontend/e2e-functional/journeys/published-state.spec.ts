@@ -111,7 +111,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-st-decide]').click();
     await expect(view(page), 'the decision says why it waits').toContainText('a person approves every change', { timeout: 15_000 });
     await go(page, '#/delivery');
-    const row = view(page).locator('#dl-decide .nu-i', { hasText: `${S} ${to} → prod` });
+    const row = view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` });
     await expect(row, 'To decide lists it').toBeVisible({ timeout: 15_000 });
     await row.locator('[data-act^="approve:"]').click();
     await dialog(page).locator('.btn.primary').click();
@@ -124,7 +124,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await settled(page);
     await expect(view(page).locator('[data-rung="prod"]'), 'prod runs it after the reload').toContainText(`v${to}`, { timeout: 60_000 });
     await go(page, '#/delivery');
-    await expect(view(page).locator('#dl-decide .nu-i', { hasText: `${S} ${to} → prod` }), 'nothing waits for a decision already made').toHaveCount(0);
+    await expect(view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` }), 'nothing waits for a decision already made').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: a service created from a golden path is found by search as soon as it is published, marked not delivered yet, in its team\'s domain', async ({ page }) => {

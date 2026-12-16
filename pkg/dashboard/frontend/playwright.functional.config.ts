@@ -14,8 +14,9 @@ const LOGIN = LIVE && !!process.env.PW_LOGIN;
 
 export default defineConfig({
   testDir: './e2e-functional/journeys',
-  // every open() boots the demo's engine again: a journey of five or six pages took past 90 s on a slow runner
-  timeout: process.env.CI ? 180_000 : 90_000,
+  // every open() boots the demo's engine again, a full boot that runs past 25 s on a busy hosted runner: a journey of
+  // five or six pages took past 90 s on a slow runner
+  timeout: process.env.CI ? 180_000 : 150_000,
   expect: { timeout: 20_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

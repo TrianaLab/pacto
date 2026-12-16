@@ -275,7 +275,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), caller = svc(c, 'caller'), b = svc(c, 'b'), ext = svc(c, 'stripe', { start: { k: 'external', identity: 'stripe' } });
     const db = offering(c, 'db', 'postgresql'), bk = offering(c, 'nightly', 'backup'), lone = offering(c, 'tls', 'certificate');
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, caller.id, a.id, PAIRS)); edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, bk.id, db.id, PAIRS));
-    expect([modelOf(a, OFFS), modelOf(ext, OFFS), modelOf(db, OFFS), modelOf(lone, OFFS)]).toEqual(['service', 'external', 'offering-database', 'offering']);
+    expect([modelOf(a, OFFS), modelOf(ext, OFFS), modelOf(db, OFFS), modelOf(lone, OFFS)]).toEqual(['service', 'external', 'offering-database', 'offering-certificate']);
     const at = scopeLayout(c, a.id);
     // on the isometric view a level row keeps x + y, and x - y runs left to right
     const up = (id: string) => at[id].x + at[id].y, right = (id: string) => at[id].x - at[id].y;

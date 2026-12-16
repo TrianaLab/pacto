@@ -37,5 +37,5 @@
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
   <p class="more"><a {href}>Open in Audit log</a></p><Cli s={cmd} mcp={`pacto_fleet_audit {object: "${ref}"${env ? `, env: "${env}"` : ''}}`} />
 {/snippet}
-{#if fold}<section class="aud-mini aud-fold" aria-label="Audit log" data-aud-ref={ref} data-aud-cmd={cmd}><Fold title="Audit log" summary={sub}>{@render body()}</Fold></section>
-{:else}<section class="sec aud-mini" aria-labelledby={hid} data-aud-ref={ref} data-aud-cmd={cmd}><h2 class="h4" id={hid}>Audit log <span class="more">{sub}</span></h2>{@render body()}</section>{/if}
+{#if fold}<section class="aud-mini aud-fold" aria-label="Audit log" aria-busy={page === undefined} data-aud-ref={ref} data-aud-cmd={cmd}><Fold title="Audit log" summary={sub}>{@render body()}</Fold></section>
+{:else}<section class="sec aud-mini" aria-labelledby={hid} aria-busy={page === undefined} data-aud-ref={ref} data-aud-cmd={cmd}><h2 class="h4" id={hid}>Audit log <span class="more">{sub}</span></h2>{@render body()}</section>{/if}

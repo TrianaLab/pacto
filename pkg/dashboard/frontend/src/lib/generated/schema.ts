@@ -7222,6 +7222,11 @@ export interface components {
             services?: number;
             /** @enum {string} */
             signature?: "verified" | "unverified" | "unsigned" | "unknown" | "not-checked";
+            /**
+             * @description On a golden path row: the shape of the service it starts. agent when its newest revision exposes tools (an mcp interface), http when it serves an openapi or grpc interface, worker otherwise. Absent when no revision is readable
+             * @enum {string}
+             */
+            skeleton?: "http" | "worker" | "agent";
             /** Format: int64 */
             stale?: number;
             status?: string;
@@ -12354,6 +12359,8 @@ export interface components {
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
             nextStep?: string;
+            /** @description Who owns the item's service, as its service list row names it: a team label, N owners claim it or declared by contacts only; empty when none declares an owner. Set on the page an attention list answers */
+            owner?: string;
             /** @description The provider a dependency item names, by the key the fleet graph uses */
             provider?: components["schemas"]["ProductRef"];
             /** @description The versions of the provider the fleet holds that the range is checked against */
@@ -13507,6 +13514,11 @@ export interface components {
             services?: number;
             /** @enum {string} */
             signature?: "verified" | "unverified" | "unsigned" | "unknown" | "not-checked";
+            /**
+             * @description On a golden path row: the shape of the service it starts. agent when its newest revision exposes tools (an mcp interface), http when it serves an openapi or grpc interface, worker otherwise. Absent when no revision is readable
+             * @enum {string}
+             */
+            skeleton?: "http" | "worker" | "agent";
             /** Format: int64 */
             stale?: number;
             status?: string;

@@ -9,7 +9,7 @@ const text = (page: Page) => view(page).innerText();
 const unfold = (page: Page) => view(page).evaluate((v) => v.querySelectorAll('details').forEach((d) => { d.open = true; }));
 const between = (t: string, a: string, b: string) => { const i = t.indexOf(a); if (i < 0) return ''; const j = t.indexOf(b, i + a.length); return t.slice(i + a.length, j < 0 ? undefined : j); };
 // "svc 1.2.0 → env" moves read from lines of text
-const moves = (t: string) => [...t.matchAll(/^([a-z][\w-]*) (\d+\.\d+\.\d+) → ([\w./-]+)/gm)].map((m) => `${m[1]} ${m[2]} → ${m[3]}`);
+const moves = (t: string) => [...t.matchAll(/^(?:Approve )?([a-z][\w-]*) (\d+\.\d+\.\d+) (?:→|to) ([\w./-]+)/gm)].map((m) => `${m[1]} ${m[2]} → ${m[3]}`);
 const semver = (v: string) => v.split('.').map(Number).reduce((a, n) => a * 1000 + n, 0);
 
 // every History row over at most max pages: who did what to which version, where
@@ -36,7 +36,7 @@ test.describe('UC-FEED', () => {
   // History is the Timeline filtered to promotions (#600 M16 phase 8): its rows read "<who> promoted <svc> <ver> · <env>"
   test('[UC-FEED] edge: a change waiting in To decide is never shown as shipped (delivery-07)', async ({ page }) => {
     await open(page, '#/delivery');
-    const needs = moves(await view(page).locator('#dl-decide').innerText());
+    const needs = moves((await view(page).locator('#todo-rail .mq-t').allInnerTexts()).join('\n'));
     expect(needs.length, 'To decide lists versioned changes').toBeGreaterThan(0);
     const shipped = new Set((await historyRows(page)).filter((r) => r.act === 'promoted').map((r) => r.move));
     expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in History').toEqual([]);
@@ -97,6 +97,7 @@ test.describe('UC-FEED', () => {
 // ---- Contracts ----
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: every version the Audit log names opens its revision (contracts-05)', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per version it names, each a full engine boot that runs past 15 s on a busy hosted runner
     // the publishes name each version as name@version or, in the Timeline's sentences, 'name version': the newest page of every publish, which settings publishes may
     // fill, and the publishes of one service
     const seen: string[] = [];
@@ -117,6 +118,7 @@ test.describe('UC-CONTRACT', () => {
     expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
   });
   test('[UC-CONTRACT] edge: the contract page and the service page agree on what is observed (contracts-31)', async ({ page }) => {
+    test.setTimeout(240_000); // it opens a page per contract and service, each a full engine boot that runs past 15 s on a busy hosted runner
     const obs = (t: string, h: string) => (between(t, h, '\n').match(/· ([^·]*?(?:observed|nothing observed))/)?.[1] ?? '').trim();
     const off: string[] = [];
     for (const s of ['payments-ledger', 'payments-service', 'checkout-web']) {

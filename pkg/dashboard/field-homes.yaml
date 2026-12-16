@@ -356,6 +356,7 @@ api:
     "currentRevision.services": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.signature": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.noReadiness": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "currentRevision.skeleton": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.publishers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.publishersMore": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.stale": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -494,6 +495,7 @@ api:
     "ownerRevision.services": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.signature": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.noReadiness": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "ownerRevision.skeleton": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.publishers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.publishersMore": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.stale": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -639,6 +641,7 @@ api:
     "publishedRevision.businessDomain": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.businessDomainUnknown": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.catalogEntry": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.skeleton": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.consumable": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.unclaimed": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.consumers": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
@@ -767,6 +770,7 @@ api:
     "currentRevision.services": {today: "none", home: {page: revision, section: header}}
     "currentRevision.signature": {today: "none", home: {page: revision, section: header}}
     "currentRevision.noReadiness": {today: "parent: none", home: {page: revision, section: header}}
+    "currentRevision.skeleton": {today: "parent: none", home: {page: revision, section: header}}
     "currentRevision.publishers": {today: "parent: none", home: {page: revision, section: header}}
     "currentRevision.publishersMore": {today: "parent: none", home: {page: revision, section: header}}
     "currentRevision.stale": {today: "none", home: {page: revision, section: header}}
@@ -942,6 +946,7 @@ api:
     "next.services": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.signature": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.noReadiness": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "next.skeleton": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.publishers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.publishersMore": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.stale": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -1022,6 +1027,7 @@ api:
     "previous.services": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.signature": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.noReadiness": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
+    "previous.skeleton": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.publishers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.publishersMore": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.stale": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -1119,6 +1125,7 @@ api:
     "service.services": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.signature": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.noReadiness": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
+    "service.skeleton": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.publishers": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.publishersMore": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.stale": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1306,6 +1313,7 @@ api:
     "revision.services": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.signature": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.noReadiness": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "revision.skeleton": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.publishers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.publishersMore": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.stale": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1366,6 +1374,7 @@ api:
     "service.services": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.signature": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.noReadiness": {today: "parent: TargetEntity", home: {page: target, section: header}}
+    "service.skeleton": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.publishers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.publishersMore": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.stale": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1714,6 +1723,7 @@ api:
     "caller.services": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.signature": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.noReadiness": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "caller.skeleton": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.publishers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.publishersMore": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.stale": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1776,6 +1786,7 @@ api:
     "entity.services": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.signature": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.noReadiness": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "entity.skeleton": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.publishers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.publishersMore": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.stale": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1796,6 +1807,7 @@ api:
     "nextStep": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "reason": {today: "OwnerEntity / Needs attention", home: {page: my-work, section: attention}}
     "service": {today: "FleetMapRail", home: {page: my-work, section: attention}}
+    "owner": {today: "Problems (Message owner)", home: {page: my-work, section: attention}}
     "severity": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "source": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}
@@ -1852,6 +1864,7 @@ api:
     "provider.services": {today: "none", home: {page: my-work, section: attention}}
     "provider.signature": {today: "none", home: {page: my-work, section: attention}}
     "provider.noReadiness": {today: "none", home: {page: my-work, section: attention}}
+    "provider.skeleton": {today: "none", home: {page: my-work, section: attention}}
     "provider.publishers": {today: "none", home: {page: my-work, section: attention}}
     "provider.publishersMore": {today: "none", home: {page: my-work, section: attention}}
     "provider.stale": {today: "none", home: {page: my-work, section: attention}}
@@ -2319,6 +2332,7 @@ api:
     "owner.services": {today: "none", home: {page: owner, section: team}}
     "owner.signature": {today: "none", home: {page: owner, section: team}}
     "owner.noReadiness": {today: "parent: none", home: {page: owner, section: team}}
+    "owner.skeleton": {today: "parent: none", home: {page: owner, section: team}}
     "owner.publishers": {today: "parent: none", home: {page: owner, section: team}}
     "owner.publishersMore": {today: "parent: none", home: {page: owner, section: team}}
     "owner.stale": {today: "none", home: {page: owner, section: team}}

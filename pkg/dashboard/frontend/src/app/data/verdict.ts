@@ -51,7 +51,7 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
   const [dim, name] = dimOf(it);
   return {
     pk: itemPk(it), svc, dim, name, tri: findingTri(it), text: it.summary || it.label || name,
-    owner: it.entity?.owner || o.ownerOf?.(svc) || '',
+    owner: it.owner || it.entity?.owner || o.ownerOf?.(svc) || '',
     // a finding can name its service by repository (registry/story/orders): the wait names it by service name
     waits: o.waits?.find((w) => (w.svc === svc || svc.endsWith('/' + w.svc)) && w.dim === dim) ?? null,
   };

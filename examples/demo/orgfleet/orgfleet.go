@@ -14,6 +14,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -191,7 +192,7 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 		pv = "2.6"
 	}
 	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: The %s service of the %s domain\n",
-		pv, s.Name, version, s.Domain, strings.TrimSuffix(strings.ReplaceAll(s.Name, "-", " "), " service"), s.Domain)
+		pv, s.Name, version, s.Domain, s.words(version), s.Domain)
 	if s.Team != "" {
 		fmt.Fprintf(&b, "  owner:\n    team: %s\n", s.Team)
 	}
@@ -216,6 +217,18 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n  acme.io/tier: tier-1\n  acme.io/observability: https://grafana.acme.com/d/" + s.Name + "\n")
 	}
 	return s.parse(version, []byte(b.String()))
+}
+
+// words is s's name as its summary says it. A published version keeps the
+// words it was published with (chargebacks-service reads "chargebacks
+// service service" there: published bundles are immutable); a new version
+// drops the "-service" suffix the summary already says.
+func (s Service) words(version string) string {
+	name := s.Name
+	if !slices.Contains(s.Versions(), version) {
+		name = strings.TrimSuffix(name, "-service")
+	}
+	return strings.ReplaceAll(name, "-", " ")
 }
 
 // writeDependencies writes the dependencies s declares at version.

@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { type Page } from '@playwright/test';
-import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act, publishes, signInAgain } from './lib';
+import { test, expect, open, settled, view, title, api, known, draws, pages, unknownEntity, act, publishes, signInAgain, menuItem } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -149,6 +149,15 @@ test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
     await open(page, '#/build/registry', { as: 'pat' });
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dialog(page)).toBeVisible({ timeout: 3000 });
+  });
+  // a reader without the right sees no removal: the header's Ask for this change menu holds Ask to remove; the registry's
+  // flow draws every offering its catalogs hold, bucket included
+  test('[UC-SHARE-CATALOG] edge: a reader without the right asks to remove an imported catalog', async ({ page }) => {
+    await open(page, '#/build/registry');
+    await expect(view(page).locator('.regflow a', { hasText: /^Offering bucket/ }).first(), 'the registry draws each offering it holds').toBeVisible({ timeout: 3000 });
+    await view(page).locator('summary', { hasText: 'Ask for this change' }).filter({ visible: true }).first().click();
+    await expect(menuItem(page, /^Ask to remove imported catalog /), 'a reader without the right asks to remove').toBeVisible({ timeout: 3000 });
+    await expect(menuItem(page, /^Remove imported catalog/), 'no removal for a reader without the right').toHaveCount(0);
   });
 });
 
@@ -428,9 +437,10 @@ test.describe('M16 phase 11', () => {
   });
   test('[UC-OWNERS] edge: the team page counts the to do Home counts for the team, and each grouping has at most one unknown bucket', async ({ page }) => {
     await open(page, '#/teams/payments');
-    const todo = view(page).locator('#o-todo b');
+    // the team page's to do rail sums what Home sums with the team shown, in the same words
+    const todo = view(page).locator('#todo-rail #mq-sum');
     await expect(todo).toBeVisible({ timeout: 20_000 });
-    const n = num(await todo.textContent());
+    const n = num((await todo.textContent())!.split('=').pop()!);
     await open(page, '#/?show=payments');
     await expect(view(page).locator('#mq-sum')).toContainText(`= ${n} for`);
     await open(page, '#/teams/payments');
