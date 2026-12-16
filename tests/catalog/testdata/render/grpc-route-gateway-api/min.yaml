@@ -10,6 +10,9 @@ spec:
             - apiVersion: gateway.networking.k8s.io/v1
               kind: GRPCRoute
               name: fixture
+            - apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              name: fixture
 status:
     conditions:
         - lastTransitionTime: "2024-01-01T00:00:00Z"
@@ -25,11 +28,43 @@ status:
           status: "True"
           type: Synced
         - lastTransitionTime: "2024-01-01T00:00:00Z"
-          message: 'Unready resources: route'
+          message: 'Unready resources: gateway, route'
           reason: Creating
           status: "False"
           type: Ready
-    url: http://rpc.conformance.test
+    url: https://rpc.conformance.test
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: gateway
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: GRPCRoute
+          name: fixture
+          uid: 7d3529e9-3212-5d5a-9e30-d2821c68cc73
+spec:
+    gatewayClassName: pacto-internal
+    listeners:
+        - allowedRoutes:
+            namespaces:
+                from: Same
+          hostname: rpc.conformance.test
+          name: https
+          port: 443
+          protocol: HTTPS
+          tls:
+            certificateRefs:
+                - name: a-tls
+            mode: Terminate
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GRPCRoute
@@ -53,9 +88,8 @@ spec:
     hostnames:
         - rpc.conformance.test
     parentRefs:
-        - name: shared-a
-          namespace: fixture
+        - name: fixture
     rules:
         - backendRefs:
-            - name: fixture
+            - name: backend-a
               port: 1
