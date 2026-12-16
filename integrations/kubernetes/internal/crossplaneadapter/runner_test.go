@@ -187,8 +187,21 @@ func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfa
 		}
 		return true, out, dyn.Tracker().Update(xrGVR, out, pa.GetNamespace())
 	})
+	// Crossplane reads a paused XR paused.
+	dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u, err := dyn.Tracker().Get(xrGVR, a.GetNamespace(), a.(k8stesting.GetAction).GetName())
+		if err != nil || u.(*unstructured.Unstructured).GetAnnotations()[annotationPaused] != "true" || pausedUnread {
+			return false, nil, nil
+		}
+		o := u.(*unstructured.Unstructured).DeepCopy()
+		_ = unstructured.SetNestedSlice(o.Object, []any{map[string]any{"type": "Synced", "status": "False", "reason": "ReconcilePaused"}}, "status", "conditions")
+		return true, o, nil
+	})
 	return dyn
 }
+
+// pausedUnread makes the fake Crossplane never read a paused XR paused.
+var pausedUnread bool
 
 // xrFieldManager is the API server's field manager of the PostgreSQLInstance
 // kind, schemaless as for a CRD that preserves unknown fields.
@@ -783,6 +796,41 @@ func TestRunnerReportsADeleteAboutTheObjectsRevision(t *testing.T) {
 	defer e.mu.Unlock()
 	if len(e.got) != 2 || e.got[1].EvidenceSet.ContractRef != "oci://"+consumerRef {
 		t.Fatalf("reports %+v", e.got)
+	}
+}
+
+// An Orphan delete pauses the XR, deletes it only once Crossplane reads it
+// paused, and resumes it after: a compose in flight would otherwise put back
+// the controller references the garbage collector strips, and the collector
+// then deletes what the delete keeps once the XR is gone.
+func TestRunnerOrphanDeletePausesFirst(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	var did []string
+	e.dyn.PrependReactor("*", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		switch a := a.(type) {
+		case k8stesting.PatchActionImpl:
+			if a.GetPatchType() == types.MergePatchType {
+				did = append(did, "patch "+string(a.GetPatch()))
+			}
+		case k8stesting.DeleteActionImpl:
+			did = append(did, "delete "+string(*a.DeleteOptions.PropagationPolicy))
+		}
+		return false, nil, nil
+	})
+	pausedUnread = true
+	e.push(e.key, intent(2, delivery.ProvisionDelete, nil))
+	if err := e.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "was not paused") {
+		t.Fatalf("tick %v", err)
+	}
+	if e.object() == nil || len(did) != 1 || !strings.Contains(did[0], `"crossplane.io/paused":"true"`) {
+		t.Fatalf("deleted before Crossplane read it paused: %v", did)
+	}
+	pausedUnread = false
+	e.tick()
+	if e.object() != nil || len(did) != 4 || did[2] != "delete Orphan" || !strings.Contains(did[3], `"crossplane.io/paused":null`) {
+		t.Fatalf("actions %v", did)
 	}
 }
 

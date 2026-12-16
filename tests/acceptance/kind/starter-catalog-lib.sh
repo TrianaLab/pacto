@@ -537,8 +537,9 @@ sc_retired() {
     [ -z "$rest" ]
   }
   eventually 100 gone || sc_fail "retiring $svc in $env left what its result does not list as kept: ${rest:-a composite} (kept: $(tr '\n' ' ' <<<"$kept"))"
-  # The garbage collector strips the deleted composite's ownerReferences
-  # from what it orphans after the composite is gone, not with it.
+  # The adapter pauses the composite before its Orphan delete, so no compose
+  # puts back the ownerReferences the garbage collector strips; the strip
+  # itself still lands a moment after the delete.
   local x owned
   # shellcheck disable=SC2329  # eventually runs it
   unowned() {
