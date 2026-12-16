@@ -366,6 +366,13 @@ describe('labels at a minimum size (cold test 3, M12)', () => {
     const labels = big.occ.filter((o) => !o.id);
     for (const a of labels) for (const b of big.occ) if (a !== b && sat(a.q, b.q)) throw new Error('a label overlaps');
   });
+  it('cold test 5 C15: an edit mode drawing (keep) draws every name, moved off what it would touch', () => {
+    const crowd = (): Scene => ({ label: 't', plats: [], edges: [], keep: true, nodes: [0, 1, 2, 3].map((i) => ({ kind: 'service', name: `svc-${i}`, state: 'ok' as const, x: i * 0.6, y: 0 })) });
+    const L = scene(crowd());
+    expect(L.nodes.filter((n) => !n.plate || n.plate.cls.includes('hide')), 'every name drawn').toEqual([]);
+    expect(scene({ ...crowd(), keep: false }).nodes.some((n) => n.plate?.cls.includes('hide')), 'elsewhere a crowded name waits for hover').toBe(true);
+    expect(L.cut.match(/M/g)!.length, 'the hit areas\' clip holds a hole for each model and its ring').toBe(1 + 2 * 4);
+  });
 });
 
 describe('platform names and the platforms in front', () => {
