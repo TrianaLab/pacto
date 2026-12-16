@@ -714,7 +714,7 @@ export const connectWarn = (to: { name: string; envs: readonly string[] }, svc: 
 // once a person can ask for the gateway in more environments from the dashboard.
 export function routeApartCheck(route: string, gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) {
   if (!apartOf(gw, svc)) return null;
-  return { code: 'RouteServesNoEnvironment', block: false, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
+  return { code: 'RouteServesNoEnvironment', block: true, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
 }
 export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }): string {
   const who = gw.owner ? `${gw.name} belongs to ${gw.owner}, who do not need to accept the route` : `${gw.name} has no owner Pacto can read; nobody needs to accept the route`;

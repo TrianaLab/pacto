@@ -14,7 +14,8 @@ import (
 )
 
 // The rooms Build > Canvas draws (#452 Lane M): team bookings' stack runs
-// in dev and, all but its two newest services, in staging. With ?scale=room:n
+// in dev and, all but its two newest services, in staging; its shared
+// gateway also runs in test and prod, where the organization's services run. With ?scale=room:n
 // qa runs it beside n deployed services of the organization (all
 // 56 at n=56), the room where a person focuses one service among many; it
 // stays behind ?scale because the Delivery read pages 25 services, and 66
@@ -72,7 +73,8 @@ func stackEnvironments() []stackRoom {
 	for _, s := range bookingsStack {
 		names = append(names, s.name)
 	}
-	rooms := []stackRoom{{"dev", names}, {"staging", names[:len(names)-2]}}
+	// the shared gateway also runs where the organization's services do, so a route through it answers there
+	rooms := []stackRoom{{"dev", names}, {"staging", names[:len(names)-2]}, {"test", names[:1]}, {"prod", names[:1]}}
 	if scale["room"] == 0 {
 		return rooms
 	}

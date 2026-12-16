@@ -80,6 +80,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
+    // cold test 4: the live check that planned the draft before the publish never refuses what the publish just made
+    await page.waitForTimeout(1500);
+    await expect(view(page).locator('.cb-side'), 'no refusal of the published database').not.toContainText('ArgumentInvalid');
     expect(c.n(), 'in at most 4 clicks').toBeLessThanOrEqual(4);
     await view(page).locator('[data-cb-done]').click();
     await expect(view(page).locator('.cb-root'), 'Done leaves editing').toHaveCount(0);
@@ -239,6 +242,23 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(await geometry(page), 'a clean drawing after Tidy up').toEqual([]);
   });
 
+  test('[UC-SERVICE-BUILD] happy: cold test 4 B5 a block dragged by its body onto the service connects them and goes back; the service stays under the pointer', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'redis');
+    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    await view(page).getByRole('button', { name: 'Remove connection' }).click();
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
+    const r0 = (await named(page, 'redis').locator('use').boundingBox())!;
+    await page.mouse.move(r0.x + r0.width / 2, r0.y + r0.height / 2); await page.mouse.down();
+    // aim at the service where it is drawn at each step, as a person does: it must not move out of the way
+    for (let i = 0; i < 4; i++) { const s = (await named(page, SVC).locator('use').boundingBox())!; await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2, { steps: 5 }); }
+    await page.mouse.up();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} uses redis`);
+    await view(page).locator('.cb-side').getByText('Your changes').click();
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`), 'connected by the drop').toHaveCount(1);
+    expect(await geometry(page), 'the dropped block went back off the service: a clean drawing').toEqual([]);
+  });
+
   test('[UC-SERVICE-BUILD] happy: Preview runs the change in a temporary environment, Extend keeps it longer, then discard', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'postgresql');
@@ -374,7 +394,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(dlg, 'nobody uses it, so the retire plans with no refusal').toContainText('Nothing uses it.', { timeout: 15_000 });
     await expect(dlg.locator('[role=alert]'), 'no VersionInUse for a consumer that does not exist').toHaveCount(0);
     await publishes(page, dlg.locator('[data-act-del]:enabled'));
-    await expect(dlg.locator('[role=status]').last()).toContainText(`${NAME} 0.1.0`, { timeout: 15_000 });
+    // cold test 4 B4: its only version, so the menu item is Remove service and its dialog says the service goes
+    await expect(dlg.locator('h2')).toContainText('Remove service');
+    await expect(dlg.locator('[data-del-note]')).toContainText(`removes the service ${NAME}`);
+    await expect(dlg.locator('[role=status]').last()).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
     await expect(page.locator('#dlg-root .dlg'), 'one dialog: the removal never opens a second confirm').toHaveCount(1);
     await page.keyboard.press('Escape');
     await go(`#/services/${NAME}`);

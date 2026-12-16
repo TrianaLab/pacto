@@ -123,6 +123,13 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     expect(document.querySelector('[data-del-note]')!.textContent).toBe('When 0.1.0 is the only version of trial, retiring it removes the service trial: it leaves the fleet, search and the builder. The Audit log keeps its records.');
   });
 
+  it('the only published version reads Remove service and says the service goes (cold test 4, B4)', () => {
+    const [r] = svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1);
+    expect([r.key, r.label, r.change]).toEqual(['retire:trial@0.1.0', 'Remove service', { kind: 'service', name: 'trial', action: 'retire', version: '0.1.0' }]);
+    expect(r.note).toBe('0.1.0 is the only version of trial, so this retires it and removes the service trial: it leaves the fleet, search and the builder. The Audit log keeps its records.');
+    expect(svcDelItems('trial', '0.2.0', 0, [], '2026-12-16', 2)[0].label).toBe('Retire version 0.2.0');
+  });
+
   it('a person on the owner team removes, and an agent reads that agents propose', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     expect((await show(offeringDelItems('postgresql', '1.0.0', []))).querySelector('[data-del]')).not.toBeNull();

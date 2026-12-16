@@ -218,7 +218,8 @@
     const made = flow.plans.filter((p) => p.c.kind === 'service' && p.c.start).map((p) => p.c.name);
     // the edges of the created services published too, unless what ran right after was refused
     const claimed = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => node(c, e.to)?.offering ?? '').filter(Boolean);
-    untrack(() => { markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } saveCanvas($state.snapshot(c) as Canvas); published = publishedWords(flow.steps?.steps ?? [], claimed); say(published.text); });
+    // the live check planned the draft before it was published: planned again now it would refuse what is already there
+    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } saveCanvas($state.snapshot(c) as Canvas); published = publishedWords(flow.steps?.steps ?? [], claimed); say(published.text); });
   });
   // what a publish says: each service and the version it published, whether a running preview keeps running, and a
   // link that follows each offering it asked for to Ready
@@ -312,14 +313,16 @@
   // where a person moved models, per person and environment (view state only: what publishes never reads it)
   const who = $derived(actor().name || 'me');
   let pos = $state<Record<string, Pt>>({});
+  let dragging = $state(''); // the block a pointer is moving, until it is dropped
   $effect.pre(() => { const w = who, e = env; untrack(() => { pos = loadPos(w, e); }); });
   // every model's cell: where it was put, else Tidy up's place for it
   const tidyAt = $derived(scopeLayout(c, me?.id ?? ''));
   const laid = $derived.by(() => {
     const at = new Map<string, Pt>();
-    const put = c.nodes.filter((n) => pos[n.id]).map((n) => pos[n.id]);
+    // the block being dragged makes no other block move out of its way, so a drop onto a block lands on it (cold test 4, B5)
+    const put = c.nodes.filter((n) => pos[n.id] && n.id !== dragging).map((n) => pos[n.id]);
     // a block Tidy up places never stands on one a person put there (cold test 3 C11)
-    for (const n of c.nodes) { const t = tidyAt[n.id] ?? { x: 0, y: 0 }; at.set(n.id, pos[n.id] ?? (put.some((p) => Math.abs(p.x - t.x) < 3 && Math.abs(p.y - t.y) < 3) ? freeCell(t, [...put, ...at.values()]) : t)); }
+    for (const n of c.nodes) { const t = tidyAt[n.id] ?? { x: 0, y: 0 }; at.set(n.id, pos[n.id] ?? (put.some((p) => Math.abs(p.x - t.x) < 3 && Math.abs(p.y - t.y) < 3) ? freeCell(t, [...put, ...[...at].filter(([id]) => id !== dragging).map(([, q]) => q)]) : t)); }
     return at;
   });
   // a route around every other model, off their name plates and the routes drawn before it where it can (cold test 3 M14)
@@ -426,6 +429,7 @@
   // moving a model: whole cells, never onto another model; arrows nudge it a cell (Shift: three)
   const others = (id: string) => [...laid.entries()].filter(([k]) => k !== id).map(([, p]) => p);
   function moveTo(id: string, x: number, y: number, done: boolean) {
+    dragging = done ? '' : id;
     const p = done ? freeCell({ x, y }, others(id)) : { x, y };
     pos = { ...pos, [id]: p }; if (done) savePos(who, env, $state.snapshot(pos));
   }

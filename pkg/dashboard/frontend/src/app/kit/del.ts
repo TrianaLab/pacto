@@ -39,11 +39,14 @@ export const removal = (kind: string, name: string, verb: string, version = ''):
 // delItems for a service page and its contract: retire the current version, deprecate the service (its next
 // version sets service.lifecycle.deprecated), remove each offering request (its next version drops the dependency).
 // Pacto cannot tell which offering is stateful, so a request's impact names the default deletionPolicy Orphan.
-export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10)): DelItem[] {
+// revisions: how many versions are published; with one, its retire is Remove service and says what goes (cold test 4, B4)
+export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10), revisions = 0): DelItem[] {
   const it: DelItem[] = [];
   // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
   // version), never a count of every consumer
-  if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `When ${version} is the only version of ${name}, retiring it removes the service ${name}: it leaves the fleet, search and the builder. The Audit log keeps its records.` });
+  const gone = `it leaves the fleet, search and the builder. The Audit log keeps its records.`;
+  if (version && revisions === 1) it.push({ key: `retire:${name}@${version}`, label: `${VERB.remove} service`, verb: VERB.remove, kind: 'service', name, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `${version} is the only version of ${name}, so this retires it and removes the service ${name}: ${gone}` });
+  else if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `When ${version} is the only version of ${name}, retiring it removes the service ${name}: ${gone}` });
   it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
   // two requests of one offering (a configuration and a dependency on postgresql) are two items, keyed apart by the request
   // the same request listed twice is one item

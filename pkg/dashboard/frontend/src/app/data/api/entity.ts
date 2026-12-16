@@ -209,7 +209,8 @@ export type ServiceModel = {
   // a golden path's template: its page offers Use this template, which starts a service from it in the builder
   // version and revKey: the newest published revision every section is built from (pageRevision); undelivered: that
   // version when it is newer than every version a target runs ('' when something runs it)
-  template?: boolean; domain: string; version: string; revKey?: string; undelivered?: string; summary: string;
+  // revisions: how many versions of it are published (a retire of the only one removes the service)
+  template?: boolean; domain: string; version: string; revKey?: string; undelivered?: string; summary: string; revisions?: number;
   // a gateway service: the routes other services send through it (fleet routesBehind), each said under Is called by
   routedBy?: { service: string; route: string }[];
   // the contact routes the service declares (Edit owner starts from them); truncated when Pacto lists only some
@@ -319,7 +320,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   return {
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
     kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
-    domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key,
+    domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key, revisions: s.revisions?.total,
     routedBy: (s.routesBehind ?? []).map((r) => ({ service: r.service, route: r.route })),
     undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.key !== s.currentRevision.key ? s.publishedRevision.version ?? '' : '',
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),

@@ -146,7 +146,7 @@
   // Try in a temporary environment sits beside Change; once a preview of it runs, the button is that preview's status (C10)
   const pv0 = $derived(pvs[0]);
   const tryHref = $derived(withQ(`#/services/${enc}`, pv0 ? { edit: '1', preview: pv0.environment } : { edit: '1', try: '1' }));
-  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider }))));
+  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider })), undefined, m.revisions));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
