@@ -501,15 +501,11 @@ A preview runs the planned services, with the offerings they use, in a
 temporary environment. pacto block preview starts it at once; an agent's
 preview, extend and discard is a draft, and it starts when the person
 accepts it. A plan with needsPerson codes refuses a preview. It is ready
-when pacto_fleet_get environment preview-&lt;id&gt; reads every box ready;
-pacto_fleet_get is served only by a server started with the fleet (pacto mcp
---fleet), so on a server without it ask the person to check the temporary
-environment in the dashboard. A preview's revision never moves the head, so
-publish the same intent digest (the preview answer's intent_digest), then
-discard the preview or let its ttl end it; a discard before the expiry waits
-for a person to approve the retire in the dashboard's to-do list (pacto
-delivery approve on the CLI), and then call pacto_block_plan again. The
-CLI's pacto block preview runs for a person only: an agent previews with
+when pacto_fleet_get (pacto mcp --fleet only; else ask the person) reads
+every box of environment preview-&lt;id&gt; ready. A preview's revision never
+moves the head, so publish its intent_digest, then discard the preview or
+let its ttl end it; a discard before the expiry waits for a person (pacto
+delivery approve). pacto block preview is for people; an agent uses
 pacto_block_publish preview. The default environment offering is vcluster:
 its values take class (vcluster-small or vcluster-standard, with no default)
 and kubernetesVersion (default 1.36), such as {class: vcluster-small}; it
@@ -714,15 +710,11 @@ A preview runs the planned services, with the offerings they use, in a
 temporary environment. pacto block preview starts it at once; an agent's
 preview, extend and discard is a draft, and it starts when the person
 accepts it. A plan with needsPerson codes refuses a preview. It is ready
-when pacto_fleet_get environment preview-&lt;id&gt; reads every box ready;
-pacto_fleet_get is served only by a server started with the fleet (pacto mcp
---fleet), so on a server without it ask the person to check the temporary
-environment in the dashboard. A preview's revision never moves the head, so
-publish the same intent digest (the preview answer's intent_digest), then
-discard the preview or let its ttl end it; a discard before the expiry waits
-for a person to approve the retire in the dashboard's to-do list (pacto
-delivery approve on the CLI), and then call pacto_block_plan again. The
-CLI's pacto block preview runs for a person only: an agent previews with
+when pacto_fleet_get (pacto mcp --fleet only; else ask the person) reads
+every box of environment preview-&lt;id&gt; ready. A preview's revision never
+moves the head, so publish its intent_digest, then discard the preview or
+let its ttl end it; a discard before the expiry waits for a person (pacto
+delivery approve). pacto block preview is for people; an agent uses
 pacto_block_publish preview. The default environment offering is vcluster:
 its values take class (vcluster-small or vcluster-standard, with no default)
 and kubernetesVersion (default 1.36), such as {class: vcluster-small}; it
