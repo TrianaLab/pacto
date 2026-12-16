@@ -219,7 +219,7 @@ func serviceRefUses(snap *fleet.FleetSnapshot, provider fleet.ServiceKey) ([]blo
 			continue
 		}
 		serves, _, _ := fleet.UsedName(snap, rel)
-		env, cluster := consumerPlace(snap, rec, rel.Cluster)
+		env, cluster := fleet.ConsumerPlace(snap, rec, rel.Cluster)
 		out = append(out, block.Use{Service: rec.Name, Environment: env, Cluster: cluster, Serves: serves, Via: rel.Via, Place: usePlace(rec, env, cluster, rel.Via)})
 	}
 	slices.SortFunc(out, func(a, b block.Use) int {
@@ -262,18 +262,6 @@ func revConfigurations(rev *fleet.ContractRevision) []contract.Configuration {
 		return nil
 	}
 	return rev.Contract.Configurations
-}
-
-// consumerPlace is the environment and cluster of rec's target whose
-// cluster is uid (any of its targets when uid is ""): the cluster's name,
-// else uid. Both "" when no target matches.
-func consumerPlace(snap *fleet.FleetSnapshot, rec *fleet.ServiceRecord, uid string) (env, cluster string) {
-	for _, tk := range slices.Sorted(slices.Values(rec.Targets)) {
-		if t := snap.Targets[tk]; t != nil && (uid == "" || t.Cluster == uid) {
-			return t.Environment, cmp.Or(t.ClusterName, t.Cluster)
-		}
-	}
-	return "", uid
 }
 
 // setsAnywhere reports whether v holds the string s at any depth.
