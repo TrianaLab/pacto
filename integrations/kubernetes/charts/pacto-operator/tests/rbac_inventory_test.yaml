@@ -6071,7 +6071,7 @@ tests:
           resources: [persistentvolumeclaims]
           verbs: [list]
         - apiGroups: [catalog.pacto.trianalab.io]
-          resources: ['*']
+          resources: [vclusters]
           verbs: [get]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
@@ -8041,7 +8041,7 @@ tests:
           resources: [persistentvolumeclaims]
           verbs: [list]
         - apiGroups: [catalog.pacto.trianalab.io]
-          resources: ['*']
+          resources: [vclusters]
           verbs: [get]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
