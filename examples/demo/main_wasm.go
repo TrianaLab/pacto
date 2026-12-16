@@ -87,15 +87,7 @@ func main() {
 	var audit *demoAuditStore
 	// ?scale= grows the story's collections (source_scale.go).
 	scale = parseScale(js.Global().Get("__pactoScale").String())
-	// The story's boot allocates about 280 MB for a 9 MB live heap, and wasm collects on the one thread the boot runs
-	// on: the collector waits until the build is done (or the heap reaches 128 MiB) and is restored before ready. A
-	// grown fleet keeps the collector: its live heap outgrows the limit.
-	gcPercent, memLimit := debug.SetGCPercent(-1), debug.SetMemoryLimit(-1)
-	if len(scale) == 0 {
-		debug.SetMemoryLimit(128 << 20)
-	} else {
-		debug.SetGCPercent(gcPercent)
-	}
+	restoreGC := holdGC(len(scale) == 0)
 	snap, byRef, err = buildDemoFleet(src, partners)
 	if err != nil {
 		panic(err)
@@ -225,14 +217,29 @@ func main() {
 	}
 	// The garbage of the build is collected before the page is told the engine is ready: wasm runs one thread, so a
 	// collection the first reads set off stalls every answer of the first paint with it (half a second at 3000 services).
-	debug.SetGCPercent(gcPercent)
-	debug.SetMemoryLimit(memLimit)
+	restoreGC()
 	runtime.GC()
 	if cb := js.Global().Get("__pactoOnReady"); cb.Type() == js.TypeFunction {
 		cb.Invoke()
 	}
 
 	select {} // keep the Go runtime alive so __pactoServe stays callable
+}
+
+// holdGC holds the garbage collector for the story's boot and returns what
+// restores it. The story's boot allocates about 280 MB for a 9 MB live heap,
+// and wasm collects on the one thread the boot runs on: the collector waits
+// until the build is done (or the heap reaches 128 MiB). A grown fleet
+// (story false) keeps the collector: its live heap outgrows the limit.
+func holdGC(story bool) (restore func()) {
+	if !story {
+		return func() {}
+	}
+	gcPercent, memLimit := debug.SetGCPercent(-1), debug.SetMemoryLimit(128<<20)
+	return func() {
+		debug.SetGCPercent(gcPercent)
+		debug.SetMemoryLimit(memLimit)
+	}
 }
 
 // demoReadyAfter is how long the platform's adapter takes, in the tab, to
