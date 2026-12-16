@@ -84,6 +84,28 @@ healthy() {
   "${@:1:$#-2}" get "$kind" "$name" -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Healthy" and .status == "True")' >/dev/null
 }
 
+# package_healthy KUBECTL... KIND NAME — one attempt, for infra, at the
+# Crossplane package KIND/NAME reading Healthy. Crossplane core fetches the
+# package from its public registry (xpkg.crossplane.io), the one step here
+# outside the cluster. Core fetches every package over one pooled transport,
+# each reconcile within a minute; once a pooled connection goes dead, every
+# later fetch times out on it (UnpackPackage: Get "https://xpkg.crossplane.io/v2/":
+# context deadline exceeded) and core never recovers on its own: three CI runs
+# on 2026-12-15 and 16 sat ten minutes on it, right after core fetched the
+# Functions over the same registry. So a fetch error restarts core, which
+# dials afresh, and the attempt fails for infra to retry; a package unhealthy
+# for any other reason fails as a check.
+package_healthy() {
+  local kc=("${@:1:$#-2}") name="${*: -1}"
+  eventually 80 healthy "$@" && return 0
+  "${kc[@]}" get events -A --field-selector "involvedObject.name=$name,reason=UnpackPackage" -o name 2>/dev/null | grep -q . \
+    || fail "$name never read Healthy: $("${kc[@]}" get "${*: -2:1}" "$name" -o jsonpath='{.status}' 2>&1)"
+  "${kc[@]}" delete events -A --field-selector "involvedObject.name=$name,reason=UnpackPackage" >/dev/null 2>&1
+  "${kc[@]}" -n "$NS" rollout restart deploy/crossplane >/dev/null
+  "${kc[@]}" -n "$NS" rollout status deploy/crossplane --timeout=180s >/dev/null
+  return 1
+}
+
 # installed_by_pacto JSON NAME — the object JSON carries Pacto's labels for
 # the producer NAME and a managedFields entry of the installer.
 installed_by_pacto() {
