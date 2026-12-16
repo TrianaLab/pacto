@@ -44,7 +44,8 @@ const (
 // newest verified report (delivery.NewestEnvironmentReport), when it reads
 // Ready and names its cluster. A vcluster environment names the vcluster's
 // own API server, a cluster environment its member cluster: one rule for
-// both, read from the report and never from the environment's kind.
+// both, read from the report and never from the environment's kind. A
+// cluster two environments name with different issuers is left out.
 func MemberIssuers(records []fleet.RawProvisioning) (issuers, environments map[string]string) {
 	issuers, environments = map[string]string{}, map[string]string{}
 	envs := map[string]bool{}
@@ -53,13 +54,23 @@ func MemberIssuers(records []fleet.RawProvisioning) (issuers, environments map[s
 			envs[r.Environment] = true
 		}
 	}
+	conflicting := map[string]bool{}
 	for env := range envs {
 		r := delivery.NewestEnvironmentReport(records, env)
 		if r == nil || r.Phase != string(evidence.PhaseReady) || r.Cluster == nil {
 			continue
 		}
+		if prev, seen := issuers[r.Cluster.UID]; seen && prev != r.Cluster.OIDCIssuer {
+			conflicting[r.Cluster.UID] = true
+		}
 		issuers[r.Cluster.UID] = r.Cluster.OIDCIssuer
 		environments[env] = r.Cluster.UID
+	}
+	// Two environments naming one cluster with different issuers list
+	// neither: an ingest trusts no token of a cluster whose issuer is in
+	// doubt.
+	for uid := range conflicting {
+		delete(issuers, uid)
 	}
 	return issuers, environments
 }

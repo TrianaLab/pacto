@@ -317,14 +317,16 @@ func containsAll(t *testing.T, text string, want ...string) {
 // TestLGTMIngestStripsClientTenantHeader: the receiver keeps no client
 // metadata, so a client-sent X-Scope-OrgID never reaches a backend; each
 // exporter sets X-Scope-OrgID to the tenant of the validated pair, and the
-// identity attributes are written from the authenticated context over any
-// a client sent, then deleted before export.
+// identity attributes a client sent are deleted before they are written
+// from the authenticated context, and deleted again before export.
 func TestLGTMIngestStripsClientTenantHeader(t *testing.T) {
 	text := lgtmText(t)
 	containsAll(t, text,
 		`"grpc" (dict "endpoint" "${env:MY_POD_IP}:4317" "include_metadata" false)`,
 		`$headers := dict "X-Scope-OrgID" $tenant`,
-		`(dict "key" "pacto.ingest.issuer" "from_context" "auth.membership" "action" "upsert")`,
+		`(dict "key" "pacto.ingest.issuer" "action" "delete")
+                      (dict "key" "pacto.ingest.subject" "action" "delete")
+                      (dict "key" "pacto.ingest.issuer" "from_context" "auth.membership" "action" "upsert")`,
 		`(dict "key" "pacto.ingest.subject" "from_context" "auth.subject" "action" "upsert")`,
 		`(dict "key" "pacto.ingest.subject" "action" "delete")`)
 	for _, never := range []string{"headers_setter", `"from_context" "metadata.`, `"include_metadata" true`} {

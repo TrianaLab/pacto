@@ -139,3 +139,13 @@ func TestMembersStartConverges(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestMemberIssuersDropsAConflictingCluster: two environments that name one
+// cluster with different issuers list no issuer for it.
+func TestMemberIssuersDropsAConflictingCluster(t *testing.T) {
+	issuers, _ := MemberIssuers([]fleet.RawProvisioning{envReport("dev", "u1", "https://a.example.io"), envReport("qa", "u1", "https://evil.example.io"),
+		envReport("prod", "u2", "https://b.example.io"), envReport("stage", "u2", "https://b.example.io")})
+	if !maps.Equal(issuers, map[string]string{"u2": "https://b.example.io"}) {
+		t.Fatalf("issuers %v", issuers)
+	}
+}

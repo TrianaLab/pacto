@@ -310,6 +310,8 @@ spec:
                   "receivers" (dict "jaeger" nil "zipkin" nil "prometheus" nil "otlp" $receiver)
                   "processors" (dict
                     "resource/identity" (dict "attributes" (list
+                      (dict "key" "pacto.ingest.issuer" "action" "delete")
+                      (dict "key" "pacto.ingest.subject" "action" "delete")
                       (dict "key" "pacto.ingest.issuer" "from_context" "auth.membership" "action" "upsert")
                       (dict "key" "pacto.ingest.subject" "from_context" "auth.subject" "action" "upsert")))
                     "resource/strip" (dict "attributes" (list
