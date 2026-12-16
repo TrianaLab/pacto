@@ -989,6 +989,41 @@ func TestSettlingPlacementRaisesNoAutomaticPromote(t *testing.T) {
 	}
 }
 
+// TestUnrecordedStageRaisesNoQuestionlessPromote: a pass creates the Stage
+// before it writes its UID into the private state. In that window no
+// automatic promote is raised and no promote is planned: either would lack
+// the placement question, and the person's approval would then never
+// confirm the placement. Once the state holds the Stage, the promote asks it.
+func TestUnrecordedStageRaisesNoQuestionlessPromote(t *testing.T) {
+	e := managedStageWorld(t, true, inferredHere())
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	recorded := cm.Data["stages.json"]
+	cm.Data["stages.json"] = `{"objects":[]}`
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || !strings.Contains(err.Error(), "not recorded") || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unrecorded Stage: %v %d", err, len(e.ops()))
+	}
+	op := opObj("p1", delivery.TypePromote, dA, dB, bot)
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, e.getStage().Spec)
+	must(t, e.c.Create(t.Context(), op))
+	var err error
+	for range 5 {
+		if err = e.reconcileOpErr("p1"); err != nil {
+			break
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "not recorded") || e.getOp("p1").Status.Plan != nil {
+		t.Fatalf("planned on an unrecorded Stage: %v %+v", err, e.getOp("p1").Status)
+	}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = recorded
+	must(t, e.c.Update(t.Context(), cm))
+	if held := e.drive("p1"); held.Status.Plan == nil || !strings.HasPrefix(held.Status.Plan.Question, "deploy payments to namespace "+ns) {
+		t.Fatalf("the plan does not ask the placement: %+v", held.Status)
+	}
+}
+
 // TestUnknownPlacementRaisesNoQuestion: while a pass reads the placement of a
 // managed Stage it holds suspended unknown, no promote is raised (it would
 // lack the sentence a later pass asks for) and no approval unsuspends it.

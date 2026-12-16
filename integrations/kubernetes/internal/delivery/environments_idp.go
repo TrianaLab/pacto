@@ -598,6 +598,17 @@ func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage, 
 	if err != nil {
 		return "", fmt.Errorf("whether the placement of Stage %s waits for a person could not be read: %w", stage.Name, err)
 	}
+	// A pass creates the Stage before it writes the Stage's UID into the
+	// private state (createManaged), so a Stage labelled as Pacto's that the
+	// state does not hold yet is read unknown: a promote raised or planned
+	// then would lack the placement question, and no approval of it would
+	// ever confirm the placement. One whose state write failed stays
+	// unrecorded and raises no question either (its Flux objects stay
+	// suspended regardless). A Stage at a name the state records with
+	// another UID is not Pacto's, and raises none.
+	if !s.created(stage.UID) && stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy && !s.records(stage.Namespace, stage.Name) {
+		return "", errors.New("the Stage " + stage.Name + " is not recorded as Pacto's yet, so no question is raised without its placement")
+	}
 	if !s.created(stage.UID) || s.confirmed(stage.Namespace, stage.Name) {
 		return "", nil
 	}

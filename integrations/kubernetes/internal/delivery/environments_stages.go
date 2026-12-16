@@ -116,6 +116,13 @@ func (s managedState) owns(uid types.UID) bool {
 	return uid != "" && slices.ContainsFunc(s.Objects, func(o managedObject) bool { return o.UID == uid })
 }
 
+// records reports whether the private state holds a Stage named ns/name,
+// whatever its UID.
+func (s managedState) records(ns, name string) bool {
+	return slices.ContainsFunc(s.Objects, func(o managedObject) bool { return o.Kind == kindStage && o.Namespace == ns && o.Name == name }) ||
+		slices.ContainsFunc(s.StageBlocks, func(b stageBlock) bool { return b.Namespace == ns && b.Name == name })
+}
+
 // confirmed reports whether a person confirmed the placement of the managed
 // Stage ns/name.
 func (s managedState) confirmed(ns, name string) bool {
