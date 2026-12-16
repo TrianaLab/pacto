@@ -166,6 +166,6 @@
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
   /* SMIL keeps running under `animation: none`, so the moving dots leave the page and the dashed edge stays still */
-  .iso-e .mv, .flow { display: none; }
+  .iso-e .mv { display: none; }
   .iso-e.on .flw, .iso-e.hot .flw { animation: none; }
 }

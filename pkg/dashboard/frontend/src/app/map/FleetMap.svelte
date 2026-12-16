@@ -18,7 +18,7 @@
   import { problemsOf, itemPk, readAttention } from '../data/api/home.ts';
   import { callersOf, type ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
-  import { render, readPalette, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
+  import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
@@ -332,6 +332,8 @@
     store.onChange = () => { rev++; request(); };
     ro = new ResizeObserver(() => { resize(); request(); });
     ro.observe(wrap);
+    const P = readPalette();
+    return onFontsLoaded([P.sans, P.display], request);
   });
 
   // f toggles full screen unless the reader is typing; full screen keeps the query and the focus
@@ -400,7 +402,7 @@
         <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
       {/if}
     {/if}
-    {#if S}<IsoStage cls="iso-fleet" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
+    {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>

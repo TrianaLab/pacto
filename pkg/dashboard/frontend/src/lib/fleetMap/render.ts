@@ -177,6 +177,18 @@ function edgeFloor(c: string, bg: string): number {
 }
 
 const widths = new Map<string, number>();
+/**
+ * onFontsLoaded asks for the faces the canvas draws with (a canvas never starts a web font download itself) and calls
+ * redraw each time a face arrives, after it forgets every width measured in the fallback face. It returns the unsubscribe.
+ */
+export function onFontsLoaded(families: readonly string[], redraw: () => void): () => void {
+  const f = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!f?.addEventListener) return () => {};
+  const on = () => { widths.clear(); redraw(); };
+  f.addEventListener('loadingdone', on);
+  for (const fam of families) if (fam) f.load(`500 12px ${fam}`).catch(() => {});
+  return () => f.removeEventListener('loadingdone', on);
+}
 function textW(ctx: CanvasRenderingContext2D, s: string, font: string): number {
   const k = `${font}|${s}`;
   let w = widths.get(k);

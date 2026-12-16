@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
+import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, onFontsLoaded, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
 import { mapAnswer, nodesPage, recordingContext, type Call } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 import { L2, L3, kForGap } from './view';
@@ -359,5 +359,27 @@ describe('fleet map render', () => {
     }
     // with under and over held, Alpha's name goes beside its bubble (home-18), still on no disc
     expect(texts(ctx.calls)).toContain('Alpha');
+  });
+});
+
+describe('fonts', () => {
+  it('asks for the canvas faces and redraws, with fresh widths, each time one arrives', () => {
+    const loads: string[] = [];
+    const fonts = Object.assign(new EventTarget(), { load: (f: string) => { loads.push(f); return Promise.resolve([]); } });
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+    try {
+      // a width measured in the fallback face
+      const measured: string[] = [];
+      const ctx = recordingContext(); const mt = ctx.measureText.bind(ctx); ctx.measureText = (t: string) => { measured.push(t); return mt(t); };
+      const s = withNodes(L3 * 1.2, [{ name: 'fontcheck', version: '1.0.0' }]);
+      render(ctx, s); const first = measured.length;
+      render(ctx, s); expect(measured.length, 'a width is measured once').toBe(first);
+      let redraws = 0; const off = onFontsLoaded(['"IBM Plex Sans", sans-serif', ''], () => redraws++);
+      expect(loads).toEqual(['500 12px "IBM Plex Sans", sans-serif']);
+      fonts.dispatchEvent(new Event('loadingdone'));
+      expect(redraws).toBe(1);
+      render(ctx, s); expect(measured.length, 'the face that arrived is measured again').toBeGreaterThan(first);
+      off(); fonts.dispatchEvent(new Event('loadingdone')); expect(redraws).toBe(1);
+    } finally { delete (document as { fonts?: unknown }).fonts; }
   });
 });

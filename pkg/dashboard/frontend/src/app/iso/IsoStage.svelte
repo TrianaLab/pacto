@@ -39,7 +39,10 @@
   // (EDIT_MIN) instead.
   const LABEL_PX = 12, LS_MAX = 1.8;
   let ls = $state(1);
-  const L = $derived(scene(sc, ls));
+  // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
+  let fontGen = $state(0);
+  $effect(() => { const f = document.fonts; if (!f?.addEventListener) return; const bump = () => fontGen++; f.addEventListener('loadingdone', bump); return () => f.removeEventListener('loadingdone', bump); });
+  const L = $derived.by(() => { void fontGen; return scene(sc, ls); });
   let host: HTMLDivElement;
   let svgEl = $state<SVGSVGElement>();
   let tlEl = $state<HTMLDivElement>();
@@ -240,7 +243,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="iso-stage {cls}" style="--iso-top: {top + 4}px" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
+<div class="iso-stage {cls}" style="--iso-ui-top: {top + 4}px" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
   <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
@@ -249,12 +252,12 @@
         {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
         {:else}<g class={p.cls}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
       {/each}
-      {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
+      {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="3.2"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- conduit labels after every conduit, so no conduit that shares a lane draws over a label -->
       {#each L.edges as e, i (i)}{#if e.lb}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><g class="lb" class:hide={e.lb.hide} transform={e.lb.tf}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g></g>{/if}{/each}
       {#each L.nodes as o (o.i)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class={o.cls} class:drop={over === o.i} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
+        <g class={o.cls} class:drop={over === o.i} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx={Math.min(pl.ph / 2, 10)} /><rect class="stripe" x="3" y="4" width="3" height={pl.ph - 8} rx="1.5" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
       {/each}
       <!-- cold test 5 B5: the connections' wide hit areas above every name plate, clipped off the models and their rings -->
       {#if L.edges.some((e) => e.key)}<clipPath id={clip}><path clip-rule="evenodd" d={L.cut} /></clipPath><g class="iso-hits" clip-path="url(#{clip})">{#each L.edges as e, i (i)}{#if e.key}<path class="hit" data-hit={e.key} d={e.d} />{/if}{/each}</g>{/if}
