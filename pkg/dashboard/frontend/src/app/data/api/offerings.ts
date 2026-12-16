@@ -298,8 +298,6 @@ export function auditOf(objs: string[]): Promise<AuditPage | null> {
   if (!objs.length) return Promise.resolve(null);
   return readAuditAbout(objs);
 }
-// The catalog's own history: the catalog artifact and every offering and golden path in it, by name.
-export const catalogObjects = (c: Catalog) => [...new Set(['platform-catalog', ...c.offerings.map((o) => o.n), ...c.golden.map((g) => g.n)])];
 
 // The inferred offerings Pacto found, as the catalog and Build's pages read them: one answer per snapshot.
 const inferredList = () => cached('offerings:inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: LIMIT }));
