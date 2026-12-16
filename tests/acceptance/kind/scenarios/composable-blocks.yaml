@@ -88,7 +88,7 @@ templates:
           - |
             kind: ClusterConfiguration
             apiServer:
-              certSANs: [${MEMBER}-control-plane]
+              certSANs: [localhost, 127.0.0.1, "${MEMBER}-control-plane"]
               extraArgs:
                 service-account-issuer: ${MEMBER_ISSUER}
                 service-account-jwks-uri: ${MEMBER_ISSUER}/openid/v1/jwks
