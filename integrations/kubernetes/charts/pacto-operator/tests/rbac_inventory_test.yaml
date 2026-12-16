@@ -5887,6 +5887,10 @@ tests:
         - apiGroups: [apps]
           resources: [deployments]
           verbs: [create, delete, get, patch, update]
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-idp-members]
+          resources: [configmaps]
+          verbs: [get, patch]
       documentIndex: 0
     - equal: {path: kind, value: RoleBinding}
       documentIndex: 1
@@ -6677,6 +6681,10 @@ tests:
         - apiGroups: [apps]
           resources: [deployments]
           verbs: [create, delete, get, patch, update]
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-idp-members]
+          resources: [configmaps]
+          verbs: [get, patch]
       documentIndex: 0
     - equal: {path: kind, value: RoleBinding}
       documentIndex: 1
@@ -7829,6 +7837,10 @@ tests:
         - apiGroups: [apps]
           resources: [deployments]
           verbs: [create, delete, get, patch, update]
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-idp-members]
+          resources: [configmaps]
+          verbs: [get, patch]
         - apiGroups: ['']
           resources: [secrets]
           verbs: [create]
@@ -9782,7 +9794,7 @@ tests:
         value:
         - apiGroups: ['']
           resources: [configmaps]
-          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member]
+          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, pacto-operator-idp-members]
           verbs: [get]
         - apiGroups: ['']
           resources: [secrets]
@@ -9809,7 +9821,7 @@ tests:
         value:
         - apiGroups: ['']
           resources: [configmaps]
-          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member]
+          resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, pacto-operator-idp-members]
           verbs: [get]
       documentIndex: 2
     - equal:

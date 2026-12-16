@@ -113,6 +113,14 @@ tests:
     asserts:
       - matchRegex: {path: data.identityProviders, pattern: 'jwksURI: https://idp.acme.io/keys'}
         documentIndex: 0
+  - it: crossplane may read pacto-operator-idp-members
+    template: templates/idp/allowed.yaml
+    set: {profile: platform}
+    asserts:
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, pacto-operator-idp-members], verbs: [get]}
+        documentIndex: 2
   - it: carries an identity provider's CA ConfigMap and lets Crossplane read it by name
     template: templates/idp/allowed.yaml
     set:
@@ -126,7 +134,7 @@ tests:
         documentIndex: 0
       - contains:
           path: rules
-          content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, corp-ca], verbs: [get]}
+          content: {apiGroups: [""], resources: [configmaps], resourceNames: [pacto-operator-idp-allowed, pacto-operator-idp-member, pacto-operator-idp-members, corp-ca], verbs: [get]}
         documentIndex: 2
   - it: refuses a CA reference without a key
     template: templates/idp/allowed.yaml

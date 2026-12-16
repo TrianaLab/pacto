@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -85,6 +86,7 @@ import (
 	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/flagx"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/kubecluster"
@@ -1172,6 +1174,51 @@ func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
 	if err := mgr.Add(i); err != nil {
 		setupLog.Error(err, "Failed to add the platform installs")
 		os.Exit(1)
+	}
+}
+
+// addIdpMembers writes the member issuers ConfigMap under profile platform (never hardened) while the Evidence
+// Server runs: each environment's produced cluster and this one, the host of its namespace environments.
+func addIdpMembers(mgr ctrl.Manager, o *options, namespace, clusterID string, evidenceURL func() string) {
+	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	if !detect.PlatformProfile(o.profiles) || fullname == "" || evidenceURL == nil {
+		return
+	}
+	hc := &http.Client{Timeout: 10 * time.Second}
+	m := &idpinstalls.Members{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Namespace: namespace, Fullname: fullname, OwnUID: clusterID,
+		Log: ctrl.Log.WithName("idp-members"), OwnIssuer: ownIssuer(mgr.GetConfig()),
+		Provisioned: func(ctx context.Context) ([]fleet.RawProvisioning, string) {
+			url := evidenceURL()
+			if url == "" {
+				return nil, "the Evidence Server is off"
+			}
+			return evidenceingest.ProvisionedReader(hc, url)(ctx)
+		}}
+	if err := mgr.Add(m); err != nil {
+		setupLog.Error(err, "Failed to add the member issuers")
+		os.Exit(1)
+	}
+}
+
+// ownIssuer reads the issuer of this cluster's ServiceAccount tokens from its service account issuer discovery,
+// which every ServiceAccount may read.
+func ownIssuer(cfg *rest.Config) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		dc, err := discovery.NewDiscoveryClientForConfig(cfg)
+		if err != nil {
+			return "", err
+		}
+		raw, err := dc.RESTClient().Get().AbsPath("/.well-known/openid-configuration").DoRaw(ctx)
+		if err != nil {
+			return "", fmt.Errorf("this cluster's issuer: %w", err)
+		}
+		var doc struct {
+			Issuer string `json:"issuer"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return "", fmt.Errorf("this cluster's issuer: %w", err)
+		}
+		return doc.Issuer, nil
 	}
 }
 
