@@ -192,6 +192,29 @@ test.describe('cold test round 5, lane A', () => {
     expect(await todos(), 'no to-do toast for a preview that was discarded').toHaveLength(was);
   });
 
+  test('r5 M9: search says loading, never No match, while its data loads, and the header never shows placeholders', async ({ page }) => {
+    await page.addInitScript(() => {
+      // every text the person button shows from the first paint on
+      const seen: string[] = ((window as unknown as { __who: string[] }).__who = []);
+      new MutationObserver(() => { const b = document.querySelector('#user-btn') as HTMLElement | null; const x = b?.innerText.trim() ?? ''; if (b && seen[seen.length - 1] !== x) seen.push(x); })
+        .observe(document, { subtree: true, childList: true, characterData: true });
+      // the testers' slow host: the fleet search answers 4 s late
+      let real: ((...a: unknown[]) => Promise<unknown>) | undefined;
+      Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => real && ((m: string, p: string, ...r: unknown[]) => (/^\/api\/fleet\/entities\b/.test(p) ? new Promise((ok) => setTimeout(ok, 4_000)).then(() => real!(m, p, ...r)) : real!(m, p, ...r))), set: (f) => { real = f; } });
+    });
+    await go(page, '#/');
+    const who = page.locator('#user-btn');
+    await expect(who, 'the signed-in person once the session answers').toContainText('Alice', { timeout: 30_000 });
+    const shown = await page.evaluate(() => (window as unknown as { __who: string[] }).__who);
+    expect(shown.filter((x) => /Menu|\?/.test(x)), 'never Menu or ? while loading').toEqual([]);
+    await page.keyboard.press('Control+k');
+    await page.locator('#sq').fill('zzqq');
+    const said = page.locator('#sres .sp-empty');
+    await expect(said, 'loading while the search has not answered').toContainText('Loading services and teams', { timeout: 2_000 });
+    await expect(said).not.toContainText('No match');
+    await expect(said, 'no match once it answered').toContainText('No match for', { timeout: 15_000 });
+  });
+
   test('r5 C8: the Connected toast closes when the connection is removed and never covers the drawing or the action bar', async ({ page }) => {
     for (const [w, h] of [[1280, 800], [1440, 900]]) {
       await page.setViewportSize({ width: w, height: h });

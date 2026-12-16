@@ -159,6 +159,24 @@ describe('home data: the palette index', () => {
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders').map((x) => x.h)]);
     vi.useRealTimers();
   });
+  it('waits for its search before it says anything is missing, and says a failed search as such (cold test 5 M9)', async () => {
+    let answer!: (v: unknown) => void;
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(new Promise((r) => { answer = r; }) as never).mockRejectedValueOnce(new Error('503'));
+    vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    installPalette(200);
+    palette.query('orders');
+    expect(palette.pending, 'loading from the first keystroke').toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(palette.pending, 'still loading while the search has not answered').toBe(true);
+    answer({ entities: [] });
+    await vi.advanceTimersByTimeAsync(10);
+    expect([palette.pending, palette.failed]).toEqual([false, false]);
+    palette.query('billing');
+    await vi.advanceTimersByTimeAsync(250);
+    expect([palette.pending, palette.failed], 'a search that failed is said as failed').toEqual([false, true]);
+    vi.useRealTimers();
+  });
 });
 
 describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {

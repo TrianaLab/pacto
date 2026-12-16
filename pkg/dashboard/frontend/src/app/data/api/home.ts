@@ -352,25 +352,31 @@ export function installPalette(wait = 200) {
     clearTimeout(palT);
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;
+    // the palette says it is loading until this search answers, and that it failed when the fleet search did not answer
+    // (cold test 5 M9). ponytail: Stages, advisories and places add to the fleet search and fail quietly
+    palette.pending = s.length >= 2; palette.failed = false;
     palT = setTimeout(async () => {
-      const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s), placeItems(s)]);
-      // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
-      const here = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
-      // (a named service only when the search names exactly one, so its commands never crowd out the other results)
-      const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
-      const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
-      // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
-      // service named lists the boxes a backup covers (cold test 2, B4)
-      // databox.ts loads with the first search that needs it, outside the first load
-      const { storesOf, backedServices, boxCommands } = await import('./databox.ts');
-      // a restore that names no service exactly lists the backed-up boxes, even when its word finds one service by its
-      // summary (the backup service says restore)
-      const wide = asksRestore(s) && !exact.length && !here;
-      const boxed = wide ? await backedServices() : named;
-      const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], wide)))).flat();
-      const hits = [...named.flatMap(svcCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
-      if (seq !== palSeq) return;
-      palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
+      let failed = false;
+      try {
+        const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
+        // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
+        const here = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+        // (a named service only when the search names exactly one, so its commands never crowd out the other results)
+        const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === s);
+        const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
+        // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
+        // service named lists the boxes a backup covers (cold test 2, B4)
+        // databox.ts loads with the first search that needs it, outside the first load
+        const { storesOf, backedServices, boxCommands } = await import('./databox.ts');
+        // a restore that names no service exactly lists the backed-up boxes, even when its word finds one service by its
+        // summary (the backup service says restore)
+        const wide = asksRestore(s) && !exact.length && !here;
+        const boxed = wide ? await backedServices() : named;
+        const boxCmds = (await Promise.all(boxed.map(async (n) => boxCommands(n, (await storesOf(n).catch(() => null)) ?? [], wide)))).flat();
+        const hits = [...named.flatMap(svcCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        if (seq !== palSeq) return;
+        palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
+      } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
     }, wait);
   };
 }
