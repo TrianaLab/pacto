@@ -17,3 +17,18 @@ it('stays on the hub once the platform map is published', async () => {
   expect(location.hash).toBe('#/build');
   expect(document.querySelector('h1')?.textContent).toBe('Build');
 });
+
+// cold test 5 C6: Build a service counts services, each once, never the environments
+it('counts the services there are to change on Build a service', async () => {
+  const { api } = await import('../../../lib/api.ts');
+  const { vi } = await import('vitest');
+  const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'a' }, { label: 'b' }, { label: 'a' }], total: 3 } as never);
+  location.hash = '#/build';
+  const r = parse('#/build');
+  if (r.kind !== 'area') throw new Error('no area');
+  app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [{}, {}], ladders: [{ path: [], gates: {} }] } as never } });
+  flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
+  expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('2 services to change');
+  expect(document.querySelector('[data-bk-count="path"]')?.textContent).toBe('2 environments · 1 ladder, the orders a version moves through them');
+  spy.mockRestore();
+});

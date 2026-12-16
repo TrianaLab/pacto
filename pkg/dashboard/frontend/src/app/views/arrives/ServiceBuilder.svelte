@@ -29,7 +29,7 @@
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
-  import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
+  import { loadIso, serviceNames, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
@@ -45,11 +45,10 @@
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
-  let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), svcTotal = $state(0), read = $state(false);
-  $effect(() => { untrack(() => void Promise.all([readMap(), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), soft(api.fleetEntities({ kinds: ['service'], limit: 500 }))]).then(([m, ct, at, svcs, ents]) => {
+  let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
+  $effect(() => { untrack(() => void Promise.all([readMap(), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), serviceNames()]).then(([m, ct, at, svcs, sn]) => {
     map = m; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
-    owners = Object.fromEntries((ents?.entities ?? []).filter((e) => e.owner).map((e) => [e.label, e.owner!]));
-    names = [...new Set((ents?.entities ?? []).map((e) => e.label))].sort(); svcTotal = ents?.total ?? names.length; read = true;
+    owners = sn?.owners ?? {}; names = sn?.names ?? []; more = !!sn?.more; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
     if (gk) void usersOf(gk).then((u) => { gws = [...new Set([...gws, ...(u ?? []).map((x) => x.n)])]; });
@@ -815,11 +814,11 @@
     {:else if !me}
       {#if through}<h2 class="h4" data-cb-throughh>Route a service through {through}</h2>
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>
-      <label class="cb-f">The service to route{#if svcTotal > names.length}<span class="more"> (type to find one of {svcTotal.toLocaleString('en-US')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
+      <label class="cb-f">The service to route{#if more}<span class="more"> (type to find one of more than {plural(names.length, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
       <p><button type="button" class="btn primary sm" data-cb-pickgo="1" disabled={!names.includes(pickV.trim())} onclick={() => void pickService(pickV)}>{names.includes(pickV.trim()) ? `Route ${pickV.trim()} through ${through}` : 'Pick a service first'}</button></p>
       {:else}<h2 class="h4">Which service?</h2>
       <p class="more">Change one that already runs, or start a new one.</p>
-      <label class="cb-f">A service that exists{#if svcTotal > names.length}<span class="more"> (type to find one of {svcTotal.toLocaleString('en-US')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>{/if}
+      <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of more than {plural(names.length, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>{/if}
       <datalist id="cb-svcs">{#each names as n (n)}<option value={n}>{owners[n] ? `owned by ${owners[n]}` : ''}</option>{/each}</datalist>
       {#if can && !through}<h3 class="h4">Or start a new service</h3>
       <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} onclick={() => startFrom(g)}><b>From the golden path {g.n}</b><span class="more">A ready template your platform team keeps</span></button></li>{/each}

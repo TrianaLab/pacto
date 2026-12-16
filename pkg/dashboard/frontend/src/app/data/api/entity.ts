@@ -287,6 +287,18 @@ const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => (
 // and the dependencies of its dependencies, with the calls between them. Each column states its true total.
 export type RingNode = { name: string; key?: string; state?: string; domain?: string; inferred?: boolean; external?: boolean; href?: string };
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
+// serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
+// with more when the read stopped before the end, so no screen counts entity rows as services. null: it did not answer.
+export async function serviceNames(): Promise<{ names: string[]; owners: Record<string, string>; more: boolean } | null> {
+  const r = await api.fleetEntities({ kinds: ['service'], limit: 500 }).catch(() => null);
+  if (!r) return null;
+  const ents = r.entities ?? [];
+  return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])), more: (r.total ?? ents.length) > ents.length };
+}
+// callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
+// declare it, then the ones that route through it when it is a gateway, each once
+export const callersOf = (m: Pick<ServiceModel, 'consumers'> & { routedBy?: ServiceModel['routedBy'] }): { name: string; how: string }[] =>
+  [...m.consumers.map((c) => ({ name: c.name, how: '' })), ...(m.routedBy ?? []).filter((r, i, A) => !m.consumers.some((c) => c.name === r.service) && A.findIndex((x) => x.service === r.service) === i).map((r) => ({ name: r.service, how: `route ${r.route}` }))];
 export function ringOf(m: Pick<ServiceModel, 'consumers'>, a: FleetMapFocusAnswer): { seenCallers: NonNullable<ServiceModel['seenCallers']>; far: Far; owners: Record<string, string>; runsIn: Record<string, string[]> } {
   const dom = new Map<string, string>(); const nm = new Map<string, string>();
   for (const e of a.edges ?? []) for (const r of [e.from, e.to]) { if (r.businessDomain) dom.set(r.key, r.businessDomain); nm.set(r.key, refName(r)); }

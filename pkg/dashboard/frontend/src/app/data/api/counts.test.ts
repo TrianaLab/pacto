@@ -29,3 +29,23 @@ describe('domainName', () => {
     expect(domainName('payments')).toBe('payments');
   });
 });
+
+// cold test 5 C6: a gateway's callers counted the same on its page and in its drawing
+describe('callersOf', () => {
+  it('counts the services that declare it and those that route through it, each once', async () => {
+    const { callersOf } = await import('./entity.ts');
+    const m = { consumers: [{ name: 'a' }], routedBy: [{ service: 'a', route: 'r1' }, { service: 'b', route: 'r2' }, { service: 'b', route: 'r3' }] };
+    expect(callersOf(m as never).map((c) => c.name)).toEqual(['a', 'b']);
+  });
+});
+
+// cold test 5 C6: the confirm step never says no consumer while a service calls it
+describe('consumerWords', () => {
+  it('names the callers, says none only when the fleet sees none, and unknown when it could not read', async () => {
+    const { consumerWords } = await import('./delivery.ts');
+    expect(consumerWords(false, ['payments-router'])).toEqual({ fact: 'payments-router', impact: '1 service calls it: payments-router.' });
+    expect(consumerWords(false, []).fact).toBe('no service calls it');
+    expect(consumerWords(false, null).fact).toMatch(/^unknown/);
+    expect(consumerWords(true, ['x']).fact).toBe('none change: this raises autonomy only');
+  });
+});

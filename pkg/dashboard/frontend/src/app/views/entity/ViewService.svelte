@@ -42,7 +42,7 @@
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
+  import { type ServiceModel, envCounts, callersOf } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
   import ViewCreated from './ViewCreated.svelte';
@@ -138,7 +138,7 @@
   // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
   let gw = $state(false), via = $state<{ gateway: string; route: string }[]>([]);
   $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) gw = true; via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name })); })); });
-  const callers = $derived([...m.consumers.map((c) => ({ name: c.name, how: '' })), ...(m.routedBy ?? []).filter((r) => !m.consumers.some((c) => c.name === r.service)).map((r) => ({ name: r.service, how: `route ${r.route}` }))]);
+  const callers = $derived(callersOf(m));
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
   let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
@@ -146,8 +146,8 @@
   // Try in a temporary environment sits beside Change; once a preview of it runs, the button is that preview's status (C10)
   const pv0 = $derived(pvs[0]);
   const tryHref = $derived(withQ(`#/services/${enc}`, pv0 ? { edit: '1', preview: pv0.environment } : { edit: '1', try: '1' }));
-  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider })), undefined, m.revisions));
-  const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
+  const dels = $derived(svcDelItems(m.name, m.version, callers.length, m.claims.map((c) => ({ offering: c.offering, dep: c.provider })), undefined, m.revisions));
+  const answer = $derived(`${plural(callers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
 {#snippet todoRow(x: (typeof todo)[number])}{@const pb = probOf(x.finding?.pk)}<li class="mq-i mq-{x.group === 'fix' ? pb?.sev ?? 'err' : 'accent'}" data-att={x.key}><a class="mq-main" href={x.group === 'fix' && x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href}><span class="g g-{x.group === 'fix' ? pb?.sev ?? 'err' : 'ok'}" aria-hidden="true">{x.group === 'fix' ? G[pb?.sev ?? 'err'] : '◆'}</span><span class="mq-t">{x.group === 'decide' ? 'Decide' : x.group === 'fix' ? 'Fix' : 'Review'}: {x.svc && x.title.startsWith(x.svc + ': ') ? x.title.slice(x.svc.length + 2) : x.title}</span>{#if x.keeps}<span class="mq-why mq-keeps">{x.keeps}</span>{:else if x.why}<span class="mq-why">{x.why}</span>{/if}</a><div class="mq-acts">{#if x.group === 'fix'}<a class="btn sm" href={x.finding ? withQ(`#/services/${enc}`, { drill: x.finding.pk, dk: x.raw ? findingKey(x.raw) : '' }) : x.href} data-why>Why?</a>{#if x.raw && fixLineOf(x.raw)}<FixFlow it={x.raw} primary={false} />{/if}{:else if x.group === 'decide'}<a class="btn sm" href={x.href}>Review</a>{:else if x.acts[0]}<button type="button" class="btn sm" data-act={x.acts[0][0]}>{x.acts[0][1]}</button>{/if}</div></li>{/snippet}
