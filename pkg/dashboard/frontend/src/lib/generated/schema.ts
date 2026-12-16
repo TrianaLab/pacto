@@ -3006,6 +3006,8 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
+            needsPersonWhy?: string;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
@@ -5672,6 +5674,8 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
+            needsPersonWhy?: string;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
             path: string;

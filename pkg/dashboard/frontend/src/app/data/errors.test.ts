@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ApiError } from '../../lib/api.ts';
-import { refusalOf, whyText } from './errors.ts';
+import { refusalOf, whyText, personLine } from './errors.ts';
 
 describe('refusalOf and whyText (frontend-16)', () => {
   it('reads an API refusal by its code, else its status', () => {
@@ -22,5 +22,14 @@ describe('refusalOf and whyText (frontend-16)', () => {
     expect(whyText(new ApiError(404, 'no such draft'))).toBe('no such draft');
     expect(whyText(new Error(''))).toBe('Pacto did not answer');
     expect(whyText(null)).toBe('Pacto did not answer');
+  });
+});
+
+describe('personLine (cold test 5, C13)', () => {
+  it('words what only a person clears from the catalog, never by its code', () => {
+    expect(personLine({ needsPerson: ['DestructiveNeedsPerson'], needsPersonWhy: 'it deletes a stateful offering, which only a person decides' })).toBe('Only a person approves this: it deletes a stateful offering, which only a person decides.');
+    expect(personLine({ needsPerson: ['DestructiveNeedsPerson'] })).toBe('Only a person approves this.');
+    expect(personLine({ needsPerson: [] })).toBe('');
+    expect(personLine(null)).toBe('');
   });
 });

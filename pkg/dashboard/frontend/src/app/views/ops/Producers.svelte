@@ -1,7 +1,7 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { draftSaid } from '../../kit/vocab.ts';
-  import { refusalOf } from '../../data/errors.ts';
+  import { refusalOf, personLine } from '../../data/errors.ts';
   import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
@@ -142,7 +142,7 @@
 {#snippet flow(f: Flow, label: string, onpub: () => void)}
   {#if f.refused}<div class="callout err" role="alert"><b class="mono">{f.refused.code}</b> {f.refused.message}{#if f.refused.code === 'BlockPublisherNotTrusted'} <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a> (a person approves it), then plan again.{/if}</div>{/if}
   {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?type=producer">See it in the Audit log</a></p>
-  {:else if f.plan}<details class="md" open><summary>The plan{f.plan.needsPerson?.length ? `: a person clears ${f.plan.needsPerson.join(', ')}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
+  {:else if f.plan}<details class="md" open><summary>The plan{personLine(f.plan) ? `. ${personLine(f.plan)}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
 {/snippet}
 
 {#snippet dlg()}{#if cur}
