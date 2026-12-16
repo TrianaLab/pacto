@@ -33,7 +33,7 @@
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
-  import { requiredChecks, referenceChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
+  import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
@@ -238,7 +238,8 @@
   // the range the service accepts for each block it calls, by name and by offering: a version outside it is a finding (r5 C19)
   const accepts = $derived(Object.fromEntries((model?.deps ?? []).flatMap((d) => (d.compatibility ? [[d.name, d.compatibility], ...(d.offering ? [[d.offering, d.compatibility]] : [])] : []))) as Record<string, string>);
   // and what only happens after publishing is the next step, never a finding (r5 C2)
-  const checks = $derived.by(() => [...routeChecks, ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id })]);
+  const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', d = gwFacts[g]?.domains; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g), noDomain: d ? runsIn.filter((x) => !d[x]) : [] }; })));
+  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id })]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));

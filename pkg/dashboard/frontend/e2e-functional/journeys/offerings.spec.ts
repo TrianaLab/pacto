@@ -80,8 +80,8 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(view(page).locator('[data-cb-bar]'), 'never added a second time').toHaveAttribute('data-cb-bar', '0');
     // the optional settings fold under More settings (cold test 5 M15)
     const more = view(page).locator('.cb-side [data-sf-more]:not([open]) > summary');
-    if (await more.count()) await more.first().click();
-    const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled])').first();
+    while (await more.count()) await more.first().click();
+    const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled])').filter({ visible: true }).first();
     if (await n.count()) {
       await n.fill('999999'); await n.blur();
       await expect(view(page).locator('.cb-side fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most|from \d+ to/i);

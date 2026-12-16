@@ -64,6 +64,13 @@ export const requiredChecks = (c: Canvas, offs: readonly Off[]): Check[] => miss
   code: 'ParameterRequired', block: true, text: `${n.name} needs its ${andList(keys.map(said))} before it can be published.`, fix: `Select ${n.name} and fill ${keys.length > 1 ? 'them' : 'it'} in.`,
 }));
 
+// ── a route's public address (r5 B4): a route that would publish with no host in an environment is held, the same as a
+// required field left empty; an environment whose gateway has no base domain is GatewayHasNoBaseDomain's, said once
+export const addressChecks = (routes: readonly { name: string; lines: readonly { env: string; host: string }[]; noDomain: readonly string[] }[]): Check[] => routes.flatMap((r) => {
+  const miss = r.lines.filter((l) => !l.host && !r.noDomain.includes(l.env)).map((l) => l.env);
+  return miss.length ? [{ code: 'ParameterRequired', block: true, text: `${r.name} needs its public address in ${andList(miss)} before it can be published.`, fix: 'Select the connection and fill in its address, or wait while Pacto reads the gateway\'s base domain.' }] : [];
+});
+
 // ── a field naming another block (r5 C16): every block kind, from its schema's x-pacto-dependency ──
 // The value must be a block of that offering the same service holds (or one no service holds yet); a name that is none
 // is the plan's ParameterOutOfRange (pkg/validation dependencyFindings), said before the publish.

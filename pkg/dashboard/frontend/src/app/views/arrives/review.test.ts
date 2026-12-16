@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inRange, versionChecks, requiredChecks, referenceChecks, afterPublish, defaultsIn } from './review.ts';
+import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn } from './review.ts';
 import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
@@ -97,5 +97,16 @@ describe('the review sentences say what the diff changes (r5 C9, r4 C19)', () =>
     expect(changeItemsOf(c, [], { cache: { memoryMiB: '256', evictionPolicy: 'allkeys-lru' } }).map((i) => i.text), 'a field it had no value for').toEqual(['Changes class of cache from not set to small']);
     expect(changeItemsOf(c, []).map((i) => i.text), 'published values not read yet').toEqual(['Changes the settings of cache']);
     expect(changeItemsOf(c, [], { cache: { memoryMiB: '256', evictionPolicy: 'allkeys-lru', class: 'small' } }).map((i) => i.text), 'no field differs: the names it is read under changed').toEqual(['Changes how fee reads cache']);
+  });
+});
+
+describe('addressChecks (r5 B4)', () => {
+  it('holds a route with no address in an environment, and leaves a gateway with no base domain to its own finding', () => {
+    const r = addressChecks([{ name: 'The route to a through gw', lines: [{ env: 'test', host: '' }, { env: 'prod', host: 'a.example.io' }, { env: 'dev', host: '' }], noDomain: ['dev'] }]);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ code: 'ParameterRequired', block: true });
+    expect(r[0].text).toContain('in test');
+    expect(r[0].text).not.toContain('dev');
+    expect(addressChecks([{ name: 'x', lines: [{ env: 'test', host: 'a.b' }], noDomain: [] }])).toEqual([]);
   });
 });
