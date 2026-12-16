@@ -101,6 +101,34 @@ templates:
     metadata: {name: e2e-service-account-issuer-discovery}
     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:service-account-issuer-discovery}
     subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: system:unauthenticated}]
+  # carol, the person who answers each hold: she may plan deliveries and
+  # edit both team namespaces, so the chart's aggregated -edit role lets her
+  # record an Approval there.
+  approver: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${OTHER_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
   # The shared gateway: one public Gateway every route of the stack attaches to.
   # Its own listener serves edge.obs.DOMAIN with the certificate edge-cert;
   # each route of the stack adds a listener for its host with its own.
@@ -319,6 +347,13 @@ setup:
             path: ${WORK}/paths-trust.yaml
             keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
       - apply: {template: issuer-discovery}
+      - apply: {template: approver}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${OTHER_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: carol may record an Approval in ${APP_NS} and ${OTHER_NS}
       - run: [openssl, rand, -hex, "6"]
         save: RUN
       - pass: the starter catalog ${PACK} is copied, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}, run ${RUN}
