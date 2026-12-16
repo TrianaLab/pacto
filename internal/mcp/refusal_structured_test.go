@@ -300,7 +300,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // ToolNotGranted and the Stage block codes in the code enum every tool
 // repeats) over that adds about 3 KB. Merging the canvas building blocks
 // (its gateway and network codes in the code enum every tool repeats, the
-// ordered publish and inline interfaces) measures 519.8 KB; the composable blocks' codes (UseNotAllowed,
+// ordered publish and inline interfaces) measures 519.8 KB; the
+// starter-catalog end-to-end codes (DataKept and the delete-data arguments)
+// over that measure 520.3 KB; the composable blocks' codes (UseNotAllowed,
 // OfferingClaimsDirectly, HostsDisagree), the needs and serves
 // pacto_block_get answers and the consumers of pacto_fleet_get over that
 // measure 523.9 KB, with about 0.9 KB of headroom.

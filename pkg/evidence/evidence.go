@@ -251,17 +251,21 @@ func ValidStatusValue(v string) bool {
 // report.
 const MaxProvisionComposed = 50
 
-// composedRef is the shape of one composed object, Kind[.group]/name; its
-// lengths are bounded in ValidComposedRef, so the pattern stays shallow.
-var composedRef = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\.[a-z0-9]([-a-z0-9.]*[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+// ComposedRef matches one composed object, Kind[.group]/name: a kind, an
+// optional API group and a Kubernetes object name.
+// The pattern holds the shape and the code the lengths (kind 63, group and
+// name 253), so the pattern stays shallow.
+var ComposedRef composedRef
 
-// ValidComposedRef reports whether s names one composed object,
-// Kind[.group]/name: a kind of at most 63 characters, an optional API group
-// and a Kubernetes object name of at most 253 each.
-func ValidComposedRef(s string) bool {
+type composedRef struct{}
+
+var composedRefShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\.[a-z0-9]([-a-z0-9.]*[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+
+// MatchString reports whether s is one composed object, Kind[.group]/name.
+func (composedRef) MatchString(s string) bool {
 	head, name, _ := strings.Cut(s, "/")
 	kind, group, _ := strings.Cut(head, ".")
-	return len(kind) <= 63 && len(group) <= 253 && len(name) <= 253 && composedRef.MatchString(s)
+	return len(kind) <= 63 && len(group) <= 253 && len(name) <= 253 && composedRefShape.MatchString(s)
 }
 
 // ProvisionedObject is one native object a provisioned resource composed, as
@@ -506,7 +510,7 @@ func validProvisionLists(mismatches, composed []string) error {
 		return fmt.Errorf("%d composed objects exceed the limit of %d", len(composed), MaxProvisionComposed)
 	}
 	for _, c := range composed {
-		if !ValidComposedRef(c) {
+		if !ComposedRef.MatchString(c) {
 			return fmt.Errorf("composed %q must be Kind[.group]/name", c)
 		}
 	}

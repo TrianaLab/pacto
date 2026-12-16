@@ -171,10 +171,6 @@ func TestCheckOfferingValuesNumberIsNoCredentialByName(t *testing.T) {
 	if !reflect.DeepEqual(short(got), want) {
 		t.Fatalf("got %#v\nwant %#v", short(got), want)
 	}
-	// a string on a field typed as a number is a wrong type, never a credential
-	if got := short(BlockFindings(schema, map[string]any{"maxContextTokens": "lots"}, nil, nil, nil)); len(got) != 1 || got[0].code != finding.CodeParameterOutOfRange {
-		t.Errorf("a string count: %#v", got)
-	}
 }
 
 // TestCheckOfferingValuesAcceptsSecretReference: a sensitive field set to

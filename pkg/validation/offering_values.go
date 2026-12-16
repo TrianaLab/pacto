@@ -233,11 +233,9 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 	return refused
 }
 
-// sensitiveName reports whether the key at path at reads sensitive
-// (schemax.SensitiveKey) on a field that can hold a credential: one the
-// schema types as a number or a boolean holds none, whatever its name or
-// the value written there (a model's maxContextTokens set to a string is
-// a wrong type, never a credential).
+// sensitiveName reports whether the key at path at reads sensitive by its
+// name on a field not typed as a number or a flag: a string set on a count
+// (maxContextTokens) is that field's type mistake, not a credential.
 func sensitiveName(doc map[string]any, at []string) bool {
 	switch schemax.NodeAt(doc, at)["type"] {
 	case "integer", "number", "boolean":

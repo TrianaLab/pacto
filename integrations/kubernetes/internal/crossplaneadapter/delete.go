@@ -40,7 +40,7 @@ func DeleteOptions(obj *unstructured.Unstructured, change delivery.ProvisionChan
 }
 
 // ComposedRefs is what the v2 XR obj composed in its own namespace, each as
-// Kind[.group]/name (evidence.ValidComposedRef), sorted and bounded by
+// Kind[.group]/name (evidence.ComposedRef), sorted and bounded by
 // evidence.MaxProvisionComposed: what a delete that orphans them keeps. A
 // Claim names none (its composite holds the refs, and it cannot orphan).
 // ponytail: past the bound the list is cut; raise
@@ -57,7 +57,7 @@ func ComposedRefs(obj *unstructured.Unstructured) []string {
 		if gv, _ := schema.ParseGroupVersion(apiVersion); gv.Group != "" {
 			ref += "." + gv.Group
 		}
-		if ref += "/" + name; evidence.ValidComposedRef(ref) {
+		if ref += "/" + name; evidence.ComposedRef.MatchString(ref) {
 			out = append(out, ref)
 		}
 	}
