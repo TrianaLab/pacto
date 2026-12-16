@@ -16,7 +16,7 @@ import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
-import { localStamp, plural } from '../../kit/kit.ts';
+import { localStamp, plural, decisionHref } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds } from './drafts.ts';
@@ -228,7 +228,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     return {
       id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: st === 'waiting' ? `waits for ${mine.has(key) ? 'you' : 'a person'} at the gate` : m.reason || (st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
-      you: mine.has(key), key, href: `#/delivery/decisions/${encodeURIComponent(m.name)}`, pv, ns: m.namespace, name: m.name,
+      you: mine.has(key), key, href: decisionHref(m.namespace, m.name), pv, ns: m.namespace, name: m.name,
       ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
     };
   });
@@ -260,7 +260,7 @@ export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
     key: opKey(h.namespace, h.name),
     title: needTitle(h, envOfHeld(h)),
-    ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
+    ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: decisionHref(h.namespace, h.name), svc: h.service,
     stage: h.service && envAt.has(opKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(opKey(h.namespace, h.name))!)}` : '',
     acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
   }));
@@ -272,7 +272,7 @@ const shortCause = (r: string) => { const m = r.match(/readiness (\d+)/); return
 export function heldOf(errored: Held[]): NeedsYou[] {
   return errored.filter((h) => !h.readOnly).map((h) => ({
     key: opKey(h.namespace, h.name), title: `${h.service || h.stage}${h.toVersion ? ' ' + h.toVersion : ''}: failed, ${shortCause(h.reason || '')}`,
-    ev: h.reason || 'its operation errored and the Stage stays frozen', held: true, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service, acts: [],
+    ev: h.reason || 'its operation errored and the Stage stays frozen', held: true, href: decisionHref(h.namespace, h.name), svc: h.service, acts: [],
   }));
 }
 // A held chip says why first and keeps its autonomy track and next step up, as a moving one does.
@@ -282,7 +282,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: opKey(h.namespace, h.name), href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
+      you: false, key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -659,12 +659,12 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
 
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
 // in another environment, in words from the data ("Test is done; prod now needs your approval"); null when none waits
-export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'name'>, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string } | null {
+export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns' | 'name'>, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: (h: Held) => string): { text: string; href: string } | null {
   if (D.st !== 'done' || !D.ver) return null;
-  const hs = (inbox?.held ?? []).filter((h) => h.service === D.svc && h.toVersion === D.ver && h.name !== D.name);
+  const hs = (inbox?.held ?? []).filter((h) => h.service === D.svc && h.toVersion === D.ver && !(h.namespace === D.ns && h.name === D.name));
   const h = hs.find((x) => !x.readOnly) ?? hs[0];
   if (!h) return null;
-  return { text: `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} is done; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: `#/delivery/decisions/${encodeURIComponent(h.name)}` };
+  return { text: `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} is done; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name) };
 }
 
 // the Operation as YAML for the Code view: the server's object, keys as the server names them

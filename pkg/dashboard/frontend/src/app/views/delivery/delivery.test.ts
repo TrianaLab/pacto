@@ -359,8 +359,9 @@ describe('a decision and a Stage', () => {
 
   it('a done step hands over to the next one in words from the data (cold test 4 C2)', () => {
     const done = { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), st: 'done' as const, env: 'test', svc: 'payments-service', ver: '1.5.0' };
-    const inbox = { held: [{ namespace: 'pay', name: 'payments-promote-3', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }] } as unknown as DeliveryInbox;
-    expect(handoverOf(done, inbox, () => 'prod')).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/payments-promote-3' });
+    // the next step's operation can carry the same name in another namespace: the address names both
+    const inbox = { held: [{ namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }, { namespace: 'prod', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }] } as unknown as DeliveryInbox;
+    expect(handoverOf(done, inbox, () => 'prod')).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2' });
     expect(handoverOf({ ...done, st: 'waiting' }, inbox, () => 'prod')).toBeNull();
     expect(handoverOf(done, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
   });

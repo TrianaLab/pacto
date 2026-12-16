@@ -60,6 +60,9 @@ export function limitWords(code: string): string {
   return w ? w[0].toUpperCase() + w.slice(1) : code;
 }
 
+// decisionHref: one decision's page. Two environments can hold operations of the same name (test and prod each propose
+// payments-webhooks-promote-…), so the address names the namespace too and never turns into the other one (cold test 4 C2).
+export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
 // wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
 export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○' };
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.

@@ -13,7 +13,7 @@ import { cached, soft } from './core.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
-import { plural } from '../kit/kit.ts';
+import { plural, decisionHref } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 
@@ -166,7 +166,6 @@ export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null 
 // ── the reads ──
 export type Sq = { scope?: 'me' | 'teams' | 'fleet'; teams?: string };
 const verOf = (d: Pick<Dec, 'toVersion'>) => d.toVersion ?? '';
-const decisionHref = (name: string) => `#/delivery/decisions/${encodeURIComponent(name)}`;
 const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // where a change waits, as a person names it: the environment of its Stage, never a digest (it stays on the decision page)
 // envOf: the environment the delivery read names for a Stage (namespace, stage); the Stage's namespace when it names none
@@ -191,7 +190,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners'>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
-    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.name),
+    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [] });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);
