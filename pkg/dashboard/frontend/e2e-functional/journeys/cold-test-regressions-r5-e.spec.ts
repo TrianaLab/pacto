@@ -29,6 +29,28 @@ async function publishedService(page: Page, name: string) {
   await expect(view(page).locator('h1')).toHaveText(name);
 }
 
+async function undelivered(page: Page): Promise<Locator> {
+  await open(page, '#/build/service/payments-webhooks?env=test');
+  await expect(view(page).locator('.cb-room .iso-n[data-name^="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
+  await view(page).locator('[data-cb-pq]').fill('postgresql');
+  await view(page).locator('[data-cb-pal="off:postgresql"]').click();
+  await view(page).locator('[data-cb-pq]').fill('');
+  await view(page).locator('.cb-room .iso-n[data-name^="postgresql"]').last().click();
+  const add = view(page).locator('[data-cb-addbackup]');
+  test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
+  await add.click();
+  await view(page).locator('[data-cf-review]').click();
+  const d = page.locator('[data-cf-drawer]');
+  await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+  await publishes(page, d.locator('[data-cf-publish]'));
+  await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+  await open(page, '#/services/payments-webhooks');
+  await view(page).locator('[data-svc-box="postgresql"] a.t1').click({ timeout: 20_000 });
+  const b = view(page).locator('[data-db-backups]');
+  await expect(b).toBeVisible({ timeout: 20_000 });
+  return b;
+}
+
 test.describe('cold test round 5, lane F', () => {
   test.skip(LIVE, 'these journeys publish into the browser demo\'s tab');
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => sessionStorage.removeItem('pacto-canvas-draft')); });
@@ -43,24 +65,7 @@ test.describe('cold test round 5, lane F', () => {
   });
 
   test('r4 B6: on a database not delivered yet, Back up now and Restore are disabled and say why beside them', async ({ page }) => {
-    await open(page, '#/build/service/payments-webhooks?env=test');
-    await expect(view(page).locator('.cb-room .iso-n[data-name^="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
-    await view(page).locator('[data-cb-pq]').fill('postgresql');
-    await view(page).locator('[data-cb-pal="off:postgresql"]').click();
-    await view(page).locator('[data-cb-pq]').fill('');
-    await view(page).locator('.cb-room .iso-n[data-name^="postgresql"]').last().click();
-    const add = view(page).locator('[data-cb-addbackup]');
-    test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
-    await add.click();
-    await view(page).locator('[data-cf-review]').click();
-    const d = page.locator('[data-cf-drawer]');
-    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
-    await publishes(page, d.locator('[data-cf-publish]'));
-    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
-    await open(page, '#/services/payments-webhooks');
-    await view(page).locator('[data-svc-box="postgresql"] a.t1').click({ timeout: 20_000 });
-    const b = view(page).locator('[data-db-backups]');
-    await expect(b).toBeVisible({ timeout: 20_000 });
+    const b = await undelivered(page);
     await disabledWithWhy(page, b.locator('[data-db-backup-now]'), /waits? until payments-webhooks \S+ runs in \w+/);
     await disabledWithWhy(page, b.locator('[data-db-restore]'), /waits? until payments-webhooks \S+ runs in \w+/);
   });
@@ -162,5 +167,80 @@ test.describe('cold test round 5, lane F', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#sq')).toHaveCount(0);
     await expect(page, 'Escape opens no edit mode').not.toHaveURL(/edit=1/);
+  });
+
+  test('r4 C1: on a database not delivered yet, Deliver … first opens the decision for that version', async ({ page }) => {
+    const b = await undelivered(page);
+    const a = b.locator('[data-db-deliver]');
+    const ver = (await a.textContent())!.match(/^Deliver (\S+) to/)![1];
+    await expect(a, 'the decision of the version it names, never a Stage page that names an older one').toHaveAttribute('href', /^#\/delivery\/decisions\//, { timeout: 30_000 });
+    await a.click();
+    await expect(view(page).locator('h1')).toContainText(`payments-webhooks ${ver}`, { timeout: 20_000 });
+  });
+
+  test('r5 C10: the fresh sign-in on Publish is drawn inside the review drawer, says what it signs and is said before Publish', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, '#/build/service/payments-webhooks?env=test');
+    await expect(view(page).locator('.cb-room .iso-n[data-name^="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('cache');
+    await view(page).locator('[data-cb-pal^="off:cache"]').first().click();
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    await expect(d.locator('[data-cf-signs]'), 'said before Publish (r4 M5)').toHaveText(/asks you to sign in again/);
+    await d.locator('[data-cf-publish]').click();
+    const s = d.locator('#pacto-signin');
+    await expect(s, 'inside the drawer that asked, never on top of it').toBeVisible();
+    await expect(page.locator('#dlg-root #pacto-signin')).toHaveCount(0);
+    await expect(s.locator('h2')).toHaveText('Sign in again to sign this revision');
+    await expect(s.getByRole('button', { name: /^Sign in again/ }), 'the name the header shows').toHaveText(`Sign in again as ${(await page.locator('#user-btn span').textContent())!.trim()}`);
+    await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    // r4 M5: the publish is said once
+    const said = (await view(page).locator('[data-cb-bar]').innerText()).match(/payments-webhooks \d+\.\d+\.\d+ (is )?published/g) ?? [];
+    expect(said, 'Published is said once').toHaveLength(1);
+  });
+
+  test('r4 C1 + C2: the change just published leads To decide, its decision reads plainly, Approve updates it and it ends with its version', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, '#/build/service/payments-webhooks?env=test');
+    await expect(view(page).locator('.cb-room .iso-n[data-name^="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('cache');
+    await view(page).locator('[data-cb-pal^="off:cache"]').first().click();
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    const ver = (await view(page).locator('[data-cf-result]').innerText()).match(/payments-webhooks (\d+\.\d+\.\d+)/)![1];
+    // r4 C1: the change just published leads To decide; the older one waiting for the same service says a newer replaced it
+    await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#dl-decide .nu-t').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} → test`);
+    const more = view(page).locator('#dl-decide').getByRole('button', { name: /^Show \d+ more$/ });
+    if (await more.count()) await more.click(); // the replaced one comes last
+    await expect(view(page).locator('#dl-decide .nu-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, a newer version`);
+    await view(page).locator('#dl-decide .nu-t').first().click();
+    await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
+    // r4 C2: a step still ahead is pending, never a green check, in plain words
+    const fig = view(page).locator('figure.fig2').filter({ hasText: 'Where is it now?' });
+    await expect(view(page).locator('.stn').filter({ hasText: 'prod' })).toHaveClass(/st-pending/);
+    await expect(view(page).locator('.stn').filter({ hasText: 'prod' }).locator('.g')).not.toHaveText('✓');
+    for (const jargon of ['pacto-operator-delivery', '(partial', 'read only part', 'then no consumer']) await expect(view(page)).not.toContainText(jargon);
+    // r4 M6: the approve dialog's signing sentence stays in view beside the buttons at 1280x800
+    await view(page).locator('.ph [data-act^="approve:"]').click();
+    const foot = page.locator('#dlg-root .dlg-foot p');
+    await expect(foot).toContainText('You have 10 seconds to undo');
+    await expect(foot).toBeInViewport({ ratio: 1 });
+    await page.locator('#dlg-root [data-confirm]').click();
+    // r4 C2: the panel reads the Approve result at once
+    await expect(fig).not.toContainText('waits for your approval');
+    await expect(view(page)).toContainText(`payments-webhooks ${ver} is approved`);
+    // r4 M7 + C2: once done it keeps its version and hands over to prod, or says where it runs
+    await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`);
+    await expect(view(page).locator('figure.fig2')).toContainText(/Test is done; prod now needs (your|a person's) approval/, { timeout: 90_000 });
+    await expect(view(page).locator('h1'), 'the address still names the test decision, never the prod one of the same name').toHaveText(`payments-webhooks ${ver} to test`);
+    await expect(view(page).locator('.stn').filter({ hasText: 'test' }).locator('.g')).toHaveText('✓');
+    await view(page).locator('[data-dec-next]').click();
+    await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to prod`, { timeout: 20_000 });
   });
 });
