@@ -515,3 +515,17 @@ describe('kindOfOffering (#600 M16 phase 13c)', () => {
     for (const k of new Set(starter.map((x) => x[2]).concat('offering-gateway', 'golden-path-http', 'golden-path-worker', 'golden-path-agent'))) expect(M[k]?.[3]().length, `${k} is drawn`).toBeGreaterThan(2);
   });
 });
+
+// the stage's own layout variables never reuse a palette name: --iso-top is the top face's colour, so a length set under
+// that name on the stage turned every top face in it unfilled
+describe('IsoStage layout variables', () => {
+  it('sets none of the iso palette variables', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');
+    const palette = [...css.matchAll(/(--iso-[a-z-]+):\s*#/g)].map((m) => m[1]);
+    const stage = readFileSync(join(__dirname, 'IsoStage.svelte'), 'utf8');
+    expect(palette.length).toBeGreaterThan(0);
+    expect(palette.filter((v) => stage.includes(`${v}:`))).toEqual([]);
+  });
+});

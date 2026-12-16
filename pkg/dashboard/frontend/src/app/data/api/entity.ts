@@ -300,13 +300,14 @@ export type RingNode = { name: string; key?: string; state?: string; domain?: st
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
 // serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
 // with more when the read stopped before the end, so no screen counts entity rows as services. null: it did not answer.
-export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean };
+// total: the services the fleet holds, as the read's total states it (names when the read reached the end)
+export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number };
 export async function serviceNames(): Promise<ServiceNames | null> {
   const r = await api.fleetEntities({ kinds: ['service'], limit: 500 }).catch(() => null);
   if (!r) return null;
   const ents = r.entities ?? [];
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
-    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length };
+    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one

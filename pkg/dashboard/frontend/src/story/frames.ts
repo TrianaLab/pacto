@@ -27,7 +27,7 @@ export async function readFacts(f: StoryFacts = facts): Promise<void> {
   ]);
   f.published = (page.events ?? [])[0]?.tags?.find((t) => /^\d/.test(t)) ?? '';
   const op = (inbox?.held ?? []).find((h) => h.stage === SERVICE && h.namespace === 'prod' && !!f.published && h.toVersion === f.published);
-  if (op) { f.decision = `#/delivery/decisions/${encodeURIComponent(op.name)}`; f.op = { ns: op.namespace, name: op.name }; }
+  if (op) { f.decision = decisionHref(op.namespace, op.name); f.op = { ns: op.namespace, name: op.name }; }
   else if (!f.op) f.decision = ''; // a decision already taken keeps its page: it reads Approved, then Done
 }
 
@@ -98,8 +98,12 @@ const published = () => q<HTMLElement>('[data-cf-result="Published"]');
 // what the change asks for next: the sign-in once Publish asked for it, Publish once it is reviewed, Review and publish
 // before, Fix before the dialog opens
 const publishStep = () => signin() ?? q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
+// a decision's address, the app's decisionHref (kit.ts) to the letter: the story bundle carries none of the app's modules
+// (frames.test.ts holds the two equal)
+export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
 export const verdict = () => q<HTMLElement>('#app .ph-verdict');
-const waits = () => !!facts.published && !!verdict()?.textContent?.includes(`${facts.published} is waiting`);
+// the verdict says the version waits, or names the next step after a publish (the shared nextOf rule): approve it into prod
+const waits = () => { const t = verdict()?.textContent ?? ''; return !!facts.published && (t.includes(`${facts.published} is waiting`) || t.includes(`approve ${facts.published} into`)); };
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
 const where = () => q<HTMLElement>('#app section.svc-lad');
 export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
