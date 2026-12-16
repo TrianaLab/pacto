@@ -233,7 +233,20 @@ const MaxProvisionComposed = 50
 
 // ComposedRef matches one composed object, Kind[.group]/name: a kind, an
 // optional API group and a Kubernetes object name.
-var ComposedRef = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}(\.[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
+// The pattern holds the shape and the code the lengths (kind 63, group and
+// name 253), so the pattern stays shallow.
+var ComposedRef composedRef
+
+type composedRef struct{}
+
+var composedRefShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\.[a-z0-9]([-a-z0-9.]*[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+
+// MatchString reports whether s is one composed object, Kind[.group]/name.
+func (composedRef) MatchString(s string) bool {
+	head, name, _ := strings.Cut(s, "/")
+	kind, group, _ := strings.Cut(head, ".")
+	return len(kind) <= 63 && len(group) <= 253 && len(name) <= 253 && composedRefShape.MatchString(s)
+}
 
 // ProvisionedObject is one native object a provisioned resource composed, as
 // its provider read it: the kind, the namespace/name (name alone for a
