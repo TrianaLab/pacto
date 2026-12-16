@@ -143,7 +143,7 @@ func Read(in Input) Reading {
 			}
 			return nil
 		case d.IsDir():
-			if p != "." && (strings.HasPrefix(d.Name(), ".") || skipDirs[d.Name()]) {
+			if p != "." && (strings.HasPrefix(d.Name(), ".") || skipDirs[d.Name()] || fixtureDir(p)) {
 				return fs.SkipDir
 			}
 			return nil

@@ -268,6 +268,9 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if sc.Library {
+		return nil, fmt.Errorf("%s is a library chart (Chart.yaml type: library), which deploys nothing, so it gets no service contract", dir)
+	}
 	name, err := serviceName(opts.Name, sc, dir)
 	if err != nil {
 		return nil, err
@@ -286,6 +289,9 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 		r.Mode = modePactify
 	}
 	p := &planner{r: r, sc: sc, opts: opts}
+	if len(sc.Skipped) > 0 {
+		p.found("not read as the service: %s (test, fixture and example folders)", strings.Join(sc.Skipped, ", "))
+	}
 	if err := p.readFleet(ctx); err != nil {
 		return nil, err
 	}

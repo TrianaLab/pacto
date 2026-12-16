@@ -985,3 +985,23 @@ func TestChartOnlyFolderIsPactified(t *testing.T) {
 		}
 	}
 }
+
+// TestFixtureFoldersAndLibraryCharts: test and example folders are named as
+// skipped, never read as the service, and a library chart gets no contract.
+func TestFixtureFoldersAndLibraryCharts(t *testing.T) {
+	dir := writeTree(t, filepath.Join(t.TempDir(), "orders"), map[string]string{
+		"Dockerfile":     "FROM scratch\n",
+		"tests/app.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: placeholder}\nspec: {template: {spec: {containers: [{name: placeholder, image: registry.example/placeholder:1}]}}}\n",
+	})
+	r, err := Init(context.Background(), Options{Dir: dir, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Service != "orders" || !hasLine(r.Found, "not read as the service: tests") || strings.Contains(file(t, r, "pacto.yaml").Content, "placeholder") {
+		t.Fatalf("plan: %+v\n%s", r, file(t, r, "pacto.yaml").Content)
+	}
+	lib := writeTree(t, t.TempDir(), map[string]string{"Chart.yaml": "apiVersion: v2\nname: common\ntype: library\nversion: 0.1.0\n"})
+	if _, err := Init(context.Background(), Options{Dir: lib, Plan: true}, os.WriteFile); err == nil || !strings.Contains(err.Error(), "library chart") || strings.Contains(err.Error(), "\n") {
+		t.Fatalf("a library chart was not refused in one line: %v", err)
+	}
+}

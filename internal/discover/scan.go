@@ -31,8 +31,13 @@ type Scan struct {
 	workloads   []*Workload
 	Workload    *Workload // the one the contract describes
 	Charts      []string
-	Kustomize   []string // kustomization.yaml files among the manifests
-	ConfigMaps  map[string]ConfigMap
+	// Library says the folder is a library chart, which deploys nothing.
+	Library bool
+	// Skipped are the test, fixture and example folders never read as the
+	// service, slash paths in walk order.
+	Skipped    []string
+	Kustomize  []string // kustomization.yaml files among the manifests
+	ConfigMaps map[string]ConfigMap
 	// Env is the workload's environment, with every ConfigMap it reads
 	// expanded, and EnvNotes what of it could not be read.
 	Env       []EnvVar
@@ -91,6 +96,16 @@ var WorkloadKinds = map[string]string{
 // pacto init writes itself.
 var skipDirs = map[string]bool{"node_modules": true, "vendor": true}
 
+// fixtureDirs hold tests, fixtures and examples: their manifests name
+// placeholder workloads and images, never the service's.
+var fixtureDirs = map[string]bool{"tests": true, "test": true, "testdata": true, "fixtures": true, "__fixtures__": true, "examples": true}
+
+// fixtureDir reports whether the slash path rel is a test, fixture or example
+// folder. One directly under overlays/ is an environment of that name.
+func fixtureDir(rel string) bool {
+	return rel != "." && fixtureDirs[path.Base(rel)] && path.Base(path.Dir(rel)) != "overlays"
+}
+
 // Dir reads what the folder dir says about the service in it. A folder that
 // does not exist yet reads as empty.
 func Dir(dir string) (*Scan, error) {
@@ -140,10 +155,17 @@ func (sc *Scan) dir(p, rel, name string) error {
 	if rel != "." && (strings.HasPrefix(name, ".") || skipDirs[name] || rel == "delivery") {
 		return fs.SkipDir
 	}
+	if fixtureDir(rel) {
+		sc.Skipped = append(sc.Skipped, rel)
+		return fs.SkipDir
+	}
 	// A Helm chart's templates are not manifests until rendered, so a
 	// chart folder is never read. When the folder itself is a chart,
 	// only its templates, subcharts and CRDs are left out.
-	if _, err := os.Stat(filepath.Join(p, "Chart.yaml")); err == nil {
+	if data, err := os.ReadFile(filepath.Join(p, "Chart.yaml")); err == nil {
+		var chart struct{ Type string }
+		_ = yaml.Unmarshal(data, &chart) // ponytail: a Chart.yaml that does not parse is an application chart
+		sc.Library = sc.Library || rel == "." && chart.Type == "library"
 		sc.Charts = append(sc.Charts, rel)
 		sc.chartValues(p, rel)
 		if rel != "." {
