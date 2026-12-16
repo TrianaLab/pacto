@@ -486,7 +486,11 @@ func (p *planner) pactified() string {
 	registry, imgRepo := p.registry(w, name)
 
 	var b strings.Builder
-	files := strings.Join(append(nonEmpty(sc.Dockerfile), sc.Manifests...), ", ")
+	read := nonEmpty(sc.Dockerfile)
+	if slices.Contains(sc.Charts, ".") {
+		read = append(read, "Chart.yaml")
+	}
+	files := strings.Join(append(read, sc.Manifests...), ", ")
 	next := "see what publishing would do: pacto ci"
 	if p.opts.DescribeOnly {
 		next = "validate it: pacto validate"

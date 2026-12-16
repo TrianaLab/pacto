@@ -280,7 +280,9 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 	switch {
 	case opts.Template != nil:
 		r.Mode = modeTemplate
-	case sc.Dockerfile != "" || len(sc.Manifests) > 0:
+	case sc.Dockerfile != "" || len(sc.Manifests) > 0 || slices.Contains(sc.Charts, "."):
+		// A folder that is a Helm chart holds a service even with no
+		// Dockerfile: it is read, never given the blank template's stubs.
 		r.Mode = modePactify
 	}
 	p := &planner{r: r, sc: sc, opts: opts}

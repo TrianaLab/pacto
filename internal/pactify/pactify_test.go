@@ -630,7 +630,7 @@ func TestHelmChartIsNotRead(t *testing.T) {
 		{name: "beside a plain manifest", mode: modePactify, header: "Dockerfile, k8s/deploy.yaml", chartDirs: []string{"chart"},
 			files: with(map[string]string{"Dockerfile": docker, "k8s/deploy.yaml": deploy}),
 			want:  []string{"workload: service"}},
-		{name: "the folder is the chart", mode: modePactify, header: "Dockerfile", chartDirs: []string{"."},
+		{name: "the folder is the chart", mode: modePactify, header: "Dockerfile, Chart.yaml", chartDirs: []string{"."},
 			files: map[string]string{"Dockerfile": docker, "Chart.yaml": chart["chart/Chart.yaml"],
 				"templates/configmap.yaml": chart["chart/templates/configmap.yaml"], "charts/db/templates/cm.yaml": chart["chart/templates/configmap.yaml"],
 				"crds/crd.yaml": "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: widgets.acme.io\n"}},
@@ -951,5 +951,37 @@ func TestInitWritesAgentsSection(t *testing.T) {
 	p.agents()
 	if len(p.r.Files) != 1 || p.r.Files[0].Action != Keep {
 		t.Errorf("an unreadable file is kept: %+v", p.r.Files)
+	}
+}
+
+// TestChartOnlyFolderIsPactified: a folder that is only a Helm chart is read
+// like a Dockerfile folder, never given the blank template's invented HTTP
+// service, OpenAPI stub, state and capabilities, with or without
+// describe-only.
+func TestChartOnlyFolderIsPactified(t *testing.T) {
+	for _, describe := range []bool{false, true} {
+		dir := writeTree(t, filepath.Join(t.TempDir(), "ledger"), map[string]string{
+			"Chart.yaml":  "apiVersion: v2\nname: ledger\nversion: 0.1.0\n",
+			"values.yaml": "image:\n  repository: registry.example/ledger\n  tag: 1.4.0\nservice:\n  port: 8080\n",
+		})
+		r, err := Init(context.Background(), Options{Dir: dir, DescribeOnly: describe, Plan: true}, os.WriteFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := file(t, r, "pacto.yaml").Content
+		if r.Mode != modePactify || !strings.HasPrefix(text, "# Written by pacto init from Chart.yaml.\n") {
+			t.Fatalf("describe-only %v: mode %q\n%s", describe, r.Mode, text)
+		}
+		for _, stub := range []string{"stateless", "type: health", "type: metrics", "interfaces/openapi.yaml"} {
+			if strings.Contains(text, stub) {
+				t.Errorf("describe-only %v: pacto.yaml carries the blank stub %q:\n%s", describe, stub, text)
+			}
+		}
+		if slices.ContainsFunc(r.Files, func(f File) bool { return f.Path == "interfaces/openapi.yaml" }) {
+			t.Errorf("describe-only %v: an OpenAPI stub is planned", describe)
+		}
+		if !hasLine(r.Unknown, "workload:") || !hasLine(r.Unknown, "interfaces: ledger listens on port 8080") {
+			t.Errorf("describe-only %v: unknown %q", describe, r.Unknown)
+		}
 	}
 }
