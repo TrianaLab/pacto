@@ -172,8 +172,9 @@ grep -q '^readiness:' "$INVOICES/pacto.yaml" && [ "$claims" -ge 4 ] || fail "the
 pass "pacto init invoices --from http-postgres wrote a contract signed by starter-catalog with $claims readiness checks"
 INTERNAL="$(create invoices 0.2.0 "$WORK/invoices-internal-values.yaml")"
 # The gate refusals: each version changes one value the installation's lists
-# or the profile refuse.
-create invoices 0.3.0 "$WORK/invoices-internal-values.yaml" --set "configurations[2].values.host=invoices.example.com" >/dev/null
+# or the profile refuse (0.3.0 moves the route's host and its certificate's
+# together, as HostsDisagree asks of every host a service sets).
+create invoices 0.3.0 "$WORK/invoices-internal-values.yaml" --set "configurations[2].values.host=invoices.example.com" --set "configurations[3].values.host=invoices.example.com" >/dev/null
 create invoices 0.4.0 "$WORK/invoices-internal-values.yaml" --set "configurations[3].values.issuer=letsencrypt" >/dev/null
 create invoices 0.5.0 "$WORK/invoices-internal-values.yaml" --set "configurations[4].values.identityProvider=okta" >/dev/null
 PG_VERSION="$(entry_version offering postgresql)"
