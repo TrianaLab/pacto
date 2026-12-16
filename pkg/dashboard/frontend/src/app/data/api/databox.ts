@@ -9,9 +9,13 @@ import { pageRevision, type Revs } from './entity.ts';
 import { withQ } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
+import type { RequestStatus } from './offerings.ts';
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
-export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string };
+// env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
+// Back up now and Restore cannot act, with why (r4 C13: only those are closed); attached: what attaches to it (its
+// values name another configuration: a backup, a certificate), shown on it and never as a use of its own (r4 C12)
+export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null };
 // the offering a configuration ref names: the last path segment of its repository
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 
@@ -37,6 +41,13 @@ export async function boxesOf(service: string): Promise<{ name: string; ref: str
   const names = new Set(items.map((c) => c.name ?? ''));
   return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '', values: Object.fromEntries((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? ''])) }));
 }
+// What attaches to what among a service's configurations (r4 C12; a target's values name what attaches to it, as the
+// builder writes it): to, each target offering with the names attached to it; on, the offerings that attach to another
+export function attachmentsOf(cfgs: readonly { name: string; offering: string; uses: string[] }[]): { to: Map<string, string[]>; on: Set<string> } {
+  const to = new Map<string, string[]>(), on = new Set<string>();
+  for (const t of cfgs) for (const u of t.uses) { to.set(t.offering, [...(to.get(t.offering) ?? []), u]); const o = cfgs.find((x) => x.name === u)?.offering; if (o) on.add(o); }
+  return { to, on };
+}
 // the interfaces of a service's published revision a gateway can route (HTTP and gRPC ones; an event interface is not
 // routed), each with its port, 0 when the contract names none; null unread
 export async function portsOf(service: string): Promise<{ name: string; port: number; protocol: 'http' | 'grpc' }[] | null> {
@@ -50,8 +61,14 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
   const c = cfgs?.find((x) => x.name === name);
   if (!c) return null;
   const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];
-  const backups = await api.fleetBackups(service, name, env || envs[0]).catch((e: unknown) => { void e; return null; });
-  return { service, ...c, envs, backups };
+  const read = (e: string) => api.fleetBackups(service, name, e).catch((x: unknown) => { void x; return null; });
+  const { requestStatus } = await import('./offerings.ts');
+  const [per, status] = await Promise.all([Promise.all((envs.length ? envs : ['']).map(async (e) => [e, await read(e)] as const)), requestStatus(c.offering, service).catch(() => null)]);
+  const blocked = Object.fromEntries(per.filter(([e, b]) => e && b?.notDelivered).map(([e, b]) => [e, `${service} ${b!.notDelivered!.version} does not run in ${e} yet`]));
+  const at = env || envs.find((e) => !blocked[e]) || envs[0] || '';
+  const backups = per.find(([e]) => e === at)?.[1] ?? (at ? await read(at) : per[0][1]);
+  const attached = (cfgs ?? []).filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering }));
+  return { service, ...c, envs, backups, env: at, blocked, attached, status };
 }
 // a box shows its Backups section only when a policy is attached and its offering says what it can restore
 export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;
@@ -78,21 +95,33 @@ export function boxCommands(svc: string, stores: readonly Store[], backedOnly = 
 // Restore…. The service page's Data section and the palette's backup commands read this one list. null: unread.
 const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // backup: the backup configuration attached to it and its offering, listed with it (null: none)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null };
+// attached: what attaches to it (its values name another configuration), listed on it; live: where it stands as its provider
+// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12)
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string };
 export async function storesOf(service: string): Promise<Store[] | null> {
   const cfgs = await boxesOf(service);
   if (!cfgs) return null;
   // offerings.ts loads with the first read that needs it: the page and palette that import this file stay in the first load
-  const { familyOf } = await import('./offerings.ts');
+  const { familyOf, requestStatus } = await import('./offerings.ts');
   // each offering looked up by its name, never off the catalog's first page
   const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
   return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
-    const b = await api.fleetBackups(service, c.name).catch(() => null);
-    return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null, ...storeStatus(b) };
+    // ponytail: one offering-detail read per store for its provider's report; a per-service provisioning read if stores grow many
+    const [b, st] = await Promise.all([api.fleetBackups(service, c.name).catch(() => null), requestStatus(c.offering, service).catch(() => null)]);
+    const live = liveWord((st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name).map((p) => p.phase));
+    const bs = storeStatus(b);
+    return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · '), tone: live === 'Problem' ? 'err' : bs.tone };
   }));
 }
-// The offerings the Data section lists (M11, cold test 3): each store's and the backup's attached to it. Uses lists the rest.
-export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : [])]));
+// The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
+export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
+// Where a box stands across its environments, worst first: Problem, Creating, Ready; '' when no report names it
+export function liveWord(phases: readonly string[]): string {
+  if (phases.includes('Failed')) return 'Problem';
+  if (phases.some((p) => p === 'Provisioning' || p === 'Requested')) return 'Creating';
+  return phases.includes('Ready') ? 'Ready' : '';
+}
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
 export function storeStatus(b: Backups | null): Pick<Store, 'status' | 'tone'> {

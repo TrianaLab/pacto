@@ -262,6 +262,23 @@ describe('a data box\'s restore and backup dialogs', () => {
     return { open: async (id: string) => { (app as unknown as { openOp: (id: string) => void }).openOp(id); await settle(); return document.querySelector('[role=dialog]')!; }, plan: p };
   };
 
+  it('r5 M5: shows the Backup list for A backup and the Point in time field for A point in time, never both', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    expect(d.querySelector('select[data-opf=snap]')).not.toBeNull();
+    expect(d.querySelector('input[data-opf=pitr]'), 'A backup hides the point in time').toBeNull();
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    expect(d.querySelector('input[data-opf=pitr]')).not.toBeNull();
+    expect(d.querySelector('select[data-opf=snap]'), 'A point in time hides the backup list').toBeNull();
+  });
+  it('r5 M5: a backup list Pacto could not read says why, never reading forever', async () => {
+    const { open } = await box([]);
+    vi.spyOn(api, 'fleetBackups').mockRejectedValue(new Error('the backups source did not answer'));
+    const d = await open('restore');
+    const opt = d.querySelector('select[data-opf=snap] option')!.textContent!;
+    expect(opt).not.toMatch(/reading/);
+    expect(opt).toContain('the backups source did not answer');
+  });
   it('lists only the box\'s own backups, never the namespace\'s others (C3)', async () => {
     const { open } = await box([]);
     const opts = [...(await open('restore')).querySelectorAll<HTMLOptionElement>('select[data-opf=snap] option')];
@@ -274,7 +291,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     const t = [...d.querySelectorAll(':scope > *:not(details)')].map((e) => e.textContent).join(' '); // the Code block keeps the command
     for (const jargon of ['govern', 'delivery.pacto.trianalab.io', 'restore gate', 'Cluster.postgresql.cnpg.io', 'retentionPolicy']) expect(t, jargon).not.toContain(jargon);
     expect(t).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(t).toMatch(/Any moment in the last 7 days/);
+    expect(t).toMatch(/any moment in the last 7 days/i);
   });
 
   it('names the button by what happens, and says when a person approves it as it is proposed (C6)', async () => {

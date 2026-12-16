@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
+import { live } from '../lib/live.svelte.ts';
+import { asOfText } from './kit/kit.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
@@ -56,6 +58,14 @@ describe('PageHeader', () => {
     expect([...ph.querySelectorAll('.ph-actions')].map((g) => g.textContent)).toEqual(['X', 'W']);
   });
 
+  it('r4 C12: the as-of follows the newest read, so a page read before a later snapshot never stays on its first time', () => {
+    live.asOf = '2026-12-08T12:30:00Z';
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-12-08T10:00:00Z' } });
+      flushSync();
+      expect(document.querySelector('.asof-t')?.textContent).toBe(asOfText('2026-12-08T12:30:00Z'));
+    } finally { live.asOf = ''; }
+  });
   it('leaves the title unfocusable and draws no empty action group by default', () => {
     app = mount(PageHeader, { target: document.body, props: { title: 'Home' } });
     flushSync();

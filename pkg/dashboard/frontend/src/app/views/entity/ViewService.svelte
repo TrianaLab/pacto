@@ -51,7 +51,7 @@
   import { scopeQuery } from '../../data/api/home.ts';
   import { attention, att, todoOf } from '../../data/attention.svelte.ts';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf } from '../../data/api/databox.ts';
+  import { boxesOf, attachmentsOf } from '../../data/api/databox.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
   let { m }: { m: ServiceModel } = $props();
@@ -95,7 +95,8 @@
     // Can't tell always says why (cold test 2, B1): a version published and not delivered yet has no report, else the
     // provider reports nothing, or Pacto reads no version of the dependency to check its range against
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
-    const cl = m.claims.filter((c) => !data.has(c.offering)).map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    // an attachment shows on its target (r4 C12): never a use of its own, its name beside what it attaches to
+    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering)).map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = bad(d.name) ? TRI['out-of-range'] : TRI[d.rangeStatus] ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), what: `routes ${r.route} through it`, tone: 'ok', word: 'Route' }));
     return [...cl, ...ds, ...rt];
@@ -136,8 +137,9 @@
   // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
   // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
   // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
-  let gw = $state(false), via = $state<{ gateway: string; route: string }[]>([]);
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) gw = true; via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name })); })); });
+  // attTo: each target offering with the names of what attaches to it; attOn: the offerings that attach to another (r4 C12)
+  let gw = $state(false), via = $state<{ gateway: string; route: string }[]>([]), attTo = $state(new Map<string, string[]>()), attOn = $state(new Set<string>());
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) gw = true; via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name })); ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); })); });
   const callers = $derived(callersOf(m));
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
