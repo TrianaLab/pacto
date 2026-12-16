@@ -136,6 +136,9 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .btn:hover { background: var(--c-surface-hover); }
 .btn.primary { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
 .btn[aria-pressed="true"] { color: var(--c-accent); border-color: var(--c-accent); background: var(--c-accent-bg); }
+/* an action that cannot run looks it, everywhere (cold test 4, B6 and C18): never as bright as one that can; its reason stands beside it */
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.btn.primary:disabled, .btn.primary[aria-disabled="true"] { background: var(--c-surface); color: var(--c-text-2); border-color: var(--c-border-strong); }
 .modebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-accent-border); background: var(--c-accent-bg); border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--c-text-2); }
 .modebar b { color: var(--c-text); }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); background: var(--c-surface); color: var(--c-text-2); font-size: var(--text-xs); cursor: pointer; }

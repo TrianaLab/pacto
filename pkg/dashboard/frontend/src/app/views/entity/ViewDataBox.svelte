@@ -8,7 +8,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import OpsGroup from './OpsGroup.svelte';
-  import { plural } from '../../kit/kit.ts';
+  import { plural, withQ } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { showsBackups, addBackupHref, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
@@ -42,7 +42,8 @@
       {#if b!.range}<p data-db-range>You can return to any moment from {fmtT(b!.range.from) || 'the oldest backup'} to {fmtT(b!.range.to) || 'now'}.</p>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
-      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy!.configuration} /><button type="button" class="btn" disabled={!!nd} title={nd ? `Deliver ${nd.version} to ${ndEnv} first` : undefined} onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</button><button type="button" class="btn" aria-haspopup="dialog" disabled={!!nd} title={nd ? `Deliver ${nd.version} to ${ndEnv} first` : undefined} onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</button>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      {#if box.envs.length > 1}<p class="actions" data-db-envs>Act in {#each box.envs as e (e)}<a class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === ndEnv ? 'page' : undefined} data-db-env={e}>{e}</a>{/each}</p>{/if}
+      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy!.configuration} /><button type="button" class="btn" disabled={!!nd} title={nd ? `Deliver ${nd.version} to ${ndEnv} first` : undefined} onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</button><button type="button" class="btn" aria-haspopup="dialog" disabled={!!nd} title={nd ? `Deliver ${nd.version} to ${ndEnv} first` : undefined} onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</button>{#if nd}<span class="more" data-db-why>Both wait until {svc} {nd.version} runs in {ndEnv}.</span>{/if}{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>

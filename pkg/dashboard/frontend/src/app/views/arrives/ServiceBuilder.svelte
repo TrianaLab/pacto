@@ -30,6 +30,7 @@
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
+  import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, defaultsOf, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, gatewayNote, routeApartCheck, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
@@ -197,6 +198,8 @@
   const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => { const x = gwFacts[g] ? routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }) : null; return x ? [x] : []; }));
   const checks = $derived([...routeChecks, ...(nextV ? c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => ({ code: 'PROVISIONING_NONCONFORMANT', text: `${node(c, e.to)?.name} is ready before ${scope} uses it: until ${nextV} is delivered, the running ${scope} does not use ${node(c, e.to)?.name}, and Pacto flags this on ${scope}.`, fix: `Deliver ${nextV} after you publish.`, href: `#/services/${encodeURIComponent(scope)}` })) : [])]);
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
+  // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
+  const deliverNote = $derived(`Publishing does not deliver: ${nextV || 'the new version'} then waits for an approval into each environment, ${runsIn.length ? andList(runsIn) : 'starting with the first'}.`);
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service
@@ -219,12 +222,15 @@
   });
   // what a publish says: each service and the version it published, whether a running preview keeps running, and a
   // link that follows each offering it asked for to Ready
-  let published = $state<{ text: string; follow: { offering: string; href: string }[] }>({ text: '', follow: [] });
+  let published = $state<{ text: string; follow: { offering: string; href: string }[]; ver?: string }>({ text: '', follow: [] });
+  // what happens next, from the one model the service page and Delivery read (cold test 4, B1)
+  const after = $derived(flow.published.length && scope ? nextOf(attention(), scope, published.ver ?? '') : null);
   function publishedWords(steps: { status?: string; name?: string; ref?: string; kind?: string }[], claimed: string[]) {
     const done = steps.filter((x) => x.status === 'published' && x.name);
     const vs = done.map((x) => `${x.name}${/:([^@/]+)(@|$)/.exec(x.ref ?? '')?.[1] ? ' ' + /:([^@/]+)(@|$)/.exec(x.ref ?? '')![1] : ''}`);
     const kept = pv ? ` The temporary environment ${pv.environment} keeps running until ${clock(pv.expires)}: discard it when you are done.` : '';
-    return { text: `${vs.length ? [...new Set(vs)].join(', ') : scope} published.${kept}`, follow: claimed.map((o) => ({ offering: o, href: requestResultHref(scope, o, done.find((x) => x.name === scope)?.ref ?? '') })) };
+    const ver = /:([^@/]+)(@|$)/.exec(done.find((x) => x.name === scope)?.ref ?? '')?.[1] ?? '';
+    return { ver, text: `${vs.length ? [...new Set(vs)].join(', ') : scope} published.${kept}`, follow: claimed.map((o) => ({ offering: o, href: requestResultHref(scope, o, done.find((x) => x.name === scope)?.ref ?? '') })) };
   }
   const clock = (t?: string) => (t ? new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : 'its end');
   // what the publish left for the next round (a new service's edges, a call to a service that had no revision yet)
@@ -779,7 +785,7 @@
       {#snippet bar()}<p class="bk-n"><b>{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="more"> planning…</span>{/if}
         <button type="button" class="btn sm" data-cb-undo="1" disabled={!undo.length} onclick={back}>Undo</button>
         {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<button type="button" class="btn sm" data-cb-preview="1" disabled={!sentences.length || pvBusy || !!blocked} title={blocked ? blocked.message : 'Pacto runs the change in a temporary environment you can open and try, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</button>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={hereQ({ env })} {sentences} {what} {bases} version={bump} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={[...routeNotes, ...(scope && !actor().agent ? [deliverNote] : [])]} {after} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>

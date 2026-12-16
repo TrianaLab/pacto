@@ -10,10 +10,10 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const route = { path: '/services/payments/data/database', seg: ['services', 'payments', 'data', 'database'], query: new URLSearchParams() };
 const policy = { offering: 'backup', configuration: 'nightly', schedule: '0 2 * * *', retention: '14d', kind: 'databaseNative' };
-const page = (backups: Record<string, unknown>) => {
+const page = (backups: Record<string, unknown>, envs = ['prod']) => {
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
   const t = document.createElement('div'); document.body.append(t);
-  apps.push(mount(ViewDataBox, { target: t, props: { route, box: { service: 'payments', name: 'database', offering: 'postgresql', ref: 'r', envs: ['prod'], backups: { service: 'payments', configuration: 'database', restore: ['snapshot'], runs: [], range: null, policy, ...backups } as never } } }));
+  apps.push(mount(ViewDataBox, { target: t, props: { route, box: { service: 'payments', name: 'database', offering: 'postgresql', ref: 'r', envs, backups: { service: 'payments', configuration: 'database', restore: ['snapshot'], runs: [], range: null, policy, ...backups } as never } } }));
   flushSync(); return t;
 };
 
@@ -30,5 +30,13 @@ describe('a data box\'s page', () => {
     expect(a.getAttribute('href')).toBe('#/stages/payments/prod');
     expect(t.querySelector('[data-db-notdelivered]')!.textContent).toContain('prod runs payments 1.7.0, which does not have database yet');
     expect(t.querySelector('[data-db-range]'), 'no range belongs to a box that does not run').toBeNull();
+    expect(t.querySelector('[data-db-why]')!.textContent, 'the reason stands beside the closed buttons').toBe('Both wait until payments 1.9.0 runs in prod.');
+  });
+  it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', () => {
+    const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } }, ['test', 'prod']);
+    const envs = [...t.querySelectorAll<HTMLAnchorElement>('[data-db-env]')];
+    expect(envs.map((a) => a.textContent)).toEqual(['test', 'prod']);
+    expect(envs[0].getAttribute('href')).toBe('#/services/payments/data/database?env=test');
+    expect(envs[1].getAttribute('aria-current')).toBe('page');
   });
 });

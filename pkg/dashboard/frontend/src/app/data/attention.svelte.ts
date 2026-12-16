@@ -134,6 +134,16 @@ export const canvasHref = (name: string, from = '') => `#/build/service?${from ?
 // (all of them while the answer is unread, and for an agent, who has none), the service page its own items.
 export const partOf = <T extends { key: string }>(rows: T[], A: Attention | null): T[] => { if (!A) return rows; const ks = new Set(A.items.map((x) => x.key)); return rows.filter((r) => ks.has(r.key)); };
 export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? A.items.filter((x) => x.svc === svc) : []);
+// What happens next after a publish (cold test 4, B1), one model for the builder, the service page and Delivery: the
+// decision waiting for this version (or, with no version, the service's first), else the delivery still ahead of it.
+// Publishing never delivers, so a published version always has a next step until it runs everywhere.
+export type Next = { text: string; href: string; act: string };
+export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null {
+  const d = (A?.decide ?? []).filter((x) => x.svc === svc && (!ver || x.ver === ver))[0];
+  if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
+  if (!ver) return null;
+  return { text: `Next: deliver ${ver}. Publishing does not deliver it: it waits for an approval into each environment, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
+}
 
 // ── the reads ──
 export type Sq = { scope?: 'me' | 'teams' | 'fleet'; teams?: string };

@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import MeQueueHTML from '../map/MeQueueHTML.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
+import { att, attention, attentionOf, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 
 // the store holds what each case scripts; nothing reads the network behind it
@@ -134,6 +134,18 @@ describe('the one attention count', () => {
     expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
     expect(A.decide.map((x) => x.key)).toEqual(['prod/b']);
+  });
+
+  it('r4 B1: after a publish, one next step: the decision waiting for the version, else its delivery ahead', () => {
+    const dec = { key: 'test/a', svc: 'pay', ver: '1.9.0', env: 'test', type: PROMOTE, title: '', why: '', href: '#/delivery/d/a', acts: [['approve', 'Approve']] as [string, string][] };
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
+    expect(nextOf(A, 'pay', '1.9.0')).toEqual({ text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test' });
+    expect(nextOf(A, 'pay')!.href, 'with no version, the first decision').toBe('#/delivery/d/a');
+    expect(nextOf(A, 'pay', '2.0.0')!.text).toContain('Publishing does not deliver it');
+    expect(nextOf(A, 'pay', '2.0.0')!.act).toBe('Follow 2.0.0 to production');
+    expect(nextOf(null, 'pay')).toBeNull();
+    const B = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [{ ...dec, acts: [] }], drafts: [], ciGap: null })!;
+    expect(nextOf(B, 'pay', '1.9.0')!.text).toBe('Next: a person approves 1.9.0 into test.');
   });
 
   it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
