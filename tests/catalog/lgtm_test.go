@@ -394,3 +394,20 @@ func TestLGTMGrafanaOrganisationPerTenant(t *testing.T) {
 		t.Errorf("%d of the 3 data sources of a tenant name its organisation", n)
 	}
 }
+
+// TestLGTMFindsPartsByTheResourceNameTheSlotHolds: Pacto writes each slot
+// as the resource name of the configuration it names, so the stack finds a
+// part by that name (crossplane.io/composite) among its service's
+// resources, never by the configuration name a slot no longer holds.
+func TestLGTMFindsPartsByTheResourceNameTheSlotHolds(t *testing.T) {
+	text := lgtmText(t)
+	containsAll(t, text,
+		`kind: PostgreSQL, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $spec.database }} }`,
+		`kind: Bucket, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $spec.storage }} }`,
+		`kind: GRPCRoute, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $ingest.route }} }`,
+		`kind: Route, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $ui.route }} }`,
+		`kind: OIDCAuth, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ . }} }`)
+	if strings.Contains(text, "pacto.trianalab.io/configuration: {{") {
+		t.Error("the Composition still finds a part by its configuration name")
+	}
+}

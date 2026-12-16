@@ -7,12 +7,13 @@
 # pacto.trianalab.io/claim with the XR's name and pacto.trianalab.io/serves
 # with the served name. A route that is a part of the stack sends to them.
 #
-# The stack's parts are other configurations of the same service, found by
-# their pacto.trianalab.io/service, pacto.trianalab.io/environment and
-# pacto.trianalab.io/configuration labels in the XR's namespace: the
-# PostgreSQL database names, the Bucket storage names, the GRPCRoute
-# ingest.route names and, with ui.expose, the Route ui.route names and the
-# OIDCAuth ui.login names. Grafana reads the database's connection Secret
+# The stack's parts are other configurations of the same service, found in
+# the XR's namespace by their pacto.trianalab.io/service and
+# pacto.trianalab.io/environment labels and by the resource name Pacto
+# writes in each slot (Crossplane labels a composite crossplane.io/composite
+# with its own name): the PostgreSQL database names, the Bucket storage
+# names, the GRPCRoute ingest.route names and, with ui.expose, the Route
+# ui.route names and the OIDCAuth ui.login names. Grafana reads the database's connection Secret
 # (its status.secretName); Loki, Tempo and Mimir read the bucket's, each
 # under its own prefix (loki, tempo and mimir), and the Composition reads
 # only the bucket endpoint from it, since the S3 clients take a host. The
@@ -89,7 +90,7 @@ spec:
             {{- $base := $name }}
             {{- if gt (len $name) 30 }}{{ $base = printf "%s-%s" (trunc 21 $name | trimSuffix "-") (sha256sum $name | trunc 8) }}{{ end }}
             {{- $volume := get (dict "small" "10Gi" "medium" "50Gi" "large" "200Gi") (default "small" $spec.size) }}
-            {{- /* a part: the XR of kind of the configuration cfg of this service in this environment */}}
+            {{- /* a part: the XR of this service in this environment that a slot names by its resource name */}}
             {{- $sel := printf "pacto.trianalab.io/service: %s%s" $service (ternary (printf ", pacto.trianalab.io/environment: %q" $env) "" (ne $env "")) }}
             {{- $storage := dict }}
             {{- with getExtraResources . "storage" }}{{ $storage = (index . 0).resource }}{{ end }}
@@ -98,14 +99,14 @@ spec:
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
             requirements:
-              database: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, matchLabels: { {{ $sel }}, pacto.trianalab.io/configuration: {{ $spec.database }} }, namespace: {{ $ns }}}
-              storage: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket, matchLabels: { {{ $sel }}, pacto.trianalab.io/configuration: {{ $spec.storage }} }, namespace: {{ $ns }}}
-              ingest: {apiVersion: catalog.pacto.trianalab.io/v1, kind: GRPCRoute, matchLabels: { {{ $sel }}, pacto.trianalab.io/configuration: {{ $ingest.route }} }, namespace: {{ $ns }}}
+              database: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $spec.database }} }, namespace: {{ $ns }}}
+              storage: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $spec.storage }} }, namespace: {{ $ns }}}
+              ingest: {apiVersion: catalog.pacto.trianalab.io/v1, kind: GRPCRoute, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $ingest.route }} }, namespace: {{ $ns }}}
               {{- if and $ui.expose $ui.route }}
-              ui: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: { {{ $sel }}, pacto.trianalab.io/configuration: {{ $ui.route }} }, namespace: {{ $ns }}}
+              ui: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ $ui.route }} }, namespace: {{ $ns }}}
               {{- end }}
               {{- with $ui.login }}
-              login: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchLabels: { {{ $sel }}, pacto.trianalab.io/configuration: {{ . }} }, namespace: {{ $ns }}}
+              login: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchLabels: { {{ $sel }}, crossplane.io/composite: {{ . }} }, namespace: {{ $ns }}}
               allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
               {{- end }}
               members: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-members, namespace: pacto-operator-system}
