@@ -1,0 +1,235 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Bucket
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: apps/v1
+              kind: Deployment
+              name: fixture
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture
+            - apiVersion: v1
+              kind: PersistentVolumeClaim
+              name: fixture-data
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-s3
+            - apiVersion: v1
+              kind: Service
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: server'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-s3
+---
+apiVersion: v1
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: credentials
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-s3
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Bucket
+          name: fixture
+          uid: 5053e0ec-7ec6-543a-ad2a-6ac288c9f6d0
+stringData:
+    AWS_ACCESS_KEY_ID: <generated>
+    AWS_ENDPOINT_URL: <generated>
+    AWS_SECRET_ACCESS_KEY: <generated>
+    BUCKET: <generated>
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: data
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-data
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Bucket
+          name: fixture
+          uid: 5053e0ec-7ec6-543a-ad2a-6ac288c9f6d0
+spec:
+    accessModes:
+        - ReadWriteOnce
+    resources:
+        requests:
+            storage: 1Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: network-policy
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Bucket
+          name: fixture
+          uid: 5053e0ec-7ec6-543a-ad2a-6ac288c9f6d0
+spec:
+    ingress:
+        - from:
+            - podSelector: {}
+    podSelector:
+        matchLabels:
+            app.kubernetes.io/instance: fixture
+            app.kubernetes.io/name: seaweedfs
+    policyTypes:
+        - Ingress
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: server
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Bucket
+          name: fixture
+          uid: 5053e0ec-7ec6-543a-ad2a-6ac288c9f6d0
+spec:
+    replicas: 1
+    selector:
+        matchLabels:
+            app.kubernetes.io/instance: fixture
+            app.kubernetes.io/name: seaweedfs
+    strategy:
+        type: Recreate
+    template:
+        metadata:
+            labels:
+                app.kubernetes.io/instance: fixture
+                app.kubernetes.io/name: seaweedfs
+        spec:
+            containers:
+                - args:
+                    - server
+                    - -dir=/data
+                    - -volume.max=0
+                    - -s3
+                    - -s3.port=8333
+                    - -s3.config=/etc/seaweedfs/s3.json
+                  env:
+                    - name: BUCKET
+                      value: fixture
+                  image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+                  lifecycle:
+                    postStart:
+                        exec:
+                            command:
+                                - sh
+                                - -c
+                                - for i in $(seq 1 60); do echo s3.bucket.list | weed shell -master=localhost:9333 2>/dev/null | grep -qw "$BUCKET" && exit 0; echo "s3.bucket.create -name $BUCKET" | weed shell -master=localhost:9333 >/dev/null 2>&1; sleep 2; done; exit 1
+                  name: seaweedfs
+                  ports:
+                    - containerPort: 8333
+                      name: s3
+                  readinessProbe:
+                    tcpSocket:
+                        port: s3
+                  volumeMounts:
+                    - mountPath: /data
+                      name: data
+                    - mountPath: /etc/seaweedfs
+                      name: identities
+                      readOnly: true
+            initContainers:
+                - command:
+                    - sh
+                    - -c
+                    - printf '{"identities":[{"name":"%s", "credentials":[{"%s":"%s","%s":"%s"}], "actions":["Read","Write","List","Tagging","Admin"]}]}' "$BUCKET" accessKey "$AWS_ACCESS_KEY_ID" secretKey "$AWS_SECRET_ACCESS_KEY" > /etc/seaweedfs/s3.json
+                  env:
+                    - name: BUCKET
+                      value: fixture
+                    - name: AWS_ACCESS_KEY_ID
+                      valueFrom:
+                        secretKeyRef:
+                            key: AWS_ACCESS_KEY_ID
+                            name: fixture-s3
+                    - name: AWS_SECRET_ACCESS_KEY
+                      valueFrom:
+                        secretKeyRef:
+                            key: AWS_SECRET_ACCESS_KEY
+                            name: fixture-s3
+                  image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+                  name: identities
+                  volumeMounts:
+                    - mountPath: /etc/seaweedfs
+                      name: identities
+            volumes:
+                - name: data
+                  persistentVolumeClaim:
+                    claimName: fixture-data
+                - emptyDir:
+                    medium: Memory
+                  name: identities
+---
+apiVersion: v1
+kind: Service
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: service
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Bucket
+          name: fixture
+          uid: 5053e0ec-7ec6-543a-ad2a-6ac288c9f6d0
+spec:
+    ports:
+        - name: s3
+          port: 8333
+          targetPort: s3
+    selector:
+        app.kubernetes.io/instance: fixture
+        app.kubernetes.io/name: seaweedfs

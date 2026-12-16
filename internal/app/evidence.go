@@ -294,6 +294,9 @@ type ProvisionedOptions struct {
 	// Cluster is the identity of the cluster an environment offering
 	// produced, nil for any other resource.
 	Cluster *evidence.ProducedCluster
+	// Status are the resource's values at the status paths its interface
+	// declares, by core status path.
+	Status map[string]string
 }
 
 // ProvisionedEvidence builds the EvidenceSet a platform adapter reports: the
@@ -311,7 +314,7 @@ func (s *Service) ProvisionedEvidence(opts ProvisionedOptions) (evidence.Evidenc
 		return evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: opts.Provider,
 			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment,
 			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches, ExpiresAt: opts.ExpiresAt, Reason: opts.Reason,
-			Cluster: opts.Cluster}, prov), nil
+			Cluster: opts.Cluster, Status: opts.Status}, prov), nil
 	})
 }
 

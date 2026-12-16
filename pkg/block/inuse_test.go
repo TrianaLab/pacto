@@ -420,3 +420,50 @@ func TestLadderAndPlacementDeleteInUse(t *testing.T) {
 		}
 	}
 }
+
+// TestBlockInUseNamesUsersWithEnvironmentAndCluster: a plan of a service
+// that drops the configuration serving otlp while a collector uses it is
+// BlockInUse naming the user with its environment and cluster; a use of
+// another name, a kept name and a head that does not read change nothing,
+// and uses that cannot be read refuse the drop.
+func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
+	checkout := Use{Service: "checkout", Environment: "dev", Cluster: "B", Serves: "otlp", Via: "telemetry.backend", Place: "payments/checkout (dev, cluster B)"}
+	plan := func(decl string, reg Resolver, uses []Use, err error) error {
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg,
+			Uses: func(context.Context, Kind, Ref) ([]Use, error) { return uses, err }})
+		_, perr := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "obs-platform", Registry: "reg.io/acme"})
+		return perr
+	}
+	dropped := "pactoVersion: \"2.6\"\nservice: {name: obs-platform, version: 1.1.0, domain: platform}\n"
+	err := plan(dropped, otlpRegistry(), []Use{checkout, {Service: "billing", Serves: "logs", Via: "a.b"}}, nil)
+	var r *refusal.Refusal
+	if !errors.As(err, &r) || r.Code != refusal.BlockInUse || !strings.Contains(r.Message, "obs-platform no longer serves otlp, and 1 configuration still uses obs-platform (payments/checkout (dev, cluster B))") {
+		t.Fatalf("%v", err)
+	}
+	if err := plan(dropped, otlpRegistry(), nil, errors.New("down")); !refusedWith(err, refusal.BlockInUse) || !strings.Contains(err.Error(), "could not be read: down") {
+		t.Fatalf("unread uses: %v", err)
+	}
+	if err := plan(obsService("obs-platform", "payments/checkout", "stack"), otlpRegistry(), []Use{checkout}, nil); err != nil {
+		t.Fatalf("kept: %v", err)
+	}
+	if err := plan(dropped, otlpRegistry(), []Use{{Service: "billing", Serves: "logs", Via: "a.b"}}, nil); err != nil {
+		t.Fatalf("no user of otlp: %v", err)
+	}
+	broken := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-platform", Digest: "sha256:bad"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte("{not")}})
+	if err := plan(dropped, broken, []Use{checkout}, nil); err != nil {
+		t.Fatalf("an unread head: %v", err)
+	}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: dropped}}, Uses: func(context.Context, Kind, Ref) ([]Use, error) { return []Use{checkout}, nil }})
+	if c := k.headContract(t.Context(), Plan{Name: "obs-platform"}); len(c.Configurations) != 0 {
+		t.Fatalf("no registry: %+v", c)
+	}
+}
+
+func TestUsesStillWording(t *testing.T) {
+	use := Use{Service: "orders", Via: "route.gateway"}
+	for n, want := range map[int]string{0: "", 1: "1 configuration still uses edge-gw", 3: "3 configurations still use edge-gw"} {
+		if got := usesStill(slices.Repeat([]Use{use}, n), "edge-gw"); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}

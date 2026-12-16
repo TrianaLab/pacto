@@ -509,6 +509,11 @@ digest pacto block publish binds to. The kind is service, offering,
 golden-path, producer, environment-offering or adoption; the name is the
 block's.
 
+A service plan also names the parts of each head (the configurations a head
+needs, folded under it) and each required need a configuration leaves empty,
+with the call that fills it: the configuration to add (name=ref) and the
+value to set (configuration.path=name).
+
 A producer takes its spec fields as values (type, package pinned by digest,
 dependencies, install, identity, hosted) and resolves each member it installs
 on to that member's installation key on the hub the current context reaches.
@@ -758,8 +763,30 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
+	if r := p.RemoveParts; r != nil {
+		_, _ = fmt.Fprintf(w, "proposes: %s: %s (plan again without them to remove them)\n", r.Heading, strings.Join(r.Configurations, ", "))
+	}
+	printSlots(w, p)
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
+	}
+}
+
+// printSlots prints a service plan's parts by head and each empty slot
+// with the call that fills it.
+func printSlots(w io.Writer, p block.Plan) {
+	for _, head := range slices.Sorted(maps.Keys(p.Parts)) {
+		_, _ = fmt.Fprintf(w, "parts of %s: %s\n", head, strings.Join(p.Parts[head], ", "))
+	}
+	for _, s := range p.Slots {
+		_, _ = fmt.Fprintf(w, "empty slot: %s.%s needs a %s", s.Configuration, s.Path, s.Needs)
+		if n := s.Next; n != nil && n.AddConfigurationRefs != "" {
+			_, _ = fmt.Fprintf(w, "; add %s", n.AddConfigurationRefs)
+		}
+		if n := s.Next; n != nil {
+			_, _ = fmt.Fprintf(w, "; set %s", n.Set)
+		}
+		_, _ = fmt.Fprintln(w)
 	}
 }
 

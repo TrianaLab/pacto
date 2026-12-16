@@ -8,11 +8,11 @@
   "properties": {
     "host": {
       "type": "string",
-      "description": "The host the certificate names, under one of the installation's allowed domains.",
+      "description": "The host the certificate names, under one of the installation's allowed domains. An environment may set its own, as it sets the host of the route the certificate serves.",
       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
       "maxLength": 253,
       "x-pacto-allowed": "domains",
-      "x-pacto-tier": "contract"
+      "x-pacto-tier": "tunable"
     },
     "issuer": {
       "type": "string",

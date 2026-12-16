@@ -37,6 +37,8 @@ var planElsewhere = map[string]string{
 	"name taken":                                               "pkg/block TestNameTakenByAnotherBlock",
 	"name invalid":                                             "pkg/block TestNameInvalidReplacesTemplateName",
 	"slot required":                                            "pkg/block TestResolveSlots",
+	"use not allowed":                                          "pkg/block TestAllowEntryNeverAdmitsAnotherEnvironment",
+	"hosts disagree":                                           "pkg/block TestHostsDisagreeRefusesThePlan",
 	"slot type mismatch":                                       "pkg/block TestResolveSlots",
 	"default out of range":                                     "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
 	"bundled offering unavailable in a ladder environment":     "pkg/block TestBundledOfferingUnavailableOnLadder",

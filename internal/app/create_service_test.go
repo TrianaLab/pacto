@@ -1801,3 +1801,9 @@ func TestCreatePreview(t *testing.T) {
 		t.Fatalf("%+v", again)
 	}
 }
+
+func TestConfirmAllConfirms(t *testing.T) {
+	if !confirmAll([]string{"secret.yaml"}) {
+		t.Fatal("the block planner holds sensitive files for a person, so planning confirms them")
+	}
+}

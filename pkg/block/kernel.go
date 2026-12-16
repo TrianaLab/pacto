@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Scratch starts a block from nothing: Dir is the folder a person wrote,
@@ -229,6 +230,14 @@ type Plan struct {
 	// objects itself (a placement's namespace and limits) sets them.
 	Render   []Object
 	Refusals []refusal.Refusal
+	// RemoveParts, set when the plan drops a head no use needs, proposes
+	// the parts only it used (removedHeads); nil for none.
+	RemoveParts *PartRemoval
+	// Parts are, on a service plan, the parts of each head (PartsOf), by
+	// head, sorted; Slots the required needs its configurations leave
+	// unset, each with the call that fills it.
+	Parts map[string][]string
+	Slots []EmptySlot
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
@@ -577,11 +586,12 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	k.producerImpact(ctx, &planned)
-	k.routesBehind(ctx, &planned)
 	if !removes(c) {
-		gw := k.gateways(ctx, planned)
-		planned.Impact = append(planned.Impact, gw.impact...)
-		planned.Refusals = append(planned.Refusals, gw.refusals...)
+		planned.Refusals = append(planned.Refusals, k.usersBehind(ctx, &planned)...)
+		used := k.uses(ctx, planned)
+		planned.Impact = append(planned.Impact, used.impact...)
+		planned.Refusals = append(planned.Refusals, used.refusals...)
+		k.planSlots(ctx, &planned)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
@@ -650,11 +660,12 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 }
 
 // producerRules is what a plan p checks of producers: what produces an
-// offering it drafts, or what a producer change upgrades.
+// offering it drafts, and the claims it makes directly
+// (OfferingClaimsDirectly), or what a producer change upgrades.
 func (k *Kernel) producerRules(ctx context.Context, p *Plan) []refusal.Refusal {
 	switch {
 	case draftsOffering(p.Change):
-		return k.producersOf(ctx, p)
+		return append(validation.OfferingClaimRefusals(declaredContract(*p)), k.producersOf(ctx, p)...)
 	case p.Change.Kind == KindProducer:
 		return k.producerUpgrade(ctx, *p)
 	}

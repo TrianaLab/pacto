@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -62,6 +63,10 @@ type blockView struct {
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference (pacto block get).
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	// Needs and Serves are, on pacto block get, the needs of the block's
+	// schema and the names its interface serves.
+	Needs  []block.Need              `json:"needs,omitempty"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty"`
 }
 
 // viewOf is b as pacto block prints it.
@@ -271,8 +276,12 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 	var g blockGetFlags
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest | kind/name>",
-		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
-		Long: `Reads one published block. --detail schema explains its fields instead, from
+		Short: "Read one published block: its kind, parameters, outputs, requirements, setup steps, needs and serves",
+		Long: `Reads one published block: its kind, parameters, outputs, requirements and
+setup steps, the needs of its schema (each sibling configuration it needs, by
+path and offering) and what its interface serves (each name with its protocol,
+port, the need that routes it and the path of its allow list). --detail schema
+explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
@@ -315,6 +324,7 @@ kind's own document, with no registry.`,
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
+			view.Needs, view.Serves = k.NeedsAndServes(cmd.Context(), b)
 			if len(b.Params) > 0 {
 				view.InputSchema = block.InputSchema(b)
 			}
@@ -544,6 +554,12 @@ func printBlock(w io.Writer, b blockView) {
 	if len(b.Setup) > 0 {
 		_, _ = fmt.Fprintf(w, "  setup steps: %s\n", strings.Join(b.Setup, ", "))
 	}
+	for _, n := range b.Needs {
+		_, _ = fmt.Fprintf(w, "  needs %s at %s\n", n.Offering, n.Path)
+	}
+	for _, sv := range b.Serves {
+		_, _ = fmt.Fprintf(w, "  serves %s (%s %d)\n", sv.Name, cmp.Or(sv.Protocol, "tcp"), sv.Port)
+	}
 }
 
 // newBlockCheckCommand is pacto block check: every block is described by a
@@ -611,7 +627,17 @@ adapter it records the hashes of the target XRD and of each class
 Composition and the cluster's identity. With --attach the conformance proof
 is signed with your signer and attached to the adapter's digest. The
 dashboard and the shared HTTP /mcp never run it
-(LiveTestNeedsLocalCredentials).`,
+(LiveTestNeedsLocalCredentials).
+
+Each composite it creates is in the live test scope: named pacto-live-<class>,
+labelled pacto.trianalab.io/live-test and pacto.trianalab.io/expires (an
+hour on) and annotated pacto.trianalab.io/live-tester with the username the
+cluster knows you by. Under profile platform the chart admits a Pacto
+catalog composite in that scope from a person in
+crossplane.adapter.liveTestGroups (pacto:live-testers by default), never an
+agent, who deletes only their own; anyone else is WrittenOutsideBlock. The
+Crossplane provider adapter deletes one the run left behind once it
+expires.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 

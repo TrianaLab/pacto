@@ -1,0 +1,83 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: OIDCAuth
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: gateway.envoyproxy.io/v1alpha1
+              kind: SecurityPolicy
+              name: fixture
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-oidc-client
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: policy'
+          reason: Creating
+          status: "False"
+          type: Ready
+---
+apiVersion: v1
+data:
+    client-secret: <generated>
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: client-secret
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-oidc-client
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: OIDCAuth
+          name: fixture
+          uid: b2cec272-9432-5bc4-a93d-41b6293681b9
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: policy
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: OIDCAuth
+          name: fixture
+          uid: b2cec272-9432-5bc4-a93d-41b6293681b9
+spec:
+    oidc:
+        clientID: pacto
+        clientSecret:
+            name: fixture-oidc-client
+        provider:
+            issuer: https://idp.conformance.test
+    targetRefs:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

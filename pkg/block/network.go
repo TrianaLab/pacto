@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // AnnotationFrom names, on every object a plan renders, the canvas node or
@@ -118,14 +120,30 @@ func objectName(parts ...string) string {
 // NetworkInput is what the NetworkPolicies of one service in one
 // environment are rendered from: its contract, the contract of each
 // provider it depends on and the endpoint of the adapter that serves each
-// of its data configurations there, by name (ReadNetwork), and whether the
+// of its data configurations there, by name (ReadNetwork), the slots of
+// each configuration's offering schema, by configuration name, the
+// configurations whose offering schema closes a property with
+// x-pacto-interface (routes, by name), where each use of each data
+// configuration sends (Sends, by configuration name), and whether the
 // cluster's CNI enforces FQDN egress policies.
 type NetworkInput struct {
 	Service     *contract.Contract
 	Environment string
 	Providers   map[string]*contract.Contract
 	Endpoints   map[string]producer.Endpoint
+	Uses        map[string][]schemax.Slot
+	Routes      map[string]bool
+	Sends       map[string][]Send
 	FQDN        bool
+}
+
+// Send is where a use sends: the pods of Service on Port. A used service
+// that serves through a route (serves[].route) is reached through that
+// route's gateway, read from data: the shared gateway's proxy and the port
+// it serves on, the same path from any environment.
+type Send struct {
+	Service string
+	Port    int
 }
 
 // providerName is the service name of the provider d names: its
@@ -182,9 +200,12 @@ type network struct {
 //     carrying ToLabel(service, interface) or ToLabel(service, "");
 //   - <service>-route-<configuration>: ingress on the routed interface's
 //     port from the gateway's pods (any pod for a route with its own
-//     Gateway); a route names an interface or a gateway;
+//     Gateway); a route is a configuration whose offering schema closes a
+//     property with x-pacto-interface;
 //   - <service>-to-<configuration>: egress to the endpoint of the adapter
-//     serving a data configuration (NoPortForPolicy with no port).
+//     serving a data configuration (NoPortForPolicy with no port);
+//   - <service>-uses-<configuration>: egress to where each use of a data
+//     configuration sends (Send), on that port alone.
 //
 // The namespace is the applier's to set.
 func Network(in NetworkInput) ([]Object, []refusal.Refusal, []Note) {
@@ -201,11 +222,14 @@ func Network(in NetworkInput) ([]Object, []refusal.Refusal, []Note) {
 		}
 	}
 	for _, cfg := range c.Configurations {
-		if route(cfg) {
+		if in.Routes[cfg.Name] {
 			n.route(cfg)
-		} else if e, ok := in.Endpoints[cfg.Name]; ok {
+			continue
+		}
+		if e, ok := in.Endpoints[cfg.Name]; ok {
 			n.data(cfg, e)
 		}
+		n.use(cfg)
 	}
 	return n.objs, n.refused, n.notes
 }
@@ -302,18 +326,23 @@ func (n *network) external(d contract.Dependency) {
 	}
 }
 
-// route reports whether cfg is a route: it names an interface or a
-// gateway.
-// ponytail: read from values alone; read the offering's x-pacto-interface
-// property when a route offering names them otherwise.
-func route(cfg contract.Configuration) bool {
-	_, iface := cfg.Values["interface"].(string)
-	_, gw := cfg.Values[schemax.GatewayProperty].(string)
-	return iface || gw
+// use adds the egress of data configuration cfg to where each of its uses
+// sends (an otel-collector's backend: the shared gateway's proxy on the
+// port it serves), in any namespace.
+func (n *network) use(cfg contract.Configuration) {
+	svc := n.in.Service.Service.Name
+	var egress []any
+	for _, s := range n.in.Sends[cfg.Name] {
+		egress = append(egress, map[string]any{"to": []any{podsOf(map[string]string{LabelService: s.Service})}, "ports": []any{port(s.Port, "")}})
+	}
+	if egress != nil {
+		n.policy(ConfigID(svc, cfg.Name), nil, egress, svc, "uses", cfg.Name)
+	}
 }
 
-// route adds the ingress of route cfg: from the pods of the gateway it
-// names (any pod for a route with its own Gateway) on the port of the
+// route adds the ingress of route cfg: from the pods of the service its
+// first use names, the gateway it routes through (any pod for a route with
+// its own Gateway) on the port of the
 // interface it names, else its port value; NoPortForPolicy with neither.
 func (n *network) route(cfg contract.Configuration) {
 	c, svc := n.in.Service, n.in.Service.Service.Name
@@ -334,8 +363,8 @@ func (n *network) route(cfg contract.Configuration) {
 		return
 	}
 	peer := map[string]any{"namespaceSelector": map[string]any{}}
-	if gw, ok := cfg.Values[schemax.GatewayProperty].(string); ok {
-		peer = podsOf(map[string]string{LabelService: gw})
+	if gw := usedServices(cfg, n.in.Uses[cfg.Name]); len(gw) > 0 {
+		peer = podsOf(map[string]string{LabelService: gw[0]})
 	}
 	n.policy(RouteID(svc, cfg.Name), []any{map[string]any{"from": []any{peer}, "ports": []any{port(p, "")}}}, nil, svc, "route", cfg.Name)
 }
@@ -369,19 +398,26 @@ func (n *network) data(cfg contract.Configuration, e producer.Endpoint) {
 // bundle does not hold.
 type ReadFile func(ref, file string) ([]byte, error)
 
+// ReadService reads the contract of the service a use names, published
+// beside the one whose network is read.
+type ReadService func(name string) (*contract.Contract, error)
+
 // ReadNetwork is the input of c's NetworkPolicies in env: the contract of
-// each provider a dependency names by ref, and for each configuration
-// that is no route, the endpoint of the adapter that serves
+// each provider a dependency names by ref, the slots of each
+// configuration's offering schema and whether it is a route, and for each
+// configuration that is no route, the endpoint of the adapter that serves
 // it there (the offering's adapter for env and the configuration's class),
 // its port and protocol the interface's network when the adapter names no
 // port. A configuration whose offering binds no adapter, or whose adapter
-// names no endpoint, makes no egress. What could not be read is a note:
-// its egress is not rendered. A reference with no digest is never read
+// names no endpoint, makes no egress; each use of a configuration that is
+// no route sends where sendsTo reads, the used service read by service.
+// What could not be read is a note: its egress is not rendered. A reference with no digest is never read
 // (BlockRefNotPinned), so a plan and the promoter, which reads tags, render
 // the same policies from the same contract.
-func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput, []Note) {
+func ReadNetwork(c *contract.Contract, env string, read ReadFile, service ReadService) (NetworkInput, []Note) {
 	read = pinnedOnly(read)
-	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}}
+	in := NetworkInput{Service: c, Environment: env, Providers: map[string]*contract.Contract{}, Endpoints: map[string]producer.Endpoint{}, Uses: map[string][]schemax.Slot{},
+		Routes: map[string]bool{}, Sends: map[string][]Send{}}
 	var notes []Note
 	for _, d := range c.Dependencies {
 		if d.External || d.Ref == "" {
@@ -396,8 +432,29 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 		in.Providers[d.Name] = p
 	}
 	for _, cfg := range c.Configurations {
-		if cfg.Ref == "" || route(cfg) {
+		if cfg.Ref == "" {
 			continue
+		}
+		slots, isRoute := offeringSlots(cfg, read)
+		if slots != nil {
+			in.Uses[cfg.Name] = slots
+		}
+		if isRoute {
+			in.Routes[cfg.Name] = true
+			continue
+		}
+		for _, s := range slots {
+			v, set := s.Value(cfg.Values).(string)
+			if !set || s.Kind != schemax.SlotUse {
+				continue
+			}
+			send, err := sendsTo(v, s.Serves, read, service, maxRouteHops)
+			if err != nil {
+				notes = append(notes, Note{Code: refusal.EgressUnenforceable, Path: "configurations." + cfg.Name + ".values." + s.Path, Message: "where " + v + " receives " + s.Serves +
+					" in " + env + " was not read (" + err.Error() + "), so no egress to it is rendered", Next: "publish " + v + " with its configurations pinned by digest and plan again"})
+				continue
+			}
+			in.Sends[cfg.Name] = append(in.Sends[cfg.Name], send)
 		}
 		e, err := endpointOf(cfg, env, read)
 		if err != nil {
@@ -410,6 +467,98 @@ func ReadNetwork(c *contract.Contract, env string, read ReadFile) (NetworkInput,
 		}
 	}
 	return in, notes
+}
+
+// offeringSlots are the slots of the schema of the offering configuration
+// cfg takes values for and whether that schema is a route's (a root
+// property closed with x-pacto-interface), nil when it cannot be read: such
+// a configuration reads as no route, and its endpoint read reports what
+// failed.
+func offeringSlots(cfg contract.Configuration, read ReadFile) ([]schemax.Slot, bool) {
+	offering, err := contractAt(read, cfg.Ref)
+	if err != nil {
+		return nil, false
+	}
+	sel, code, _ := validation.SelectConfiguration(cfg, offering)
+	if code != "" || sel.Schema == "" {
+		return nil, false
+	}
+	data, err := read(cfg.Ref, path.Clean(sel.Schema))
+	if err != nil {
+		return nil, false
+	}
+	doc, _ := schemax.Parse(data, sel.Schema)
+	return schemax.Slots(doc), len(schemax.InterfaceSiblings(doc)) > 0
+}
+
+// maxRouteHops bounds the routes sendsTo follows, so a route whose use
+// leads back to itself ends.
+const maxRouteHops = 4
+
+// sendsTo is where the use value v of a slot naming serves sends: the pods
+// of the service it names, on the port its configuration that serves
+// serves on; when that configuration serves through a route
+// (serves[].route names one of its sibling configurations), where that
+// route's first use sends instead: the gateway it is attached to and the
+// port that gateway serves on. One path for every environment, with no
+// in-cluster shortcut to the used service's pods.
+func sendsTo(v, serves string, read ReadFile, service ReadService, hops int) (Send, error) {
+	u, err := ParseUseValue(v)
+	if err != nil {
+		return Send{}, err
+	}
+	c, err := service(u.Service)
+	if err != nil {
+		return Send{}, err
+	}
+	for _, cfg := range c.Configurations {
+		s, ok := servedAt(read, cfg.Ref, serves)
+		switch {
+		case !ok || u.Configuration != "" && cfg.Name != u.Configuration:
+			continue
+		case s.Route == "":
+			return Send{Service: u.Service, Port: s.Port}, nil
+		case hops == 0:
+			return Send{}, fmt.Errorf("%s routes %s through more than %d routes", u.Service, serves, maxRouteHops)
+		}
+		name, _ := valueAt(cfg.Values, strings.Split(s.Route, "."))
+		i := slices.IndexFunc(c.Configurations, func(r contract.Configuration) bool { return r.Name == name })
+		if i < 0 {
+			return Send{}, fmt.Errorf("%s/%s names no configuration of %s at %s", u.Service, cfg.Name, u.Service, s.Route)
+		}
+		route := c.Configurations[i]
+		slots, _ := offeringSlots(route, read)
+		for _, rs := range slots {
+			if rv, set := rs.Value(route.Values).(string); set && rs.Kind == schemax.SlotUse {
+				return sendsTo(rv, rs.Serves, read, service, hops-1)
+			}
+		}
+		return Send{}, fmt.Errorf("the route %s of %s uses no service to send through", route.Name, u.Service)
+	}
+	return Send{}, fmt.Errorf("%s holds no configuration that serves %s", u.String(), serves)
+}
+
+// servedAt is the serves entry named serves of the canonical interface ref
+// resolves to: the interface itself, or the one the offering it names
+// implements; false for none or a ref that does not read.
+func servedAt(read ReadFile, ref, serves string) (contract.InterfaceServe, bool) {
+	for range 2 {
+		c, err := contractAt(read, ref)
+		switch {
+		case err != nil:
+			return contract.InterfaceServe{}, false
+		case c.Interface != nil:
+			i := slices.IndexFunc(c.Interface.Serves, func(s contract.InterfaceServe) bool { return s.Name == serves })
+			if i < 0 {
+				return contract.InterfaceServe{}, false
+			}
+			return c.Interface.Serves[i], true
+		case c.Service.Implements == nil:
+			return contract.InterfaceServe{}, false
+		}
+		ref = c.Service.Implements.Ref
+	}
+	return contract.InterfaceServe{}, false
 }
 
 // pinnedOnly is read refusing a reference that names no digest.
@@ -609,17 +758,38 @@ func (k *Kernel) serviceNetwork(ctx context.Context, p *Plan, f Facts) {
 		}
 		return b.Files[file], nil
 	}
+	service := k.readService(ctx, serviceRegistry(*p))
 	for _, e := range c.Environments {
 		if !f.Map.Denies(e.Name) {
 			continue
 		}
-		in, notes := ReadNetwork(c, e.Name, read)
+		in, notes := ReadNetwork(c, e.Name, read, service)
 		in.FQDN = f.FQDNEgress
 		objs, refused, more := Network(in)
 		denied, partial := WouldDeny(flowsIn(f.Flows, e.Name), f.FlowsRead, "environments."+e.Name, deniedBy(c))
 		p.Render = append(p.Render, objs...)
 		p.Refusals = slices.Concat(p.Refusals, refused, denied)
 		p.Notes = slices.Concat(p.Notes, notes, more, partial)
+	}
+}
+
+// readService reads a service of registry at the head of its
+// repository, as a use resolves it.
+func (k *Kernel) readService(ctx context.Context, registry string) ReadService {
+	return func(name string) (*contract.Contract, error) {
+		repo := repoOf(KindService, registry, name)
+		head, err := k.o.Registry.Head(ctx, repo)
+		switch {
+		case err != nil:
+			return nil, err
+		case head == "":
+			return nil, fmt.Errorf("%s holds no published revision", repo)
+		}
+		b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
+		if r != nil {
+			return nil, r
+		}
+		return contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
 	}
 }
 

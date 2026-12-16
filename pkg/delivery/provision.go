@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -37,6 +38,9 @@ const (
 	// ProvisionRestore is the one change of a restore operation: the
 	// resource stays and its offering restores data (ProvisionChange.Restore).
 	ProvisionRestore = "restore"
+	// ProvisionDeleteData is the one change of a delete-data operation:
+	// the adapter deletes the objects a retire kept (ProvisionChange.Kept).
+	ProvisionDeleteData = "delete-data"
 )
 
 // WrapManage is the Wrap of the update that moves a wrapped workload the
@@ -54,8 +58,8 @@ const (
 // environment. It carries no values: it is Operation status, and the values
 // travel only on the signed provision intent.
 type ProvisionChange struct {
-	// +kubebuilder:validation:Enum=create;update;replace;delete;restore
-	Action string `json:"action" enum:"create,update,replace,delete,restore" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete or restore (a restore operation's)"`
+	// +kubebuilder:validation:Enum=create;update;replace;delete;restore;delete-data
+	Action string `json:"action" enum:"create,update,replace,delete,restore,delete-data" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's) or delete-data (a delete-data operation's)"`
 	// Kind is the resource kind the provider's adapter last reported for
 	// this offering; empty before its first report.
 	// +optional
@@ -90,6 +94,29 @@ type ProvisionChange struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=16
 	DroppedExtensions []string `json:"droppedExtensions,omitempty" maxItems:"16" doc:"The extension keys the consumer sets for adapters not bound in this environment, which the change renders without"`
+	// Filled are the values a use's x-pacto-fills wrote from the signed
+	// provisioning report of the service it names, by value path: the plan
+	// digest covers them, so an intent renders only values a person or the
+	// gates approved.
+	// +optional
+	Filled map[string]string `json:"filled,omitempty" doc:"The values a use filled from the signed report of the service it names, by value path"`
+	// Trust are the (cluster, subject) pairs and tenants the planner wrote
+	// beside the allow list of what the configuration serves
+	// (AdmittedTrust), from the placement of each admitted service: the plan
+	// digest covers them, so a cluster move changes the approved claim.
+	// +optional
+	// +kubebuilder:validation:MaxItems=512
+	Trust []IngestTrust `json:"trust,omitempty" maxItems:"512" doc:"The cluster and subject pairs, and their tenants, an ingest trusts from the placement of each admitted service"`
+	// PartOf is the head configuration this change is a part of
+	// (block.PartsOf), derived from the needs of the revision: it labels
+	// the change and never names the resource.
+	// +optional
+	PartOf string `json:"partOf,omitempty" doc:"The head configuration this change is a part of; empty for a head"`
+	// SharedBy are the heads, sorted, of a part two or more heads need: it
+	// folds under none of them.
+	// +optional
+	// +kubebuilder:validation:MaxItems=8
+	SharedBy []string `json:"sharedBy,omitempty" maxItems:"8" doc:"The heads, sorted, of a part two or more heads need; it folds under none of them"`
 	// +optional
 	Fields []string `json:"fields,omitempty" doc:"The changed value paths of an update or replace, sorted; offering when the offering digest changed"`
 	// +optional
@@ -153,6 +180,14 @@ type ProvisionChange struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=50
 	Replaces []string `json:"replaces,omitempty" doc:"On a restore, the objects in the target namespace it would replace"`
+	// Kept lists, as Kind[.group]/name in Namespace, on a delete with
+	// deletionPolicy Orphan the objects the resource composed, which the
+	// delete keeps on purpose (from the provider's newest report; empty
+	// before one), and on a delete-data the objects the retire kept, which
+	// it deletes.
+	// +optional
+	// +kubebuilder:validation:MaxItems=50
+	Kept []string `json:"kept,omitempty" maxItems:"50" doc:"On a delete with deletionPolicy Orphan, the objects the resource composed that the delete keeps on purpose; on a delete-data, the objects the retire kept that it deletes. Each is Kind[.group]/name in the namespace"`
 }
 
 // ProvisionPlan is the resource changes a consumer's running revision asks
@@ -200,6 +235,9 @@ type ProvisionInput struct {
 	ReportsUnread string
 	// Place is where the Stage's claims can render.
 	Place RenderPlace
+	// Stage is the Stage the plan provisions for, named in the next step of
+	// what a delete keeps; empty for an environment's plan.
+	Stage string
 }
 
 // RenderPlace is where a provision's claims render: the uid of the cluster
@@ -216,7 +254,9 @@ type ProvisionInput struct {
 // conformance proofs) once the operation is proposed, so such an unknown's
 // next step is to propose (ProposeNext).
 type RenderPlace struct {
-	Cluster, Hub  string
+	Cluster, Hub string
+	// Ingest is what the trust of an ingest's allow list reads.
+	Ingest        IngestPlace
 	Producers     map[string][]block.InstalledProducer
 	Package       func(ref string) (string, error)
 	Unread        string
@@ -271,6 +311,20 @@ func ResourceName(domain, service, configuration, environment string) string {
 		name = strings.TrimRight(name[:54], "-") + "-" + hex8(name)
 	}
 	return name
+}
+
+// ClusterResourceName names the cluster-scoped resource that stands for the
+// resource name (ResourceName) in namespace ns, such as the composite of an
+// offering whose XRD is cluster-scoped: <ns>-<name> and an 8-hex hash of
+// ns/name, so it stays unique per namespace, service, configuration and
+// environment, cut to 54 characters before the hash so it fits a label value
+// (Crossplane labels what a composite composes with its name).
+func ClusterResourceName(ns, name string) string {
+	base := ns + "-" + name
+	if len(base) > 54 {
+		base = strings.TrimRight(base[:54], "-")
+	}
+	return base + "-" + hex8(ns+"/"+name)
 }
 
 func hex8(s string) string {
@@ -339,8 +393,13 @@ type request struct {
 	// adapter and adapterDigest name the adapter an implementing offering
 	// binds for the request, and composition the Composition it picks.
 	adapter, adapterDigest, composition string
-	ext                                 map[string]any // the bound adapter's extensions schema
-	dropped                             []string       // the consumer's extension keys of adapters not bound here
+	ext                                 map[string]any            // the bound adapter's extensions schema
+	extKey                              string                    // the bound adapter's key under extensions
+	dropped                             []string                  // the consumer's extension keys of adapters not bound here
+	status                              map[string]string         // the XR status path of each status value the adapter reports (intentStatus)
+	filled                              map[string]string         // the values its uses filled (fillUses), by value path
+	serves                              []contract.InterfaceServe // what the canonical interface it implements serves
+	trust                               []IngestTrust             // the ingest trust the planner wrote (ingestRequests)
 }
 
 // tierAt is the tier of the value at path in r's values: a field under
@@ -381,6 +440,13 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	if p.Unknown = append(fromUnknown, toUnknown...); from == nil || to == nil {
 		return p
 	}
+	// ponytail: the running side reads today's report too, so an unchanged
+	// revision plans nothing; a moved endpoint renders with the next change.
+	fillRequests(from, in.Environment, in.Snapshot)
+	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot)...)
+	ingestPlan(in, from, to)
+	fromParts, toParts := partsOf(from), partsOf(to)
+	p.Notes = append(p.Notes, nowPartNotes(in, from, fromParts, toParts)...)
 	for _, name := range unionKeys(from, to) {
 		old, oldSeen := from[name]
 		cur, curSeen := to[name]
@@ -401,23 +467,55 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		}
 		side := cmp.Or(to[name], from[name])
 		c.Kind = changeKind(in.Snapshot, side.provider)
+		if c.Action == ProvisionDelete && c.DeletionPolicy == DeletionOrphan {
+			c.Kept = composedOf(in.Snapshot, c.Namespace+"/"+c.Name, in.Environment, name)
+			p.Notes = append(p.Notes, keptNote(in, c))
+		}
 		if b := side.binding; b.NamesProducer() {
 			c.RendersOn, c.Cluster = b.RendersOn, in.Place.renderCluster(b.RendersOn)
 		}
-		if cur != nil {
-			c.Connection = connectionOf(cur.binding, c.Name)
-			if msg := cur.binding.UndeclaredOutputsNote(name, cur.provider); msg != "" {
-				e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
-				p.Notes = append(p.Notes, ProvisionNote{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next})
-			}
-		}
+		p.Notes = append(p.Notes, connect(&c, cur, name, fromParts, toParts)...)
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
-		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them", refusal.ProvisionTooLarge, n, MaxProvisionChanges))
+		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them%s",
+			refusal.ProvisionTooLarge, n, MaxProvisionChanges, originHint(in.To.Bundle.Contract.Service.Origin)))
 		p.Changes = p.Changes[:MaxProvisionChanges]
 	}
 	return p
+}
+
+// originHint is the ProvisionTooLarge hint for a service created from a
+// golden path (the last segment of its origin's repository): another
+// service from it holds what does not fit. "" with no origin.
+func originHint(o *contract.Origin) string {
+	if o == nil {
+		return ""
+	}
+	return "; create another service from the " + path.Base(contract.OCIRepository(o.Ref)) + " golden path"
+}
+
+// connect labels c with the head it is a part of (PartOf, SharedBy) in the
+// parts of the revision that asks for it (toParts, fromParts for a delete),
+// sets the connection c gives the workload of the configuration name, which
+// cur asks for (nil for a delete), and is the note it gets when its binding
+// reads outputs the offering does not declare. A part gives the workload no
+// connection: its keys reach only its head's adapter.
+func connect(c *ProvisionChange, cur *request, name string, fromParts, toParts block.PartIndex) []ProvisionNote {
+	if cur == nil {
+		c.PartOf, c.SharedBy = fromParts.Head[name], fromParts.Shared[name]
+		return nil
+	}
+	if c.PartOf, c.SharedBy = toParts.Head[name], toParts.Shared[name]; isPart(toParts, name) {
+		return nil
+	}
+	c.Connection = connectionOf(cur.binding, c.Name, name)
+	msg := cur.binding.UndeclaredOutputsNote(name, cur.provider)
+	if msg == "" {
+		return nil
+	}
+	e, _ := refusal.Lookup(refusal.ConnectionOutputsUndeclared)
+	return []ProvisionNote{{Code: string(e.Code), Configuration: name, Message: msg, Next: e.Next}}
 }
 
 // unionKeys is every key of a or b, sorted.
@@ -461,7 +559,42 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 			out[claim.Configuration] = req // nil when unknown: left out on both sides
 		}
 	}
+	routeBackends(out, c.Service.Domain, c.Service.Name, env)
 	return out, unknown
+}
+
+// routeBackends sets, in each route a serves[].route of another request of
+// reqs names (a part route), backend: the head's claim, the served name and
+// its port, which also replaces the port the route's x-pacto-interface
+// sibling would derive. The flow is one-way, from head to route. A route
+// backend (an object) a consumer wrote itself is dropped: only Pacto sets
+// it, so a route never selects another configuration's Service by hand.
+func routeBackends(reqs map[string]*request, domain, service, env string) {
+	for _, r := range reqs {
+		if r == nil {
+			continue
+		}
+		if _, written := r.values[schemax.BackendProperty].(map[string]any); written {
+			delete(r.values, schemax.BackendProperty) // a use named backend is a string and stays
+		}
+	}
+	for _, head := range slices.Sorted(maps.Keys(reqs)) {
+		h := reqs[head]
+		if h == nil {
+			continue
+		}
+		for _, s := range h.serves {
+			name, _ := leaf(h.values, s.Route).(string)
+			r := reqs[name]
+			if s.Route == "" || r == nil || name == head {
+				continue
+			}
+			r.values[schemax.BackendProperty] = map[string]any{"claim": ResourceName(domain, service, head, env), "serves": s.Name, "port": s.Port}
+			for _, sibling := range schemax.InterfaceSiblings(r.doc) {
+				r.values[sibling] = s.Port
+			}
+		}
+	}
 }
 
 // environment is the entry of rev's contract for env: the one it declares,
@@ -513,6 +646,10 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		// ponytail: an unreadable schema reads every field as contract tier,
 		// the safe direction; P2's pacto.parameters gate turns it Unknown.
 		return req, fmt.Sprintf("cannot read the schema %s of offering %s: %v", r.SchemaPath, req.provider, err)
+	}
+	if r.Interface != nil && r.Interface.Contract != nil {
+		req.status = intentStatus(r.Interface.Contract.Interface, req.binding, req.doc)
+		req.serves = r.Interface.Contract.Interface.Serves
 	}
 	return req, ""
 }
@@ -578,7 +715,7 @@ func classifyChange(old, cur *request) (ProvisionChange, bool) {
 		OfferingDigest: side.digest, Class: side.renderClass(), Adapter: side.adapter, AdapterDigest: side.adapterDigest,
 		Stateful: side.stateful, DeletionPolicy: deletionPolicy(side)}
 	if cur != nil {
-		c.DroppedExtensions = cur.dropped
+		c.DroppedExtensions, c.Filled, c.Trust = cur.dropped, cur.filled, cur.trust
 	}
 	switch {
 	case old == nil:

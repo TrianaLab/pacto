@@ -60,6 +60,18 @@ func TestRenderLegSkipsAndNamesFailures(t *testing.T) {
 	}
 }
 
+// TestRenderFixturesRendersTheGivenOnes: RenderFixtures renders exactly the
+// fixtures it is given, skips one of a class the adapter does not serve and
+// carries no seed.
+func TestRenderFixturesRendersTheGivenOnes(t *testing.T) {
+	iface, rds := load(t, "interface"), rdsComposingSecret(t)
+	fixtures := []Fixture{{Name: "max", Values: map[string]any{"class": "small", "storageGi": 500}}, {Name: "huge", Values: map[string]any{"class": "huge"}}}
+	r, err := RenderFixtures(t.Context(), iface, rds, fixtures, fakeRender([]string{"host", "port", "user", "password"}))
+	if err != nil || r.Result != ResultPassed || r.Seed != 0 || !slices.Equal(r.Rendered, []string{"max"}) {
+		t.Errorf("%+v %v", r, err)
+	}
+}
+
 // TestFixturesReadAnEmptyFixture: an empty core-only fixture is one with no
 // values, never skipped.
 func TestFixturesReadAnEmptyFixture(t *testing.T) {
@@ -126,6 +138,27 @@ func TestJudgeRenderNeedsAComposite(t *testing.T) {
 	}
 	if hashOf(nil) != "" {
 		t.Error("no platform values hash to something")
+	}
+}
+
+// TestRandomFixtureDropsIncompleteObjects: a draw that reaches only some
+// fields of an object drops the object, below as at the top; a complete
+// one and one the draw did not touch stay.
+func TestRandomFixtureDropsIncompleteObjects(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{
+		"backend": map[string]any{"type": "object", "required": []any{"claim", "port"}, "properties": map[string]any{
+			"claim": map[string]any{"type": "string", "pattern": "^[a-z]+$"},
+			"port":  map[string]any{"type": "integer", "minimum": float64(1), "maximum": float64(9)},
+		}},
+		"tls": map[string]any{"type": "object", "properties": map[string]any{
+			"inner": map[string]any{"type": "object", "required": []any{"a"}, "properties": map[string]any{"b": map[string]any{"type": "boolean"}}},
+		}},
+		"timeout": map[string]any{"type": "object", "required": []any{"s"}, "properties": map[string]any{"s": map[string]any{"type": "integer"}}},
+	}}
+	out := drawn(doc, rand.New(rand.NewPCG(1, 0)), func(schemax.Parameter, map[string]any) bool { return true })
+	tls, _ := out["tls"].(map[string]any)
+	if _, ok := out["backend"]; ok || tls == nil || tls["inner"] != nil || out["timeout"] == nil {
+		t.Fatalf("%v", out)
 	}
 }
 

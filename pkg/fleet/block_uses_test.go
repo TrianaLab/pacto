@@ -255,23 +255,121 @@ func TestFleetReadGaps(t *testing.T) {
 	}
 }
 
-// TestBlockUsesCountsTheRoutesBehindAGateway: the routes whose
-// values.gateway names a gateway service are its uses, each naming its
-// route; a service with no contract read routes nothing.
+// TestBlockUsesCountsTheRoutesBehindAGateway: the routes that set a use
+// of gateway (their offering's schema, read through fleet slots) to a
+// gateway service are its uses, each naming its route; a service with no
+// contract read routes nothing.
 func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
-	snap := usesSnap()
-	edge, shop, blank := NewServiceKeyDomain("reg.io/acme", "edge-gw"), NewServiceKey("shop"), NewServiceKey("blank")
-	route := func(name, gw string) contract.Configuration {
-		return contract.Configuration{Name: name, Values: map[string]any{"gateway": gw}}
-	}
-	snap.Services[edge] = &ServiceRecord{Key: edge, Name: "edge-gw"}
-	snap.Services[shop] = &ServiceRecord{Key: shop, Name: "shop", Revisions: []RevisionKey{"s1"}}
-	snap.Services[blank] = &ServiceRecord{Key: blank, Name: "blank", Revisions: []RevisionKey{"b1"}}
-	snap.Revisions["s1"] = &ContractRevision{Key: "s1", ServiceKey: shop, Version: "1.0.0",
-		Contract: &contract.Contract{Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}}
-	snap.Revisions["b1"] = &ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	snap := routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`)
 	uses, err := BlockUses(snap, block.KindService, block.Ref{Repo: "reg.io/acme/edge-gw"})
-	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop route route-a", Route: "route-a"}, {Service: "shop", Place: "shop route route-b", Route: "route-b"}}) {
+	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop at route-a.gateway", Via: "route-a.gateway", Serves: "gateway"}, {Service: "shop", Place: "shop at route-b.gateway", Via: "route-b.gateway", Serves: "gateway"}}) {
 		t.Fatalf("%+v %v", uses, err)
+	}
+}
+
+// TestServiceRefUsesUnreadSlotsArePartial: a configuration whose offering
+// schema does not read, and that sets the gateway's name, leaves whether
+// it routes unknown; one that does not set it changes nothing.
+func TestServiceRefUsesUnreadSlotsArePartial(t *testing.T) {
+	snap := routesFleet(t, "")
+	if uses, why := serviceRefUses(snap, NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(uses) != 0 || !strings.Contains(why, "shop route-a") || strings.Contains(why, "shop db") {
+		t.Fatalf("%+v %q", uses, why)
+	}
+	if uses, why := serviceRefUses(snap, NewServiceKeyDomain("reg.io/acme", "nowhere")); len(uses) != 0 || why != "" {
+		t.Fatalf("%+v %q", uses, why)
+	}
+	for v, want := range map[string]bool{"edge-gw": true, "edge-gw@ops": true, "edge-gw/gateway": true, "edge-gwx": false, "x": false} {
+		if setsAnywhere(map[string]any{"a": []any{map[string]any{"b": v}}}, "edge-gw") != want || setsAnywhere([]any{3}, "edge-gw") {
+			t.Errorf("%s", v)
+		}
+	}
+}
+
+// routesFleet holds the edge-gw gateway service, an http-route offering
+// whose schema is schema ("" for none in its bundle), shop with routes
+// route-a and route-b on edge-gw and db on another gateway, and blank,
+// whose contract was not read.
+func routesFleet(t *testing.T, schema string) *FleetSnapshot {
+	t.Helper()
+	const reg = "reg.io/acme"
+	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+	rev := func(c *contract.Contract, files fstest.MapFS) RawRevision {
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: files}, Domain: reg,
+			RequestedRef: "oci://" + reg + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest(c.Service.Name)}
+	}
+	files := fstest.MapFS{}
+	if schema != "" {
+		files["s.json"] = &fstest.MapFile{Data: []byte(schema)}
+	}
+	route := func(name, gw string) contract.Configuration {
+		return contract.Configuration{Name: name, Ref: "oci://" + reg + "/http-route@" + digest("http-route"), Values: map[string]any{"gateway": gw}}
+	}
+	revs := []RawRevision{
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"},
+			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "s.json"}}}, files),
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "edge-gw", Version: "1.0.0"}}, nil),
+		rev(&contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "shop", Version: "1.0.0"},
+			Configurations: []contract.Configuration{route("route-a", "edge-gw"), route("route-b", "edge-gw"), route("db", "other")}}, nil),
+	}
+	snap, err := Build(t.Context(), BuildOptions{}, NewMemorySource("oci", "oci", &Collection{Revisions: revs}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank := NewServiceKey("blank")
+	snap.Services[blank] = &ServiceRecord{Key: blank, Name: "blank", Revisions: []RevisionKey{"b1"}}
+	snap.Revisions["b1"] = &ContractRevision{Key: "b1", ServiceKey: blank, Version: "1.0.0"}
+	return snap
+}
+
+// TestServiceRefUsesNameEnvironmentAndCluster: a collector whose backend
+// names obs-platform in another environment is a use naming its business
+// domain, environment and cluster.
+func TestServiceRefUsesNameEnvironmentAndCluster(t *testing.T) {
+	const reg = "reg.io/acme"
+	digest := func(name string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(name))) }
+	rev := func(c *contract.Contract, files fstest.MapFS) RawRevision {
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: files}, Domain: reg,
+			RequestedRef: "oci://" + reg + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest(c.Service.Name)}
+	}
+	collector := func(name, value string) contract.Configuration {
+		return contract.Configuration{Name: name, Ref: "oci://" + reg + "/collector@" + digest("collector"), Values: map[string]any{"backend": value}}
+	}
+	svc := func(name string, cfgs ...contract.Configuration) *contract.Contract {
+		return &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: name, Version: "1.0.0", Domain: "payments"}, Configurations: cfgs}
+	}
+	target := func(name, cluster, clusterName, env string) RawTarget {
+		t := RawTarget{Scope: "payments", Kind: "deployment", Name: name, Service: name, Domain: reg, Digest: digest(name), Compliance: StatusCompliant}
+		if env != "" {
+			t.Labels = map[string]string{TargetEnvironmentLabel: env}
+		}
+		if cluster != "" {
+			t.Cluster = &Cluster{ID: cluster, Name: clusterName, NameSource: ClusterNameFromContext}
+		}
+		return t
+	}
+	revs := []RawRevision{
+		rev(&contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "collector", Version: "1.0.0", Offering: "collector"},
+			Configurations: []contract.Configuration{{Name: "provisioning", Schema: "s.json"}}}, fstest.MapFS{"s.json": {Data: []byte(`{"properties":{"backend":{"type":"string","x-pacto-service":"otlp"}}}`)}}),
+		rev(svc("obs-platform"), nil),
+		rev(svc("checkout", collector("telemetry", "obs-platform@ops")), nil),
+		rev(svc("billing", collector("telemetry", "obs-platform")), nil),
+		rev(svc("ledger", collector("telemetry", "obs-platform")), nil),
+		rev(svc("audit", collector("telemetry", "obs-platform")), nil),
+	}
+	// The ledger target reports no cluster, which leaves the fleet partial.
+	snap, err := Build(t.Context(), BuildOptions{}, NewMemorySource("oci", "oci", &Collection{Revisions: revs}),
+		NewMemorySource("k8s", SourceKindKubernetes, &Collection{Targets: []RawTarget{target("checkout", "uid-b", "B", "dev"), target("billing", "uid-c", "", ""), target("ledger", "", "", "prod")}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uses, why := serviceRefUses(snap, NewServiceKeyDomain(reg, "obs-platform"))
+	places := make([]string, len(uses))
+	for i, u := range uses {
+		places[i] = u.Place
+	}
+	want := []string{"payments/audit at telemetry.backend", "payments/billing (cluster uid-c) at telemetry.backend",
+		"payments/checkout (dev, cluster B) at telemetry.backend", "payments/ledger (prod) at telemetry.backend"}
+	if why != "" || !slices.Equal(places, want) || uses[2].Environment != "dev" || uses[2].Cluster != "B" || uses[2].Serves != "otlp" {
+		t.Fatalf("%+v %q", uses, why)
 	}
 }

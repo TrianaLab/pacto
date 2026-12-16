@@ -134,6 +134,7 @@ const (
 	CodeWouldDenyObservedFlow       Code = Code(refusal.WouldDenyObservedFlow)       // an observed call default deny would deny
 	CodeReplicasNeedPersistence     Code = Code(refusal.ReplicasNeedPersistence)     // more than one cache replica with no persistence
 	CodeParameterNotBelow           Code = Code(refusal.ParameterNotBelow)           // a parameter not below the one its x-pacto-below names
+	CodeHostsDisagree               Code = Code(refusal.HostsDisagree)               // a route, its certificate and its DNS record on different hosts
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
 	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
 	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
@@ -284,6 +285,7 @@ var registry = map[Code]codeMeta{
 	CodeWouldDenyObservedFlow:          {CategoryRuntimeDrift, SeverityError},
 	CodeReplicasNeedPersistence:        {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotBelow:              {CategoryConfigurationViolation, SeverityError},
+	CodeHostsDisagree:                  {CategoryConfigurationViolation, SeverityError},
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},

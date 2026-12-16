@@ -2962,6 +2962,13 @@ func buildRelationships(snap *FleetSnapshot, cat *externalcatalog.Catalog) {
 			snap.Relationships = append(snap.Relationships, edges...)
 		}
 	}
+	// A use reads its slots through the configuration references built
+	// above; a golden path's resolve none, so it makes no use edge.
+	for _, rk := range revKeys {
+		if rev := snap.Revisions[rk]; rev.Contract != nil && !snap.Services[rev.ServiceKey].Template {
+			snap.Relationships = append(snap.Relationships, revisionUseEdges(snap, rk, rev)...)
+		}
+	}
 }
 
 // observedInput pairs a raw observed edge with the id of the source that

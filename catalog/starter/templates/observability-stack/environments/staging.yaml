@@ -1,0 +1,6 @@
+ui-route: {host: grafana.obs.staging.example.io}
+ui-cert: {host: grafana.obs.staging.example.io}
+ui-dns: {name: grafana.obs.staging.example.io}
+ingest-route: {host: otlp.obs.staging.example.io}
+ingest-cert: {host: otlp.obs.staging.example.io}
+ingest-dns: {name: otlp.obs.staging.example.io}

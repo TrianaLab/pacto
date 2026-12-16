@@ -37,6 +37,13 @@ type BlockPlanDoc struct {
 	Environment *EnvironmentPlan `json:"environment,omitempty"`
 	// Detail is the planner's own plan, such as an adoption's.
 	Detail any `json:"detail,omitempty"`
+	// RemoveParts proposes the parts only a dropped head used: plan again
+	// without them to remove them.
+	RemoveParts *block.PartRemoval `json:"removeParts,omitempty"`
+	// Parts are a service's parts by head; Slots the required needs left
+	// unset, each with the call that fills it.
+	Parts map[string][]string `json:"parts,omitempty"`
+	Slots []block.EmptySlot   `json:"slots,omitempty"`
 }
 
 // BlockPlanView is p as every surface shows it, with the engine's own plan
@@ -44,7 +51,8 @@ type BlockPlanDoc struct {
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
+		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail, RemoveParts: p.RemoveParts,
+		Parts: p.Parts, Slots: p.Slots}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
 		if seen.DeclarePlan != nil {

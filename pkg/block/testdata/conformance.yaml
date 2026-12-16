@@ -1339,3 +1339,25 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: use not allowed
+    kinds: [service]
+    fixture: ""
+    input: "a collector whose backend names obs-platform@ops from dev, while obs-platform's ingest.allow lists only payments/checkout (the same environment)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: UseNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: hosts disagree
+    kinds: [service]
+    fixture: ""
+    input: "a route on host grafana.obs.example.io whose tls.certificate names a certificate for graf.obs.example.io, or a head whose ui.hostname names a DNS record for another host than its ui.route (pacto validate refuses it too, through the same reader)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostsDisagree
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

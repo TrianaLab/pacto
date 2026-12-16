@@ -473,8 +473,18 @@ type RawProvisioning struct {
 	ExpiresAt        *time.Time
 	Reason           string
 	Cluster          *evidence.ProducedCluster
+	// Composed is what the resource composed (see
+	// [evidence.ProvisionedObservation]).
+	Composed []string
+	// ContractRef is the consumer contract reference the report is about,
+	// as its producer signed it; empty from a source that names only the
+	// digest.
+	ContractRef string
 	// Objects are the native objects the resource composed.
 	Objects []evidence.ProvisionedObject
+	// Status are the report's status values (see
+	// [evidence.ProvisionedObservation]).
+	Status map[string]string
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

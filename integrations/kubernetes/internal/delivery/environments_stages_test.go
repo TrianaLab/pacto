@@ -361,3 +361,12 @@ func TestUnreadableKustomizationIsPartial(t *testing.T) {
 		t.Fatalf("view %+v", v)
 	}
 }
+
+// TestRecordsReadsStageBlocks: a Stage a Stage block created is recorded
+// in the private state, whatever object list holds it.
+func TestRecordsReadsStageBlocks(t *testing.T) {
+	s := managedState{StageBlocks: []stageBlock{{Block: "pay-stg", Namespace: "team-a", Name: "pay-stg"}}}
+	if !s.records("team-a", "pay-stg") || s.records("team-a", "other") {
+		t.Fatal("records misreads the Stage blocks")
+	}
+}

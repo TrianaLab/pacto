@@ -283,6 +283,7 @@ func runPromoter(args []string) error {
 		mgr.GetClient(), keychain, insecure, pinSigner, recordRule), pubs.VerifiedPlacement); err != nil {
 		return err
 	}
+	cluster.Place = delivery.WithIngestRules(cluster.Place, pubs.VerifiedPlacement)
 	provisionSources(&cluster, pubs, *evidenceURL)
 	pubs.OwnerPolicy = readOwnerPolicy(*ownerPolicy)
 	cluster.AdapterSilence = time.Duration(silence)

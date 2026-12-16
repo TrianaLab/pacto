@@ -682,6 +682,22 @@ var fieldCoverageCases = []fcCase{
 	valid("interface.network.protocol=TCP", iface(set("interface.network", map[string]any{"port": 5432, "protocol": "TCP"}))...),
 	valid("interface.network.protocol=UDP", iface(set("interface.network", map[string]any{"port": 53, "protocol": "UDP"}))...),
 	valid("interface.network.protocol=SCTP", iface(set("interface.network", map[string]any{"port": 9899, "protocol": "SCTP"}))...),
+	valid("interface.serves/valid", iface(set("interface.serves", []any{serve()}))...),
+	invalid("interface.serves/invalid", invalidIface, iface(set("interface.serves", []any{serve(), serve()}))...),
+	valid("interface.serves[]/valid", iface(set("interface.serves", []any{serve()}))...),
+	invalid("interface.serves[]/invalid", schemaViolation, iface(set("interface.serves", []any{map[string]any{"name": "otlp"}}))...),
+	valid("interface.serves[].name/valid", iface(set("interface.serves", []any{serve("name", "otlp-http")}))...),
+	invalid("interface.serves[].name/invalid", schemaViolation, iface(set("interface.serves", []any{serve("name", "Otlp")}))...),
+	valid("interface.serves[].protocol/valid", iface(set("interface.serves", []any{serve("protocol", "http")}))...),
+	invalid("interface.serves[].protocol/invalid", schemaViolation, iface(set("interface.serves", []any{serve("protocol", "tcp")}))...),
+	valid("interface.serves[].protocol=http", iface(set("interface.serves", []any{serve("protocol", "http")}))...),
+	valid("interface.serves[].protocol=grpc", iface(set("interface.serves", []any{serve("protocol", "grpc")}))...),
+	valid("interface.serves[].port/valid", iface(set("interface.serves", []any{serve("port", 4318)}))...),
+	invalid("interface.serves[].port/invalid", schemaViolation, iface(set("interface.serves", []any{serve("port", 0)}))...),
+	valid("interface.serves[].route/valid", iface(set("configurations.1.schema", "interface/serves-core.json"), set("interface.serves", []any{serve("route", "route")}))...),
+	invalid("interface.serves[].route/invalid", invalidIface, iface(set("interface.serves", []any{serve("route", "storageGi")}))...),
+	valid("interface.serves[].allow/valid", iface(set("interface.serves", []any{serve("allow", "any")}))...),
+	invalid("interface.serves[].allow/invalid", invalidIface, iface(set("interface.serves", []any{serve("allow", "storageGi")}))...),
 	valid("interface.creates/valid", iface(set("interface.creates", []any{map[string]any{"group": "rds.aws.upbound.io"}}))...),
 	invalid("interface.creates/invalid", schemaViolation, iface(set("interface.creates", []any{}))...),
 	valid("interface.creates[]/valid", iface(set("interface.creates.0", map[string]any{"group": "postgresql.cnpg.io", "kind": "Cluster"}))...),
@@ -714,6 +730,15 @@ func iface(more ...fcOp) []fcOp {
 			"category": "database", "family": "relational",
 			"outputs":    map[string]any{"keys": []any{"uri"}, "status": []any{map[string]any{"path": "secretName", "required": true}}},
 			"conditions": []any{"Ready"}, "creates": []any{map[string]any{"group": "postgresql.cnpg.io"}}})}, more...)
+}
+
+// serve is an interface.serves entry, with each key/value pair of kv set.
+func serve(kv ...any) map[string]any {
+	out := map[string]any{"name": "otlp", "protocol": "grpc", "port": 4317}
+	for i := 0; i+1 < len(kv); i += 2 {
+		out[kv[i].(string)] = kv[i+1]
+	}
+	return out
 }
 
 // v25 turns the base contract into 2.5, removing the 2.6-only fields it
@@ -952,11 +977,14 @@ var fieldCoverageFiles = map[string]string{
 	"interface/core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
 		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},` +
 		`"storageGi":{"type":"integer","default":10,"x-pacto-tier":"tunable"},"extensions":{"type":"object"}}}`,
+	"interface/serves-core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
+		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},` +
+		`"route":{"type":"string","x-pacto-dependency":"grpc-route","x-pacto-tier":"contract"},"extensions":{"type":"object"}}}`,
 	"interface/open-core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +
 		`"class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"}}}`,
 	"interface/xrd.yaml": "apiVersion: apiextensions.crossplane.io/v2\nkind: CompositeResourceDefinition\nmetadata: {name: postgresqls.catalog.pacto.trianalab.io}\n" +
 		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: PostgreSQL, plural: postgresqls}\n  versions:\n    - name: v1\n      schema:\n        openAPIV3Schema:\n" +
-		"          type: object\n          properties:\n            spec: {type: object, properties: {storageGi: {type: integer}}}\n" +
+		"          type: object\n          properties:\n            spec: {type: object, properties: {storageGi: {type: integer}, route: {type: string}}}\n" +
 		"            status: {type: object, properties: {secretName: {type: string}}}\n",
 	"policy/strict.json": `{"type":"object","required":["service"],"properties":{"service":{"required":["owner"],"properties":{"owner":{"required":["oncall"]}}}}}`,
 }

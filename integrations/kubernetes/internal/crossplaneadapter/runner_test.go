@@ -15,8 +15,10 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,6 +47,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -382,6 +385,52 @@ func TestRunnerAppliesVerifiedIntent(t *testing.T) {
 	e.tick()
 	if len(e.reports()) != 1 {
 		t.Fatal("an applied intent ran twice")
+	}
+}
+
+// TestRunnerWritesAClusterScopedXR: for a Cluster XRD the adapter creates,
+// updates, reports, finds gone and deletes the cluster-scoped XR named for
+// the change's namespace and name, and its reports name it with no
+// namespace.
+func TestRunnerWritesAClusterScopedXR(t *testing.T) {
+	e := newAdapterEnv(t)
+	x, err := e.dyn.Resource(xrdV2).Get(t.Context(), "postgresqlinstances.database.acme.io", metav1.GetOptions{})
+	must(t, err)
+	_ = unstructured.SetNestedField(x.Object, "Cluster", "spec", "scope")
+	_, err = e.dyn.Resource(xrdV2).Update(t.Context(), x, metav1.UpdateOptions{})
+	must(t, err)
+	name := delivery.ClusterResourceName("team-billing", change("").Name)
+	get := func() *unstructured.Unstructured {
+		u, err := e.dyn.Resource(xrGVR).Get(t.Context(), name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		must(t, err)
+		return u
+	}
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.push(e.key, intent(2, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := get()
+	if got, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "storageGB"); u.GetLabels()[adapterkit.LabelNamespace] != "team-billing" || got != float64(30) {
+		t.Fatalf("object %+v, logs %v", u, e.logs)
+	}
+	ref := "PostgreSQLInstance " + name
+	if p := provisioned(t, e.reports()[1]); p.Phase != evidence.PhaseReady || p.ExternalRef != ref {
+		t.Fatalf("report %+v", p)
+	}
+	must(t, e.dyn.Tracker().Delete(xrGVR, "", name))
+	e.tick()
+	if r := e.reports(); len(r) != 3 || provisioned(t, r[2]).Reason != GoneReason || provisioned(t, r[2]).ExternalRef != ref {
+		t.Fatalf("reports %+v", r)
+	}
+	e.push(e.key, intent(3, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.push(e.key, intent(4, delivery.ProvisionDelete, nil))
+	e.tick()
+	if r := e.reports(); get() != nil || provisioned(t, r[len(r)-1]).Phase != evidence.PhaseDeleting || provisioned(t, r[len(r)-1]).ExternalRef != ref {
+		t.Fatalf("reports %+v, logs %v", r, e.logs)
 	}
 }
 
@@ -1597,5 +1646,90 @@ func TestRunnerSecretApprover(t *testing.T) {
 	}
 	if who := (&Runner{}).approver(t.Context(), "reg.io/acme/pg@sha256:a")(); who != "" {
 		t.Errorf("no approver wired: %q", who)
+	}
+}
+
+// statusIntent is intent 1 creating the resource and asking the adapter to
+// report endpoints.otlp from the XR path ingest.url and endpoints.ui from
+// endpoints.ui.
+func statusIntent() delivery.ProvisionIntent {
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].Status = map[string]string{"endpoints.otlp": "ingest.url", "endpoints.ui": "endpoints.ui"}
+	return p
+}
+
+// TestRunnerReportsDeclaredStatusOnReady: a Ready resource reports the
+// value at each status path the intent names, through its XR path; a path
+// it does not name, a value with credentials and one over the bound are
+// never reported.
+func TestRunnerReportsDeclaredStatusOnReady(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.statusOnGet(func(o *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(o.Object, "https://otlp.obs.example.io:443", "status", "ingest", "url")
+		_ = unstructured.SetNestedField(o.Object, "https://admin:pw@grafana.obs.example.io", "status", "endpoints", "ui")
+		_ = unstructured.SetNestedField(o.Object, "s3cret", "status", "password")
+	})
+	e.push(e.key, statusIntent())
+	e.tick()
+	p := provisioned(t, e.reports()[0])
+	if want := map[string]string{"endpoints.otlp": "https://otlp.obs.example.io:443"}; p.Phase != evidence.PhaseReady || !maps.Equal(p.Status, want) {
+		t.Fatalf("status %v, want %v", p.Status, want)
+	}
+}
+
+// TestRunnerReportsAgainWhenStatusChanges: a Ready resource whose status
+// value appears after its first report is reported again with it.
+func TestRunnerReportsAgainWhenStatusChanges(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, statusIntent())
+	e.tick()
+	if p := provisioned(t, e.reports()[0]); p.Status != nil {
+		t.Fatalf("status %v before the XR holds one", p.Status)
+	}
+	o := e.object()
+	must(t, unstructured.SetNestedField(o.Object, "https://otlp.obs.example.io:443", "status", "ingest", "url"))
+	must(t, e.dyn.Tracker().Update(xrGVR, o, "team-billing"))
+	e.runner.observeApplied(t.Context())
+	e.runner.flush(t.Context())
+	r := e.reports()
+	if got := provisioned(t, r[len(r)-1]); len(r) != 2 || got.Status["endpoints.otlp"] != "https://otlp.obs.example.io:443" {
+		t.Fatalf("%d reports, last status %v", len(r), got.Status)
+	}
+}
+
+func TestAppliedSigChangesWithStatus(t *testing.T) {
+	a := outcome{phase: evidence.PhaseReady, status: map[string]string{"endpoints.otlp": "https://a"}}
+	b := outcome{phase: evidence.PhaseReady, status: map[string]string{"endpoints.otlp": "https://b"}}
+	if appliedSig(a) == appliedSig(b) || appliedSig(a) == appliedSig(outcome{phase: evidence.PhaseReady}) {
+		t.Fatal("a status change leaves the signature unchanged")
+	}
+}
+
+// TestStatusValuesBounded: at most MaxProvisionStatus values, an unreadable
+// annotation or a non-string value reports none.
+func TestStatusValuesBounded(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]any{}}
+	markReady(u)
+	paths := map[string]string{}
+	for i := range evidence.MaxProvisionStatus + 3 {
+		k := fmt.Sprintf("e%02d", i)
+		paths[k] = k
+		_ = unstructured.SetNestedField(u.Object, "v", "status", k)
+	}
+	_ = unstructured.SetNestedField(u.Object, int64(3), "status", "n")
+	paths["n"] = "n"
+	b, _ := json.Marshal(paths)
+	u.SetAnnotations(map[string]string{AnnotationStatusPaths: string(b)})
+	if got := statusValues(u); len(got) != evidence.MaxProvisionStatus || got["e00"] != "v" {
+		t.Fatalf("values %v", got)
+	}
+	u.SetAnnotations(map[string]string{AnnotationStatusPaths: "{"})
+	if got := statusValues(u); got != nil {
+		t.Fatalf("an unreadable annotation read %v", got)
+	}
+	u.SetAnnotations(map[string]string{AnnotationStatusPaths: string(b)})
+	_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": "False"}}, "status", "conditions")
+	if got := statusValues(u); got != nil {
+		t.Fatalf("a resource not Ready read %v", got)
 	}
 }

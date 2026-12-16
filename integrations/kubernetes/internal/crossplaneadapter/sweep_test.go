@@ -16,8 +16,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
@@ -196,5 +199,43 @@ func TestExpiredSandboxDeletedOnStart(t *testing.T) {
 	}
 	if e.exists("old") || !e.exists("later") {
 		t.Fatalf("on start: old exists %v, later exists %v; want only later", e.exists("old"), e.exists("later"))
+	}
+}
+
+// TestAdapterSweepsLiveTestComposites: a person's live test composite of
+// the Pacto catalog is deleted at its expires, or adapterkit.LiveTTL after
+// it was created when its expires reads later; an unexpired one, one
+// outside the catalog group (where anyone may label an object so) and one
+// not named pacto-live-* are kept.
+func TestAdapterSweepsLiveTestComposites(t *testing.T) {
+	gvr := schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "secretsstores"}
+	liveXR := func(apiVersion, name string, created time.Time, expires string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": apiVersion, "kind": "SecretsStore"}}
+		u.SetNamespace("team-shop")
+		u.SetName(name)
+		u.SetCreationTimestamp(metav1.NewTime(created))
+		u.SetLabels(map[string]string{adapterkit.LabelLiveTest: "true", LabelExpires: expires})
+		return u
+	}
+	const catalog = "catalog.pacto.trianalab.io/v1"
+	objs := []*unstructured.Unstructured{
+		liveXR(catalog, "pacto-live-capped", sweepNow.Add(-adapterkit.LiveTTL), "20990101T000000Z"),
+		liveXR(catalog, "pacto-live-expired", sweepNow.Add(-time.Minute), "20261129T115959Z"),
+		liveXR(catalog, "pacto-live-fresh", sweepNow.Add(-time.Minute), "20261129T125900Z"),
+		liveXR("database.acme.io/v1beta1", "pacto-live-elsewhere", sweepNow.Add(-2*adapterkit.LiveTTL), "20200101T000000Z"),
+		liveXR(catalog, "orders", sweepNow.Add(-2*adapterkit.LiveTTL), "20200101T000000Z"),
+	}
+	want := map[string]bool{"pacto-live-capped": false, "pacto-live-expired": false, "pacto-live-fresh": true, "pacto-live-elsewhere": true, "orders": true}
+	e := newAdapterEnv(t)
+	live := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvr: "SecretsStoreList"})
+	for _, u := range objs {
+		must(t, live.Tracker().Create(gvr, u, "team-shop"))
+		e.runner.sweep(t.Context(), live.Resource(gvr), u, sweepNow)
+	}
+	for name, kept := range want {
+		_, err := live.Resource(gvr).Namespace("team-shop").Get(t.Context(), name, metav1.GetOptions{})
+		if (err == nil) != kept {
+			t.Errorf("%s: kept %v, want %v", name, err == nil, kept)
+		}
 	}
 }

@@ -18,16 +18,21 @@ packages of this catalog. No cloud account is needed.
 ## What the service reads
 
 The Secret `<resource>-s3` holds `AWS_ENDPOINT_URL`, `BUCKET`,
-`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, so an AWS SDK reads it as
-environment variables. The resource status names it in `secretName`. The
-credentials are generated once and kept. Only pods in the same namespace
-reach the server.
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the names an AWS SDK reads;
+the workload reads them under its configuration's prefix (see Outputs). The
+resource status names it in `secretName`. The credentials are generated once
+and kept. Only pods in the same namespace reach the server.
 
 ## Outputs
 
 Every adapter writes the connection Secret keys `AWS_ENDPOINT_URL`,
 `BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` and the status
-`secretName`.
+`secretName`. Pacto wires each key into the workload as an environment
+variable named by the configuration and the key in upper snake case, joined
+by `_`: a configuration `backups` reads `BACKUPS_AWS_ENDPOINT_URL`,
+`BACKUPS_BUCKET`, `BACKUPS_AWS_ACCESS_KEY_ID` and
+`BACKUPS_AWS_SECRET_ACCESS_KEY`. Pass them to the SDK's client, or set the
+unprefixed names from them.
 
 ## Guarantees
 

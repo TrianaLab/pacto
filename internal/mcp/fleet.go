@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -455,6 +456,9 @@ func fleetGetTool() *mcpsdk.Tool {
 			"'replaces' lists the inferred services this service replaced when a Pacto target took over their workload or a " +
 			"person's accepted declaration named them ('link'); " +
 			"asked for by such an old key, the answer is the declared service with 'replacedFrom'. " +
+			"'consumers' lists the services that send to this one through a use: the configuration and path that set it ('via'), " +
+			"the name it uses, its environment and cluster, the tenant its allow entry maps it to and 'admitted' (absent when unknown); " +
+			"it lists the first " + strconv.Itoa(maxConsumers) + " and 'consumersTotal' counts them when there are more (pacto_block_get detail consumers pages every use). " +
 			"A contributed service is inferred: a producer's record, never a contract; its 'contribution' names the producer, " +
 			"the record read, its 'asOf' and whether it is 'stale', and it never clears a gate. A target's 'reportedBy' names the " +
 			"producer that reported it through an Evidence Server. " + fleetProvenanceNote + " Read-only.",
@@ -494,7 +498,9 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader) mcpsdk.ToolHandl
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
 			res, err = q.GetExternal(a.Service)
 		case a.Service != "":
-			res, err = serviceWithBudgets(ctx, q, a, budgets)
+			var v *fleet.ServiceView
+			v, err = serviceWithBudgets(ctx, q, a, budgets)
+			res = withConsumers(v, q.UseConsumers(a.Service))
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
@@ -506,6 +512,27 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader) mcpsdk.ToolHandl
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// serviceAnswer is a service as pacto_fleet_get answers it: its view and
+// the first maxConsumers services that send to it through a use, with
+// their total when it lists fewer.
+type serviceAnswer struct {
+	*fleet.ServiceView
+	Consumers      []fleet.UseConsumer `json:"consumers,omitempty"`
+	ConsumersTotal int                 `json:"consumersTotal,omitempty"`
+}
+
+// maxConsumers is how many consumers pacto_fleet_get lists within its
+// budget; pacto_block_get detail consumers pages every use.
+const maxConsumers = 3
+
+// withConsumers is v with the first maxConsumers of cs.
+func withConsumers(v *fleet.ServiceView, cs []fleet.UseConsumer) serviceAnswer {
+	if len(cs) > maxConsumers {
+		return serviceAnswer{ServiceView: v, Consumers: cs[:maxConsumers], ConsumersTotal: len(cs)}
+	}
+	return serviceAnswer{ServiceView: v, Consumers: cs}
 }
 
 // serviceWithBudgets is the service a names, with its Stages' error budgets

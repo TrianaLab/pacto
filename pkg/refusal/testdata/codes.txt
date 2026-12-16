@@ -83,6 +83,7 @@ AdapterOutputUndeclared
 AdapterKeyConflict
 InterfaceNotServed
 InterfaceTaxonomyUnknown
+OfferingClaimsDirectly
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -167,6 +168,8 @@ ApplierOverlap
 ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
+UseNotAllowed
+HostsDisagree
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -302,6 +305,7 @@ SECRET_VALUE_UNCHECKED
 AVAILABILITY_UNCHECKED
 LIMITS_UNCHECKED
 ConnectionOutputsUndeclared
+ConnectionNowPart
 WAVES_MISMATCH
 EXTENSION_NOT_PORTABLE
 ADAPTER_PARTIAL_COVERAGE
@@ -311,3 +315,4 @@ COMPOSITES_UNCHECKED
 STAGE_UNREAD
 STAGE_HAND_WRITTEN
 PLACEMENT_HAND_WRITTEN
+DATA_KEPT

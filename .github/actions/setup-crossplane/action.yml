@@ -33,3 +33,22 @@ runs:
         tar -xzf "$tgz" -C "$dir" crossplane
         sudo install -m 0755 "$dir/crossplane" /usr/local/bin/crossplane
         crossplane version --client
+    # crossplane render runs every composition function in Docker and pulls
+    # an image it does not have from xpkg.crossplane.io, which drops and
+    # even answers a pinned digest "not found" for a while (run 49737656966).
+    # The render's pull policy is IfNotPresent, so pulling the images it runs
+    # once here, retried, leaves every later render in the job local: the
+    # functions the starter catalog pins by digest. Not crossplane:stable,
+    # which ci-gates pulls itself: in the kind jobs it is the pinned core
+    # image under another tag, and pulling it before kindload exports that
+    # image leaves the export not self-contained (run 49754728846).
+    - name: Pull the images crossplane render runs (retried)
+      shell: bash
+      run: |
+        set -euo pipefail
+        refs="$(cd "$GITHUB_WORKSPACE" && grep -rh -A1 --include=crossplane.yaml -e '- function: ' catalog/starter |
+          awk '$2 == "function:" {f = $3} $1 == "version:" && $2 ~ /^sha256:/ {print f "@" $2}' | sort -u)"
+        [ -n "$refs" ] || { echo "::error::no function pinned by digest under catalog/starter"; exit 1; }
+        for ref in $refs; do
+          bash "$GITHUB_WORKSPACE/release/scripts/retry.sh" docker pull -q "$ref"
+        done

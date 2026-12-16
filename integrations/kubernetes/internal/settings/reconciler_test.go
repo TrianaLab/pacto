@@ -368,7 +368,7 @@ func TestAgentNeverWidensTrust(t *testing.T) {
 	r := &Reconciler{Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }}
 	for _, key := range []string{
 		"blocks.publishers", "blocks.catalogs", "blocks.helmRepositories", "sources.allowedHosts",
-		"producers.installer.publishers", "crossplane.adapter.providerRepositories",
+		"producers.installer.publishers", "crossplane.adapter.providerRepositories", "crossplane.adapter.liveTestGroups", "crossplane.adapter.dataNamespaces",
 		"hub.caConfigMap", "hub.memberRecorderKeySecret", "hub.memberEvidenceTrustSecret",
 		"delivery.recorder.trust", "evidence.trust", "dashboard.delivery.trust", "delivery.promoter.upstreamTrust",
 		"delivery.gates.caBundle", "insecureRegistries", "delivery.insecureRegistries", "platform.allowed",

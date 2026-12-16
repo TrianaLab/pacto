@@ -684,6 +684,23 @@ func TestProvisionedConnectionSecret(t *testing.T) {
 	}
 }
 
+// TestProvisionedComposed: what a resource composed is a bounded list of
+// Kind[.group]/name refs, never a value.
+func TestProvisionedComposed(t *testing.T) {
+	ok := []string{"Secret/orders-db-staging-app", "Cluster.postgresql.cnpg.io/orders-db-staging", "HelmRelease.helm.toolkit.fluxcd.io/a.b"}
+	if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseDeleting, Composed: ok}); err != nil {
+		t.Errorf("composed %v refused: %v", ok, err)
+	}
+	for _, c := range []string{"secret/x/y", "Secret", "Secret/Orders", "1Secret/x", "Secret.Apps/x", "Secret/" + strings.Repeat("a", 254), strings.Repeat("A", 64) + "/x", "Secret." + strings.Repeat("a", 254) + "/x"} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Composed: []string{c}}) == nil {
+			t.Errorf("composed %q accepted", c)
+		}
+	}
+	if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, Composed: make([]string, MaxProvisionComposed+1)}) == nil {
+		t.Error("composed past its bound accepted")
+	}
+}
+
 // TestConfigurationMismatchesRoundTrip: parameter mismatches survive the
 // strict decode, and a conformant observation carries none on the wire.
 func TestConfigurationMismatchesRoundTrip(t *testing.T) {
@@ -854,5 +871,34 @@ func TestProvisionedObjects(t *testing.T) {
 	p.Objects = make([]ProvisionedObject, MaxProvisionObjects+1)
 	if err := ValidateProvisioned(p); err == nil {
 		t.Error("too many objects accepted")
+	}
+}
+
+func TestValidateProvisionedBoundsStatus(t *testing.T) {
+	base := ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady}
+	full := map[string]string{}
+	for i := range MaxProvisionStatus {
+		full[fmt.Sprintf("endpoints.e%d", i)] = "https://e.example.io:443"
+	}
+	base.Status = full
+	if err := ValidateProvisioned(base); err != nil {
+		t.Errorf("%d status values refused: %v", MaxProvisionStatus, err)
+	}
+	more := maps.Clone(full)
+	more["endpoints.one-more"] = "x"
+	for name, st := range map[string]map[string]string{
+		"17 values":       more,
+		"513 bytes":       {"endpoints.otlp": strings.Repeat("a", MaxProvisionStatusBytes+1)},
+		"credentials":     {"endpoints.otlp": "https://user:secret@otlp.example.io"},
+		"not printable":   {"endpoints.otlp": "a\x1b[31m"},
+		"path with value": {"endpoints otlp=1": "x"},
+	} {
+		base.Status = st
+		if err := ValidateProvisioned(base); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if !ValidStatusValue(strings.Repeat("a", MaxProvisionStatusBytes)) || ValidStatusValue("ftp://u:p@h") {
+		t.Error("ValidStatusValue disagrees with the bounds")
 	}
 }

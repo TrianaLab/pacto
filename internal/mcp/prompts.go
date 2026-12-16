@@ -229,6 +229,7 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 			" and edit {add_configuration_refs: [{name, ref, configuration, values}]} from the row's snippet (environment values with set_environment_values). "+
 			"Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. "+
 			"The plan checks the edit, names who it affects and stores a draft a person publishes; plan the provision once the new revision is published. "+
+			"Fill each slot the plan returns, with the call in its next field. "+
 			"Skip this step when the contract already uses the offering.", "pacto_block_plan").onlyWhen(notDeclared))
 		for _, f := range provisionSteps(s) {
 			steps = append(steps, f.onlyWhen(published))

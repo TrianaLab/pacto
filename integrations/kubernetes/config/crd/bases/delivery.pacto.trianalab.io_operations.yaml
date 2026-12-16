@@ -180,6 +180,18 @@ spec:
                     description: Claim is the secrets-store offering claim a rotate-secret
                       rotates.
                     type: string
+                  deleteData:
+                    description: DeleteData is what a delete-data operation deletes.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the retired consumer configuration whose kept
+                          objects are deleted.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   expiresAt:
                     description: ExpiresAt is when a scale-override is reverted (RFC
                       3339).
@@ -454,6 +466,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -608,6 +621,11 @@ spec:
                   IntentRecord is the signed record of this operation's intent, written
                   once the promoter admitted it. Only the recorder writes it.
                 properties:
+                  approvals:
+                    description: |-
+                      Approvals is, for an intent record, the approvals repository anchor it
+                      names (empty: it names none, so no keyless decision answers it).
+                    type: string
                   digest:
                     description: 'Digest is the record id: the sha256 of its signed
                       payload.'
@@ -980,6 +998,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - delete-data
                               type: string
                             adapter:
                               description: |-
@@ -1016,8 +1035,15 @@ spec:
                                   items:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      outputs.keys names it, the key of the Secret it is read from and the
+                                      environment variable it lands in.
                                     properties:
+                                      env:
+                                        description: |-
+                                          Env is the environment variable the key lands in: EnvName of the
+                                          configuration and Name. Optional only so an Operation recorded before
+                                          it was named still validates.
+                                        type: string
                                       key:
                                         type: string
                                       name:
@@ -1070,6 +1096,26 @@ spec:
                               items:
                                 type: string
                               type: array
+                            filled:
+                              additionalProperties:
+                                type: string
+                              description: |-
+                                Filled are the values a use's x-pacto-fills wrote from the signed
+                                provisioning report of the service it names, by value path: the plan
+                                digest covers them, so an intent renders only values a person or the
+                                gates approved.
+                              type: object
+                            kept:
+                              description: |-
+                                Kept lists, as Kind[.group]/name in Namespace, on a delete with
+                                deletionPolicy Orphan the objects the resource composed, which the
+                                delete keeps on purpose (from the provider's newest report; empty
+                                before one), and on a delete-data the objects the retire kept, which
+                                it deletes.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
                             kind:
                               description: |-
                                 Kind is the resource kind the provider's adapter last reported for
@@ -1084,6 +1130,12 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            partOf:
+                              description: |-
+                                PartOf is the head configuration this change is a part of
+                                (block.PartsOf), derived from the needs of the revision: it labels
+                                the change and never names the resource.
                               type: string
                             produces:
                               description: |-
@@ -1143,8 +1195,43 @@ spec:
                                   maxLength: 63
                                   type: string
                               type: object
+                            sharedBy:
+                              description: |-
+                                SharedBy are the heads, sorted, of a part two or more heads need: it
+                                folds under none of them.
+                              items:
+                                type: string
+                              maxItems: 8
+                              type: array
                             stateful:
                               type: boolean
+                            trust:
+                              description: |-
+                                Trust are the (cluster, subject) pairs and tenants the planner wrote
+                                beside the allow list of what the configuration serves
+                                (AdmittedTrust), from the placement of each admitted service: the plan
+                                digest covers them, so a cluster move changes the approved claim.
+                              items:
+                                description: |-
+                                  IngestTrust is one (cluster, subject) pair an ingest trusts and the
+                                  tenant it maps the pair to. The ingest reads the cluster's issuer from
+                                  the issuers the operator writes (ConfigMap pacto-operator-idp-members):
+                                  a namespace environment's host cluster, a vcluster's own API server or a
+                                  member cluster, whichever placement names.
+                                properties:
+                                  cluster:
+                                    type: string
+                                  subject:
+                                    type: string
+                                  tenant:
+                                    type: string
+                                required:
+                                - cluster
+                                - subject
+                                - tenant
+                                type: object
+                              maxItems: 512
+                              type: array
                             wrap:
                               description: |-
                                 Wrap is manage on the update that moves a wrapped workload from
@@ -1817,9 +1904,20 @@ spec:
                       Held is when the operation was last held for a person. An approval
                       created before it answered an earlier question and does not count.
                     type: string
+                  provisionDeadline:
+                    description: |-
+                      ProvisionDeadline is how long an applied promote waits for the
+                      resources its revision asks for before it verifies (ProvisionWait);
+                      set while it waits.
+                    type: string
                   started:
                     type: string
                   verifyDeadline:
+                    type: string
+                  verifyStarted:
+                    description: |-
+                      VerifyStarted is when the verify window started: when the version
+                      was applied, or once the resources its revision asks for read Ready.
                     type: string
                 type: object
               verdicts:
@@ -2041,6 +2139,18 @@ spec:
                     description: Claim is the secrets-store offering claim a rotate-secret
                       rotates.
                     type: string
+                  deleteData:
+                    description: DeleteData is what a delete-data operation deletes.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the retired consumer configuration whose kept
+                          objects are deleted.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   expiresAt:
                     description: ExpiresAt is when a scale-override is reverted (RFC
                       3339).
@@ -2315,6 +2425,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -2469,6 +2580,11 @@ spec:
                   IntentRecord is the signed record of this operation's intent, written
                   once the promoter admitted it. Only the recorder writes it.
                 properties:
+                  approvals:
+                    description: |-
+                      Approvals is, for an intent record, the approvals repository anchor it
+                      names (empty: it names none, so no keyless decision answers it).
+                    type: string
                   digest:
                     description: 'Digest is the record id: the sha256 of its signed
                       payload.'
@@ -2841,6 +2957,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - delete-data
                               type: string
                             adapter:
                               description: |-
@@ -2877,8 +2994,15 @@ spec:
                                   items:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      outputs.keys names it, the key of the Secret it is read from and the
+                                      environment variable it lands in.
                                     properties:
+                                      env:
+                                        description: |-
+                                          Env is the environment variable the key lands in: EnvName of the
+                                          configuration and Name. Optional only so an Operation recorded before
+                                          it was named still validates.
+                                        type: string
                                       key:
                                         type: string
                                       name:
@@ -2931,6 +3055,26 @@ spec:
                               items:
                                 type: string
                               type: array
+                            filled:
+                              additionalProperties:
+                                type: string
+                              description: |-
+                                Filled are the values a use's x-pacto-fills wrote from the signed
+                                provisioning report of the service it names, by value path: the plan
+                                digest covers them, so an intent renders only values a person or the
+                                gates approved.
+                              type: object
+                            kept:
+                              description: |-
+                                Kept lists, as Kind[.group]/name in Namespace, on a delete with
+                                deletionPolicy Orphan the objects the resource composed, which the
+                                delete keeps on purpose (from the provider's newest report; empty
+                                before one), and on a delete-data the objects the retire kept, which
+                                it deletes.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
                             kind:
                               description: |-
                                 Kind is the resource kind the provider's adapter last reported for
@@ -2945,6 +3089,12 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            partOf:
+                              description: |-
+                                PartOf is the head configuration this change is a part of
+                                (block.PartsOf), derived from the needs of the revision: it labels
+                                the change and never names the resource.
                               type: string
                             produces:
                               description: |-
@@ -3004,8 +3154,43 @@ spec:
                                   maxLength: 63
                                   type: string
                               type: object
+                            sharedBy:
+                              description: |-
+                                SharedBy are the heads, sorted, of a part two or more heads need: it
+                                folds under none of them.
+                              items:
+                                type: string
+                              maxItems: 8
+                              type: array
                             stateful:
                               type: boolean
+                            trust:
+                              description: |-
+                                Trust are the (cluster, subject) pairs and tenants the planner wrote
+                                beside the allow list of what the configuration serves
+                                (AdmittedTrust), from the placement of each admitted service: the plan
+                                digest covers them, so a cluster move changes the approved claim.
+                              items:
+                                description: |-
+                                  IngestTrust is one (cluster, subject) pair an ingest trusts and the
+                                  tenant it maps the pair to. The ingest reads the cluster's issuer from
+                                  the issuers the operator writes (ConfigMap pacto-operator-idp-members):
+                                  a namespace environment's host cluster, a vcluster's own API server or a
+                                  member cluster, whichever placement names.
+                                properties:
+                                  cluster:
+                                    type: string
+                                  subject:
+                                    type: string
+                                  tenant:
+                                    type: string
+                                required:
+                                - cluster
+                                - subject
+                                - tenant
+                                type: object
+                              maxItems: 512
+                              type: array
                             wrap:
                               description: |-
                                 Wrap is manage on the update that moves a wrapped workload from
@@ -3678,9 +3863,20 @@ spec:
                       Held is when the operation was last held for a person. An approval
                       created before it answered an earlier question and does not count.
                     type: string
+                  provisionDeadline:
+                    description: |-
+                      ProvisionDeadline is how long an applied promote waits for the
+                      resources its revision asks for before it verifies (ProvisionWait);
+                      set while it waits.
+                    type: string
                   started:
                     type: string
                   verifyDeadline:
+                    type: string
+                  verifyStarted:
+                    description: |-
+                      VerifyStarted is when the verify window started: when the version
+                      was applied, or once the resources its revision asks for read Ready.
                     type: string
                 type: object
               verdicts:

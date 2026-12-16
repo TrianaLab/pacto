@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -1157,5 +1158,166 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 	}
 	if len(pl.published) != 3 {
 		t.Fatalf("a refused call published: %+v", pl.published)
+	}
+}
+
+// headBlocks is fakeBlocks whose Head is the digest of the last block of
+// a repository, "" for none.
+type headBlocks struct{ fakeBlocks }
+
+func (h *headBlocks) Head(_ context.Context, repo string) (string, error) {
+	for i := len(h.blocks) - 1; i >= 0; i-- {
+		if h.blocks[i].Ref.Repo == repo {
+			return h.blocks[i].Ref.Digest, nil
+		}
+	}
+	return "", nil
+}
+
+// declPlanner plans every change with decl as its declarations.
+type declPlanner struct{ decl string }
+
+func (d declPlanner) Plan(context.Context, block.Change) (block.Plan, error) {
+	return block.Plan{Declarations: []byte(d.decl), IntentDigest: "sha256:intent"}, nil
+}
+
+func (declPlanner) Publish(_ context.Context, p block.Plan, _ block.Approval) (block.Ref, error) {
+	return block.Ref{Repo: "reg.io/acme/" + p.Name, Digest: "sha256:out"}, nil
+}
+
+// lgtmIface is the stack interface: otlp to the services ingest.allow
+// admits, ui to its own.
+const lgtmIface = "pactoVersion: \"2.6\"\nservice: {name: lgtm, version: 1.0.0}\n" +
+	"interface: {apiVersion: catalog.acme.io/v1, kind: LGTM, xrd: xrd.yaml, category: observability, family: lgtm, outputs: {}, conditions: [Ready], creates: [], " +
+	"serves: [{name: otlp, protocol: grpc, port: 4317, route: ingest.route, allow: ingest.allow}, {name: ui, protocol: http, port: 3000, route: ui.route}]}\n"
+
+// stackParts are the ten parts of obs-platform's stack.
+var stackParts = []string{"backups", "grafana-db", "ingest-cert", "ingest-dns", "ingest-route", "telemetry", "ui-cert", "ui-dns", "ui-login", "ui-route"}
+
+// stackDecl is obs-platform: the lgtm head with values (its needs), its
+// parts and the extra configurations given.
+func stackDecl(values, extra string) string {
+	out := "pactoVersion: \"2.6\"\nservice: {name: obs-platform, version: 1.0.0, domain: platform}\nconfigurations:\n" +
+		"  - {name: lgtm, ref: 'oci://reg.io/acme/lgtm:1.0.0@sha256:lgtm', values: " + values + "}\n"
+	for _, p := range stackParts {
+		v := "{}"
+		if p == "grafana-db" {
+			v = "{backupBucket: backups}"
+		}
+		ref := "part:1.0.0@sha256:part"
+		if p == "ingest-route" || p == "ui-route" {
+			ref = strings.TrimPrefix(p, "ingest-") + ":1.0.0@sha256:" + p
+		}
+		out += "  - {name: " + p + ", ref: 'oci://reg.io/acme/" + ref + "', values: " + v + "}\n"
+	}
+	return out + extra
+}
+
+// stackValues are the lgtm head's values naming every part.
+const stackValues = "{database: grafana-db, storage: telemetry, ui: {route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}, " +
+	"ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: ['payments/checkout@dev']}}"
+
+// stackBlocks are the lgtm offering (implementing the lgtm interface), the
+// interface, a part offering, a bucket offering, a collector offering
+// whose backend uses otlp, and obs-platform at its head.
+func stackBlocks(t *testing.T) *headBlocks {
+	t.Helper()
+	dep := func(offering string) map[string]any { return map[string]any{schemax.DependencyKeyword: offering} }
+	lgtm := schemax.Doc{"title": "LGTM stack", "required": []any{"database", "storage"}, "properties": map[string]any{
+		"database": dep("postgresql"), "storage": dep("bucket"),
+		"ui":     map[string]any{"properties": map[string]any{"route": dep("http-route"), "tls": dep("certificate"), "hostname": dep("dns-record"), "login": dep("oidc-auth")}},
+		"ingest": map[string]any{"properties": map[string]any{"route": dep("grpc-route"), "tls": dep("certificate"), "hostname": dep("dns-record"), "allow": map[string]any{"type": "array"}}},
+	}}
+	files := func(s string) map[string][]byte { return map[string][]byte{"pacto.yaml": []byte(s)} }
+	backend := schemax.Doc{"properties": map[string]any{schemax.BackendProperty: map[string]any{"type": "object"}}}
+	return &headBlocks{fakeBlocks{blocks: []block.Block{
+		{Ref: block.Ref{Repo: "reg.io/acme/lgtm-iface", Version: "1.0.0", Digest: "sha256:li"}, Kind: block.KindInterface, Name: "lgtm", Files: files(lgtmIface)},
+		{Ref: block.Ref{Repo: "reg.io/acme/lgtm", Version: "1.0.0", Digest: "sha256:lgtm"}, Kind: block.KindOffering, Name: "lgtm", Params: lgtm,
+			Files: files("pactoVersion: \"2.6\"\nservice: {name: lgtm, version: 1.0.0, implements: {ref: 'oci://reg.io/acme/lgtm-iface:1.0.0@sha256:li'}}\n")},
+		{Ref: block.Ref{Repo: "reg.io/acme/part", Version: "1.0.0", Digest: "sha256:part"}, Kind: block.KindOffering, Name: "part",
+			Params: schemax.Doc{"properties": map[string]any{"backupBucket": dep("bucket")}}},
+		{Ref: block.Ref{Repo: "reg.io/acme/route", Version: "1.0.0", Digest: "sha256:ingest-route"}, Kind: block.KindOffering, Name: "grpc-route", Params: backend},
+		{Ref: block.Ref{Repo: "reg.io/acme/ui-route", Version: "1.0.0", Digest: "sha256:ui-route"}, Kind: block.KindOffering, Name: "http-route", Params: backend},
+		{Ref: block.Ref{Repo: "reg.io/acme/bucket", Version: "1.0.0", Digest: "sha256:bucket"}, Kind: block.KindOffering, Name: "bucket"},
+		{Ref: block.Ref{Repo: "reg.io/acme/collector", Version: "1.1.0", Digest: "sha256:col"}, Kind: block.KindOffering, Name: "otel-collector",
+			Params: schemax.Doc{"properties": map[string]any{"backend": map[string]any{"type": "string", schemax.ServiceKeyword: "otlp"}}}},
+		{Ref: block.Ref{Repo: "reg.io/acme/obs-platform", Version: "1.0.0", Digest: "sha256:obs"}, Kind: block.KindService, Name: "obs-platform", Files: files(stackDecl(stackValues, ""))},
+	}}}
+}
+
+// stackServer is a server that plans every service change with decl over
+// stackBlocks.
+func stackServer(t *testing.T, decl string) *mcpsdk.ClientSession {
+	t.Helper()
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: declPlanner{decl}}, Registry: stackBlocks(t)})
+	return catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true, Registry: "reg.io/acme"}}))
+}
+
+// answerKey is res's answer at key, re-encoded as JSON with want's key
+// order when it means the same as want.
+func answerKey(t *testing.T, res *mcpsdk.CallToolResult, key, want string) string {
+	t.Helper()
+	var w any
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatal(err)
+	}
+	got := blockAnswer(t, res)[key]
+	if reflect.DeepEqual(got, w) {
+		return want
+	}
+	data, _ := json.Marshal(got)
+	return string(data)
+}
+
+// TestBlockGetListsNeedsAndServes: the summary of offering lgtm answers
+// spec 7.2's needs and serves.
+func TestBlockGetListsNeedsAndServes(t *testing.T) {
+	res := blockCall(t, stackServer(t, ""), "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/lgtm:1.0.0@sha256:lgtm"})
+	needs := `[{"path":"database","offering":"postgresql","required":true},{"path":"ingest.hostname","offering":"dns-record"},` +
+		`{"path":"ingest.route","offering":"grpc-route"},{"path":"ingest.tls","offering":"certificate"},{"path":"storage","offering":"bucket","required":true},` +
+		`{"path":"ui.hostname","offering":"dns-record"},{"path":"ui.login","offering":"oidc-auth"},{"path":"ui.route","offering":"http-route"},{"path":"ui.tls","offering":"certificate"}]`
+	serves := `[{"name":"otlp","protocol":"grpc","port":4317,"route":"ingest.route","allow":"ingest.allow"},{"name":"ui","protocol":"http","port":3000,"route":"ui.route"}]`
+	if got := answerKey(t, res, "needs", needs); got != needs {
+		t.Errorf("needs: %s", got)
+	}
+	if got := answerKey(t, res, "serves", serves); got != serves {
+		t.Errorf("serves: %s", got)
+	}
+}
+
+// TestBlockPlanGroupsParts: the plan of obs-platform names its ten parts
+// under lgtm.
+func TestBlockPlanGroupsParts(t *testing.T) {
+	res := blockCall(t, stackServer(t, stackDecl(stackValues, "")), "pacto_block_plan", map[string]any{"kind": "service", "name": "obs-platform"})
+	want, _ := json.Marshal(map[string]any{"lgtm": stackParts})
+	if got := answerKey(t, res, "parts", string(want)); got != string(want) {
+		t.Fatalf("%s: %s", got, contentText(res))
+	}
+}
+
+// TestBlockPlanEmptySlotNext: a stack with no storage answers the slot and
+// the call that fills it.
+func TestBlockPlanEmptySlotNext(t *testing.T) {
+	values := strings.Replace(stackValues, "storage: telemetry, ", "", 1)
+	res := blockCall(t, stackServer(t, strings.Replace(stackDecl(values, ""), "  - {name: telemetry, ref: 'oci://reg.io/acme/part:1.0.0@sha256:part', values: {}}\n", "", 1)),
+		"pacto_block_plan", map[string]any{"kind": "service", "name": "obs-platform"})
+	want := `[{"configuration":"lgtm","path":"storage","needs":"bucket","next":{"set":"lgtm.storage=bucket","add_configuration_refs":"bucket=oci://reg.io/acme/bucket:1.0.0@sha256:bucket"}}]`
+	if got := answerKey(t, res, "slots", want); got != want {
+		t.Fatalf("%s: %s", got, contentText(res))
+	}
+}
+
+// TestUseNotAllowedCarriesNext: a collector obs-platform does not admit is
+// refused with the draft that admits it.
+func TestUseNotAllowedCarriesNext(t *testing.T) {
+	checkout := "pactoVersion: \"2.6\"\nservice: {name: checkout, version: 1.0.0, domain: payments}\nenvironments: [{name: prod}]\nconfigurations:\n" +
+		"  - {name: telemetry, ref: 'oci://reg.io/acme/collector:1.1.0@sha256:col', values: {backend: obs-platform}}\n"
+	res := blockCall(t, stackServer(t, checkout), "pacto_block_plan", map[string]any{"kind": "service", "name": "checkout"})
+	r := structuredRefusal(t, res)
+	if r == nil || r.Code != refusal.UseNotAllowed || r.Next == nil || *r.Next != (refusal.Next{Draft: "service/obs-platform", Set: "lgtm.ingest.allow+=payments/checkout"}) {
+		t.Fatalf("%+v: %s", r, contentText(res))
+	}
+	if data, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(data), `"next":{"draft":"service/obs-platform","set":"lgtm.ingest.allow+=payments/checkout"}`) {
+		t.Fatalf("the answer carries no next: %s", data)
 	}
 }

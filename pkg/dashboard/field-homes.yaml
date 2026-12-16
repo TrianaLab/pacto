@@ -226,6 +226,13 @@ schema:
   "interface.outputs.status[].path": {today: "none", home: {page: revision, section: interface}}
   "interface.outputs.status[].required": {today: "none", home: {page: revision, section: interface}}
   "interface.outputs.status[].echoes": {today: "none", home: {page: revision, section: interface}}
+  "interface.serves": {container: its fields have their own entries}
+  "interface.serves[]": {container: its fields have their own entries}
+  "interface.serves[].name": {today: "none", home: {page: revision, section: interface}}
+  "interface.serves[].protocol": {today: "none", home: {page: revision, section: interface}}
+  "interface.serves[].port": {today: "none", home: {page: revision, section: interface}}
+  "interface.serves[].route": {today: "none", home: {page: revision, section: interface}}
+  "interface.serves[].allow": {today: "none", home: {page: revision, section: interface}}
   "interface.conditions": {container: its fields have their own entries}
   "interface.conditions[]": {today: "none", home: {page: revision, section: interface}}
   "interface.creates": {container: its fields have their own entries}
@@ -585,6 +592,7 @@ api:
     "summary.unresolvedDeclared": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "summary.unsatisfiedRanges": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "template": {container: its fields have their own entries}
+    "template.createdBehind": {today: "none", home: {page: service, section: golden-path}}
     "template.createdServices": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.hiddenCreatedServices": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.hiddenRequirements": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
@@ -1496,6 +1504,10 @@ api:
     "revisionCount": {today: "SourceEntity", home: {page: source, section: entities}}
     "targetCount": {today: "SourceEntity", home: {page: source, section: entities}}
   ProductTemplateDetail:
+    "createdBehind": {container: its fields have their own entries}
+    "createdBehind{}.newest": {today: "none", home: {page: golden-path, section: created}}
+    "createdBehind{}.upgrade": {today: "none", home: {page: golden-path, section: created}}
+    "createdBehind{}.version": {today: "none", home: {page: golden-path, section: created}}
     "createdServices": {container: its fields have their own entries}
     "createdServices.count": {today: "ServiceEntity / Services created from it", home: {page: golden-path, section: created}}
     "createdServices.items": {today: "ServiceEntity / Services created from it", home: {page: golden-path, section: created}}

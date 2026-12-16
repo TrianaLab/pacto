@@ -279,7 +279,26 @@ type CanonicalInterface struct {
 	// Network is the port and protocol a consumer reaches every adapter on;
 	// nil when the interface names none.
 	Network *InterfaceNetwork `yaml:"network,omitempty" json:"network,omitempty"`
+	// Serves is what the interface offers to uses: a use in another
+	// service's core names a served name.
+	Serves []InterfaceServe `yaml:"serves,omitempty" json:"serves,omitempty"`
 }
+
+// InterfaceServe is one name a canonical interface serves: the protocol
+// and port of the Kubernetes Service an adapter composes for it, the core
+// path of the need that names the route exposing it, and who may use it
+// (the core path of an allow list, or ServeAllowAny). An entry with no
+// Allow serves only its own service.
+type InterfaceServe struct {
+	Name     string `yaml:"name" json:"name"`
+	Protocol string `yaml:"protocol" json:"protocol"`
+	Port     int    `yaml:"port" json:"port"`
+	Route    string `yaml:"route,omitempty" json:"route,omitempty"`
+	Allow    string `yaml:"allow,omitempty" json:"allow,omitempty"`
+}
+
+// ServeAllowAny is the InterfaceServe.Allow that admits every service.
+const ServeAllowAny = "any"
 
 // InterfaceNetwork is a canonical interface's port and protocol (TCP when
 // empty).

@@ -110,6 +110,19 @@ func TestReleaseTemplatedKindIsRefused(t *testing.T) {
 	}
 }
 
+// TestReleaseByRepositoryAndNameIsRefused: a Release that names its chart
+// by repository, name and version, with no URL pinned to a digest, is
+// refused at its chart and its chart is never read.
+func TestReleaseByRepositoryAndNameIsRefused(t *testing.T) {
+	byName := strings.Replace(string(fixture(t, "inventory/release.yaml")), `chart: {url: "oci://reg.io/acme/platform/charts/cache@sha256:1111111111111111111111111111111111111111111111111111111111111111"}`,
+		`chart: {repository: "https://charts.example.test", name: cache, version: 1.2.3}`, 1)
+	read := false
+	_, refused := Inventory(map[string][]byte{"r.yaml": []byte(byName)}, func(string) (map[string][]byte, error) { read = true; return nil, nil })
+	if read || len(refused) != 1 || refused[0].Path != "r.yaml:spec.resources[0].base.spec.forProvider.chart" || !strings.Contains(refused[0].Message, "by repository and name") {
+		t.Fatalf("read %v, refused %+v", read, refused)
+	}
+}
+
 // TestFunctionExtraResourceSecretNeedsDeclaration: a Secret a function
 // step requests is refused unless the offering gives connection keys.
 func TestFunctionExtraResourceSecretNeedsDeclaration(t *testing.T) {

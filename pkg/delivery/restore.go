@@ -153,7 +153,8 @@ func restoreChange(in PlanInput) (*ProvisionChange, []note) {
 	c := &ProvisionChange{Action: ProvisionRestore, Namespace: in.Namespace,
 		Name:          ResourceName(in.Stage.Service.Domain, in.Stage.Service.Name, r.Configuration, env),
 		Configuration: r.Configuration, Offering: req.offering, OfferingRepository: req.repo, OfferingDigest: req.digest,
-		Class: req.class, Stateful: req.stateful, DeletionPolicy: DeletionDelete, Restore: &r}
+		Class: req.renderClass(), Adapter: req.adapter, AdapterDigest: req.adapterDigest,
+		Stateful: req.stateful, DeletionPolicy: DeletionDelete, Restore: &r}
 	if c.Stateful {
 		c.DeletionPolicy = DeletionOrphan
 	}
@@ -242,6 +243,8 @@ func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) strin
 }
 
 // HandsOffIntent reports whether an operation of type typ succeeds by
-// handing a signed intent to the provider's adapter: a provision or a
-// restore. Neither moves the pointer.
-func HandsOffIntent(typ string) bool { return typ == TypeProvision || typ == TypeRestore }
+// handing a signed intent to the provider's adapter: a provision, a
+// restore or a delete-data. None moves the pointer.
+func HandsOffIntent(typ string) bool {
+	return typ == TypeProvision || typ == TypeRestore || typ == TypeDeleteData
+}

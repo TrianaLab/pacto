@@ -53,7 +53,7 @@ func renames() []renamed {
 	spec := "requestsPerMinute: 60, maxContextTokens: 8192, providerAuthRef: anthropic"
 	for adapter, classes := range map[string][]string{"kserve": {"gpt-oss-20b", "granite-3-1-8b"}, "envoy-ai-gateway": {"claude-sonnet-4-5"}} {
 		for _, class := range classes {
-			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists}, nil})
+			out = append(out, renamed{"model", class, "adapters/model/" + adapter + "/crossplane", "model-" + adapter + "-" + class, spec, spec, []string{lists, modelProxy("team-a", "orders-db-prod")}, nil})
 		}
 	}
 	dnsAPI := "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: dnsendpoints.externaldns.k8s.io}"
@@ -85,8 +85,8 @@ func renames() []renamed {
 		{"observability", "otel-collector", "otel-collector", "endpoint: https://otlp.example.com, exporter: otlp, headersRef: otlp-auth, samplingRatio: 0.5", nil},
 		{"backup", "velero", "velero", backup, nil},
 		{"backup", "velero", "velero", backup + ", restore: {snapshot: nightly, targetNamespace: team-a-restore}", nil},
-		{"agent-sandbox", "gvisor", "gvisor", sandbox, nil},
-		{"agent-sandbox", "kata", "kata", sandbox, nil},
+		{"agent-sandbox", "gvisor", "gvisor", sandbox, []string{runtimeClass("gvisor"), sandboxAPI}},
+		{"agent-sandbox", "kata", "kata", sandbox, []string{runtimeClass("kata"), sandboxAPI}},
 		{"pacto", "pacto-installation", "helm", "profile: platform, registry: ghcr.io/acme/b, cluster: {kubeconfigRef: cluster-b-kubeconfig}, memberClusters: [eu-1], readerAuthRef: b-pull", []string{parentChart}},
 	} {
 		var seen []string
@@ -111,8 +111,12 @@ func TestRenamedCompositionsComposeTheSame(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			kind := yamlDoc(t, filepath.Join(tree, "crossplane", c.oldPkg, "xrd.yaml"))["spec"].(map[string]any)["names"].(map[string]any)["kind"].(string)
+			def := yamlDoc(t, filepath.Join(tree, "crossplane", c.oldPkg, "xrd.yaml"))["spec"].(map[string]any)
+			kind := def["names"].(map[string]any)["kind"].(string)
 			xr := func(comp, spec string) string {
+				if def["scope"] == "Cluster" {
+					return backupXR("orders-db-prod", "team-a", comp, spec)
+				}
 				return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: " + kind + "\nmetadata: {name: orders-db-prod, namespace: team-a, creationTimestamp: '2026-12-01T10:00:00Z', labels: {pacto.trianalab.io/service: orders}}\n" +
 					"spec: {" + spec + ", crossplane: {compositionRef: {name: " + comp + "}}}"
 			}

@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -183,11 +184,12 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 }
 
 // networkOf is, where the platform map's environment env denies by
-// default, the labels the pods of c's service carry and its NetworkPolicies
-// (block.Network), each offering and adapter read from the registry; nil
-// elsewhere. What the policies cannot render the service's plan refused,
+// default, the labels the pods of c's service (of domain) carry and its
+// NetworkPolicies (block.Network), each offering and adapter read from the
+// registry and each used service at its newest bundle in the organization
+// index; nil elsewhere. What the policies cannot render the service's plan refused,
 // so here it renders what it can.
-func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, c *contract.Contract, env string) (map[string]string, []block.Object) {
+func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, domain string, c *contract.Contract, env string) (map[string]string, []block.Object) {
 	if st.platform == nil || !st.platform.Denies(env) {
 		return nil, nil
 	}
@@ -198,6 +200,19 @@ func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementStat
 		}
 		data, _ := fs.ReadFile(b.FS, file) // a file the bundle lacks reads as none
 		return data, nil
+	}, func(name string) (*contract.Contract, error) {
+		ref, ok := st.bundles[string(fleet.NewServiceKeyDomain(domain, name))]
+		if !ok {
+			return nil, fmt.Errorf("the organization index lists no service %s", name)
+		}
+		b, err := r.Cluster.Registry().Pull(ctx, ref)
+		switch {
+		case err != nil:
+			return nil, err
+		case b.Contract == nil:
+			return nil, fmt.Errorf("%s holds no contract", ref)
+		}
+		return b.Contract, nil
 	})
 	objs, _, _ := block.Network(in)
 	return block.PodLabels(in), objs
@@ -415,14 +430,17 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	}
 	by := countedApprover(op)
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
-	switch {
-	case unsettled(rows, i):
+	if unsettled(rows, i) {
 		return errors.New("the placement of Stage " + stage.Name + " is not known: nothing it applies through is unsuspended")
-	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement))):
-		// Only an approval of a promote that asked this very placement
+	}
+	q := delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement)
+	switch {
+	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, q) && (op.Status.Plan == nil || !strings.HasPrefix(op.Status.Plan.Question, q))):
+		// Only an approval of a promote that asked this very placement, in
+		// its reason or in the question its plan held it on
+		// (holdForPlacement; the plan keeps it once the operation runs),
 		// confirms it: one that did not name it, or named another, never does.
-		return errors.New(delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement) +
-			" A person's approval of a promote that asks it confirms it: until then nothing it applies through is unsuspended")
+		return errors.New(q + " A person's approval of a promote that asks it confirms it: until then nothing it applies through is unsuspended")
 	case by == "":
 		by = op.Spec.Actor.User
 	}
@@ -587,7 +605,7 @@ func fluxGVK(kind string) schema.GroupVersionKind {
 // it does not: the Stage is not one the private state records, its
 // placement needs no person or one confirmed it. A private state that cannot
 // be read is an error, so no question is raised without the sentence.
-func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) (string, error) {
+func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage, strict bool) (string, error) {
 	if !r.manages(stage) {
 		return "", nil
 	}
@@ -595,11 +613,26 @@ func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) 
 	if err != nil {
 		return "", fmt.Errorf("whether the placement of Stage %s waits for a person could not be read: %w", stage.Name, err)
 	}
-	if !s.owns(stage.UID) || s.confirmed(stage.Namespace, stage.Name) {
+	// A pass creates the Stage before it writes the Stage's UID into the
+	// private state (createManaged), so a Stage labelled as Pacto's that the
+	// state does not hold yet is read unknown: a promote raised or planned
+	// then would lack the placement question, and no approval of it would
+	// ever confirm the placement. One whose state write failed stays
+	// unrecorded and raises no question either (its Flux objects stay
+	// suspended regardless). A Stage at a name the state records with
+	// another UID is not Pacto's, and raises none.
+	if !s.created(stage.UID) && stage.Labels[delivery.ManagedLabel] == delivery.ManagedBy && !s.records(stage.Namespace, stage.Name) {
+		return "", errors.New("the Stage " + stage.Name + " is not recorded as Pacto's yet, so no question is raised without its placement")
+	}
+	if !s.created(stage.UID) || s.confirmed(stage.Namespace, stage.Name) {
 		return "", nil
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
-	if unsettled(rows, i) && len(s.fluxObjects(stage.Namespace, stage.Name)) > 0 {
+	// strict (the automatic promote) waits for the placement of a Stage the
+	// ladder created even before its Flux objects are recorded: the Stage is
+	// recorded first, and a promote raised then would run without the
+	// question it needs.
+	if unsettled(rows, i) && (len(s.fluxObjects(stage.Namespace, stage.Name)) > 0 || strict && s.owns(stage.UID)) {
 		// A pass that could not read every source reads the placement
 		// unknown for a while: a question raised then would lack the
 		// sentence a later pass asks for, and its approval would confirm

@@ -10,6 +10,8 @@ classes:
 fields:
   extensions.envoyAiGateway.providerAuthRef: spec.providerAuthRef
 creates:
+  - {group: gateway.networking.k8s.io, kind: Gateway}
+  - {group: "", kind: Service}
   - {group: gateway.envoyproxy.io, kind: Backend}
   - {group: aigateway.envoyproxy.io, kind: AIServiceBackend}
   - {group: aigateway.envoyproxy.io, kind: BackendSecurityPolicy}

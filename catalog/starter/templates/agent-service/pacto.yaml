@@ -13,7 +13,7 @@
 pactoVersion: "2.6"
 service:
   name: agent-service
-  version: 2.0.0
+  version: 2.1.0
   summary: An AI agent with its tools, a sandbox for its code, a model within quota, its secrets and telemetry
   owner:
     team: platform
@@ -65,7 +65,7 @@ configurations:
       serviceAccountName: agent
       entries: []
   - name: telemetry
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0
     configuration: provisioning
     required: true
     values:

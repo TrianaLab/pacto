@@ -88,6 +88,9 @@ const (
 	// An interface whose category or family is not in the closed table
 	// of the contract schema.
 	InterfaceTaxonomyUnknown Code = "InterfaceTaxonomyUnknown"
+	// An offering that declares configurations with a ref: it names what
+	// it needs in its core, and the service that uses it makes the claims.
+	OfferingClaimsDirectly   Code = "OfferingClaimsDirectly"
 	ExtensionRequired        Code = "ExtensionRequired"
 	ExtensionShadowsCore     Code = "ExtensionShadowsCore"
 	AdapterInterfaceMismatch Code = "AdapterInterfaceMismatch"
@@ -238,6 +241,12 @@ const (
 	// A route whose interface (x-pacto-interface) is none of the service's
 	// interfaces[] with a port.
 	RoutePortNotAnInterface Code = "RoutePortNotAnInterface"
+	// A use naming a service whose allow list does not admit the consumer
+	// in its environment.
+	UseNotAllowed Code = "UseNotAllowed"
+	// A route, the certificate it names and the DNS record beside it whose
+	// hosts differ.
+	HostsDisagree Code = "HostsDisagree"
 	// A parameter that must stay below another (x-pacto-below) and does not.
 	ParameterNotBelow Code = "ParameterNotBelow"
 	// An offering parameter schema past the size bounds
@@ -445,12 +454,16 @@ const (
 	// offering whose outputs declare nothing a claim gives the workload, so
 	// Pacto wires no connection for it.
 	ConnectionOutputsUndeclared Code = "ConnectionOutputsUndeclared"
-	WavesMismatch               Code = "WAVES_MISMATCH"
-	ExtensionNotPortable        Code = "EXTENSION_NOT_PORTABLE"
-	AdapterPartialCoverage      Code = "ADAPTER_PARTIAL_COVERAGE"
-	ExtensionNotApplied         Code = "EXTENSION_NOT_APPLIED"
-	OfferingNotPortable         Code = "OFFERING_NOT_PORTABLE"
-	CompositesUnchecked         Code = "COMPOSITES_UNCHECKED"
+	// ConnectionNowPart: a provision plan's new revision drops connections
+	// the running revision gave the workload, because their configuration
+	// is now a part of another.
+	ConnectionNowPart      Code = "ConnectionNowPart"
+	WavesMismatch          Code = "WAVES_MISMATCH"
+	ExtensionNotPortable   Code = "EXTENSION_NOT_PORTABLE"
+	AdapterPartialCoverage Code = "ADAPTER_PARTIAL_COVERAGE"
+	ExtensionNotApplied    Code = "EXTENSION_NOT_APPLIED"
+	OfferingNotPortable    Code = "OFFERING_NOT_PORTABLE"
+	CompositesUnchecked    Code = "COMPOSITES_UNCHECKED"
 	// StageUnread: a Stage plan could not read whether a Stage of its name
 	// written by hand runs. StageHandWritten: one runs, and the plan says
 	// whether publishing adopts it (adopts names its uid) or leaves it.
@@ -460,6 +473,10 @@ const (
 	// by hand at the tag placement beside the delivery policy, and says
 	// whether publishing adopts it (adopts names its digest).
 	PlacementHandWritten Code = "PLACEMENT_HAND_WRITTEN"
+	// DataKept: a retire deletes the resource of a stateful offering and
+	// keeps its data on purpose (deletionPolicy Orphan); the note lists
+	// what it keeps and the delete-data operation that removes it.
+	DataKept Code = "DATA_KEPT"
 	// SecretInBlock: a building block carries what reads as a credential
 	// (a private key, a cloud key, a token, a password in a connection
 	// string or on a secret-named field). The refusal names the file, line,
@@ -580,6 +597,7 @@ var catalog = []Entry{
 	{Code: AdapterKeyConflict, Family: FamilyWrite, Meaning: "Pacto checked the adapters the offering binds and one adapter key names two adapter repositories, so the key would mean two extensions schemas", Next: "bind one adapter repository under the key in every environment, or bind the other adapter under its own key", MCP: "pacto_block_plan"},
 	{Code: InterfaceNotServed, Family: FamilyWrite, Meaning: "Pacto checked which offering serves the interface the configuration references in the environment and the platform map names none", Next: "name the offering that serves the interface in that environment under the platform map's interfaces, or reference an offering directly", MCP: "pacto_block_plan"},
 	{Code: InterfaceTaxonomyUnknown, Family: FamilyWrite, Meaning: "Pacto checked the interface's category and family against the closed table of the contract schema and one is not there, or the family belongs to another category", Next: "pick the category and one of its families from the table in the contract schema (interface.category, interface.family), then check it again: pacto validate", MCP: "pacto_check"},
+	{Code: OfferingClaimsDirectly, Family: FamilyWrite, Meaning: "Pacto checked the offering and it declares configurations with a ref; an offering names what it needs in its core and the service that uses it makes the claims", Next: "move each ref into a core field with x-pacto-dependency and remove the configurations[].ref entries", MCP: "pacto_block_check"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -672,6 +690,8 @@ var catalog = []Entry{
 	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
 	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
 	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
+	{Code: UseNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the service the value names and its allow list does not admit this service in this environment", Next: "ask the owner of the named service to add the entry, or use \"Ask for access\"", MCP: "pacto_block_plan"},
+	{Code: HostsDisagree, Family: FamilyParameters, Meaning: "Pacto checked a route, the certificate it names and the DNS record beside it and their hosts differ", Next: "set the same host on the route, its certificate and its DNS record", MCP: "pacto_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},
@@ -816,6 +836,7 @@ var catalog = []Entry{
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 	{Code: LimitsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked an environment's limits against its target cluster and could not read that cluster's OpenAPI, so whether the cluster accepts them is unknown", Next: "plan the placement again from a context that reaches the target cluster", MCP: "pacto_block_plan"},
 	{Code: ConnectionOutputsUndeclared, Family: FamilyInfo, Meaning: "Pacto checked what the offering a configuration names gives the workload and its outputs declare no keys and Secret, identity or secrets-store, so the offering gives the workload no keys and Pacto wires no connection", Next: "if the workload reads keys from it, declare outputs.keys and outputs.secret (with {name} for the resource name) in the producers.yaml of the offering, or of the adapter it binds", MCP: "pacto_check"},
+	{Code: ConnectionNowPart, Family: FamilyInfo, Meaning: "Pacto checked the connections the running revision gives the workload and the new revision drops some because their configuration is now a part", Next: "declare a claim of your own with no need naming it if the workload reads these keys", MCP: "pacto_block_plan"},
 	{Code: WavesMismatch, Family: FamilyInfo, Meaning: "Pacto checked the waves the Stages of the service in the environment declare and they differ, so each Stage splits the rollout its own way and the waves do not hold across them", Next: "declare the same gates.waves on every Stage of the service in the environment, or declare the waves once with a progressive gate block on the ladder step", MCP: "pacto_delivery_operation_plan"},
 	{Code: ExtensionNotPortable, Family: FamilyInfo, Meaning: "Pacto checked the consumer's values and they set an adapter extension, so the configuration only works where that adapter is bound and is no longer portable across the offering's adapters", Next: "keep the extension when the adapter is required, or drop values.extensions to stay portable", MCP: "pacto_check"},
 	{Code: AdapterPartialCoverage, Family: FamilyInfo, Meaning: "Pacto checked the classes the adapter serves against the interface's classes and it serves only some, so a consumer of another class has no adapter in the environments it is bound", Next: "bind another adapter for the classes it leaves out (adapterByClass or adapters.<env>.classes), or keep consumers on the classes it serves", MCP: "pacto_block_test"},
@@ -825,4 +846,5 @@ var catalog = []Entry{
 	{Code: StageUnread, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read whether a Stage of the block's name was written by hand and had none, so whether publishing adopts or leaves one is unknown", Next: "plan the Stage again from a context that reaches the cluster", MCP: "pacto_block_plan"},
 	{Code: StageHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the cluster for a Stage of the block's name and read one written by hand: the promoter applies the block over it only when the document's adopts names its uid, and otherwise leaves it as it is", Next: "set adopts to the uid the note names to adopt it, or name the block another way", MCP: "pacto_block_plan"},
 	{Code: PlacementHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the tag placement beside the delivery policy and read a placement policy pushed by hand: publishing a placement block whose adopts names its digest adopts it, so where services run is a block in OCI, signed and audited like every other", Next: "set adopts to the digest the note names to adopt it", MCP: "pacto_block_plan"},
+	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
 }

@@ -325,6 +325,9 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 			c.Reason += "; retiring a temporary environment deletes the objects it composed" + data + " then namespace " + c.Namespace + " and every volume claim in it"
 		case !c.Stateful:
 			c.DeletionPolicy = DeletionDelete
+		default:
+			c.Reason += "; the retire leaves retained data: a persistent environment on a stateful offering keeps what it composed " +
+				"(deletionPolicy Orphan), which stays, unowned, until a person's delete-data removes it"
 		}
 		return c, true
 	}

@@ -23,6 +23,7 @@ import (
 	sigsyaml "sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 )
@@ -159,17 +160,36 @@ func TestRenderAmbiguousSlug(t *testing.T) {
 	}
 }
 
-func TestRenderRefusesClusterScopedXRD(t *testing.T) {
+// TestRenderRefusesLegacyClusterXRD: a legacy cluster-scoped XR with no
+// claim, of a v1 XRD or of a v2 one scoped LegacyCluster, is refused.
+func TestRenderRefusesLegacyClusterXRD(t *testing.T) {
 	legacyXR := xrd(t, "xrd-legacy.yaml")
 	unstructured.RemoveNestedField(legacyXR.Object, "spec", "claimNames")
-	clusterV2 := xrd(t, "xrd-v2.yaml")
-	_ = unstructured.SetNestedField(clusterV2.Object, "Cluster", "spec", "scope")
-	for name, x := range map[string]unstructured.Unstructured{"xbucket": legacyXR, "postgresqlinstance": clusterV2} {
+	legacyV2 := xrd(t, "xrd-v2.yaml")
+	_ = unstructured.SetNestedField(legacyV2.Object, "LegacyCluster", "spec", "scope")
+	for name, x := range map[string]unstructured.Unstructured{"xbucket": legacyXR, "postgresqlinstance": legacyV2} {
 		c := change(delivery.ProvisionCreate)
 		c.Offering = name
 		if _, err := Render(c, nil, classes, nil, svc, "staging", 1, "r", []unstructured.Unstructured{x}); !errors.Is(err, ErrNotNamespaced) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+}
+
+// TestRenderClusterScopedXR: the XR of a Cluster v2 XRD sits in no
+// namespace, is named for the change's namespace and name
+// (delivery.ClusterResourceName) and labels the namespace it serves.
+func TestRenderClusterScopedXR(t *testing.T) {
+	x := xrd(t, "xrd-v2.yaml")
+	_ = unstructured.SetNestedField(x.Object, "Cluster", "spec", "scope")
+	c := change(delivery.ProvisionCreate)
+	obj, err := Render(c, map[string]any{"class": "small"}, classes, nil, svc, "staging", 1, "r", []unstructured.Unstructured{x})
+	if err != nil || obj.GetNamespace() != "" || obj.GetName() != delivery.ClusterResourceName(c.Namespace, c.Name) ||
+		obj.GetLabels()[adapterkit.LabelNamespace] != c.Namespace || obj.GetLabels()[LabelService] != "invoices" {
+		t.Fatalf("Render = %v, %v", obj, err)
+	}
+	if obj, _ := Render(c, map[string]any{"class": "small"}, classes, nil, svc, "staging", 1, "r", xrds(t)); obj.GetLabels()[adapterkit.LabelNamespace] != "" {
+		t.Errorf("a namespaced XR labels its namespace: %v", obj.GetLabels())
 	}
 }
 
