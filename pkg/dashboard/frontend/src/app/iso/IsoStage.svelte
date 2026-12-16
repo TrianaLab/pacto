@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type Shape, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -86,8 +86,15 @@
     const ro = new ResizeObserver(() => { const sr = svgEl!.getBoundingClientRect(); if (scale && sr.height > 0) vb = resized(sr.width, sr.height, untrack(() => vb), untrack(() => L.vb), scale); });
     ro.observe(svgEl); return () => ro.disconnect();
   });
+  // cold test 5 C15: each edit of what the drawing models frames it again (Scene.gen), never below EDIT_MIN, whatever the
+  // person zoomed or panned before; moving a model is no edit, so a drag never moves the camera. It leaves a little room
+  // round the drawing, so the stage shrinking under a result row keeps the scale (resized)
+  let gen0: number | undefined;
   $effect(() => {
-    const v = L.vb, settled = edit && framed && !sc.fresh; if (touched || (settled && fits(untrack(() => vb), v))) return;
+    const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(), fit0 = scaleIn(sr.width, sr.height, v), f = Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0)); untrack(() => { touched = false; vb = f < EDIT_MIN ? grown(sr.width, sr.height, [v[0], v[1], sr.width / EDIT_MIN, sr.height / EDIT_MIN], v)! : [v[0] + v[2] / 2 - sr.width / f / 2, v[1] + v[3] / 2 - sr.height / f / 2, sr.width / f, sr.height / f]; fit(); scale = scaleOf(vb); }); return; }
+    gen0 = g;
+    if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }
     vb = v; framed = !!sc.nodes.length;
     requestAnimationFrame(() => {
@@ -124,7 +131,7 @@
     if (t.closest('[data-iso-far]')) { far = !far; return; }
     if (t.closest('.iso-leg')) return;
     if (t.closest('[data-iso-up]')) { onUp?.(); return; }
-    const ek = t.closest<SVGElement>('.iso-e[data-key]'); if (ek && edit?.edge) { edit.edge(ek.dataset.key!); return; }
+    const ek = t.closest<SVGElement>('.iso-e[data-key], [data-hit]'); if (ek && edit?.edge) { edit.edge(ek.dataset.key ?? ek.dataset.hit!); return; }
     const p = t.closest<SVGElement>('.iso-p[data-drill]'); if (p && onDrill) { if (onDrill(p.dataset.drill!)) gen++; return; }
     const g = t.closest<SVGElement>('.iso-n[data-i]'); if (!g) { const ph = t.closest<Element>('[data-href]'); if (ph) go(ph.getAttribute('data-href')!); return; }
     const n = sc.nodes[+g.dataset.i!];
@@ -137,10 +144,23 @@
   const tipAt = (n: INode | null, cx = 0, cy = 0) => { if (!n) { tip = null; return; } const r = host.getBoundingClientRect(); tip = { n, x: cx - r.left + 14, y: cy - r.top + 14 }; };
   // cold test 3 C11 M2: in the edit mode the tooltip stands beside the model it names (its plate included), never under the
   // pointer, and hides while a model, a connection or an item of the Add list is dragged
-  const tipBy = (g: Element, n: INode) => { const b = g.getBoundingClientRect(); tipAt(n, b.right - 6, b.top + b.height / 2 - 20); tipL = b.left - host.getBoundingClientRect().left; };
-  let tipL = 0;
+  // cold test 5 M11 / 4 M17: of the spots beside, before, above and below the model, the first that covers no other block
+  // (its model or its name), else the one that covers least
+  const tipBy = (g: Element, n: INode) => { tipG = g; tipAt(n, 0, 0); };
+  let tipG: Element | null = null;
   // the tooltip stays inside the stage once its size is known
-  $effect(() => { if (!tip || !tipEl) return; const r = host.getBoundingClientRect(); const x = Math.max(4, edit && tip.x + tipEl.offsetWidth > r.width - 8 ? tipL - tipEl.offsetWidth - 8 : Math.min(tip.x, r.width - tipEl.offsetWidth - 8)), y = Math.max(4, Math.min(tip.y, r.height - tipEl.offsetHeight - 8)); tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; });
+  $effect(() => {
+    if (!tip || !tipEl) return; const r = host.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    const keep = (x: number, y: number) => [Math.max(4, Math.min(x, r.width - w - 8)), Math.max(4, Math.min(y, r.height - h - 8))];
+    let [x, y] = keep(tip.x, tip.y);
+    if (edit && tipG?.isConnected) {
+      const b = tipG.getBoundingClientRect(), bx = b.left - r.left, by = b.top - r.top, g = tipG;
+      const others = [...host.querySelectorAll('.iso-n')].filter((o) => o !== g).flatMap((o) => [o.querySelector('use'), o.querySelector('.pl:not(.hide) rect')]).filter((e): e is Element => !!e).map((e) => e.getBoundingClientRect());
+      const cover = ([cx, cy]: number[]) => others.reduce((a, o) => a + Math.max(0, Math.min(cx + w, o.right - r.left) - Math.max(cx, o.left - r.left)) * Math.max(0, Math.min(cy + h, o.bottom - r.top) - Math.max(cy, o.top - r.top)), 0) + (cx < bx + b.width && bx < cx + w && cy < by + b.height && by < cy + h ? 1e9 : 0);
+      [x, y] = [[bx + b.width + 8, by + b.height / 2 - h / 2], [bx - w - 8, by + b.height / 2 - h / 2], [bx + b.width / 2 - w / 2, by - h - 8], [bx + b.width / 2 - w / 2, by + b.height + 8]].map(([cx, cy]) => keep(cx, cy)).sort((p, q) => cover(p) - cover(q))[0];
+    }
+    tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
+  });
   $effect(() => {
     const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
     let wheelT = 0;
@@ -156,21 +176,26 @@
       if (t.closest('.iso-port') && edit.connect) { link = { n, x: n.x ?? 0, y: n.y ?? 0, at: toWorld(e) }; return; }
       mv = { n, x: e.clientX, y: e.clientY, nx: n.x ?? 0, ny: n.y ?? 0, lx: n.x ?? 0, ly: n.y ?? 0, moved: false };
     }, { capture: true });
+    // the block under the pointer while something is dragged onto it (its model or its name), never the one dragged; by
+    // key, as the scene is drawn again while it moves. It lights up as the drop target (cold test 5 M11).
+    const under = (e: MouseEvent, not?: INode) => { const id = (n: INode | undefined) => n?.key ?? n; const g = (document.elementsFromPoint?.(e.clientX, e.clientY) ?? []).filter((x) => x.tagName === 'use' || x.closest('.pl')).map((x) => x.closest<SVGElement>('.iso-n[data-i]')).find((g) => g && (!not || id(sc.nodes[+g.dataset.i!]) !== id(not))); return g ? +g.dataset.i! : null; };
     on(window, 'pointermove', (e: PointerEvent) => {
-      if (link) { link = { ...link, at: toWorld(e) }; return; }
+      if (link) { link = { ...link, at: toWorld(e) }; over = under(e, link.n); return; }
       if (!mv) return; const { s } = unit(); const dsx = (e.clientX - mv.x) / (s * k), dsy = (e.clientY - mv.y) / (s * k);
-      if (!mv.moved && Math.hypot(dsx, dsy) * s * k < 4) return; mv.moved = true; touch(); const [dx, dy] = Pinv(dsx, dsy);
+      if (!mv.moved && Math.hypot(dsx, dsy) * s * k < 4) return; mv.moved = true; touch(); tip = null; const [dx, dy] = Pinv(dsx, dsy);
       mv.lx = Math.round(mv.nx + dx); mv.ly = Math.round(mv.ny + dy); edit?.move(mv.n, mv.lx, mv.ly, false);
+      over = edit?.connect ? under(e, mv.n) : null;
     });
     on(window, 'pointerup', (e: PointerEvent) => {
-      if (link) { const to = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest<SVGElement>('.iso-n[data-i]'); const from = link.n; link = null; if (to && sc.nodes[+to.dataset.i!] !== from) edit?.connect?.(from, sc.nodes[+to.dataset.i!]); noclick = true; setTimeout(() => (noclick = false)); return; }
+      over = null;
+      if (link) { const to = under(e, link.n), from = link.n; link = null; if (to != null) edit?.connect?.(from, sc.nodes[to]); noclick = true; setTimeout(() => (noclick = false)); return; }
       // dropping a block onto another block connects them and puts it back (cold test 4, B5): moving is for open ground
-      const onto = mv?.moved && edit?.connect ? (document.elementsFromPoint?.(e.clientX, e.clientY) ?? []).filter((x) => x.tagName === 'use').map((x) => x.closest<SVGElement>('.iso-n[data-i]')).find((g) => g && (sc.nodes[+g.dataset.i!]?.key ?? sc.nodes[+g.dataset.i!]) !== (mv!.n.key ?? mv!.n)) /* by key: the scene is drawn again as it moves */ : null;
-      if (mv && onto) { edit?.move(mv.n, mv.nx, mv.ny, true); edit?.connect?.(mv.n, sc.nodes[+onto.dataset.i!]); noclick = true; setTimeout(() => (noclick = false)); }
+      const onto = mv?.moved && edit?.connect ? under(e, mv.n) : null;
+      if (mv && onto != null) { const to = sc.nodes[onto]; edit?.move(mv.n, mv.nx, mv.ny, true); edit?.connect?.(mv.n, to); noclick = true; setTimeout(() => (noclick = false)); }
       else if (mv?.moved) { edit?.move(mv.n, mv.lx, mv.ly, true); noclick = true; setTimeout(() => (noclick = false)); }
       mv = null;
     });
-    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
+    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; over = under(e); }); on(host, 'dragleave', (e: DragEvent) => { if (!host.contains(e.relatedTarget as Node | null)) over = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); over = null; const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
     on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || mv || link || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
     on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; touch(); } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
@@ -205,6 +230,8 @@
   const ent = (el: Element, n: INode) => { if (n.ent || n.pk) isoEnts.set(el, { ent: n.ent ?? '', pk: n.pk }); };
   // a connection being drawn from a model's port, and the ground point under the pointer
   let link = $state<{ n: INode; x: number; y: number; at: [number, number] } | null>(null);
+  let over = $state<number | null>(null);
+  const uid = $props.id(), clip = `iso-cut-${uid}`;
   const toWorld = (e: MouseEvent): [number, number] => { const { r, s, ox, oy } = unit(); const ux = (e.clientX - r.left - ox) / s + vb[0], uy = (e.clientY - r.top - oy) / s + vb[1]; return Pinv((ux - tx) / k, (uy - ty) / k); };
   const sp = (x: number, y: number) => P(x, y).map(f1).join(',');
   const isHot = (ids: string) => hot != null && ids.split(' ').includes(String(hot));
@@ -213,7 +240,7 @@
 
 {#snippet shapes(list: Shape[])}{#each list as s, i (i)}{#if s.e === 'polygon'}<polygon class={s.c} points={s.p} />{:else if s.e === 'path'}<path class={s.c} d={s.d} />{:else if s.e === 'ellipse'}<ellipse class={s.c} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} />{:else}<circle class={s.c} cx={s.cx} cy={s.cy} r={s.r} />{/if}{/each}{/snippet}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="iso-stage {cls}" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
+<div class="iso-stage {cls}" style="--iso-top: {top + 4}px" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
   <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
@@ -227,8 +254,10 @@
       {#each L.edges as e, i (i)}{#if e.lb}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><g class="lb" class:hide={e.lb.hide} transform={e.lb.tf}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g></g>{/if}{/each}
       {#each L.nodes as o (o.i)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class={o.cls} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
+        <g class={o.cls} class:drop={over === o.i} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx="3" /><rect class="stripe" width="3" height={pl.ph} rx="1" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
       {/each}
+      <!-- cold test 5 B5: the connections' wide hit areas above every name plate, clipped off the models and their rings -->
+      {#if L.edges.some((e) => e.key)}<clipPath id={clip}><path clip-rule="evenodd" d={L.cut} /></clipPath><g class="iso-hits" clip-path="url(#{clip})">{#each L.edges as e, i (i)}{#if e.key}<path class="hit" data-hit={e.key} d={e.d} />{/if}{/each}</g>{/if}
       {#if link}<polyline class="iso-ghost" points="{sp(link.x, link.y)} {sp(link.at[0], link.at[1])}" />{/if}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>

@@ -420,6 +420,12 @@ export function attachTag(offering: string | undefined, pairs: readonly AttachPa
   const to = [...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))];
   return to.length ? `attaches to ${andOr(to)}` : '';
 }
+// cold test 4 C5 / 5 M2: what an Add list entry is, in one line from catalog data: what an attachable goes on; else
+// whether the platform creates one for each service (an offering of a catalog interface) or one runs that every service
+// that uses it shares (a service that offers it, run by its team): cache and redis read apart
+export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'>, pairs: readonly AttachPair[]): string {
+  return attachTag(o.n, pairs) || (o.iface ? 'The platform creates one for each service that uses it' : `Shared: ${o.owner ? `${o.owner} runs` : 'there is'} one for every service that uses it`);
+}
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
   const to = [...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))];
   return to.length ? `It attaches: drag it onto ${andOr(to)}, and the platform sets it up there. No service calls it.` : '';
@@ -543,18 +549,24 @@ export const CELL = 4;
 const STEP = 6;
 const at2 = (r: number, t: number): Pt => ({ x: r + t, y: r - t });
 type Side = { label: string; ids: string[]; sx: number; sy: number };
+// cold test 5 C3: the way traffic flows on a connection, source first: a caller to what it calls or uses, and a gateway
+// into what it routes (a route, and a route block's line to the shared gateway it names, are drawn service to gateway)
+export const flowOf = (e: CEdge): [string, string] => (e.kind === 'route' ? [e.to, e.from] : [e.from, e.to]);
 function scopeSides(c: Canvas, sid: string): Side[] {
   const placed = new Set([sid]);
   const side = (label: string, ids: string[], sx: number, sy: number): Side => { const own = [...new Set(ids)].filter((id) => !placed.has(id)); own.forEach((id) => placed.add(id)); return { label, ids: own, sx, sy }; };
   // an attachable it uses (a backup, a certificate) stands with what it attaches to, not on its own
   const uses = c.edges.filter((e) => e.from === sid && e.kind === 'claim' && !c.edges.some((x) => x.kind === 'attach' && x.from === e.to)).map((e) => e.to);
-  const callers = c.edges.filter((e) => e.to === sid && e.kind !== 'attach').map((e) => e.from);
-  const calls = c.edges.filter((e) => e.from === sid && (e.kind === 'dep' || e.kind === 'route')).map((e) => e.to);
+  // one rule for every block, by the way traffic flows: what sends traffic into the service or into a block it uses stands
+  // on the entry side (a shared gateway with the callers), what the service sends traffic to on the exit sides
+  const flows = [...c.edges.filter((e) => e.kind !== 'attach'), ...viaEdges(c)].map(flowOf), mine = new Set([sid, ...uses]);
+  const callers = flows.filter(([s, d]) => mine.has(d) && !mine.has(s)).map(([s]) => s);
+  const calls = c.edges.filter((e) => e.from === sid && e.kind === 'dep').map((e) => e.to);
   const sides = [side('What calls it', callers, -1, -1), side('What it calls', calls, 1, -1), side('What it uses', uses, 1, 1)];
   // what attaches to something already placed stands right after it on its side (first among what it uses, when it goes
   // on the service itself)
   const own = (id: string) => (id === sid ? sides[2] : sides.find((x) => x.ids.includes(id)));
-  for (let pass = 0; pass < 3; pass++) for (const e of [...c.edges.filter((x) => x.kind === 'attach'), ...viaEdges(c)]) {
+  for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
     const anchor = own(e.to) ? e.to : e.from, s = own(anchor), free = anchor === e.to ? e.from : e.to;
     if (!s || placed.has(free) || !node(c, free)) continue;
     s.ids.splice(s.ids.indexOf(anchor) + 1, 0, free); placed.add(free);

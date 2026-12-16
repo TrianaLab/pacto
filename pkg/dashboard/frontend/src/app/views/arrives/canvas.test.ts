@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -277,6 +277,23 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, []).every((p) => p[1] === 0)).toBe(true);
   });
 
+  it('cold test 5 M2: each Add list entry says what it is from catalog data, so cache and redis read apart', () => {
+    expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
+    expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('The platform creates one for each service that uses it');
+    expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Shared: infra-data runs one for every service that uses it');
+  });
+
+  it('cold test 5 C3: every block stands by the way traffic flows: a shared gateway, routed to or named by a route, stands with what calls the service', () => {
+    const c = empty();
+    const a = svc(c, 'a', { ports: [{ name: 'web', port: 80, protocol: 'http' }] }), b = svc(c, 'b'), gw = svc(c, 'edge', { gateway: true }), gw2 = svc(c, 'edge2', { gateway: true });
+    const route = offering(c, 'r', 'http-route'); route.values = { gateway: 'edge2' };
+    edge(connect(c, a.id, gw.id, PAIRS)); edge(connect(c, a.id, b.id, PAIRS)); edge(connect(c, a.id, route.id, PAIRS));
+    expect(flowOf(c.edges.find((e) => e.kind === 'route')!), 'traffic flows from the gateway into the service').toEqual([gw.id, a.id]);
+    const at = scopeLayout(c, a.id), up = (id: string) => at[id].x + at[id].y, right = (id: string) => at[id].x - at[id].y;
+    for (const g of [gw, gw2]) { expect(up(g.id), `${g.name} stands above, with what calls it`).toBeLessThan(0); expect(right(g.id), `${g.name} never on the side of what it calls`).toBeLessThanOrEqual(0); }
+    expect(right(b.id), 'what it calls stays to its right').toBeGreaterThan(0);
+  });
+
   it('detaches a published connection and writes a published offering again with changed values, as edits of its service', () => {
     const c = empty();
     const a = svc(c, 'a'), b = svc(c, 'b', { pub: true }), db = offering(c, 'db', 'postgresql');
@@ -508,7 +525,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(kinds).toEqual(['claim:a>db', 'attach:tls>db', 'claim:a>lone']);
   });
 
-  it('C8: a block that names a shared gateway is drawn attached to it, the gateway next to it on its side', () => {
+  it('C8: a block that names a shared gateway is drawn attached to it, the gateway on the entry side (cold test 5 C3)', () => {
     const c = empty();
     const a = svc(c, 'payments-webhooks'), route = offering(c, 'web', 'http-route'), gw = svc(c, 'edge-gateway', { pub: true, gateway: true });
     edge(connect(c, a.id, route.id, PAIRS));
@@ -517,7 +534,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(drawnEdges(c).filter((e) => e.from === route.id && e.to === gw.id).map((e) => e.kind)).toEqual(['route']);
     expect(connectionsOf(c, a.id).map((x) => x.text)).toContain('web is reached through edge-gateway');
     const at = scopeLayout(c, a.id);
-    expect(scopePlats(c, a.id, at).map((p) => p.label), 'never Not connected yet').toEqual(['What it uses']);
+    expect(scopePlats(c, a.id, at).map((p) => p.label), 'never Not connected yet: the gateway sends the traffic in').toEqual(['What calls it', 'What it uses']);
   });
 
   it('C8: says where a route answers, the gateway it goes through and whether its owner must accept it', () => {
