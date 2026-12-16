@@ -47,6 +47,9 @@
   let host: HTMLDivElement;
   let svgEl = $state<SVGSVGElement>();
   let tlEl = $state<HTMLDivElement>();
+  // the controls' height whenever they wrap to another row (a narrow screen, a control that appears): the zoom stack
+  // stands under them, never over the last row
+  $effect(() => { const el = tlEl; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => { top = el.offsetHeight + 20; }); ro.observe(el); return () => ro.disconnect(); });
   let vb = $state<number[]>([0, 0, 100, 100]);
   // top: where the drawing starts below the controls, however they wrap; the Legend and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
@@ -248,7 +251,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="iso-stage {cls}" style="--iso-ui-top: {top + 4}px" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
+<div class="iso-stage {cls}" style="--iso-ctl-top: {top + 4}px" tabindex="0" role="region" aria-label="{label}, drawn in isometric. Plus and minus zoom, arrow keys pan, 0 fits." bind:this={host}>
   <div class="iso-vp" inert={leg || !!sideList} data-vqa-overlay={leg || sideList ? '1' : undefined}><svg class="iso-svg {lod}" class:drag={dragging} viewBox={vb.map(f1).join(' ')} role="group" aria-label={sc.label} bind:this={svgEl} style="top:{top}px;height:calc(100% - {top + 34}px)">
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">

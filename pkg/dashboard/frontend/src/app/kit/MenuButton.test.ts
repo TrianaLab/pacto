@@ -10,13 +10,16 @@ import { installOvm } from './ovm.ts';
 const SRC = join(__dirname, '..', '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
 
+// read once at import, so a loaded runner's file reads never count against one test's timeout
+const SOURCES = files(SRC).map((p) => [p, readFileSync(p, 'utf8')] as const);
+
 beforeAll(() => installOvm());
 let app: ReturnType<typeof mount> | null = null;
 afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; });
 
 describe('kit MenuButton', () => {
   it('no hand-rolled summary.btn is left outside the kit component', () => {
-    const bad = files(SRC).filter((p) => !p.endsWith('kit/MenuButton.svelte') && /<summary\b[^>]*\bclass="[^"]*\bbtn\b/.test(readFileSync(p, 'utf8')));
+    const bad = SOURCES.filter(([p, text]) => !p.endsWith('kit/MenuButton.svelte') && /<summary\b[^>]*\bclass="[^"]*\bbtn\b/.test(text)).map(([p]) => p);
     expect(bad.map((p) => relative(SRC, p))).toEqual([]);
   });
   it('the trigger is a real button with its accessible name, not a summary inside a group', () => {

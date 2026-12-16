@@ -30,7 +30,10 @@
     const own = (req.from as HTMLElement | null | undefined)?.closest<HTMLElement>('.actions');
     const row = own && h.contains(own) ? own : [...h.querySelectorAll<HTMLElement>('.actions')].at(-1);
     if (row) row.before(el); else (h.querySelector(':scope > .body') ?? h).append(el);
-    el.scrollIntoView?.({ block: 'nearest' });
+    // above a row that ends its box (a drawer's actions stay stuck at its foot), the box scrolls to its end, so the row
+    // stands after the sign-in and never over its buttons
+    const box = row?.parentElement;
+    if (box && row === box.lastElementChild) box.scrollTop = box.scrollHeight; else el.scrollIntoView?.({ block: 'nearest' });
     el.querySelector<HTMLElement>('h2')?.focus();
     const gone = new MutationObserver(() => { if (!h.isConnected && ui.signin?.host === h) ui.signin = null; });
     gone.observe(document.body, { childList: true, subtree: true });

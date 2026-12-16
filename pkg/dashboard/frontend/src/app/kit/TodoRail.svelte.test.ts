@@ -119,7 +119,7 @@ describe('TodoRail', () => {
   // the guard: every to do list is this component; a view that hand-rolls to do rows or attention cards fails here,
   // the way kit/MenuButton.test.ts forbids summary.btn
   it('no view renders to do rows or attention cards outside the rail', () => {
-    const bad = files(SRC).filter((p) => !p.endsWith('kit/TodoRail.svelte') && RULE.some((r) => r.test(readFileSync(p, 'utf8'))));
+    const bad = SOURCES.filter(([p, text]) => !p.endsWith('kit/TodoRail.svelte') && RULE.some((r) => r.test(text))).map(([p]) => p);
     expect(bad.map((p) => relative(SRC, p))).toEqual([]);
   });
   it('the guard fails a hand-rolled to do list', () => {
@@ -132,5 +132,7 @@ describe('TodoRail', () => {
 
 const SRC = join(__dirname, '..', '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+// read once at import, so a loaded runner's file reads never count against one test's timeout
+const SOURCES = files(SRC).map((p) => [p, readFileSync(p, 'utf8')] as const);
 // the rail's own row classes, a loop over a slice of the attention answer, and a loop over one of its groups
 const RULE = [/class="[^"]*\bmq-(i|l|main|acts|g)\b/, /\{#each\s+todo\b/, /\{#each\s+\w+\.(decide|fix|review)\b/, /\b[A-Z]\.(decide|fix|review)\.map\(/];

@@ -107,6 +107,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* Drawer */
 .drawer-bg { position: fixed; inset: 0; background: var(--c-raw-rgba-0-0-0-45); z-index: var(--z-overlay); }
 .drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inline-size: min(620px, 100vw); z-index: var(--z-overlay-panel); background: var(--c-surface); border-left: 1px solid var(--c-border); box-shadow: var(--shadow-md); display: flex; flex-direction: column; animation: arrive-l var(--dur-3) var(--ease-arrive); }
+html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } /* a running demo's coach strip holds the foot of the screen: a drawer ends above it, so its Publish shows */
 @keyframes arrive-l { from { transform: translateX(24px); opacity: 0; } }
 @keyframes arrive-d { from { transform: translateY(-8px); opacity: 0; } }
 #toast { animation: arrive-d var(--dur-3) var(--ease-arrive); }

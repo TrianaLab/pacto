@@ -32,3 +32,17 @@ it('counts the services there are to change on Build a service', async () => {
   expect(document.querySelector('[data-bk-count="path"]')?.textContent).toBe('2 environments · 1 ladder, the orders a version moves through them');
   spy.mockRestore();
 });
+
+// a fleet larger than one read states the total the read answers, so no count stops at the page size
+it('states the fleet\'s total services when the read stopped before the end', async () => {
+  const { api } = await import('../../../lib/api.ts');
+  const { vi } = await import('vitest');
+  const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'a' }, { label: 'b' }], total: 11061 } as never);
+  location.hash = '#/build';
+  const r = parse('#/build');
+  if (r.kind !== 'area') throw new Error('no area');
+  app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } });
+  flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
+  expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('11,061 services to change');
+  spy.mockRestore();
+});

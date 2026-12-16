@@ -543,6 +543,8 @@ test.describe('the view a page keeps', () => {
     const fold = view(page).locator('#ov-ext');
     await fold.locator(':scope > summary').click();
     await expect(fold).toHaveAttribute('open', '');
+    // the fold's toggle event writes the address a task later: the reload comes once the address names it
+    await expect(page).toHaveURL(/folds=ov-ext/);
     await page.reload();
     await settled(page);
     await expect(page, 'the overview\'s choices stay in the address').toHaveURL(/group=team/);

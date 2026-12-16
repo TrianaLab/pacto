@@ -8,7 +8,7 @@
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
-import { actAs, approve, approved, approveHeld, bookend, goto, path, q, signin, stay, until, verdict } from './frames.ts';
+import { actAs, approve, approved, approveHeld, bookend, decisionHref, goto, path, q, signin, stay, until, verdict } from './frames.ts';
 
 type Step = Omit<Frame, 'world' | 'route' | 'result' | 'skip'> & { world?: Frame['world']; route: () => string; result?: () => Element | null; skip?: () => Promise<void> };
 // a step of a short demo: its world is the demo's first unless it names one, its result its target unless it names one,
@@ -25,7 +25,7 @@ async function readDecision() {
   if (decision) return;
   const inbox = await api.deliveryInbox().catch(() => null);
   const op = (inbox?.held ?? []).find((h) => h.stage === DSVC && h.namespace === 'prod');
-  if (op) { decision = `#/delivery/decisions/${encodeURIComponent(op.name)}`; held = { ns: op.namespace, name: op.name }; }
+  if (op) { decision = decisionHref(op.namespace, op.name); held = { ns: op.namespace, name: op.name }; }
 }
 const DLOADED = new Date(Date.now() - 5_000).toISOString();
 const onDecision = () => !!decision && location.hash.split('?')[0] === decision;
