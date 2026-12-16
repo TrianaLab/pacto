@@ -4,10 +4,10 @@
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
 import { pack, blocks, nameUnits, ladderStack, kindOfOffering, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
-import { detailHref, withQ, complianceTone, plural } from '../kit/kit.ts';
+import { detailHref, withQ, complianceTone, plural, domainName } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import type { Gate } from '../data/api/delivery.ts';
+import { byEnvOrder, type Gate } from '../data/api/delivery.ts';
 import { checkCount, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
@@ -26,7 +26,8 @@ const CW: Record<string, number> = { NonCompliant: 0, Warning: 1, Unknown: 2, Co
 // step into each: the ladder's own gates, never one when the rungs come from its targets (no Stage applies a gate)
 function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
   const path = d.ladder?.path ?? [];
-  const envs = [...new Set([...path.filter((e) => d.rows.some((r) => r.env === e)), ...d.rows.map((r) => r.env)])];
+  // the platform's one environment order (cold test 5 C6), else the service's ladder, then the order read
+  const envs = byEnvOrder([...new Set(d.rows.map((r) => r.env))], d.order ?? path);
   const gatesInto = (i: number): Gate[] => { if (!i || !d.ladder) return []; const pi = path.indexOf(envs[i]); return d.ladder.gates[`${pi > 0 ? path[pi - 1] : envs[i - 1]}>${envs[i]}`] ?? []; };
   return { envs, gatesInto };
 }
@@ -97,7 +98,7 @@ function sideOf<T>(list: T[], st: (x: T) => St, max = MAXC): { shown: T[]; rest:
 // groups by domain; past four groups, the domains with one model share one platform
 // by team (the fleet view grouped by team): the owner the graph read, or "owner not read", never a guess
 function domainGroups(list: X[], nodeOf: (x: X) => INode, by: 'domain' | 'team' = 'domain'): Group[] {
-  const keyOf = (x: X) => x.group ?? (by === 'team' ? x.team || x.owner || (x.external ? 'no owner' : 'owner not read') : x.domain || 'no domain');
+  const keyOf = (x: X) => x.group ?? (by === 'team' ? x.team || x.owner || (x.external ? 'no owner' : 'owner not read') : domainName(x.domain));
   const g = new Map<string, X[]>(); list.forEach((x) => { const k = keyOf(x); (g.get(k) || g.set(k, []).get(k)!).push(x); });
   let gs = [...g].map(([label, l]) => ({ label, l }));
   const many = by === 'team' ? 'teams' : 'domains';
@@ -108,7 +109,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const { nodes, plats, edges, add } = builder();
   const SP = 2.9, PAD = 1.3, GAP = 3.2, H = SP / 2;
   const more: NonNullable<Scene['more']> = {};
-  const domOf = (x: X) => x.domain || (x.group && x.group !== 'Outside your fleet' ? 'domain not read' : 'no domain');
+  const domOf = (x: X) => x.domain || (x.group && x.group !== 'Outside your fleet' ? 'domain not read' : domainName());
   const stOf = (x: X): St => (x.external ? 'ok' : toneSt(x.inferred ? 'inferred' : x.state));
   const sv = (x: X, extra: Partial<INode> = {}) => add({ kind: x.external ? 'external' : 'service', name: x.name, state: stOf(x), sub: x.external ? 'external system' : x.inferred ? `${domOf(x)} · inferred: no contract yet` : domOf(x), href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), ...extra });
   // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
@@ -144,12 +145,12 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const W0 = xC + Math.max(c0.w, fc?.w ?? 0);
   // the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
   const C1 = W0 + GAP;
-  const me = sv({ name: m.name, state: m.state, domain: m.domain }, { sel: true, sub: `${m.team || 'no owner'} · ${m.domain || 'no domain'}`, kl: opt.ver ? `revision ${opt.ver}${opt.ver === m.version ? ' · running' : ''}` : `contract v${m.version || '?'}`, ...(opt.state ? { state: opt.state, kind: 'revision', name: `${m.name} ${opt.ver}` } : {}) }); me.x = C1 + PAD; me.y = -1.2;
+  const me = sv({ name: m.name, state: m.state, domain: m.domain }, { sel: true, sub: `${m.team || 'no owner'} · ${domainName(m.domain)}`, kl: opt.ver ? `revision ${opt.ver}${opt.ver === m.version ? ' · running' : ''}` : `contract v${m.version || '?'}`, ...(opt.state ? { state: opt.state, kind: 'revision', name: `${m.name} ${opt.ver}` } : {}) }); me.x = C1 + PAD; me.y = -1.2;
   const team = add({ kind: 'owner', name: m.team || 'no owner', state: m.team ? 'ok' : 'attention', sub: 'owner', href: detailHref('team', m.team), kl: 'owner', x: me.x, y: me.y + SP });
   const gp = m.origin ? add({ kind: 'golden-path', name: m.origin.path, state: 'ok', sub: `created from ${m.origin.revision}`, href: `#/golden-paths/${enc(m.origin.path)}`, kl: 'golden path', x: me.x + SP, y: me.y + SP }) : null;
-  plats.push({ x: C1, y: me.y - PAD, w: Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')), d: SP + 2 * PAD + 0.5, label: m.domain || 'no domain' });
+  plats.push({ x: C1, y: me.y - PAD, w: Math.max(SP + 2 * PAD, nameUnits(domainName(m.domain))), d: SP + 2 * PAD + 0.5, label: domainName(m.domain) });
   // its dependencies, then one more hop, then what is outside the fleet
-  const C2 = C1 + Math.max(SP + 2 * PAD, nameUnits(m.domain || 'no domain')) + GAP;
+  const C2 = C1 + Math.max(SP + 2 * PAD, nameUnits(domainName(m.domain))) + GAP;
   const depX: (X & { d: (typeof deps)[number] })[] = deps.map((d) => ({ d, name: d.name, state: d.status ? complianceTone(d.status) : 'unknown', domain: d.domain, compatibility: d.compatibility, recon: d.recon, team: d.owner || m.owners?.[d.name] }));
   const c2 = block(depX, C2, 'dependencies');
   const fe = F?.callees.length ? block(unread(F.callees, 'Dependencies of dependencies'), C2, 'dependencies of dependencies', F.calleesTotal > F.callees.length ? `${(F.calleesTotal - F.callees.length).toLocaleString('en-US')} more Pacto does not list here: open a dependency to see its dependencies.` : '', c2.h + GAP) : null;

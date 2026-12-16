@@ -8,6 +8,8 @@ export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred'
 export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
+// domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
+export const domainName = (d?: string | null) => d || 'no domain';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);

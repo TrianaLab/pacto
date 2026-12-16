@@ -117,6 +117,21 @@ function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
 
+// envOrder is the platform's one environment order, which every list of environments follows (cold test 5 C6). Each
+// environment stands at its place along its ladder (the first at 0, the last at 1), so parallel ladders line up from
+// first to last step instead of one ladder after another; at the same place a longer ladder's environment comes first,
+// then the order the platform lists them. One no ladder passes through goes last. byEnvOrder sorts any list of
+// environment names by it, a name the order does not know last, in the order given.
+// ponytail: an environment on several ladders takes its latest place; a graph rank replaces this if ladders branch.
+export function envOrder(ladders: { path: string[] }[], more: string[] = []): string[] {
+  const ids = [...new Set([...ladders.flatMap((l) => l.path), ...more].filter(Boolean))];
+  const at = new Map<string, [number, number]>();
+  for (const l of ladders) l.path.forEach((e, i) => { const p = l.path.length > 1 ? i / (l.path.length - 1) : 0; const o = at.get(e); if (!o || p > o[0]) at.set(e, [p, -l.path.length]); });
+  const key = (e: string) => at.get(e) ?? [2, 0];
+  return [...ids].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
+}
+export const byEnvOrder = (names: string[], order: string[]): string[] => { const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; }; return [...names].sort((a, b) => at(a) - at(b)); };
+
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
 export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
@@ -124,15 +139,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
     gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}) }))])),
     held: (env.moving ?? []).filter((m) => m.ladder === l.id && m.state === 'waiting').reduce<Record<string, number>>((o, m) => { const i = (l.stations ?? []).indexOf(m.environment); if (i > 0) { const k = `${l.stations![i - 1]}>${m.environment}`; o[k] = (o[k] ?? 0) + 1; } return o; }, {}),
   }));
-  const ids: string[] = [];
-  const add = (id: string) => { if (id && !ids.includes(id)) ids.push(id); };
-  ladders.forEach((l) => l.path.forEach(add));
-  (env.environments ?? []).forEach((r) => add(r.environment));
-  // promotion order: an environment after every one it promotes from, else in the order read (a cycle keeps the read order)
-  const ups = new Map(ids.map((id) => [id, new Set<string>()]));
-  ladders.forEach((l) => l.path.forEach((v, i) => { if (i) ups.get(v)!.add(l.path[i - 1]); }));
-  const order: string[] = [];
-  for (const left = [...ids]; left.length;) { const i = left.findIndex((id) => [...ups.get(id)!].every((u) => order.includes(u))); order.push(...left.splice(Math.max(0, i), 1)); }
+  const order = envOrder(ladders, (env.environments ?? []).map((r) => r.environment));
   const rows = env.environments ?? [];
   const rungs = order.map((id): Rung => {
     const on = ladders.filter((l) => l.path.includes(id));
@@ -160,18 +167,19 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
 // (no promoter answers, or none delivers it), the rungs come from where it runs: the environment each target reports, with
 // no gate (no Stage applies one) and why, so the page says so. rolling: the environments a change of it moves into now
 // (planned, applying or verifying; a change waiting for a person is not rolling out).
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
 export type Placed = { env: string; cluster: string; version: string };
 export function isoDlv(env: Env | null, service: string, targets: Placed[] = []): IsoDlv {
   const ladders = env ? graphOf(env).ladders : [];
+  const order = envOrder(ladders, (env?.environments ?? []).map((r) => r.environment));
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '' }));
-  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, from: 'stages', why: '', rolling }; }
+  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
   const lad = ladderOf(placed);
-  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, from: 'targets', rolling,
+  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, order, from: 'targets', rolling,
     why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no promoter here, so these are the environments the targets of ${service} report.` };
 }
 

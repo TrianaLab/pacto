@@ -23,7 +23,7 @@
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -102,7 +102,7 @@
     const sc = neighbourhood(s, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
     return mine?.note ? { ...sc, note: mine.note } : sc;
   };
-  const crumb3 = $derived(S ? `${S.domain || 'no domain'} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
+  const crumb3 = $derived(S ? `${domainName(S.domain)} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
 
   /* ── The 2D map: the canvas, its HUD, zoom, minimap and hover tip ── */
   let cv = $state<HTMLCanvasElement>();

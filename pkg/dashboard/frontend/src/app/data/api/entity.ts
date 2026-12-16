@@ -10,7 +10,7 @@ import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
-import { stageFile, isoDlv, type IsoDlv } from './delivery.ts';
+import { stageFile, isoDlv, envOrder, byEnvOrder, type IsoDlv } from './delivery.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
@@ -459,7 +459,8 @@ export function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | nul
 }
 // the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every
 // page and the builder's review name (cold test 2, C1); null when the delivery read did not answer
-export const stagesOf = (dlv: DeliveryEnvironments | null, name: string): string[] | null => (dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null);
+// in the platform's one environment order (cold test 5 C6)
+export const stagesOf = (dlv: DeliveryEnvironments | null, name: string): string[] | null => (dlv ? byEnvOrder([...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))], envOrder((dlv.ladders ?? []).map((l) => ({ path: l.stations ?? [] })))) : null);
 // loadIso reads one declared service for an isometric scene (Home's Details, the Stage page); null when it is not one
 export async function loadIso(name: string): Promise<ServiceModel | null> {
   const r = await resolve('service', name).catch(() => null);
