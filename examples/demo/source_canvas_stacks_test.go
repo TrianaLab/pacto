@@ -63,6 +63,10 @@ func TestDemoStackClaims(t *testing.T) {
 	if gw.Workload != "" || len(gw.Configurations) != 2 || !strings.Contains(gw.Configurations[0].Ref, "/offerings/gateway@") || !strings.Contains(gw.Configurations[1].Ref, "/offerings/certificate@") {
 		t.Errorf("gateway = workload %v, configurations %+v", gw.Workload, gw.Configurations)
 	}
+	// r5 B4: the gateway's wildcard listener is its base domain
+	if ls, _ := gw.Configurations[0].Values["listeners"].([]any); len(ls) != 1 || ls[0].(map[string]any)["hostname"] != "*."+stackDomain {
+		t.Errorf("gateway listeners = %v, want one serving *.%s", gw.Configurations[0].Values["listeners"], stackDomain)
+	}
 	routes := stackRoutes(t, newest)
 	if routes != 6 {
 		t.Errorf("%d routes through %s, want 6", routes, stackGateway)
@@ -87,6 +91,10 @@ func stackRoutes(t *testing.T, newest map[string]*fleet.ContractRevision) int {
 			routes++
 			if c.Values["gateway"] != stackGateway {
 				t.Errorf("%s %s routes through %v", s.name, c.Name, c.Values["gateway"])
+			}
+			// r5 B4: each public address is under the gateway's base domain, never a host with no domain
+			if c.Values["host"] != s.name+"."+stackDomain {
+				t.Errorf("%s %s answers at %v", s.name, c.Name, c.Values["host"])
 			}
 		}
 	}
