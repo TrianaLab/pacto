@@ -17,8 +17,8 @@
 #      signed by the organization's CI;
 #   2. obs-platform from the golden path in staging: 11 changes, every one
 #      Ready in a signed report, the ten parts folded under lgtm;
-#   3. Grafana: an anonymous visit redirects to Dex and a user outside the
-#      group observability is refused;
+#   3. Grafana: an anonymous visit redirects to Dex, a user outside the
+#      group observability is refused and one in it is admitted;
 #   4. backups: the Grafana database archives WAL to the bucket backups, and
 #      no GRAFANA_DB_* or BACKUPS_* variable reaches a workload;
 #   5. use before allow: checkout's backend obs-platform is refused
@@ -459,7 +459,9 @@ steps:
       - grafanaLogin: {host: "${UI_HOST}", expect: 302, ca: "${KEYS}/e2e-ca.crt", resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}"}}
       - grafanaLogin: {host: "${UI_HOST}", user: admin@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 403, ca: "${KEYS}/e2e-ca.crt",
           resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}
-      - pass: an anonymous visit to ${UI_HOST} redirects to Dex and a user outside observability is refused
+      - grafanaLogin: {host: "${UI_HOST}", user: obs@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
+          resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}
+      - pass: an anonymous visit to ${UI_HOST} redirects to Dex, a user outside observability is refused and one in it is admitted
 
   - name: backups
     title: WAL objects land in backups and no part's variable reaches a workload

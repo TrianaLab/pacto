@@ -64,6 +64,8 @@ templates:
         enablePasswordDB: true
         staticPasswords:
           - {email: admin@example.com, username: admin, userID: admin, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH}
+          # A person of group observability, with the admin's generated password.
+          - {email: obs@example.com, username: obs, userID: obs, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH, groups: [observability]}
         staticClients:
           - {id: pacto-dashboard, name: Pacto dashboard, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [http://localhost:3000/auth/callback]}
           - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://${HOST}/oauth2/callback]}
