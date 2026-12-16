@@ -50,6 +50,7 @@ type startArgs struct {
 	Scratch *struct {
 		Dir        string            `json:"dir"`
 		Interfaces []InlineInterface `json:"interfaces"`
+		Domain     string            `json:"domain"`
 	} `json:"scratch"`
 	Workload   *string     `json:"workload"`
 	Inferred   *string     `json:"inferred"`
@@ -72,7 +73,7 @@ type startArgs struct {
 }
 
 // StartKeys are the keys a start takes, as the tool documents them.
-const StartKeys = "scratch {dir} or {interfaces: [{name, port, protocol}]}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering, interfaces}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
+const StartKeys = "scratch {dir} or {interfaces: [{name, port, protocol}], domain}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering, interfaces}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
 
 // startOf is the kernel start raw names: nil for none, a refusal for an
 // unknown key or more than one start.
@@ -95,7 +96,7 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	}
 	s := &Start{Workload: a.Workload, Wrap: a.Wrap, Inferred: ref(a.Inferred), GoldenPath: ref(a.GoldenPath), Catalog: ref(a.Catalog), Import: ref(a.Import)}
 	if a.Scratch != nil {
-		s.Scratch = &Scratch{Dir: a.Scratch.Dir, Interfaces: a.Scratch.Interfaces}
+		s.Scratch = &Scratch{Dir: a.Scratch.Dir, Interfaces: a.Scratch.Interfaces, Domain: a.Scratch.Domain}
 	}
 	if a.External != nil {
 		s.External = &ExternalRef{Identity: a.External.Identity, Offering: a.External.Offering, Interfaces: a.External.Interfaces}

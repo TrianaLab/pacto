@@ -54,6 +54,9 @@ type InterfaceInput struct {
 	Name       string `json:"name"`
 	Type       string `json:"type"`
 	Visibility string `json:"visibility,omitempty"`
+	// Port is the port the interface listens on; setting it needs
+	// pactoVersion 2.5.
+	Port int `json:"port,omitempty"`
 }
 
 // DependencyInput describes a dependency to add.
@@ -436,7 +439,8 @@ func editMinVersion(input EditInput) string {
 	switch {
 	case needs26(input):
 		return "2.6"
-	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies):
+	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies),
+		slices.ContainsFunc(input.AddInterfaces, func(i InterfaceInput) bool { return i.Port > 0 }):
 		return "2.5"
 	case needs24(input):
 		return "2.4"
@@ -941,6 +945,9 @@ func addInterfaces(m map[string]any, inputs []InterfaceInput) []string {
 		}
 		if iface.Visibility != "" {
 			entry["visibility"] = iface.Visibility
+		}
+		if iface.Port > 0 {
+			entry["port"] = iface.Port
 		}
 		ifaces = append(ifaces, entry)
 		changes = append(changes, fmt.Sprintf("added interface %q (%s)", iface.Name, iface.Type))

@@ -26,6 +26,8 @@ import (
 type Scratch struct {
 	Dir        string
 	Interfaces []InlineInterface
+	// Domain is the business domain a new service starts in, "" for none.
+	Domain string
 }
 
 // InlineInterface is one interface a new service or an external system
