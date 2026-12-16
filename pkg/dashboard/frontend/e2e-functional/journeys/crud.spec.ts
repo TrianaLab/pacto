@@ -553,7 +553,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await lad.getByRole('button', { name: new RegExp(`^Remove ${STAGING.replace('/', '\\/')}`) }).click();
     const d = await env(page, STAGING, 'pat');
     await d.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(d, 'the draft no longer holds it').toContainText(`Nothing called ${STAGING}`);
+    await expect(d, 'the draft no longer holds it').toContainText(`No environment or ladder called ${STAGING}`);
     return review(page);
   };
   test('[UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires', async ({ page }) => {

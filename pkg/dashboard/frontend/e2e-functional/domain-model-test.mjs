@@ -252,7 +252,7 @@ const CHECK = {
 
   async code_kind_consistent(k, c) { const kinds = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=policy&pageSize=10')).json()).blocks || []).map((b) => b.kind)); const a = kinds[0];
     const G = await graph(); const gate = G.gates[0]; await go(`/build/path?focus=gb:${gate}`); const zt = await text('.mt-card');
-    const z = /\bgate\b/.test(zt) && !/Nothing called/.test(zt);
+    const z = /\bgate\b/.test(zt) && !/No environment or ladder called|No step into/.test(zt);
     return [sameKind(a, c.expect) && z, `gate blocks are kind ${a}; the ${gate} zoom ${z ? 'opens the same gate block' : 'does not open a gate block'}; model says ${c.expect}`]; },
 
   // agent access is scoped by environments picked from the platform map, never a namespace nobody picked

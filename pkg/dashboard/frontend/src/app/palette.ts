@@ -1,7 +1,7 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
 import { NEW_LADDER } from './kit/vocab.ts';
-import { GLOSSARY } from './kit/kit.ts';
+import { GLOSSARY, addDataHref } from './kit/kit.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -34,15 +34,19 @@ export const PAL_ACTIONS: PaletteItem[] = [
 
 // The commands one service answers to (cold test 1, B4/B5): change it in its builder, where Review and publish and Preview
 // live; add a database to it. On the service's own page, and for each service a search names.
-export function svcCommands(n: string): PaletteItem[] {
+// may: the person may change it; another team's service brings only its delivery (cold test 4 M11), never Change or Add.
+export function svcCommands(n: string, may = true): PaletteItem[] {
   const e = encodeURIComponent(n), b = `#/services/${e}?edit=1`;
-  return [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, `${b}&find=database`, 'add database resource postgres postgresql cache queue bucket request offering'),
-    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships'),
+  return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
+    A(`Preview a change to ${n}`, b, 'preview temporary environment try a change before it ships')] : []),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
     A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
-export const asksRestore = (text: string) => /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)/i.test(text);
+const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)\w*/gi;
+export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').test(text);
+// what a restore search names besides its verb ("restore payments-webhooks" names payments-webhooks)
+export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').replace(/\s+/g, ' ').trim();
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.

@@ -9,7 +9,10 @@
   import Crumb from '../../kit/Crumb.svelte';
   import OpsGroup from './OpsGroup.svelte';
   import Act from '../../kit/Act.svelte';
-  import { plural, withQ } from '../../kit/kit.ts';
+  import Empty from '../../kit/Empty.svelte';
+  import { serviceNames } from '../../data/api/entity.ts';
+  import { canChange } from '../../../lib/session.svelte.ts';
+  import { plural, withQ, addDataHref } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { showsBackups, addBackupHref, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
@@ -18,6 +21,9 @@
   const [, svc = '', , name = ''] = $derived(route.seg);
   const env = $derived(route.query.get('env') || box?.envs[0] || box?.backups?.environment || '');
   const b = $derived(box?.backups ?? null);
+  // with no data box, who owns the service decides whether Add data is offered (null: not read yet)
+  let owner = $state<string | null>(null);
+  $effect(() => { if (!box) void serviceNames().then((x) => (owner = x?.owners[svc] ?? '')); });
   const fmtT = (t?: string) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const RESTORE: Record<string, string> = { snapshot: 'a snapshot', pointInTime: 'a point in time', namespace: 'the whole namespace' };
   // Restore brings this box back; Back up now runs the policy attached to it (the backup configuration it names)
@@ -34,7 +40,7 @@
 <Crumb parts={[['Home', '#/'], [svc, `#/services/${encodeURIComponent(svc)}`], [name]]} />
 {#if !box}
   <PageHeader title={name} />
-  <div class="empty"><b>Nothing called {name} on {svc}</b>The current revision of {svc} names no configuration {name}, or Pacto could not read it.</div>
+  <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={owner !== null && canChange(owner) ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
 {:else}
   <PageHeader title={name} purpose="{box.offering} that {svc} uses{box.envs.length ? `, in ${box.envs.join(', ')}` : ''}." />
   <section class="card db-what" aria-labelledby="db-what-h"><h2 class="h4" id="db-what-h">What it is</h2>

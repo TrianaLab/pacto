@@ -103,12 +103,12 @@
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />
     {:else if f.a === 'new:env'}<EnvCreate {map} draft={d} {onedit} />
-    {:else if gseg}{#if gseg.r}<GateDialog place="card" X={X!} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {gseg.b}</h3>{/if}
+    {:else if gseg}{#if gseg.r}<GateDialog place="card" X={X!} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No step into {gseg.b} on the platform map</h3><p class="more">Pacto reads no ladder that moves a version into {gseg.b}. <a href={mFHref('')}>Back to the map</a></p>{/if}
     {:else if gb}<GateDialog place="card" draft={d} {onedit} X={X!} g={{ type: gb.type, label: gb.label, rule: gb.rule, state: '', stages: 0 }} /><AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
     {:else if f.env === 'temporary'}<EnvPanel id="temporary" card {map} draft={d} {onedit} first="definition" />
     {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />
     {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />
-    {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
+    {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No environment or ladder called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
   <h2 class="visually-hidden">Environments and ladders</h2>
   <p class="more bk-leg">'+' inserts an environment there. ◆ N is the number of gates on that step. Open a ladder to reorder its steps.</p>
   <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} legendMeta={(l) => plural(l.services, 'service')} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />

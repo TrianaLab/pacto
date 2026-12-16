@@ -5,14 +5,14 @@
   // section always shows: a service with none says so and offers Add. It has no Restore of its own: the box's page holds it.
   import { untrack } from 'svelte';
   import { storesOf, boxHref, type Store } from '../../data/api/databox.ts';
-  import { withQ } from '../../kit/kit.ts';
+  import { addDataHref } from '../../kit/kit.ts';
 
   // add: may the person change the service (Add opens its builder)
   let { svc, add = false }: { svc: string; add?: boolean } = $props();
   // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
   let rows = $state<Store[] | 'unread' | null>(null);
   $effect(() => { const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) rows = r ?? 'unread'; })); });
-  const addHref = $derived(withQ(`#/services/${encodeURIComponent(svc)}`, { edit: '1', find: 'database' }));
+  const addHref = $derived(addDataHref(svc));
 </script>
 
 <section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more">{Array.isArray(rows) ? rows.length : ''}</span>{#if add}{' '}<a class="btn sm" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add data</a>{/if}</h2>
