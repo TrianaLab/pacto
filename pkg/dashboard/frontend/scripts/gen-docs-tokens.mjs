@@ -8,13 +8,26 @@
 //
 // It copies every custom property and color-scheme, nothing else; maps the dashboard theme selectors onto Material's
 // colour schemes; writes rem lengths as px at the dashboard's 15px root (Material's root is 20px) and points the
-// @font-face urls at ../assets/fonts/. --check also holds the docs logos and favicon to the accent of their theme.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// @font-face urls at ../assets/fonts/. The `:root` block lands on every colour scheme as well: Material sets the scheme
+// on <body>, and a token like --iso-ground that reads var(--iso-grid) must resolve there, not once on <html> with the
+// light value. Any other file in docs/assets/fonts/ is stale and goes (the Source Serif files did).
+//
+// The shared component regions of kit.css (`/* shared:begin <name> */` to `/* shared:end */`, section 6.4) are copied
+// after the tokens, with .md-button and .md-button--primary added to the button selectors, so the docs render the
+// dashboard's own rule.
+//
+// --check also holds the docs logos and favicon to the accent of their theme, and docs/stylesheets/extra.css to the
+// mapping role: it may assign --md-* and --pacto-* properties only, each to a var() (or a color-mix of them), and never
+// a shared token name, so a docs page cannot override a shared value locally.
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import postcss from 'postcss';
 
 const front = new URL('..', import.meta.url);
 const repo = new URL('../../../', front);
 const SRC = new URL('src/app/styles/tokens.css', front);
+const KIT = new URL('src/app/styles/kit.css', front);
+const EXTRA = new URL('docs/stylesheets/extra.css', repo);
+const FONT_DIR = new URL('docs/assets/fonts/', repo);
 const OUT = new URL('docs/stylesheets/tokens.css', repo);
 const FONTS = ['ibm-plex-mono-400.woff2', 'ibm-plex-mono-500.woff2', 'ibm-plex-mono-600.woff2', 'ibm-plex-sans-var.woff2'];
 const COPIES = [
@@ -23,7 +36,7 @@ const COPIES = [
 ];
 const LOGOS = { 'docs/assets/images/logo.svg': ':root, [data-theme="light"]', 'docs/favicon.svg': ':root, [data-theme="light"]', 'docs/assets/images/logo-dark.svg': '[data-theme="dark"]' };
 const ROOT_PX = 15;
-const SELECTOR = { ':root': ':root', ':root, [data-theme="light"]': ':root, [data-md-color-scheme="default"]', '[data-theme="dark"]': '[data-md-color-scheme="slate"]' };
+const SELECTOR = { ':root': ':root, [data-md-color-scheme]', ':root, [data-theme="light"]': ':root, [data-md-color-scheme="default"]', '[data-theme="dark"]': '[data-md-color-scheme="slate"]' };
 
 const px = (v) => v.replace(/(-?\d*\.?\d+)rem\b/g, (_, n) => `${+(n * ROOT_PX).toFixed(2)}px`);
 
@@ -51,8 +64,44 @@ function generate(css) {
       rule(n.selector, n.nodes.filter((d) => d.type === 'decl'));
     }
   });
-  return out.join('\n') + '\n';
+  return out.join('\n') + '\n' + sharedRegions();
 }
+
+/** kit.css's shared component rules, verbatim, with the Material button added beside the dashboard one. */
+function sharedRegions() {
+  if (!existsSync(KIT)) return '';
+  const out = [];
+  for (const [, name, body] of readFileSync(KIT, 'utf8').matchAll(/\/\* shared:begin (\S+) \*\/([\s\S]*?)\/\* shared:end \*\//g)) {
+    const root = postcss.parse(body);
+    if (name === 'button') {
+      root.walkRules((r) => {
+        r.selectors = r.selectors.flatMap((s) => /\.btn\b/.test(s)
+          ? [s, `.md-typeset ${s.replace(/\.btn\.primary\b/g, '.md-button--primary').replace(/\.btn\b/g, '.md-button')}`]
+          : [s]);
+      });
+    }
+    out.push(`/* shared: ${name} (src/app/styles/kit.css) */`, root.toString().trim());
+  }
+  return out.length ? out.join('\n') + '\n' : '';
+}
+
+const SHARED = /^--(c|k|s|iso|font|text|lh|track|radius|shadow|sp|dur|ease|motion|chart)-/;
+/** extra.css maps tokens onto Material: --md-* and --pacto-* only, each a var() or a color-mix of var()s. */
+function extraProblems() {
+  if (!existsSync(EXTRA)) return [];
+  const problems = [];
+  postcss.parse(readFileSync(EXTRA, 'utf8')).walkDecls(/^--/, (d) => {
+    const at = `docs/stylesheets/extra.css:${d.source.start.line} ${d.prop}`;
+    if (SHARED.test(d.prop)) problems.push(`${at} overrides a shared token; change it in src/app/styles/tokens.css`);
+    else if (!/^--(md|pacto)-/.test(d.prop)) problems.push(`${at}: extra.css assigns --md-* and --pacto-* properties only`);
+    else if (!/^(var|color-mix)\(/.test(d.value.trim()) || /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i.test(d.value)) {
+      problems.push(`${at} is ${d.value}; it must be a var() of a token`);
+    }
+  });
+  return problems;
+}
+
+const stale = () => readdirSync(FONT_DIR).filter((f) => !COPIES.some(([, to]) => to.href === new URL(f, FONT_DIR).href));
 
 /** A theme's accent and the ink on it: the only colours that theme's logo may use. */
 function logoColours(css, selector) {
@@ -90,6 +139,8 @@ if (process.argv.includes('--check')) {
       if (!allowed.has(c.toLowerCase())) problems.push(`${f} uses ${c}; the logo takes the --c-accent of ${theme} (${[...allowed].join(' or ')})`);
     }
   }
+  for (const f of stale()) problems.push(`docs/assets/fonts/${f} is not a dashboard font; the generator deletes it`);
+  problems.push(...extraProblems());
   if (problems.length) {
     console.error(problems.join('\n') + '\nrun `node scripts/gen-docs-tokens.mjs` in pkg/dashboard/frontend');
     process.exit(1);
@@ -98,5 +149,6 @@ if (process.argv.includes('--check')) {
 } else {
   writeFileSync(OUT, want);
   for (const [from, to] of COPIES) writeFileSync(to, readFileSync(from));
+  for (const f of stale()) unlinkSync(new URL(f, FONT_DIR));
   console.log('docs tokens: written');
 }

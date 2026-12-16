@@ -222,3 +222,35 @@ test('diagrams render after instant navigation, not only after a full load', asy
   await expectEveryDiagramRendered(page, request, INSTANT_TARGET);
   expect(errors).toEqual([]);
 });
+
+// Material lays the diagrams out when it mounts them, which can happen before IBM
+// Plex Mono arrives; the fallback stack is monospaced with the same advance, so the
+// boxes should still hold their labels. Both schemes, because each carries its own
+// tokens and a scheme switch re-renders every diagram.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`no node label overflows its shape (${colorScheme})`, async ({ page, request }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(CORE.path);
+    await expect(page.locator('[data-md-color-scheme]').first()).toHaveAttribute(
+      'data-md-color-scheme',
+      colorScheme === 'light' ? 'default' : 'slate',
+    );
+    await expectEveryDiagramRendered(page, request, CORE);
+    await page.evaluate(() => document.fonts.ready);
+
+    const overflows = await page.locator('div.mermaid').evaluateAll(hosts =>
+      hosts.flatMap((host, diagram) =>
+        [...(host.shadowRoot ?? host).querySelectorAll('g.node')].flatMap(node => {
+          const shape = node.querySelector(':scope > :is(rect, polygon, circle, ellipse, path)');
+          const label = node.querySelector('.nodeLabel, text');
+          if (!shape || !label || !label.textContent?.trim()) return [];
+          const s = shape.getBoundingClientRect();
+          const l = label.getBoundingClientRect();
+          const out = l.left < s.left - 1 || l.right > s.right + 1 || l.top < s.top - 1 || l.bottom > s.bottom + 1;
+          return out ? [`diagram ${diagram}: "${label.textContent.trim()}" (${Math.round(l.width)}px) in a ${Math.round(s.width)}px shape`] : [];
+        }),
+      ),
+    );
+    expect(overflows).toEqual([]);
+  });
+}
