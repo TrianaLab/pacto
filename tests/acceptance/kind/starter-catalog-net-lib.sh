@@ -599,7 +599,10 @@ net_check_model() {
   unauthenticated="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
     curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
     -d '{"messages": []}' "$endpoint/chat/completions" 2>&1 || true)"
-  [ "$unauthenticated" = 401 ] || sc_fail "a call with no workload token answered '$unauthenticated', want 401"
+  # kubectl run -i can lose the attach race to a short-lived pod and print a
+  # "couldn't attach ... falling back to streaming logs" warning before the
+  # pod's output; the status is the last line either way.
+  [ "$(tail -n1 <<<"$unauthenticated")" = 401 ] || sc_fail "a call with no workload token answered '$unauthenticated', want 401"
   pass "model in $env: $endpoint serves $model to a workload token (the inference stub answers) and refuses a call without one (401)"
 }
 

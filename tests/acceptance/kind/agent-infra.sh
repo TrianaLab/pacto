@@ -438,7 +438,12 @@ approved() {
   asked="$(field "$APP_NS" "$1" question)"
   person_approve "$1"
   # shellcheck disable=SC2329  # eventually runs it
-  settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
+  # Held then an empty question is the operation leaving Held between the
+  # two reads (the approval landing), not a new question.
+  settled_or_asked() {
+    local q
+    concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && q="$(field "$APP_NS" "$1" question)" && [ -n "$q" ] && [ "$q" != "$asked" ]; }
+  }
   # An applied promote verifies once the resources its revision asks for
   # read Ready: PERSON_B approves the Stage's provision held meanwhile, or
   # decides PROVISIONS_DECISION (reject) when set.

@@ -268,19 +268,15 @@ func TestMemberBoundsInFlight(t *testing.T) {
 }
 
 func TestMemberAnswerAfterDropClosesQuietly(t *testing.T) {
-	answered := make(chan struct{})
 	srv, roots, out := reviewHub(t, []Review{{ID: 1, Group: "apps", Resource: "deployments"}}, 0)
-	m := newTestMember(srv.URL, roots, func(ctx context.Context, _ Review) Answer {
-		<-ctx.Done()
-		defer close(answered)
-		return Answer{}
-	})
-	done := make(chan struct{})
+	// The answer outlives the session, which closed the socket on return, so
+	// its send fails and the goroutine closes the socket again, quietly.
+	done, exited := make(chan struct{}), make(chan struct{})
+	m := newTestMember(srv.URL, roots, func(context.Context, Review) Answer { <-done; return Answer{} })
+	m.answered = func() { close(exited) }
 	go func() { defer close(done); _, _ = m.session(context.Background(), hubURL(t, srv.URL)) }()
 	<-out
-	<-done
-	<-answered
-	time.Sleep(50 * time.Millisecond) // the late answer's failed send closes the socket
+	<-exited
 }
 
 func TestPingIntervalIs30s(t *testing.T) {
