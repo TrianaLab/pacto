@@ -29,11 +29,12 @@
   import { soft, cached, ask } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview } from '../../data/previews.ts';
   import { loadIso, type ServiceModel } from '../../data/api/entity.ts';
-  import { boxesOf, portsOf, boxHref } from '../../data/api/databox.ts';
+  import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
+  import PublicAddress from './PublicAddress.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { requiredChecks, referenceChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, hintOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, scopeState, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import type { Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -170,26 +171,55 @@
   function changes(): BlockChangeBody[] | Refusal {
     if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     const b = blockedOf(c, offs); if (b) return b;
-    const { now } = changesOf(c, offs, refs);
+    const { now } = changesOf(c, offs, refs, where);
     const m = mapDirty && map && G && md ? (mapChanges(map, G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
     return [...m, ...now];
   }
   // one Review and publish: what plans now, then, right after it publishes and in the same change set, the edges of the
   // services it created (their claims, routes and attachments), planned against the revisions it published
-  const flow = createBlockFlow(changes, { named: true, set: true, then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }).later });
+  const flow = createBlockFlow(changes, { named: true, set: true, then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries((done.steps ?? []).filter((x) => x.status === 'published' && x.name && x.ref).map((x) => [x.name!, x.ref!])) }, where).later });
   $effect(() => { if (!reading.length && flow.refused?.code === 'Reading') untrack(() => void flow.preview()); });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
   // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)
-  let gwFacts = $state<Record<string, { owner: string; envs: string[] }>>({});
+  let gwFacts = $state<Record<string, GwFacts>>({});
   const routeGws = $derived([...c.edges.flatMap((e) => (e.kind === 'route' && !e.pub ? [node(c, e.to)?.name ?? ''] : [])), ...routeOffs().map((n) => String(n.values?.gateway ?? ''))].filter(Boolean));
-  $effect(() => { for (const g of routeGws) if (!gwFacts[g]) untrack(() => void loadIso(g).then((m) => { gwFacts[g] = { owner: m?.team ?? '', envs: m?.stages ?? [] }; })); });
+  $effect(() => { for (const g of routeGws) if (!gwFacts[g]) untrack(() => void whereOf(g)); });
+  // where the other end of a connection runs, read once a name and checked the moment it is connected, whatever the path
+  // (a drag, a click in the list, a route's gateway picked in its settings): one that runs in none of the service's
+  // environments warns at once with the fix (rule c, cold test 5); the review's blocking finding stays
+  const whereAsked = new Set<string>();
+  function whereOf(name: string) {
+    if (whereAsked.has(name)) return; whereAsked.add(name);
+    const self = scope;
+    void gatewayFacts(name).catch(() => null).then((f) => {
+      if (f) gwFacts[name] = f;
+      const w = f && self === scope ? connectWarn({ name, ...f }, { name: self, envs: runsIn }) : '';
+      if (w && !msg.includes(w)) say(`${msg} ${w}`.trim());
+    });
+  }
+  // the environments the service's contract declares: a public address set apart for one is written to its values file
+  let declared = $state<string[]>([]);
+  $effect(() => { const s = scope; declared = []; if (s) untrack(() => void declaredOf(s).then((d) => { if (s === scope) declared = d ?? []; })); });
+  const where = $derived<Where>({ envs: runsIn, declared, gws: gwFacts });
   // C8: where a route block this publishes answers, and through which shared gateway and whose (cold test 3)
   // a block that names a shared gateway draws that gateway as a neighbour, its line ending there (cold test 3, C8)
   $effect(() => { for (const n of c.nodes) { const g = n.kind === 'offering' ? String(n.values?.gateway ?? '') : ''; if (g && !c.nodes.some((x) => x.kind === 'service' && x.name === g)) untrack(() => c.nodes.push({ id: `stage:${g}`, kind: 'service', name: g, start: { k: 'existing' }, pub: true, gateway: true })); } });
   function routeOffs() { return c.nodes.filter((n) => n.kind === 'offering' && (!n.pub || n.changed) && offs.find((o) => o.n === n.offering)?.fam === 'route'); }
-  const routeNotes = $derived(routeOffs().map((n) => { const g = String(n.values?.gateway ?? ''); return routeWords(n.name, n.values ?? {}, gwFacts[g], { name: scope, envs: runsIn }, hostOf(n)); }));
-  const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? ''; return t.startsWith('Route ') && gwFacts[g] ? `${t}. ${gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })}` : t; };
+  // each route's public address in each environment (r5 B4); Who publishes says the gateway's sign-off, so these do not
+  const routeNotes = $derived([...routeOffs().map((n) => { const g = String(n.values?.gateway ?? ''); return routeWords(n.name, n.values ?? {}, gwFacts[g], { name: scope, envs: runsIn }, g ? addrOf(n, g) : hostOf(n), false); }),
+    ...c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', hs = addrOf(e, g); return hs.some((x) => x.host) ? routeWords(`${scope}'s ${e.port} interface`, { gateway: g }, undefined, undefined, hs) : ''; }).filter(Boolean)]);
+  const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? '', n = gwFacts[g] ? gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }, false) : ''; return t.startsWith('Route ') && n ? `${t}. ${n}` : t; };
+  // the public address of a block or route connection in each environment: the one set on it, else from the gateway
+  function addrOf(x: CNode | CEdge, g: string) { const typed = 'values' in x ? x.values?.host ?? '' : ''; return addressesOf(scope, gwFacts[g], runsIn, { ...Object.fromEntries(runsIn.map((e) => [e, typed])), ...x.hosts }); }
+  // a person sets one environment's address; a block keeps its first environment's in its own host field, which the form
+  // no longer shows (one place to set it)
+  function setAddr(x: CNode | CEdge, g: string, env: string, host: string) {
+    edit(() => { x.hosts = { ...Object.fromEntries(addrOf(x, g).map((a) => [a.env, a.host])), [env]: host }; if (x.kind === 'offering') { x.values = { ...(x.values ?? {}), host: x.hosts[runsIn[0]] ?? '' }; if (x.pub) x.changed = true; } });
+  }
+  // a new block that names a gateway gets its public addresses as soon as Pacto reads the gateway's base domains, so its
+  // host is never left empty nor guessed with no domain
+  $effect(() => { for (const n of routeOffs()) { const g = String(n.values?.gateway ?? ''), hs = g && !n.hosts && !n.values?.host && gwFacts[g]?.domains ? addrOf(n, g) : []; if (hs.some((h) => h.host)) untrack(() => { n.hosts = Object.fromEntries(hs.map((h) => [h.env, h.host])); n.values = { ...(n.values ?? {}), host: hs[0].host }; saveCanvas($state.snapshot(c) as Canvas); }); } });
   const items = $derived<ChangeItem[]>([...(mapDirty && map && md ? edDiff(map, md) : []).map((text) => ({ text })), ...changeItemsOf(c, runsIn, pubVals).map((x) => ({ ...x, text: routeNote(x.text) }))]);
   // the version the publish makes, said once in a line of its own (cold test 2 C2)
   const nextV = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); return p ? versionOf(p.plan!.declarations!) : ''; });
@@ -201,7 +231,7 @@
   // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
   // the review's findings, the blocking ones first (ChangeFlow sorts): a route that would answer nowhere, then what the
   // service does not use until its new version is delivered
-  const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => { const x = gwFacts[g] ? routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }) : null; return x ? [x] : []; }));
+  const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g] ? [routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }), domainCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })].filter((x) => !!x) : [])));
   // the range the service accepts for each block it calls, by name and by offering: a version outside it is a finding (r5 C19)
   const accepts = $derived(Object.fromEntries((model?.deps ?? []).flatMap((d) => (d.compatibility ? [[d.name, d.compatibility], ...(d.offering ? [[d.offering, d.compatibility]] : [])] : []))) as Record<string, string>);
   // and what only happens after publishing is the next step, never a finding (r5 C2)
@@ -215,10 +245,10 @@
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service
   const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); return items.length === 1 && cl.length === 1 ? `${node(c, cl[0].to)?.offering} for ${scope}` : ''; });
-  const left = $derived(changesOf(c, offs, refs).now.length);
+  const left = $derived(changesOf(c, offs, refs, where).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
-  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs)); });
+  $effect(() => { let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs)); });
   // after a publish: what it published is drawn live; the services it created get their edges in the next round
   let doneSet = '';
   $effect(() => {
@@ -409,8 +439,8 @@
     flashAt(r.kind === 'attach' ? r.from : r.to, `Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}`);
     if (r.kind === 'attach' && r.to === 'env') availOnEnv(node(c, r.from)?.offering ?? '');
     // where both sides run, checked now and not only at review (cold test 4, B2)
-    const t = node(c, r.to), self = scope;
-    if ((r.kind === 'route' || r.kind === 'dep') && t?.kind === 'service' && runsIn.length) void loadIso(t.name).then((m) => { const envs = m?.stages ?? []; if (r.kind === 'route') gwFacts[t.name] = { owner: m?.team ?? '', envs }; const w = scope === self ? connectWarn({ name: t.name, envs }, { name: self, envs: runsIn }) : ''; if (w && !msg.includes(w)) say(`${msg} ${w}`); });
+    const t = [node(c, r.to), node(c, r.from)].find((x) => x?.kind === 'service' && x.name !== scope);
+    if (t) { whereAsked.delete(t.name); whereOf(t.name); }
   }
   // C11 (cold test 3): a new connection is said next to the block it reaches, on the drawing, for a few seconds (the
   // status line under the drawing keeps the longer words)
@@ -759,7 +789,7 @@
     const d = c.nodes[at];
     if (d) { edit(() => { n.values = { ...(n.values ?? {}), [k]: d.name }; }); say(`Placed ${d.name}: ${n.name} uses it as ${labelOf(k).toLowerCase()}. Its settings are on the right.`); }
   }
-  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); for (const [k, v] of Object.entries(n ? recOf(n) : {})) { const ks = k.split('.'); let m: JsonSchema | undefined = sc; for (const x of ks.slice(0, -1)) m = m?.properties?.[x]; const f = m?.properties?.[ks.at(-1)!]; if (f) m!.properties![ks.at(-1)!] = { ...f, 'x-pacto-recommended': v }; } const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; sc = withDependencies(sc, o.tune, depNames) as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
+  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); for (const [k, v] of Object.entries(n ? recOf(n) : {})) { const ks = k.split('.'); let m: JsonSchema | undefined = sc; for (const x of ks.slice(0, -1)) m = m?.properties?.[x]; const f = m?.properties?.[ks.at(-1)!]; if (f) m!.properties![ks.at(-1)!] = { ...f, 'x-pacto-recommended': v }; } const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; if (n?.values?.gateway && sc.properties?.host) { const { host: _h, ...rest } = sc.properties; void _h; sc = { ...sc, properties: rest, required: (sc.required ?? []).filter((k) => k !== 'host') }; } sc = withDependencies(sc, o.tune, depNames) as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
   // the form checks its values as they are typed (POST /api/block/check), so the review never says OK over an error
   // M17 (cold test 3): an offering whose catalog entry has no parameters says so instead of an empty Values box
   const NO_SETTINGS = 'This block has no settings: the platform creates it as its catalog entry describes.';
@@ -850,6 +880,7 @@
       {:else if can && selEdge.pub}{@const edgeOwner = (selEdge.kind === 'attach' ? node(c, ownerOf(c, selEdge.from) ?? '') : ea)?.name ?? ''}<p class="more">{runWords({ pub: true, running: !!stages[edgeOwner], undelivered: undeliveredOf(edgeOwner) })}. Detach it and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Detach</button>
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
+      {#if selEdge.kind === 'route' && eb && !selEdge.pub}<PublicAddress lines={addrOf(selEdge, eb.name)} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} />{/if}
       {#if selEdge.kind === 'claim' && eb}<ConnectionEnv {c} edge={selEdge} offering={eb.offering ?? ''} fam={offs.find((o) => o.n === eb.offering)?.fam ?? ''} {env} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === selEdge.id); if (!x) return; x.env = m; const t = x.pub ? node(c, x.to) : undefined; if (t) t.changed = true; })} />{/if}
     {:else if selN}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
@@ -882,7 +913,7 @@
             {#if c.edges.some((e) => e.kind === 'dep' && e.from === selN.id && !e.pub)}<p class="callout info">{selN.name} restarts on publish: each service it calls lets it in by a new pod label.</p>{/if}
           {:else if selOff}
             {#if attachable(selN.offering, P)}{@const on = c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)}<p class="more" data-cb-attaches>{on ? `It goes on ${on.to === 'env' ? env : node(c, on.to)?.name}: the platform sets it up there, not as something ${scope} calls.` : `Drag it onto what it goes on: ${attachesTo(selN.offering, P)}.`}</p>{/if}
-            {#if selOff.fam === 'route' && selN.values?.gateway}<p class="more" data-cb-viagw>{selN.values.gateway} is a shared gateway: it serves this route's certificate, DNS name and login, so those stay empty here.</p>
+            {#if selOff.fam === 'route' && selN.values?.gateway}{@const g = selN.values.gateway}<p class="more" data-cb-viagw>{g} is a shared gateway: it serves this route's certificate, DNS name and login, so those stay empty here.</p><PublicAddress lines={addrOf(selN, g)} gw={g} facts={gwFacts[g]} disabled={!can} onset={(e, h) => setAddr(selN, g, e, h)} />
             {:else if selOff.fam === 'route'}<p class="more" data-cb-owngw>This route uses its own gateway.{#if gws.length} To send it through a shared one, pick it under Gateway: {gws.join(' or ')}.{/if}</p>{/if}
             {#if !ownerOf(c, selN.id)}<p class="callout warn">No service claims {selN.name} yet: drag from a service onto it{attachable(selN.offering, P) ? ', or drag it onto what it attaches to' : ''}.</p>{/if}
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>

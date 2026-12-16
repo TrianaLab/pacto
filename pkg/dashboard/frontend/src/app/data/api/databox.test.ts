@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeStatus, dataOfferings } from './databox.ts';
+import { storeStatus, dataOfferings, domainsFrom } from './databox.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
 // the running version does not have yet is published and not delivered, never "no run yet".
@@ -22,5 +22,20 @@ describe('dataOfferings', () => {
   it('names the offerings the Data section lists: each store and the backup attached to it', () => {
     const s = (offering: string, backup: { name: string; offering: string } | null) => ({ name: offering, offering, status: '', tone: 'wait', backed: false, backup }) as never;
     expect([...dataOfferings([s('postgresql', { name: 'nightly', offering: 'backup' }), s('cache', null)])]).toEqual(['postgresql', 'backup', 'cache']);
+  });
+});
+
+// r5 B4: a gateway's base domain in each environment, from a wildcard host it serves, set once or per environment
+describe('domainsFrom', () => {
+  const gw: { name: string; values: Record<string, string> }[] = [{ name: 'gateway', values: { class: 'public', 'listeners[0].hostname': '*.apps.example.io' } }, { name: 'gateway-tls', values: { host: 'apps.example.io' } }];
+  it('reads the base domain set once for every environment', () => {
+    expect(domainsFrom(gw, [], ['test', 'prod'])).toEqual({ test: 'apps.example.io', prod: 'apps.example.io' });
+  });
+  it("reads each environment's own where they disagree, and none where an environment serves no wildcard host", () => {
+    const d = [{ configuration: 'gateway', path: 'listeners', values: { prod: [{ hostname: '*.apps.example.io' }], test: [{ hostname: '*.test.apps.example.io' }], dev: [{ hostname: 'dev.example.io' }] } }];
+    expect(domainsFrom(gw, d, ['test', 'prod', 'dev'])).toEqual({ test: 'test.apps.example.io', prod: 'apps.example.io', dev: '' });
+  });
+  it('has no base domain for a gateway that serves no wildcard host', () => {
+    expect(domainsFrom([{ name: 'gateway', values: { 'listeners[0].hostname': 'bookings.apps.example.io' } }], [], ['test'])).toEqual({ test: '' });
   });
 });

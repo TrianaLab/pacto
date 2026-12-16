@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, domainCheck, routeStatus, domainWords, templateName, paletteMatch, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -111,7 +111,20 @@ describe('the canvas model (#452 Lane M)', () => {
     const g2 = svc(c2, 'edge-gw', { gateway: true }), a2 = svc(c2, 'api', { ports: [{ name: 'rpc', port: 9090, protocol: 'grpc' }] });
     edge(connect(c2, a2.id, g2.id, PAIRS, 'rpc'));
     const ed = changesOf(c2, OFFS, {}).now[0].edit as Record<string, { name: string; values: Record<string, unknown> }[]>;
-    expect(ed.add_configuration_refs[0]).toMatchObject({ name: 'grpc-route-edge-gw-rpc', values: { gateway: 'edge-gw', interface: 'rpc', visibility: 'public', host: 'api.edge-gw' } });
+    expect(ed.add_configuration_refs[0]).toMatchObject({ name: 'grpc-route-edge-gw-rpc', values: { gateway: 'edge-gw', interface: 'rpc', visibility: 'public' } });
+    // r5 B4: never a host with no domain; the public address is the service under the gateway's base domain
+    expect(ed.add_configuration_refs[0].values.host, 'no base domain read: no host guessed').toBeUndefined();
+    c2.scope = 'api';
+    const at = (where: Parameters<typeof changesOf>[3]) => changesOf(c2, OFFS, {}, where).now[0].edit as Record<string, Record<string, unknown>[]>;
+    const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' } } };
+    const ed2 = at({ envs: ['test', 'prod'], declared: ['test'], gws: doms });
+    expect((ed2.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
+    expect(ed2.set_environment_values, 'prod has its own address').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.apps.example.io' } }]);
+    expect(ed2.add_environments, 'an environment the contract lacks is declared with its values file').toEqual([{ name: 'prod', file: 'environments/prod.yaml' }]);
+    const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' } } } });
+    expect([same.set_environment_values, same.add_environments], 'one address everywhere: set once').toEqual([undefined, undefined]);
+    c2.edges[0].hosts = { prod: 'rpc.example.io' };
+    expect(at({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).set_environment_values, 'an address edited for one environment').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'rpc.example.io' } }]);
     expect(changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now).toEqual([]);
     expect(sentencesOf(c2)).toEqual(['api is reached through edge-gw on its rpc interface']);
   }, 10_000);
@@ -526,8 +539,24 @@ describe('the canvas model (#452 Lane M)', () => {
       .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: routes are owned by the service that calls the gateway.');
     expect(routeApartCheck('r', { name: 'edge', owner: 'team-b', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'RouteServesNoEnvironment', block: true, fix: 'Ask team-b to run edge in test and prod, or pick a gateway that runs there.', href: '#/services/edge' });
     expect(routeApartCheck('r', { name: 'edge', owner: '', envs: ['prod'] }, { name: 'pay', envs: ['test', 'prod'] }), 'a shared environment').toBeNull();
-    expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment.');
+    expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'], owner: 'team-bookings' }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run edge in test and prod.');
     expect(connectWarn({ name: 'edge', envs: [] }, { name: 'pay', envs: ['test'] }), 'unread: no warning').toBe('');
+    // r5 B4: each environment's public address, from the gateway's base domain there; a gateway with none blocks
+    const gw = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'test', 'prod'], domains: { dev: 'dev.example.io', test: '', prod: 'apps.example.io' } };
+    expect(addressesOf('pay', gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.apps.example.io' }]);
+    expect(addressesOf('pay', gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
+    expect(domainCheck('The route to pay', gw, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'GatewayHasNoBaseDomain', block: true, text: 'edge has no base domain in test: ask team bookings to set one.', href: '#/services/edge' });
+    expect(domainCheck('r', { ...gw, domains: undefined }, { name: 'pay', envs: ['test'] }), 'unread: no finding').toBeNull();
+    expect(domainCheck('r', gw, { name: 'pay', envs: ['prod'] }), 'a domain where it serves').toBeNull();
+    // r4 C11: the service page says which environments a published route serves and its public address
+    const eg = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'staging'], domains: { dev: 'dev.example.io', staging: '' } };
+    expect(routeStatus('web', eg, ['test', 'prod'], 'pay.example.io')).toEqual({ tone: 'err', word: 'Serves nothing', what: 'routes web through it, which runs only in dev and staging: it serves none of test and prod' });
+    expect(routeStatus('web', { ...eg, envs: ['dev', 'test'] }, ['test', 'prod'], 'pay.example.io')).toEqual({ tone: 'warn', word: 'Serves test only', what: 'routes web through it at https://pay.example.io/: serves test, not prod, where edge does not run' });
+    expect(routeStatus('web', { ...eg, envs: ['test', 'prod'] }, ['test', 'prod'], 'pay.example.io')).toMatchObject({ tone: 'ok', word: 'Route', what: 'routes web through it at https://pay.example.io/: serves test and prod' });
+    expect(routeStatus('web', undefined, ['test'], '').tone, 'unread').toBe('unknown');
+    expect(domainWords({ test: 'apps.example.io', prod: 'apps.example.io' })).toBe('base domain apps.example.io');
+    expect(domainWords({ test: 'test.example.io', prod: 'apps.example.io', dev: '' })).toBe('base domain test.example.io in test and apps.example.io in prod, none in dev');
+    expect(domainWords({ test: '' })).toBe('no base domain');
     expect(routeWords('web', { gateway: 'edge-gateway' }), 'facts not read yet').toBe('web answers at the host you set on it through edge-gateway.');
     expect(routeWords('web', {}, undefined, undefined, 'web.example.io'), 'its own gateway, the host guessed').toBe('web answers at https://web.example.io/.');
   });
