@@ -652,7 +652,10 @@ func draftRows(whyOutput, whyKey string) []surfaceRow {
 	const whyAll = "the CLI lists every pending draft at once, each whole with -o json; MCP and the dashboard page the summaries"
 	const whyPerson = "person only: a person publishes a draft with their own signature; MCP callers are agents, so nothing over MCP publishes one"
 	const whyWithdraw = "over MCP only the draft's author withdraws it; on the CLI and the dashboard a person withdraws any draft in their view"
-	return []surfaceRow{
+	const create = "POST /api/block/drafts"
+	const whyCreate = "covered by pacto_block_plan: an agent's plan over /mcp stores the same pending draft, actor class agent; the dashboard stores a person's draft on any service, " +
+		"such as Ask for access, with the body POST /api/block/plan takes; the CLI writes no draft for another owner"
+	rows := []surfaceRow{
 		{"block drafts", "pacto_block_drafts", list, ""},
 		{"block drafts --registry", "", "", whyWhere},
 		{"block drafts --output", "", "", whyOutput},
@@ -664,7 +667,10 @@ func draftRows(whyOutput, whyKey string) []surfaceRow {
 		{"", "", pub + " body.serviceKey", whyKey},
 		{"", "", "POST /api/block/drafts/plan body.id", "person only: the dashboard plans a pending draft again for the person, with the ticket of their signing login, " +
 			"before the publish; pacto block publish --pending plans it again inside the publish, and nothing over MCP publishes one"},
+		{"", "pacto_block_plan", create, whyCreate},
 	}
+	return append(rows, body("", "", create, whyCreate, "kind", "name", "action", "block", "start", "values", "environments", "edit", "registry", "version", "owner",
+		"accept", "accept-vulnerability", "overlay", "origin", "language", "variables", "service-key")...)
 }
 
 // whyProfile is why --profile has no MCP or HTTP twin.
