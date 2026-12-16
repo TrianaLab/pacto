@@ -409,7 +409,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(t).toContain('covered by an exception, expires 2026-12-20');
     // P10: one Open in Audit log on the page, the section's, which keeps every event about the services (exceptions too)
     const links = [...page.querySelectorAll('a')].filter((a) => a.textContent === 'Open in Audit log');
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['#/audit?obj=pay%2Cweb']);
+    // the drill of the one pattern: the log on the section's filter, carrying the way back
+    expect(links.map((a) => new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('obj'))).toEqual(['pay,web']);
     expect(page.querySelector('[id=v-act]')!.parentElement!.textContent).not.toContain('Open in Audit log');
     // P6: the revision drawer shows the exception and opens its drawer on that exception
     const fit = draw('#/vulnerabilities/CVE-1?focus=svc:pay', { adv, gates: null, aud });

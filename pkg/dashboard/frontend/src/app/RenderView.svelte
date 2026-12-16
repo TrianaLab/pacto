@@ -11,6 +11,8 @@
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
+  // the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened
+  import DrillBack from './kit/DrillBack.svelte';
   import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();
@@ -98,6 +100,7 @@
     <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
   {:else if view}
     {@const View = view}
+    <DrillBack query={res.route.query} />
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

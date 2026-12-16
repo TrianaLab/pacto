@@ -142,7 +142,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .fork { display: inline-flex; flex-direction: column; gap: var(--sp-2); padding-left: 14px; border-left: 2px solid var(--c-text-3); }
 @media (max-width: 640px) { .flow { flex-direction: column; align-items: stretch; } .flow .arrow { flex: 0 0 22px; inline-size: 2px; block-size: 22px; margin: 2px auto; } .flow .arrow::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top: 7px solid var(--c-text-3); border-bottom: 0; } .flow .arrow.dash { border-top: 0; border-left: 2px dashed var(--c-text-3); inline-size: 0; } .stn { max-inline-size: none; } .fork { padding-left: 10px; } }
 .svgfig { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
-.lc-w { inline-size: 100%; } .svgfig.lc { display: block; max-inline-size: 100%; } /* a line chart draws at its cell's width (LineChart): its text never scales */
+.lc-w { inline-size: 100%; } .svgfig.lc { display: block; max-inline-size: 100%; } .svgfig.lc .lc-a { fill-opacity: .12; } /* a line chart draws at its cell's width (LineChart): its text never scales */
 .svgfig text { font-family: var(--font-sans); fill: var(--c-text-2); }
 .svgfig a:focus-visible circle, .svgfig a:hover circle { stroke: var(--c-accent); stroke-width: 3; }
 .legend2 { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); font-size: var(--text-xs); color: var(--c-text-2); margin-top: var(--sp-2); }
@@ -476,7 +476,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 #mock-bar .vsw { display: none; } #mock-bar:hover .vsw, #mock-bar:focus-within .vsw { display: inline-flex; gap: 4px; }
 .myslice { list-style: none; margin: 0; padding: 0; } .sth { font-weight: var(--weight-semibold); }
 /* My work d: the map, calm */
-body.me-mode #tiles, body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode #tiles:not(#\#):not(#\#):not(#\#), body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
+body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
 body.me-mode .mapwrap { grid-template-columns: minmax(0, 1fr); }
 body.me-mode .graph { block-size: clamp(420px, calc(100dvh - 230px), 1200px); border-color: var(--c-border); }
 body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
@@ -506,21 +506,24 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .ownergrid { grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr); } @media (max-width: 1100px) { .ownergrid { grid-template-columns: minmax(0, 1fr); } }
 #dlg-root .dlg.apdrawer { inline-size: min(640px, 100vw); }
 /* ── My work queue (variant d) ── */
-.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-block-size: clamp(420px, calc(100dvh - 230px), 1200px); overflow: auto; padding: var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
+.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-block-size: clamp(420px, calc(100dvh - 230px), 1200px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A) */
 @media (max-width: 1180px) { .mq { max-block-size: none; overflow: visible; } }
-.mq-oh { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-1); margin: 0; font: italic 600 var(--text-md)/1.3 var(--font-display); } /* a narrow rail wraps its count and prompt to the left edge, never mid-line */
-.mq-g h3 { margin: 0 0 4px; font: 600 var(--text-base)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
-.mq-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.mq-i { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--c-border); border-left: 3px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); }
-.mq-i.mq-err { border-left-color: var(--c-err); } .mq-i.mq-warn { border-left-color: var(--c-warn); } .mq-i.mq-accent { border-left-color: var(--c-accent); } .mq-i.mq-info { border-left-color: var(--c-info); }
+.mq-oh { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-2); margin: 0; font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); letter-spacing: var(--track-title); } /* a narrow rail wraps its count and prompt to the left edge, never mid-line */
+.mq-g h3 { margin: 0; font: var(--weight-medium) var(--text-xs)/var(--lh-ui) var(--font-ui); letter-spacing: 0; color: var(--c-text-3); }
+.mq-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* one row per item, ruled from the next: its status mark, what to do in mono, why in prose, one small button beside */
+.mq-i { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) var(--sp-1); border-radius: var(--radius-sm); }
+.mq-i + .mq-i { border-block-start: 1px solid var(--c-border); border-start-start-radius: 0; border-start-end-radius: 0; }
 .mq-i:hover, .mq-i.mq-on { background: var(--c-surface-hover); }
-.mq-main { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); gap: 0 6px; min-block-size: 40px; color: var(--c-text); text-decoration: none; font-size: var(--text-sm); }
+.mq-i.mq-err .mq-main .g { color: var(--c-err); } .mq-i.mq-warn .mq-main .g { color: var(--c-warn); } .mq-i.mq-info .mq-main .g { color: var(--c-info); }
+.mq-main { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); gap: 0 var(--sp-1); min-block-size: 40px; color: var(--c-text); text-decoration: none; font: var(--weight-medium) var(--text-sm)/var(--lh-ui) var(--font-ui); }
 .mq-main::after { content: ''; position: absolute; inset: 0; } /* the whole row is the link target (Fitts) */
 .mq-main:focus-visible { outline: none; } .mq-i:has(.mq-main:focus-visible) { outline: var(--focus-ring); outline-offset: 1px; }
-.mq-main .g { grid-row: 1 / 3; line-height: 1.5; }
+.mq-main .g { grid-row: 1 / 3; font-size: var(--text-2xs); line-height: var(--lh-prose); } /* the status mark at dot size: its shape still tells a problem from a warning, never its colour alone */
 .mq-t { overflow-wrap: anywhere; } .mq-t b { font-weight: var(--weight-semibold); } .mq-main:hover .mq-t b { text-decoration: underline; }
-.mq-why { grid-column: 2; font-size: var(--text-xs); color: var(--c-text-2); overflow-wrap: anywhere; }
-.mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-left: calc(1.2em + 6px); }
+.mq-why { grid-column: 2; font: var(--weight-regular) var(--text-xs)/var(--lh-prose) var(--font-sans); color: var(--c-text-3); overflow-wrap: anywhere; }
+.mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1); align-items: center; }
+.mq-i > .mq-main:only-child { grid-column: 1 / -1; }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
 .mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: 6px; inline-size: fit-content; }
@@ -542,12 +545,11 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .wins.compact { padding: var(--sp-2) var(--sp-3); } .wins.compact .more { font-size: var(--text-xs); }
 .peak { padding: var(--sp-4); border: 1px solid var(--c-ok-border); border-radius: var(--radius-sm); background: var(--c-ok-bg); display: flex; flex-direction: column; gap: var(--sp-2); }
 .mq-done li { display: flex; gap: 6px; align-items: baseline; }
-.ovlead { margin: var(--sp-2) 0; } body.me-mode #ov-lead, body.me-mode #ov-cov, body.fs #ov-lead { } body.me-mode #ov-lead:not(#\#):not(#\#):not(#\#), body.me-mode #ov-cov:not(#\#):not(#\#):not(#\#), body.fs #ov-lead:not(#\#):not(#\#):not(#\#) { display: none; }
+.ovlead { margin: var(--sp-2) 0; } body.me-mode #ov-lead, body.fs #ov-lead { } body.me-mode #ov-lead:not(#\#):not(#\#):not(#\#), body.fs #ov-lead:not(#\#):not(#\#):not(#\#) { display: none; }
 .ovgrid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(36ch, 100%), 1fr)); align-items: start; }
 .ovgrid .card > h2, .ovgrid .wins h2 { font: italic 600 var(--text-md)/1.3 var(--font-display); margin: 0 0 6px; }
 .minib { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14ch, 1fr)); gap: 6px; }
 .minib a { display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); text-decoration: none; color: var(--c-text); min-block-size: 44px; font-size: var(--text-sm); } .minib a:hover { border-color: var(--c-accent); }
-#ov-cov { margin-bottom: var(--sp-3); }
 .builtby { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); }
 .agentline { margin: 0; font-size: var(--text-xs); color: var(--c-text-3); } .agentline .cli-why { font: 400 var(--text-xs) var(--font-sans); font-variant-caps: normal; letter-spacing: 0; text-transform: none; } .agentline .k { font-size: var(--text-sm); margin-right: 4px; } .agentline .mono { color: var(--c-text-2); }
 .canvas { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background-image: linear-gradient(30deg, var(--iso-grid) 1px, transparent 1px), linear-gradient(150deg, var(--iso-grid) 1px, transparent 1px); background-size: 28px 16px; }
@@ -1065,7 +1067,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .cv-cl { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; } .cv-cl li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; } .mp-addto > summary { cursor: pointer; font-weight: var(--weight-semibold); min-block-size: 32px; display: flex; align-items: center; }
 .l0 { --lc: var(--line-0); } .l1 { --lc: var(--line-1); } .l2 { --lc: var(--line-2); } .l3 { --lc: var(--line-3); } .l4 { --lc: var(--line-4); } .l5 { --lc: var(--line-5); }
 .gp-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .upg-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; } .upg-f { padding: 8px 10px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); } .upg-f.upg-conflict { border-color: var(--c-err-border); } .upg-c { color: var(--c-err); font-size: var(--text-sm); } .upg-f h3 { margin: 0 0 6px; overflow-wrap: anywhere; } .gp-use { margin: var(--sp-3) 0; }
-@media (max-width: 1023px) { body.fs #v-overview .page { display: flex; flex-direction: column; } body.fs #v-overview .page > * { order: 3; } body.fs #v-overview .page > .ph { order: 0; } body.fs #v-overview .page > #modebar, body.fs #v-overview .page > #summary, body.fs #v-overview .page > #mapwrap { order: 1; } body.fs #v-overview .page > #mapwrap { margin-bottom: var(--sp-3); } body.fs #v-overview .page > .bar { order: 2; margin-bottom: var(--sp-3); } } /* on a phone the fleet map comes first, under its focus bar and summary (where the map scrolls to), with its search and filters right below; installations follow */
+@media (max-width: 1023px) { body.fs #v-overview .page { display: flex; flex-direction: column; } body.fs #v-overview .page > * { order: 3; } body.fs #v-overview .page > .ph { order: 0; } body.fs #v-overview .page > #modebar, body.fs #v-overview .page > #summary, body.fs #v-overview .page > .home-grid { order: 1; } body.fs #v-overview .page > .home-grid { margin-bottom: var(--sp-3); } body.fs #v-overview .page > .bar { order: 2; margin-bottom: var(--sp-3); } } /* on a phone the fleet map comes first, under its focus bar and summary (where the map scrolls to), with its search and filters right below; installations follow */
 @media (max-width: 700px) { .lm-card { display: flex; flex-direction: column; } .lm-card > .lm-key { order: 2; } .lm-card > #lm-host { order: 1; } .lm-top .lm-src { font-size: var(--text-xs); } } /* the key follows the map on a phone */
 .srcmap { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; margin: var(--sp-3) 0; }
 .sm-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; } .sm-mid { justify-content: space-between; } .sm-mid > .sm-core { margin-block: auto; align-self: center; } /* Pacto sits in the middle; roles stand around it */
@@ -1336,6 +1338,42 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
    the node picked on the drawing at the top of the list, and one line that closes the page */
 .home-lead { min-block-size: 1.5em; margin: 0 0 var(--sp-3); font-size: var(--text-md); color: var(--c-text); }
 .fv-main { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+/* ── Home (direction A): the to do list left, the key figures right, the fleet drawing below both ── */
+.home-grid:has(> .kf) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); }
+.home-grid:has(> .kf) > .kf { grid-column: 2; grid-row: 1; }
+.home-grid:has(> .kf) > .mapwrap { grid-column: 1 / -1; grid-row: 2; }
+/* the rail lives inside the drawing's wrapper, which spans both rows on the page's own tracks (subgrid): the rail takes the
+   first cell, the drawing the whole second row, and the key figures card shows through the wrapper's empty cell */
+.home-grid:has(> .kf) > .mapwrap.has-q { grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; container-type: normal; pointer-events: none; }
+.home-grid:has(> .kf) > .mapwrap.has-q > * { container-type: inline-size; pointer-events: auto; } /* a container is no subgrid, so the two cells hold the queries the wrapper held */
+.home-grid:has(> .kf) > .mapwrap.has-q > .mq { grid-column: 1; grid-row: 1; max-block-size: 26rem; }
+.home-grid:has(> .kf) > .mapwrap.has-q > .fv-main { grid-column: 1 / -1; grid-row: 2; }
+@media (max-width: 1180px) { .home-grid:has(> .kf) { display: flex; flex-direction: column; } .home-grid:has(> .kf) > .mapwrap.has-q { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .home-grid:has(> .kf) > .mapwrap.has-q > :is(.mq, .fv-main) { grid-column: auto; grid-row: auto; max-block-size: none; } }
+/* the key figures: one card, a row per figure ruled from the next, the figure with its words beside it and its parts under both */
+.kf { display: flex; flex-direction: column; padding-block: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); }
+.kf > .answer { padding-block-start: var(--sp-3); font: var(--weight-regular) var(--text-sm)/var(--lh-prose) var(--font-sans); }
+.kf-r { display: flex; flex-direction: column; gap: var(--sp-2); padding-block: var(--sp-3); }
+.kf-r + .kf-r { border-block-start: 1px solid var(--c-border); }
+.kf-h { display: flex; align-items: center; gap: var(--sp-3); }
+.kf-f { display: flex; flex: 1 1 auto; align-items: baseline; gap: var(--sp-3); min-inline-size: 0; padding: 0; border: 0; background: none; color: inherit; text-align: start; text-decoration: none; cursor: pointer; font: inherit; }
+.kf-f:focus-visible { outline: var(--focus-ring); outline-offset: var(--sp-1); }
+.kf-n { flex: none; font: var(--weight-medium) var(--text-fig)/1 var(--font-display); letter-spacing: var(--track-fig); color: var(--c-text); font-variant-numeric: tabular-nums; }
+.kf-l { font: var(--weight-regular) var(--text-sm)/var(--lh-ui) var(--font-ui); color: var(--c-text-3); overflow-wrap: anywhere; }
+.kf-f:hover .kf-l, .kf-f[aria-pressed="true"] .kf-l { color: var(--c-accent); text-decoration: underline; } .kf-f[aria-pressed="true"] .kf-n { color: var(--c-accent); }
+.kf-spark { flex: none; inline-size: 6rem; block-size: 1.75rem; } .kf-spark .spark { inline-size: 100%; block-size: 100%; }
+.kf .segbar { block-size: 6px; } .kf .segbar span { border-radius: var(--radius-3); }
+.kf .keys { margin: 0; } .kf-sub { font-size: var(--text-xs); color: var(--c-text-3); }
+/* a sparkline (kit/Spark.svelte): the line in its tone and a quiet area under it, the line's width the same at any size */
+.spark-l { fill: none; stroke: var(--tone); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark-a { fill: color-mix(in oklab, var(--tone) 12%, transparent); }
+/* a page's Metrics strip (kit/Metrics.svelte): quiet figures, each one link to the records behind it */
+.met-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
+.met-strip a { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-block-size: var(--touch-min); color: var(--c-text-3); text-decoration: none; font: var(--weight-regular) var(--text-sm)/var(--touch-min) var(--font-ui); }
+.met-strip b { font-weight: var(--weight-medium); color: var(--c-text); font-variant-numeric: tabular-nums; } .met-strip a:hover span { color: var(--c-accent); text-decoration: underline; }
+/* the way back of the one drill-down pattern (kit/DrillBack.svelte), and an Audit log section's folded chain and command */
+.drill-back { margin: 0 0 var(--sp-2); font: var(--weight-regular) var(--text-sm)/var(--lh-ui) var(--font-ui); }
+.drill-back a { display: inline-flex; align-items: center; gap: var(--sp-1); min-block-size: var(--touch-min); color: var(--c-text-2); text-decoration: none; } .drill-back a:hover { color: var(--c-accent); text-decoration: underline; }
+.aud-more > summary { display: list-item; inline-size: fit-content; cursor: pointer; color: var(--c-text-2); font: var(--weight-regular) var(--text-sm)/var(--touch-min) var(--font-ui); }
 .mq-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--c-accent-border); border-radius: var(--radius-sm); background: var(--c-accent-bg); }
 .mq-pick-t { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
 .mq-keeps.mq-waits { color: var(--c-err); font-weight: var(--weight-semibold); }

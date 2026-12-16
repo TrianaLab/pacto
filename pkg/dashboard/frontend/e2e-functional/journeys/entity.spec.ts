@@ -118,16 +118,16 @@ test.describe('UC-SERVICE', () => {
     const card = async (rail: string) => {
       const c = view(page).locator(`${rail} #mq-fix ~ ol .mq-i`).first();
       await expect(c).toBeVisible({ timeout: 20_000 });
-      return c.evaluate((el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el), t = getComputedStyle(el.querySelector('.mq-t')!); const rl = el.closest('.mq')!.getBoundingClientRect(); return { w: Math.round(r.width), railW: Math.round(rl.width), pad: cs.padding, bl: cs.borderLeftWidth, rad: cs.borderRadius, font: t.fontSize, svc: el.querySelector('.mq-t b')?.textContent ?? '' }; });
+      return c.evaluate((el) => { const cs = getComputedStyle(el), t = getComputedStyle(el.querySelector('.mq-t')!); return { pad: cs.padding, bl: cs.borderLeftWidth, rad: cs.borderRadius, font: t.fontSize, svc: el.querySelector('.mq-t b')?.textContent ?? '' }; });
     };
     const home = await card('#me-queue');
     expect(home.svc, 'Home\'s first Fix names its service').not.toBe('');
     await open(page, `#/services/${encodeURIComponent(home.svc)}`);
     const ent = await card('#todo-rail');
     expect(ent.svc).toBe(home.svc);
+    // the same row, ruled the same way; Home's rail is wider (direction A lays it beside the key figures, above the
+    // drawing), so only the row's own geometry is compared
     for (const k of ['pad', 'bl', 'rad', 'font'] as const) expect(ent[k], `the card's ${k} matches Home's`).toBe(home[k]);
-    expect(Math.abs(ent.railW - home.railW), 'the rail is as wide as Home\'s').toBeLessThanOrEqual(2);
-    expect(Math.abs(ent.w - home.w), 'the card is as wide as Home\'s').toBeLessThanOrEqual(2);
     await expect(view(page).locator('#todo-rail #mq-sum'), 'counted as Home counts it').toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+ (of .+'s \d+|for .+)$/);
     const rail = (await view(page).locator('#todo-rail').boundingBox())!, draw = (await view(page).locator('.todo-draw').boundingBox())!;
     expect(rail.x + rail.width <= draw.x + 1, 'the rail sits beside the drawing on a wide screen').toBe(true);
@@ -294,6 +294,7 @@ test.describe('UC-CONTRACT', () => {
     await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
     // the revision's Audit log draws the chain of its published bundle: a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-reconciler/contract');
+    await view(page).locator('.aud-mini .aud-more > summary').first().click(); // the chain folds under the quiet section
     await view(page).locator('.aud-mchain .ch-blk').first().click();
     await expect.poll(() => page.evaluate(() => location.hash), { message: 'the contract chain block opens its zoom card' }).toMatch(/^#\/audit\?view=chain&focus=sha256/);
   });

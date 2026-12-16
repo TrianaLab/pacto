@@ -34,6 +34,7 @@
   import FixFlow from '../../kit/FixFlow.svelte';
   import Wins from './Wins.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
   import SecSection from './SecSection.svelte';
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
@@ -219,6 +220,7 @@
   <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
 </Fold>
 {:else if tab === 'history'}
+<Metrics service={m.name} label={m.name} />
 <AuditSection {...m.aud} ref="service/{m.name}" />
 <SvcChangeLog svc={m} kind={p.get('chg') || ''} />
 {:else}
