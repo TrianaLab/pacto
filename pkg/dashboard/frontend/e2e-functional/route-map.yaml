@@ -702,7 +702,7 @@ routes:
         heading: h2:Your changes…
         aboveFold: true
     actions:
-      - Open its page
+      - Done
   - id: service-edit
     dashboard: '#/services/payments-service?edit=1&env=test'
     landmarks:

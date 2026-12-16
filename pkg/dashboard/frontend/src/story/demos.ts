@@ -214,7 +214,8 @@ export const OFFER: Story = {
 const RSVC = 'settlement-reports';
 const ROFF = 'postgresql';
 const pickIn = () => q<HTMLInputElement>('#app [data-cb-pick]');
-const onBuilder = () => path() === `/build/service/${RSVC}`;
+// the service's builder is its page in Edit (cold test 5 M14)
+const onBuilder = () => path() === `/services/${RSVC}` && new URLSearchParams(location.hash.split('?')[1] ?? '').get('edit') === '1';
 const added = () => onBuilder() && !!q('#app .cb-room .iso-n[data-name^="' + ROFF + '"]');
 const follow = () => q<HTMLAnchorElement>(`#app [data-cb-follow-off="${ROFF}"]`);
 const onResult = () => path() === `/offerings/requests/${RSVC}.${ROFF}`;
@@ -247,7 +248,7 @@ export const REQUEST: Story = {
     step({
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
       narration: `Type ${RSVC}, a payments service with no database yet, and pick it: its builder opens with ${ROFF} added, listed under Connections.`,
-      route: () => stay(path().startsWith('/build/service'), `#/build/service?add=${ROFF}`),
+      route: () => stay(path().startsWith('/build/service') || onBuilder(), `#/build/service?add=${ROFF}`),
       target: () => pickIn() ?? q<HTMLElement>('#app .cb-room'),
       done: added,
       // the new connection under Your changes, which says where to read what the app receives, not the whole tall side panel
@@ -261,7 +262,7 @@ export const REQUEST: Story = {
     step({
       id: 'review', act: 'review', pace: 'hold', action: 'Review and publish.', detected: 'requested',
       narration: `Review and publish: Pacto says in one sentence what ${RSVC} gets and checks it. Then publish it: Pacto asks you to sign in again, then publishes it as you.`,
-      route: () => stay(onBuilder() || onResult(), `#/build/service/${RSVC}?add=${ROFF}`),
+      route: () => stay(onBuilder() || onResult(), `#/services/${RSVC}?edit=1&add=${ROFF}`),
       target: () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
       done: () => !!follow() || onResult(),
       result: follow,

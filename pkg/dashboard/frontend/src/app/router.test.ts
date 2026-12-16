@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
+import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
 import { navKey } from './ui.svelte.ts';
 
 const PORTED = { ...AREAS };
@@ -124,6 +124,9 @@ const DELETED: [from: string, to: string][] = [
   // Request is the service builder with the offering added (cold test 1, R3)
   ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
+  // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
+  // chooser (r4 C15)
+  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
@@ -192,5 +195,21 @@ describe('the section of a page', () => {
     flushSync();
     expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Data sources', 'c1']);
     unmount(app); document.body.innerHTML = '';
+  });
+});
+
+// cold test 5 M14: one in-app leave guard; a page with unpublished work registers what to say, and only its own release
+// drops it
+describe('guardLeave', () => {
+  it('asks what the registered page says about the address, until it lets go', () => {
+    expect(leaveAsk('#/delivery')).toBe('');
+    const off = guardLeave((to) => (to.startsWith('#/build') ? '' : 'Two changes are not published.'));
+    expect(leaveAsk('#/delivery')).toBe('Two changes are not published.');
+    expect(leaveAsk('#/build/service')).toBe('');
+    const other = guardLeave(() => 'other');
+    off();
+    expect(leaveAsk('#/delivery'), 'an older release never drops a newer guard').toBe('other');
+    other();
+    expect(leaveAsk('#/delivery')).toBe('');
   });
 });

@@ -29,7 +29,7 @@ export type Adopt = components['schemas']['AdoptionPage'] | null;
 
 // The create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
-  ['service', 'Create a service', 'a new service from a golden path, with its contract from the start', 'service'],
+  ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
@@ -43,11 +43,11 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
-// Where a goal starts (#600 M16 phase 9): a service from a golden path (the golden paths tab, then Create a service), an
+// Where a goal starts (#600 M16 phase 9): a service at Build a service, the one chooser of its starts (r4 C15), an
 // environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
 // adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
 // offering, a golden path and agent access walk the four steps (CF_FLOWS)
-const GOAL_HOME: Record<string, string> = { service: '#/offerings?tab=start', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
+const GOAL_HOME: Record<string, string> = { service: '#/build/service', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
   source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
 export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);

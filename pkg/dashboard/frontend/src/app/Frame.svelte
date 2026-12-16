@@ -5,6 +5,7 @@
   import type { Snippet } from 'svelte';
   import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
+  import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -197,8 +198,15 @@
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))].focus();
     }
   }
+  // a link away from a page with work that is not published asks first (router.ts guardLeave, cold test 5 M14)
+  let leave = $state({ why: '', to: '' });
   function onclick(e: MouseEvent) {
     const t = e.target as HTMLElement;
+    const a = t.closest<HTMLAnchorElement>('a[href^="#/"]');
+    if (a && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && a.target !== '_blank') {
+      const to = a.getAttribute('href')!, why = leaveAsk(to);
+      if (why) { e.preventDefault(); e.stopPropagation(); leave = { why, to }; openDialog({ kind: 'custom', label: 'Leave without publishing?', body: leaveDlg }); return; }
+    }
     if (t.closest('[data-dclose]')) closeDialog();
     if (t.closest('[data-sclose]')) closeSearch();
     if (t.closest('[data-connect]')) { e.preventDefault(); openDialog({ kind: 'connect' }); return; }
@@ -215,6 +223,9 @@
   }
 </script>
 
+
+{#snippet leaveDlg()}<p data-leave-why>{leave.why}</p>
+  <p class="actions"><button type="button" class="btn" data-dclose data-leave-stay>Stay</button><button type="button" class="btn primary" data-leave-go onclick={() => { closeDialog(); location.hash = leave.to; }}>Leave</button></p>{/snippet}
 
 <svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
 
