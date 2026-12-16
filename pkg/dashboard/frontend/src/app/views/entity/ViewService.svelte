@@ -42,7 +42,7 @@
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts } from '../../data/api/entity.ts';
+  import { type ServiceModel, envCounts, useTone } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
   import ViewCreated from './ViewCreated.svelte';
@@ -81,7 +81,6 @@
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
   type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean };
-  const TRI: Record<string, [string, string]> = { 'in-range': ['ok', 'OK'], 'out-of-range': ['err', 'Problem'] };
   const PH: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
   // the machine strings fold under Details: each claim's pinned digest
   const pinned = $derived(m.claims.filter((c) => c.digest));
@@ -90,13 +89,14 @@
   $effect(() => { const n = m.name; void storesOf(n).then((r) => { if (n === m.name) data = dataOfferings(r ?? []); }); });
   const uses = $derived.by<Use[]>(() => {
     const prov = new Set(m.claims.map((c) => c.provider));
-    // a finding about the dependency (it names it as its provider) makes it a Problem whatever its range reads
-    const bad = (n: string) => m.problems.some((x) => x.dim === 'deps' && x.ref?.name === n && x.sev !== 'unknown') || m.deps.find((d) => d.name === n)?.rangeStatus === 'out-of-range';
+    // a finding about the dependency (it names it as its provider) decides its mark whatever its range reads, with the
+    // severity the strip's Dependencies fit reads (useTone, cold test 5 C6)
+    const toneOf = (n: string, range = m.deps.find((d) => d.name === n)?.rangeStatus ?? '') => useTone(m.problems, n, range);
     // Can't tell always says why (cold test 2, B1): a version published and not delivered yet has no report, else the
     // provider reports nothing, or Pacto reads no version of the dependency to check its range against
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
-    const cl = m.claims.filter((c) => !data.has(c.offering)).map((c): Use => { const t = bad(c.provider) ? TRI['out-of-range'] : PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
-    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = bad(d.name) ? TRI['out-of-range'] : TRI[d.rangeStatus] ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const cl = m.claims.filter((c) => !data.has(c.offering)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? PH[c.phase] ?? ['unknown', "Can't tell"]; return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), what: `routes ${r.route} through it`, tone: 'ok', word: 'Route' }));
     return [...cl, ...ds, ...rt];
   });

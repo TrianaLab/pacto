@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -86,6 +86,16 @@ describe('the entity data', () => {
     // a lifecycle finding that names a provider is about the dependency
     const succ = { service: 'payments-service', category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', reason: 'payments-service accepts postgresql ^16.0.0, which excludes its successor 17.0.0', provider: { kind: 'service', key: 'postgresql', label: 'postgresql' }, entity: { kind: 'service', key: 'payments-service', label: 'payments-service' } };
     expect(toProblem(succ as never).dim).toBe('deps');
+  });
+  it('r5 C6: a dependency reads on Uses with the severity of the finding the strip reads, never a Problem beside warnings', () => {
+    const ps = [{ dim: 'deps', sev: 'warn' as const, text: 'accept the payments-worker version that runs', pk: 'p', ref: { name: 'payments-worker' } }];
+    const s = withFindings(statusOf(es as never), ps)!;
+    expect(s.dims.deps.s).toBe('warn');
+    expect(useTone(ps, 'payments-worker', 'out-of-range'), 'the finding decides, whatever the range reads').toEqual(['warn', 'Warning']);
+    expect(useTone([{ ...ps[0], sev: 'err' }], 'payments-worker', 'in-range')).toEqual(['err', 'Problem']);
+    expect(useTone([], 'payments-worker', 'out-of-range'), 'no finding: the range').toEqual(['err', 'Problem']);
+    expect(useTone([], 'payments-worker', 'in-range')).toEqual(['ok', 'OK']);
+    expect(useTone([{ ...ps[0], sev: 'unknown' }], 'payments-worker', 'unknown'), 'a finding that cannot tell is not a problem').toBeNull();
   });
 
   it('resolves a name in the address by label, by key or by an inferred workload key\'s last step', () => {
