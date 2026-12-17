@@ -88,3 +88,14 @@ it('names a level and the one below it, the deepest and the platform plane', () 
   flushSync();
   expect(document.querySelector('[data-bk-level]')?.textContent).toBe('The platform. Where and under which rules every level runs.');
 });
+
+// the palette keys its rows by address: a door that is also a goal's start is one entry, so no group lists an address twice
+it('lists no Build address twice in one palette group, whatever is typed', async () => {
+  const { paletteGroups } = await import('../../palette.ts');
+  for (const q of ['', 'b', 'build', 'service', 'platform', 'catalog', 'gate', 'payments']) {
+    for (const g of paletteGroups(q, PAL_ACTIONS, [], () => []).groups) {
+      const hs = g.list.map((r) => r.h);
+      expect(new Set(hs).size, `${q || '(empty)'} · ${g.g}`).toBe(hs.length);
+    }
+  }
+});
