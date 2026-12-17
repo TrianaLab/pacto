@@ -53,7 +53,7 @@
  },
  "keyrow": {
   "call": "keyRow({ err: 2, ok: 1500, unknown: 0 })",
-  "html": "<span class=\"keys\"><span><i class=\"sw s-err\"></i>✕ Not compliant <b>2</b></span><span><i class=\"sw s-unknown\"></i>? Unknown <b>0</b></span><span><i class=\"sw s-ok\"></i>✓ Compliant <b>1,500</b></span></span>"
+  "html": "<ul class=\"legend keys\"><li data-leg=\"err\"><span class=\"legend-s\" aria-hidden=\"true\"><i class=\"sw s-err\"></i></span><span class=\"legend-l\">✕ Not compliant <b>2</b></span></li><li data-leg=\"unknown\"><span class=\"legend-s\" aria-hidden=\"true\"><i class=\"sw s-unknown\"></i></span><span class=\"legend-l\">? Unknown <b>0</b></span></li><li data-leg=\"ok\"><span class=\"legend-s\" aria-hidden=\"true\"><i class=\"sw s-ok\"></i></span><span class=\"legend-l\">✓ Compliant <b>1,500</b></span></li></ul>"
  },
  "station": {
   "call": "station('staging', '<b>v2</b> waiting', 'warn', '<i class=\"x\">x</i>')",
