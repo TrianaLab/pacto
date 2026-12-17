@@ -9,8 +9,9 @@
 // why. A leaf fails when a click shows an error, does nothing, raises a page error, or lands on a state with a raw
 // refusal code or a dead-end notice (vqa-detect.js raw-code and dead-end, read after every interaction).
 // Seeds: the starts of wizard-walk.mjs, the flow routes of route-map.yaml and extra-routes.yaml, and every flow link the
-// Build, Offerings and Data sources pages draw. Caps (logged with what they dropped): CHOICES per group of alike
-// choices, ACTIONS per state, STATES per seed and mode, DEPTH, PER transitions per walk (PER0 ?live=0, PER1 live).
+// Build, Offerings and Data sources pages draw. Coverage is the whole graph: no cap is set by default (CHOICES per group
+// of alike choices, ACTIONS per state, STATES per seed and mode, DEPTH, PER transitions per walk and BUDGET exist only
+// to narrow a local run); every path a cap or a lost replay drops is counted, and the job fails unless it drops none.
 // Output: ART/paths.txt (every transition and its outcome), one line per failing leaf, the expected-red verdict.
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 ONLY=<seed substr>
 import fs from 'fs';
@@ -18,9 +19,9 @@ import path from 'path';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, FLOW } from './paths-lib.mjs';
 
-const CHOICES = +process.env.CHOICES || 3, ACTIONS = +process.env.ACTIONS || 18, STATES = +process.env.STATES || 10, DEPTH = +process.env.DEPTH || 4;
-// transitions per walk: the whole graph after the data settles in ?live=0, a shallower one live, the first screen early
-const PER = { settled0: +process.env.PER0 || 30, settled1: +process.env.PER1 || 15, early0: 12, early1: 12 };
+const CHOICES = +process.env.CHOICES || Infinity, ACTIONS = +process.env.ACTIONS || Infinity, STATES = +process.env.STATES || Infinity, DEPTH = +process.env.DEPTH || Infinity;
+// transitions per walk: unbounded unless narrowed for a local run
+const PER = { settled0: +process.env.PER0 || Infinity, settled1: +process.env.PER1 || Infinity, early0: Infinity, early1: Infinity };
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
 // a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
@@ -96,8 +97,8 @@ async function apply(p, a) {
 const senseKeep = (p) => p.evaluate(`(() => { ${DONE_SRC} const S = (${SENSE.toString().replace('acts.push({ key, nth,', 'window.__pgLast.push({ k: key, el: x }); acts.push({ key, nth,').replace('const seen = new Map(); const acts = [];', 'const seen = new Map(); const acts = []; window.__pgLast = [];')}); return S(${CHOICES}); })()`);
 
 // ---- the walk of one seed in one mode ----
-const SEEN = new Map(); const BUDGET = +process.env.BUDGET || 6000;
-const lines = []; const FAILS = new Map(); const capLog = []; let transitions = 0;
+const SEEN = new Map(); const BUDGET = +process.env.BUDGET || Infinity;
+const lines = []; const FAILS = new Map(); const capLog = []; let transitions = 0; let droppedPaths = 0; const drop = (n, note) => { droppedPaths += n; capLog.push(note); };
 async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
   const p = await B.page({ live }); const visited = SEEN.get(mode) || SEEN.set(mode, new Map()).get(mode); const q = [{ path: [], depth: 0 }]; let nStates = 0; const failed = new Set(); let mine = 0; let dropped = 0; const per = PER[mode] ?? 30;
@@ -111,15 +112,15 @@ async function walk(B, seed, mode) {
   const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin' ? 'sign in' : `${a.kind} "${a.label}"${a.opt ? ' = ' + a.opt : ''}${a.nth ? ' #' + (a.nth + 1) : ''}`;
   try {
     while (q.length && mine < per) { const { path: pth, depth } = q.shift();
-      if (!(await replay(pth))) { lines.push(`${seed} | ${tag} | ${pth.map(desc).join(' > ')} | replay lost a control (dynamic page): not expanded`); continue; }
+      if (!(await replay(pth))) { droppedPaths++; lines.push(`${seed} | ${tag} | ${pth.map(desc).join(' > ')} | DROPPED replay lost a control (dynamic page): not expanded`); continue; }
       const s = await senseKeep(p); if (visited.has(s.sig)) { if (!pth.length) { lines.push(`${seed} | ${tag} | (start) | a state another seed walks (${visited.get(s.sig)})`); break; } continue; } visited.set(s.sig, `${seed} ${pth.map(desc).join(' > ')}`.trim()); nStates++;
       const where = pth.map(desc).join(' > ') || '(start)';
       for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
       if (s.done) { lines.push(`${seed} | ${tag} | ${where} | done at ${s.hash}`); continue; }
-      if (depth >= DEPTH) { capLog.push(`${seed} | ${tag} | ${where}: DEPTH ${DEPTH} reached, its ${s.acts.length} actions not tried`); continue; }
-      if (transitions >= BUDGET) { capLog.push(`${seed} | ${tag} | ${where}: BUDGET ${BUDGET} transitions reached, state not expanded`); continue; }
-      if (nStates > STATES) { capLog.push(`${seed} | ${tag} | ${where}: STATES ${STATES} reached, state not expanded`); continue; }
-      if (s.dropped) capLog.push(`${seed} | ${tag} | ${where}: CHOICES ${CHOICES} kept of each alike group, ${s.dropped} choices dropped`);
+      if (depth >= DEPTH) { drop(s.acts.length || 1, `${seed} | ${tag} | ${where}: DEPTH ${DEPTH} reached, its ${s.acts.length} actions not tried`); continue; }
+      if (transitions >= BUDGET) { drop(1, `${seed} | ${tag} | ${where}: BUDGET ${BUDGET} transitions reached, state not expanded`); continue; }
+      if (nStates > STATES) { drop(1, `${seed} | ${tag} | ${where}: STATES ${STATES} reached, state not expanded`); continue; }
+      if (s.dropped) drop(s.dropped, `${seed} | ${tag} | ${where}: CHOICES ${CHOICES} kept of each alike group, ${s.dropped} choices dropped`);
       // the actions of this state: a sign-in first and alone; else every control (a select: each of up to CHOICES options),
       // the primary even with nothing chosen, and one fill when fields are empty
       let acts = [];
@@ -127,12 +128,12 @@ async function walk(B, seed, mode) {
       else { for (const a of s.acts) { if (a.kind === 'select') { for (const o of (a.opts || []).filter((o) => o !== a.val).slice(0, CHOICES)) acts.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; acts.push(a); }
         if (s.fields) acts.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); }
       if (early) acts = acts.filter((a) => /^(choice|tab|select|primary)$/.test(a.kind)); // before the data settles: the first screen's choices and its primary only (DEPTH 1)
-      if (acts.length > ACTIONS) { capLog.push(`${seed} | ${tag} | ${where}: ACTIONS ${ACTIONS} of ${acts.length} tried, dropped ${acts.slice(ACTIONS).map(desc).join(', ')}`); acts = acts.slice(0, ACTIONS); }
+      if (acts.length > ACTIONS) { drop(acts.length - ACTIONS, `${seed} | ${tag} | ${where}: ACTIONS ${ACTIONS} of ${acts.length} tried, dropped ${acts.slice(ACTIONS).map(desc).join(', ')}`); acts = acts.slice(0, ACTIONS); }
       for (const a of acts) { const ap = [...pth, a]; const w2 = ap.map(desc).join(' > '); if (mine >= per) { dropped++; continue; } mine++; transitions++;
         if (a.dis) { // a disabled control is a leaf: it says why, or it fails
           if (a.why) lines.push(`${seed} | ${tag} | ${w2} | disabled, says why: ${a.why.slice(0, 80)}`); else { lines.push(`${seed} | ${tag} | ${w2} | FAIL disabled, says nothing`); F(`${w2} @ ${s.hash}`, `${a.kind} "${a.label}" is disabled and says nothing about why`); }
           continue; }
-        if (ap.length > 1 || early) { if (!(await replay(pth))) { lines.push(`${seed} | ${tag} | ${w2} | replay lost a control: not tried`); continue; } }
+        if (ap.length > 1 || early) { if (!(await replay(pth))) { droppedPaths++; lines.push(`${seed} | ${tag} | ${w2} | DROPPED replay lost a control: not tried`); continue; } }
         else if (!(await replay(pth))) continue;
         const b = await senseKeep(p); const e0 = p.errs.length; const url0 = p.url();
         let ok = false; try { ok = await apply(p, a); } catch (e) { lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${e.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${e.message.split('\n')[0].slice(0, 80)}`); continue; }
@@ -154,7 +155,7 @@ async function walk(B, seed, mode) {
         else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
         lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); } }
   } catch (e) { F('(walk)', 'crashed ' + e.message.split('\n')[0].slice(0, 120)); }
-  if (dropped || q.length) capLog.push(`${seed} | ${tag}: PER ${per} transitions per walk reached: ${dropped} actions not tried, ${q.length} queued states not expanded`);
+  if (dropped || q.length) drop(dropped + q.length, `${seed} | ${tag}: PER ${per} transitions per walk reached: ${dropped} actions not tried, ${q.length} queued states not expanded`);
   lines.push(`${seed} | ${tag} | (summary) | ${visited.size} states`);
   await p.close2();
 }
@@ -168,7 +169,7 @@ if (!process.env.ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#
 const classOf = (h) => h.replace(/\/(golden-paths|offerings)\/[^/?]+\//, '/$1/*/').replace(/([?&](add|use|cl|focus|ep|svc)=)[^&]*/g, '$1*').replace(/(focus=\*)/, (m) => m);
 const focusKind = (h) => (h.match(/focus=([a-z]+)(%3A|:)/) || [])[1] || '';
 const cls = new Map(); for (const h of [...seeds.keys()].sort()) { const k = classOf(h) + focusKind(h); (cls.get(k) || cls.set(k, []).get(k)).push(h); }
-const seedDrop = []; for (const [k, hs] of cls) { const auto = hs.filter((h) => /^link on/.test(seeds.get(h))); if (auto.length <= CHOICES) continue; const keep = new Set([auto[0], auto[1], auto[auto.length - 1]].slice(0, CHOICES)); for (const h of auto) if (!keep.has(h)) { seeds.delete(h); seedDrop.push(h); } if (auto.length > keep.size) capLog.push(`(seeds) ${k}: CHOICES ${CHOICES} of ${auto.length} alike seeds kept, dropped ${auto.filter((h) => !keep.has(h)).join(' ')}`); }
+const seedDrop = []; for (const [k, hs] of cls) { const auto = hs.filter((h) => /^link on/.test(seeds.get(h))); if (auto.length <= CHOICES) continue; const keep = new Set([auto[0], auto[1], auto[auto.length - 1]].slice(0, CHOICES)); for (const h of auto) if (!keep.has(h)) { seeds.delete(h); seedDrop.push(h); } if (auto.length > keep.size) drop(auto.length - keep.size, `(seeds) ${k}: CHOICES ${CHOICES} of ${auto.length} alike seeds kept, dropped ${auto.filter((h) => !keep.has(h)).join(' ')}`); }
 const SEEDS = [...seeds.keys()].filter((s) => !process.env.ONLY || s.includes(process.env.ONLY)).sort();
 if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
 // before the data settles is walked from the hand-listed and mapped seeds (a discovered link is a later screen of one)
@@ -178,6 +179,7 @@ await Promise.all(units.map(([s, m]) => slot(() => walk(B, s, m).finally(() => w
 clearInterval(beat);
 await B.close();
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
-fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds (${[...seeds.entries()].filter(([s]) => SEEDS.includes(s)).map(([s, f]) => `${s} from ${f}`).join('; ')})`, `# modes ${MODES.join(',')} · caps CHOICES ${CHOICES} ACTIONS ${ACTIONS} STATES ${STATES} DEPTH ${DEPTH} · shard ${SH}/${SN}`, '# seed | mode | path | outcome', ...lines, '', '# caps: what each cap dropped', ...capLog, '', '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
-console.log(`paths: ${out} (${lines.length} lines, ${transitions} transitions, ${capLog.length} cap notes)`);
+fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds (${[...seeds.entries()].filter(([s]) => SEEDS.includes(s)).map(([s, f]) => `${s} from ${f}`).join('; ')})`, `# modes ${MODES.join(',')} · caps CHOICES ${CHOICES} ACTIONS ${ACTIONS} STATES ${STATES} DEPTH ${DEPTH} · shard ${SH}/${SN}`, `# dropped paths: ${droppedPaths}`, '# seed | mode | path | outcome', ...lines, '', '# caps: what each cap dropped', ...capLog, '', '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
+console.log(`paths: ${out} (${lines.length} lines, ${transitions} transitions, ${droppedPaths} dropped paths)`);
+if (droppedPaths) console.log(`FAIL path-graph: ${droppedPaths} paths dropped (see the caps section of ${out}): coverage is the whole graph`);
 finish('path-graph', [...FAILS.values()].sort(), `${units.length} seed walks, ${transitions} transitions`, SH);
