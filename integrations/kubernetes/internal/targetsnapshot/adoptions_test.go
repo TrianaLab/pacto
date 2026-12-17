@@ -525,26 +525,7 @@ func TestAdoptionsRefreshArgoWhenTheGateChangesWithoutTheAnnotation(t *testing.T
 	e.p.Scope = scope
 	e.p.Verdict = func(context.Context, core.DeclaredObject) core.GateVerdict { return verdict }
 	var patches []string
-	e.p.Refresher = interceptor.NewClient(c, interceptor.Funcs{
-		Patch: func(ctx context.Context, w client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
-			body, _ := p.Data(obj)
-			mark := ""
-			var doc map[string]map[string]map[string]any
-			_ = json.Unmarshal(body, &doc)
-			if v, ok := doc["metadata"]["annotations"][core.AnnotationGateRefreshed].(string); ok {
-				mark = v
-			}
-			// The statement that lists the gate is out before Argo CD is
-			// asked to render again.
-			if mark != "" {
-				a, _ := e.pushedAdoptions(t)
-				if !slices.ContainsFunc(a.Adoptions, func(ad core.Adoption) bool { return ad.Object == payApp && ad.Step == core.AdoptionGate }) {
-					t.Errorf("refresh for mark %q before the statement listed the gate: %+v", mark, a.Adoptions)
-				}
-			}
-			patches = append(patches, string(body))
-			return w.Patch(ctx, obj, p, opts...)
-		}})
+	e.p.Refresher = interceptor.NewClient(c, refreshAfterPush(t, e, &patches))
 	update := func(obj *unstructured.Unstructured, f func(*unstructured.Unstructured)) {
 		t.Helper()
 		if err := c.Get(context.Background(), client.ObjectKeyFromObject(obj), obj); err != nil {
@@ -621,6 +602,25 @@ func TestAdoptionsRefreshArgoWhenTheGateChangesWithoutTheAnnotation(t *testing.T
 	annotate(false)
 	wantGateRemovedOnce(t, e.p, cycle)
 	want(3, refresh("null"))
+}
+
+// refreshAfterPush records each refresh patch in patches and fails t when a
+// refresh for a gate comes before the pushed statement lists the gate: the
+// statement is out before Argo CD is asked to render again.
+func refreshAfterPush(t *testing.T, e *targetsEnv, patches *[]string) interceptor.Funcs {
+	return interceptor.Funcs{Patch: func(ctx context.Context, w client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
+		body, _ := p.Data(obj)
+		var doc map[string]map[string]map[string]any
+		_ = json.Unmarshal(body, &doc)
+		if mark, _ := doc["metadata"]["annotations"][core.AnnotationGateRefreshed].(string); mark != "" {
+			a, _ := e.pushedAdoptions(t)
+			if !slices.ContainsFunc(a.Adoptions, func(ad core.Adoption) bool { return ad.Object == payApp && ad.Step == core.AdoptionGate }) {
+				t.Errorf("refresh for mark %q before the statement listed the gate: %+v", mark, a.Adoptions)
+			}
+		}
+		*patches = append(*patches, string(body))
+		return w.Patch(ctx, obj, p, opts...)
+	}}
 }
 
 func TestGateMark(t *testing.T) {
