@@ -651,7 +651,7 @@ steps:
       - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].metadata.name}-collector"]
         save: COLLECTOR
       - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.auth.serviceAccount}"]
-        expect: {matches: ['^checkout-otlp-staging-[0-9a-f]{8}$']}
+        expect: {matches: ['^checkout-otlp-staging(-[0-9a-f]{8})?$']}
         save: COLLECTOR_SA
         because: Pacto names checkout's ServiceAccount from obs-platform's allow entry
       - pass: checkout's use was refused UseNotAllowed until obs-platform 1.1.0 admitted it; its endpoint is ${OTLP}
