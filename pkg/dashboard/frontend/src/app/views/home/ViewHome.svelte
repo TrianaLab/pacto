@@ -31,7 +31,8 @@
   let { map, attention, extra: extraIn, route }: Props = $props();
   const UNREAD: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
   let read = $state<HomeExtra | null>(null);
-  $effect(() => { const e = extraIn; read = null; if (e instanceof Promise) void e.then((x) => { if (extraIn === e) read = x; }, () => {}); });
+  // a re-read (a live tick, a query change) keeps the last answer drawn until the new one lands: the folds patch in place
+  $effect(() => { const e = extraIn; if (e instanceof Promise) void e.then((x) => { if (extraIn === e) read = x; }, () => {}); });
   const extra = $derived(extraIn instanceof Promise ? read ?? UNREAD : extraIn);
 
   const fs = $derived(route.query.get('full') === '1');
