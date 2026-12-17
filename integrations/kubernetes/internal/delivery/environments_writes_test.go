@@ -152,47 +152,50 @@ func envWritesDrift(want []byte, got map[string][]string) string {
 		fmt.Fprintf(&b, "  the golden does not parse: %v\n", err)
 		return b.String()
 	}
-	keys := slices.Sorted(maps.Keys(golden))
-	for k := range got {
-		if _, ok := golden[k]; !ok {
-			keys = append(keys, k)
-		}
+	keys := map[string]bool{}
+	for k := range golden {
+		keys[k] = true
 	}
-	slices.Sort(keys)
+	for k := range got {
+		keys[k] = true
+	}
 	drifted := 0
-	for _, k := range keys {
-		w, g := slices.Sorted(slices.Values(golden[k])), slices.Sorted(slices.Values(got[k]))
-		if slices.Equal(w, g) {
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
+		diff := diffSorted(slices.Sorted(slices.Values(golden[k])), slices.Sorted(slices.Values(got[k])))
+		if len(diff) == 0 {
 			continue
 		}
 		drifted++
 		fmt.Fprintf(&b, "  %s:\n", k)
-		lines := 0
-		emit := func(sign, line string) {
-			if lines++; lines <= envWritesDriftLines {
-				fmt.Fprintf(&b, "    %s %s\n", sign, line)
-			}
+		for _, line := range diff[:min(len(diff), envWritesDriftLines)] {
+			fmt.Fprintf(&b, "    %s\n", line)
 		}
-		for i, j := 0, 0; i < len(w) || j < len(g); {
-			switch {
-			case j == len(g) || (i < len(w) && w[i] < g[j]):
-				emit("-", w[i])
-				i++
-			case i == len(w) || g[j] < w[i]:
-				emit("+", g[j])
-				j++
-			default:
-				i, j = i+1, j+1
-			}
-		}
-		if lines > envWritesDriftLines {
-			fmt.Fprintf(&b, "    ... %d more\n", lines-envWritesDriftLines)
+		if len(diff) > envWritesDriftLines {
+			fmt.Fprintf(&b, "    ... %d more\n", len(diff)-envWritesDriftLines)
 		}
 	}
 	if drifted == 0 {
 		b.WriteString("  every test wrote the same; only the file's bytes differ\n")
 	}
 	return b.String()
+}
+
+// diffSorted lists the lines of the sorted want missing from the sorted got ("- ") and the extra ones ("+ ").
+func diffSorted(want, got []string) []string {
+	var diff []string
+	for i, j := 0, 0; i < len(want) || j < len(got); {
+		switch {
+		case j == len(got) || (i < len(want) && want[i] < got[j]):
+			diff = append(diff, "- "+want[i])
+			i++
+		case i == len(want) || got[j] < want[i]:
+			diff = append(diff, "+ "+got[j])
+			j++
+		default:
+			i, j = i+1, j+1
+		}
+	}
+	return diff
 }
 
 func TestEnvWritesDriftNamesTheDriftedTest(t *testing.T) {
@@ -211,7 +214,7 @@ func TestEnvWritesDriftNamesTheDriftedTest(t *testing.T) {
 		t.Fatalf("got:\n%s\nwant:\n%s", msg, wantMsg)
 	}
 
-	var many []string
+	many := make([]string, 0, envWritesDriftLines+2)
 	for i := range envWritesDriftLines + 2 {
 		many = append(many, fmt.Sprintf("create Stage ns/s%02d", i))
 	}
