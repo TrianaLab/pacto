@@ -96,7 +96,7 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
   clearTimeout(toastT);
   // a toast with an action stays until it is dismissed or what it is about changes (toastLive), never on a timer a person
   // cannot beat (cold test 6, C13)
-  if (!tx.act) toastT = setTimeout(clearToast, tx.ms ?? 2200);
+  if (!tx.act) toastT = setTimeout(clearToast, tx.ms ?? 5000); // about 5 s with no action (cold test 7 m2)
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds

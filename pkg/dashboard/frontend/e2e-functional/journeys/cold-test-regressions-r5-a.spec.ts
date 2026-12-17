@@ -145,7 +145,7 @@ test.describe('cold test round 5, lane A', () => {
     await expect(view(page).locator('[data-cb-pvstale]')).toHaveCount(0);
   });
   test('r5 C7: a to-do toast shows once and only for a to-do that was created', async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(420_000); // eleven page loads, each a full engine boot (past 25 s on a busy hosted runner)
     // every toast the page raises, across reloads (the page keeps its log in sessionStorage)
     await page.addInitScript(() => {
       // each toast once per time it shows: a toast raised again on the next page load is logged again

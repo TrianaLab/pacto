@@ -62,7 +62,7 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
     if (!el) { if (!(await isDone(h0))) stuck = `no primary action at ${h0}`; break; } // a flow that reached its answer has no primary left
     const label = (await el.textContent()).trim().slice(0, 40); await el.click(); await p.waitForTimeout(450);
     // a confirm or the simulated sign-in may open after a slow plan: wait up to 3 s for one before the next step
-    const cf = p.locator('#dlg-root [data-confirm], #dlg-root [data-cfconfirm], #dlg-root [data-ci-apply], #pacto-signin button.primary').filter({ visible: true }).first(); await cf.waitFor({ timeout: 3000 }).catch(() => {}); if (await cf.count()) { await cf.click(); await p.waitForTimeout(800); }
+    const cf = p.locator('#dlg-root [data-confirm], #dlg-root [data-cfconfirm], #dlg-root [data-ci-apply], #pacto-signin button.primary').filter({ visible: true }).first(); await cf.waitFor({ timeout: 3000 }).catch(() => {}); if (await cf.count()) { await p.$$eval('#dlg-root [data-accept-gate]', (B) => B.forEach((b) => b.checked || b.click())); await cf.click(); await p.waitForTimeout(800); }
     const sigOf = () => p.evaluate(() => location.hash + '|' + document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || ''));
     // a slow runner plans and publishes for longer than the pause above: wait up to 15 s for the page to move
     await p.waitForFunction((s0) => location.hash + '|' + document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || '') !== s0, h0 + '|' + sig0, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(300);

@@ -135,6 +135,8 @@ test.describe('the demo story', () => {
     await held(page, 'prod', 'approve');
     // 4: the reader approves, through the confirm step.
     await app(page).locator('.ph [data-act^="approve:"]').click({ timeout: T });
+    await page.locator('[data-confirm]').waitFor({ timeout: T });
+    for (const b of await page.locator('[data-accept-gate]').all()) await b.check(); // the reader accepts each unknown gate first
     await page.locator('[data-confirm]').click({ timeout: T });
     await expect(app(page).locator('.ph-verdict')).toHaveText(/^Approved by .+, starting once the Undo window closes\.$/, { timeout: T });
     await held(page, 'approve', 'audit');

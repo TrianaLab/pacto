@@ -6338,6 +6338,8 @@ export interface components {
             namespace?: string;
             /** @description Set when the version running in the environment does not have the data box yet: the newest version adds it and is not delivered there. No run or range is read */
             notDelivered?: components["schemas"]["Fleet.BackupsNotDelivered"];
+            /** @description The restores and backups of the data box asked for and not done yet, newest first, from their operation records */
+            pending?: components["schemas"]["Fleet.PendingOperation"][] | null;
             /** @description The backup policy attached to the data box; null for none */
             policy: components["schemas"]["Fleet.BackupPolicy"];
             /** @description The range a restore can return to; null when no backup is kept */
@@ -9655,6 +9657,25 @@ export interface components {
             nonCompliant: number;
             /** Format: int64 */
             services: number;
+        };
+        "Fleet.PendingOperation": {
+            /** @description Who asked for it */
+            by?: string;
+            /** @description When it was asked for, RFC 3339 */
+            created?: string;
+            /** @description The operation record's name */
+            name: string;
+            /** @description The namespace of the operation record */
+            namespace: string;
+            /** @description Where it is: Held when it waits for a person */
+            phase: string;
+            /** @description What a person is asked, and of whom, when it waits */
+            question?: string;
+            /**
+             * @description What was asked
+             * @enum {string}
+             */
+            type: "restore" | "backup";
         };
         "Fleet.PhaseTally": {
             /** Format: int64 */

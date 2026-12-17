@@ -5,7 +5,7 @@
 // A service created from a golden path is found by search the moment it is published, marked not delivered yet, and lands
 // in its owner team's domain on Home.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, api, LIVE, publishes, signInAgain } from './lib';
+import { test, expect, open, view, settled, api, LIVE, publishes, signInAgain, acceptGates } from './lib';
 
 const SVC = 'payments-webhooks';
 const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n[data-name^="${prefix}"]`);
@@ -36,7 +36,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // C1: the picker lists the service's own environments and says what it scopes
     await expect(view(page).locator('[data-cb-envsel] option')).toHaveText(['test', 'prod']);
     // cold test 3 C2: the picker scopes what the drawing shows, and one sentence beside it says where a change lands
-    await expect(view(page).locator('.cb-envp')).toContainText('Show what runs in');
+    await expect(view(page).locator('.cb-envp')).toContainText('Showing what runs in');
     await expect(view(page).locator('[data-cb-envwhy]')).toHaveText('A change you publish reaches test and prod.');
     await expect(view(page).locator('.cb-head h1')).not.toHaveText(/ in /);
     const [from, to] = await publishOffering(page, 'postgresql');
@@ -115,6 +115,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const row = view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` });
     await expect(row, 'To decide lists it').toBeVisible({ timeout: 15_000 });
     await row.locator('[data-act^="approve:"]').click();
+    await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click();
     const s = page.locator('#pacto-signin');
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();

@@ -1,7 +1,7 @@
 // Cold test round 5, lane F: the regressions of the shared action rules. Each test reproduces a finding as a person met
 // it, so it fails on the build the testers used (bace7c09d) and passes once the shared rule holds.
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, inMore, signInAgain } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, inMore, signInAgain, acceptGates } from './lib';
 
 // disabled with its reason: the control is disabled and names, through aria-describedby, a visible sentence beside it
 const disabledWithWhy = async (page: Page, ctl: Locator, why: RegExp) => {
@@ -228,9 +228,10 @@ test.describe('cold test round 5, lane F', () => {
     for (const jargon of ['pacto-operator-delivery', '(partial', 'read only part', 'then no consumer']) await expect(view(page)).not.toContainText(jargon);
     // r4 M6: the approve dialog's signing sentence stays in view beside the buttons at 1280x800
     await view(page).locator('.ph [data-act^="approve:"]').click();
-    const foot = page.locator('#dlg-root .dlg-foot p');
+    const foot = page.locator('#dlg-root .dlg-foot p:last-of-type');
     await expect(foot).toContainText('You have 10 seconds to undo');
     await expect(foot).toBeInViewport({ ratio: 1 });
+    await acceptGates(page.locator('#dlg-root'));
     await page.locator('#dlg-root [data-confirm]').click();
     // r4 C2: the panel reads the Approve result at once
     await expect(fig).not.toContainText('waits for your approval');

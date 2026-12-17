@@ -11,6 +11,7 @@
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
+  import { pageError, chunkOk, UPDATED } from './kit/chunkLoad.ts';
   import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();
@@ -47,9 +48,11 @@
       pageProps = p;
       error = '';
       shown = r.key;
+      chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      error = (e as Error).message || 'Pacto did not answer';
+      error = pageError(e);
+      if (!error) return; // the page reloads
       shown = r.key;
     } finally {
       if (my === seq) {
@@ -95,7 +98,7 @@
   <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
-    <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
+    <div class="empty" role="alert">{#if error === UPDATED}<b>Pacto was updated.</b><button type="button" class="btn sm" onclick={() => location.reload()}>Reload</button>{:else}<b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button>{/if}</div>
   {:else if view}
     {@const View = view}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}

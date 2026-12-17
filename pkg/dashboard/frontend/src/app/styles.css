@@ -2110,7 +2110,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-pc { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); }
 .cb-pc:hover { border-color: var(--c-accent-border); }
 .cb-pc > .cb-pi { border: 0; background: none; }
-.cb-pc > .cb-ps { padding: 0 var(--sp-2) var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.cb-pi .cb-ps { padding-block-start: var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .cb-pi[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
 .cb-pl { min-inline-size: 0; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3) */
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
@@ -2197,7 +2197,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
-.cb-status { flex: 1 1 240px; min-inline-size: 0; display: flex; align-items: center; justify-content: flex-end; font-size: var(--text-sm); }
+.cb-status { flex: 1 1 240px; min-inline-size: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); font-size: var(--text-sm); } /* hints stack, each wraps in full (cold test 7 C8) */
 .cb-status:has(> p:empty) { flex-basis: 0; } /* an empty status takes no row of its own beside a reason (kit/Act) */
 .cb-status > p { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; } /* a status wraps, never cut off (cold test 2 M4) */
 .cb-st-err { color: var(--c-err); }
@@ -2206,8 +2206,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar { position: static; margin: 0; box-shadow: none; border-top: 1px solid var(--c-border); padding: var(--sp-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .cb-room .cb-bar > .actions { display: contents; } .cb-room .cb-bar > .actions > .btn { flex: none; white-space: nowrap; } /* cold test 5 C18: Review and publish on the row of Undo, never wrapped */
 .cb-room .cb-bar [data-act-why] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
-.cb-room .cb-bar > .cb-status { flex: 1 1 100%; justify-content: flex-start; }
-.cb-status > p:not(.all) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* cold test 4 M3: two lines, the rest on Show all */
+.cb-room .cb-bar > .cb-status { flex: 1 1 100%; align-items: flex-start; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 @media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-1); }

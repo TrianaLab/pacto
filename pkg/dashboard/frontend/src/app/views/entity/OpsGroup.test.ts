@@ -190,8 +190,30 @@ describe('the day-2 operations dialog', () => {
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
-    expect(ui.act?.msg).toMatch(/proposing in 10 s; a person approves it \(DestructiveNeedsPerson\)/);
+    expect(ui.act?.msg).toMatch(/proposing in 10 s; then a person approves it in To decide$/);
+    expect(ui.act?.msg, 'never the code (cold test 7 m1)').not.toContain('DestructiveNeedsPerson');
   });
+  // cold test 7 B1: the record is written first, the toast links to it; no record, no success toast
+  for (const [row, op] of [['links the toast to the written record', { metadata: { name: 'restore-7', namespace: 'payments' }, status: { phase: 'Held', question: 'Restore? Asked of: billing' } }], ['says it was not proposed when no record came back', {}]] as const) {
+    it(row, async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+        vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+        vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: 'm', citation: { code: 'DestructiveNeedsPerson' } }] } as never);
+        vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: op } as never);
+        frame();
+        await settle();
+        (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore');
+        await settle();
+        document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+        await settle();
+        await vi.advanceTimersByTimeAsync(10_001);
+        if ('metadata' in op) { expect(ui.toast).toMatch(/waits for team billing to approve it in To decide/); expect(ui.tx.href).toBe('#/delivery/decisions/payments/restore-7'); }
+        else { expect(ui.toast).toMatch(/^Not proposed/); expect(ui.tx.href).toBeUndefined(); }
+      } finally { vi.useRealTimers(); }
+    });
+  }
   for (const [row, code, tns, predicted] of [['restore over a non-empty namespace', 'DestructiveNeedsPerson', '', 'Held'], ['restore into another namespace', 'RestoreNotAllowed', 'team-b', 'Rejected']] as const) {
     it(`shows the plan's ${code} on a ${row}`, async () => {
       envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });

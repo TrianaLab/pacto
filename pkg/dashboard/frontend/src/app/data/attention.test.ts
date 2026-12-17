@@ -203,3 +203,19 @@ describe('a read that fails keeps the last answer', () => {
     expect(attentionOf(keepKnown(prev, real))!.total, 'an answered read moves the count').toBe(attentionOf(prev)!.total - 1);
   });
 });
+
+// cold test 7, B1: a restore that waits for a person is decided in the same To decide list as a promotion, even while a
+// promotion of the same service waits in the same environment, and it is never anyone's "next step" after a publish
+describe('a destructive operation waiting for a person', () => {
+  it('joins To decide next to the promotion and is never superseded by it', () => {
+    const inbox = { held: [
+      { namespace: 'payments', name: 'restore-1', service: 'pw', stage: 'prod', type: 'delivery.pacto.trianalab.io/restore', question: 'DestructiveNeedsPerson' },
+      { namespace: 'payments', name: 'promote-1', service: 'pw', stage: 'prod', type: PROMOTE, toVersion: '1.10.0' },
+    ] } as never;
+    const A = attentionOf({ agent: false, label: 't', findings: [], waits: [], decisions: decisionsOf(null, inbox, () => 'prod'), drafts: [], ciGap: null })!;
+    expect(A.decide.map((x) => x.title)).toEqual(['Approve pw 1.10.0 to prod', 'Approve the restore of pw in prod']);
+    expect(A.decide.every((x) => x.acts.length === 2), 'each carries Approve and Reject').toBe(true);
+    expect(A.review).toEqual([]);
+    expect(nextOf(A, 'pw')?.text).toContain('1.10.0');
+  });
+});

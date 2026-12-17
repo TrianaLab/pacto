@@ -178,7 +178,7 @@ export const FRAMES: Frame[] = [
     action: 'Approve 2.2.1.', detected: '2.2.1 approved',
     route: () => stay(path().startsWith('/delivery/decisions/'), facts.decision),
     // Approve, then its confirmation
-    target: () => q<HTMLElement>('[data-confirm]') ?? approve(),
+    target: () => q<HTMLElement>('[data-accept-gate]:not(:checked)') ?? q<HTMLElement>('[data-confirm]') ?? approve(), // an unknown gate is accepted first (cold test 7 C1)
     done: approved,
     result: verdict,
     // The reader's own path: the real Approve button and its confirmation.
@@ -186,6 +186,7 @@ export const FRAMES: Frame[] = [
       await goto(facts.decision, () => q('[data-confirm]') || approve());
       if (!q('[data-confirm]')) approve()?.click();
       await until(() => q('[data-confirm]'));
+      document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
       q<HTMLElement>('[data-confirm]')?.click();
       await until(approved);
     },

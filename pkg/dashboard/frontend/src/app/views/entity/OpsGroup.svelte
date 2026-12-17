@@ -49,7 +49,8 @@
   import { toastAct, windowed } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, short, withQ } from '../../kit/kit.ts';
+  import { plural, short, withQ, decisionHref } from '../../kit/kit.ts';
+  import { refreshAttention } from '../../data/attention.svelte.ts';
   import { cached, forget } from '../../data/core.ts';
   import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
   import { resolve, detail } from '../../data/api/entity.ts';
@@ -247,13 +248,21 @@
       // the plan you reviewed is proposed after the acting kit's undo window, as every decision of the app is: Undo inside
       // it proposes nothing, Undo after it withdraws the request (delivery-cancel)
       const asked = { ...body, intentDigest: plan.intentDigest } as never, ns = stage!.namespace, st = stage!.stage, where = at;
-      // what only a person can clear (a destructive restore: DestructiveNeedsPerson) is named as it is proposed
-      const held = [...new Set((plan.verdicts ?? []).flatMap((v) => (v.result === 'Unknown' && v.citation?.code ? v.citation.code.split(',') : [])))];
+      // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
+      const held = (plan.verdicts ?? []).some((v) => v.result === 'Unknown' && v.citation?.code);
       closeDialog();
-      toastAct(`${o[1]} of ${svc} in ${where}: proposing in 10 s${held.length ? `; a person approves it (${held.join(', ')})` : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
+      toastAct(`${o[1]} of ${svc} in ${where}: proposing in 10 s${held ? '; then a person approves it in To decide' : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
         undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await api.deliveryCancel(ns, n); },
-        // what the operation became: held for a person's approval, or admitted and running (the promoter's phase)
-        done: (r) => { forget(); const ph = r.operation?.status?.phase; toast(`${o[1]} of ${svc} in ${where} ${ph === 'Held' ? 'waits for an approval' : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'confirmed' : 'requested'} on Stage ${st} · recorded in its signed record`); },
+        // cold test 7 B1: the operation record is written first; the toast links to it, and To decide, the data page and
+        // the Audit log read that same record. No record, no success toast.
+        done: (r) => {
+          forget();
+          const n = r.operation?.metadata?.name, ph = r.operation?.status?.phase;
+          if (!n) { toast(`Not proposed: Pacto did not record the ${o[1].toLowerCase()}. Try again.`, { act: ['Dismiss', () => {}] }); return; }
+          void refreshAttention(); window.dispatchEvent(new Event('pacto:refresh')); // the page reads the record now, not at the next poll
+          const who = r.operation?.status?.question?.match(/Asked of: ([^.?]+)/)?.[1]?.trim();
+          toast(`${o[1]} of ${svc} in ${where} ${ph === 'Held' ? `waits for ${who ? `team ${who}` : 'a person'} to approve it in To decide` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: decisionHref(r.operation?.metadata?.namespace ?? ns, n), ms: 8000 });
+        },
         fail: (e) => toast(`Not proposed: ${whyText(e)}`, 6000),
       }));
     } catch (e) { fail = whyText(e); } finally { busy = false; }

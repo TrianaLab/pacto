@@ -6,7 +6,7 @@
 // r6 B4: pkg/fleet TestPreviewStateOutlivesTheNextPublish (a preview keeps its refs after the next publish)
 // r6 B5: internal/cli TestMCPFleetSourceServesTheFleet; internal/mcp TestUnservedToolsNamedOnceWithOneRestartLine
 import { type Page } from '@playwright/test';
-import { test, expect, view, open, settled, publishes, LIVE } from './lib';
+import { test, expect, view, open, settled, publishes, LIVE, acceptGates } from './lib';
 
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
 const pal = async (page: Page, q: string) => { await view(page).locator('[data-cb-pq]').fill(q); await view(page).locator(`[data-cb-pal^="off:${q}"]`).first().click(); await view(page).locator('[data-cb-pq]').fill(''); };
@@ -66,6 +66,7 @@ test.describe('cold test round 6', () => {
     await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`${SVC} ${v1} to test`);
     await view(page).locator('#todo-rail .mq-main').first().click();
     await view(page).locator('.ph [data-act^="approve:"]').click();
+    await acceptGates(page.locator('#dlg-root'));
     await page.locator('#dlg-root [data-confirm]').click();
     await expect(view(page).locator('figure.fig2')).toContainText(/Test is done/, { timeout: 90_000 });
     // the next publish

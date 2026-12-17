@@ -2,7 +2,7 @@
 // (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
 // UC-REFUSALS, UC-PUBLISH).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, LIVE } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, LIVE, acceptGates } from './lib';
 // unfoldGates opens the first step marker that folds the gates named like name (a step with many gates folds them so
 // none overlap, one fold open at a time; a closed fold hides them from the accessibility tree)
 const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
@@ -267,6 +267,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     const row = view(page).locator('#todo-rail .mq-i').first();
     const key = (await row.getAttribute('data-att'))!;
     await row.locator('[data-act^="approve:"]').click(); // 1
+    await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 2
     await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
@@ -287,6 +288,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     test.skip(await safe.getAttribute('aria-pressed') === 'true', 'already safe changes on their own');
     await safe.click(); // 2
     await expect(dialog(page)).toContainText(/on its own for non-breaking changes/);
+    await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
     await expect(page.locator('#toast')).toBeVisible();
   });
@@ -321,6 +323,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await expect(view(page)).toContainText('Waiting for you because prod needs a person from team payments-leads to approve.');
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
+    await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 5
     await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
     const link = view(page).getByRole('link', { name: 'See in Audit log' });

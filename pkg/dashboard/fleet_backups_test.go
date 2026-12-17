@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
@@ -24,6 +25,21 @@ func TestFleetBackupsRoute(t *testing.T) {
 	if v.Policy == nil || v.Policy.Offering != "backup" || len(v.Runs) != 2 || v.Runs[0].Status != fleet.BackupFailed || v.Range == nil || v.Unread != "" {
 		t.Fatalf("backups = %+v", v)
 	}
+	// cold test 7, blocker 1: a restore asked for and not done is listed from its operation record; an unread list
+	// leaves the runs as they are
+	held := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: v.Namespace, Name: "shop-restore-1"}}
+	held.Spec.Type, held.Status.Phase = delivery.TypeRestore, delivery.PhaseHeld
+	api.ops = []delivery.OperationObject{held}
+	getJSON(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &v)
+	if len(v.Pending) != 1 || v.Pending[0].Name != "shop-restore-1" || v.Pending[0].Type != "restore" {
+		t.Fatalf("pending = %+v", v.Pending)
+	}
+	api.opsErr = errors.New("down")
+	v = fleet.BackupsView{}
+	if getJSON(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &v); len(v.Pending) != 0 || len(v.Runs) != 2 {
+		t.Fatalf("unread operations = %+v", v)
+	}
+	api.ops, api.opsErr = nil, nil
 	expectStatus(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+"/api/fleet/backups?service=orders&configuration=nope", http.StatusNotFound)
 	for name, tc := range map[string]struct {
 		api DeliveryAPI

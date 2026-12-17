@@ -126,7 +126,10 @@ export function splitChecks<G extends { type?: string; block?: string; stages?: 
 }
 export function checkCount(gs: readonly { type?: string; block?: string; stages?: number; platform?: boolean }[]): CheckCount {
   const sp = splitChecks(gs);
-  const services = sp.services.length, platform = sp.platform.length;
+  // one gate per name, as changeGates draws its rows (cold test 7 C1: "6 platform checks + 1" over 6 rows): two gate
+  // types a change reads as one gate (waves and an error budget, both Progressive rollout) count once, the platform's first
+  const names = new Set(sp.platform.map((g) => gateName(g.type ?? '')));
+  const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
   return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,
     said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
 }
