@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // cfStep1..cfStep4 for agent access (#600, M12d): let agents act. Each step draws the fields over what Pacto reads (the
   // environments of the platform map) and Review and publish plans the draft through POST /api/block/plan as its block
@@ -121,4 +122,4 @@
   {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span> <a href={href(e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message}<span class="cf-code" data-code={e.code}></span></p>{/each}</div>{/if}
   <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={href(3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>{d.mode === 'propose' ? 'Request approval' : `Publish ${d.name || kind}`}</button></span></div>
 {/if}
-{#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><button type="button" class="btn primary" data-cfnext={step} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</button></span></div>{/if}
+{#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act class="btn primary" data-cfnext={step} why={errs.find((e) => e.step === step)?.msg ?? ''} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</Act></span></div>{/if}
