@@ -69,7 +69,9 @@ test.describe('cold test round 7', () => {
       if (await expect(view(page).locator(`[data-rung="${env}"]`)).toContainText(`v${ver}`, { timeout: 20_000 }).then(() => true, () => false)) continue;
       await go(page, '#/delivery');
       const more = view(page).getByText(/^Show \d+ more$/).first(); if (await more.count()) await more.click();
-      await view(page).locator('#todo-rail .mq-i', { hasText: `payments-webhooks ${ver} to ${env}` }).locator('[data-act^="approve:"]').click({ timeout: 60_000 });
+      // a rail row opens its decision page, where Approve lives (flow audit C2)
+      await view(page).locator('#todo-rail .mq-i', { hasText: `payments-webhooks ${ver} to ${env}` }).locator('[data-mq-review]').click({ timeout: 60_000 });
+      await view(page).locator('.ph [data-act^="approve:"]').click({ timeout: 30_000 });
       await acceptGates(dialog(page));
       await dialog(page).locator('.btn.primary').click();
       const s = page.locator('#pacto-signin');

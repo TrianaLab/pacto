@@ -82,11 +82,13 @@ test.describe('UC-HOME', () => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
     // every lazily loaded view chunk now fails, as an interrupted connection does
-    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    // the view's chunk is gone (an interrupted connection or a redeploy): one silent reload, then one plain sentence with
+    // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
+    await page.route(/\/assets\/delivery-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/delivery/published'; });
-    await page.waitForTimeout(2500);
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
-    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
+    await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
   test('[UC-HOME] edge: a domain from search filters the map (home-06)', async ({ page }) => {
     await open(page, '#/');
@@ -643,10 +645,12 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering says so and offers a retry (catalog-39)', async ({ page }) => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
-    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    // the view's chunk is gone (an interrupted connection or a redeploy): one silent reload, then one plain sentence with
+    // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
+    await page.route(/\/assets\/offerings-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/offerings/postgresql'; });
-    await page.waitForTimeout(2500);
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
-    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
+    await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
 });
