@@ -129,8 +129,7 @@ test.describe('cold test round 5, lane A', () => {
     await expect(msg, 'ready, and the old hint is gone').toContainText('is ready');
     await expect(view(page).locator('[data-cb-pvruns]'), 'what it runs').toContainText('cache');
     // r8 M14: the status and logs command shows under its sentence, never folded away
-    await expect(view(page).locator('[data-cb-pvcli]')).toContainText('pacto fleet entity environment');
-    await expect(view(page).locator('[data-cb-pv] .cli code').first()).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
+    await expect(view(page).locator('[data-cb-pvcli]')).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
     await expect(view(page).locator('[data-cb-pvstale]'), 'it runs the draft').toHaveCount(0);
     // Undo takes the change out of the draft: the preview says it no longer runs what the drawing shows
     await view(page).locator('[data-cb-mode="draft"]').click();

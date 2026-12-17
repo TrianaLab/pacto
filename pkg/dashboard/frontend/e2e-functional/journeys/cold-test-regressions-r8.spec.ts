@@ -63,4 +63,15 @@ test.describe('cold test round 8', () => {
     await room(page).locator(`.iso-n[data-name="${SVC}"]`).last().locator('use').click();
     await expect(view(page).locator('[data-cb-ports-h] span')).toHaveText(['Name', 'Port', 'Protocol']);
   });
+
+  test('[UC-SERVICE-BUILD] edge: r8 C12 C5 an opened section of the details panel scrolls into view, and each variable reads as the app reads it', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await go(page, `#/services/${SVC}?edit=1`); await ready(page);
+    await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
+    await expect(view(page).locator('[data-cb-conn-vars] li').first()).toContainText(/^\$\S+such as.+from the Secret key \S+$/, { timeout: 20_000 });
+    await view(page).locator('[data-cb-rename] > summary').click();
+    const inView = () => view(page).locator('[data-cb-rename]').evaluate((d) => { const a = d.closest('.cb-side')!.getBoundingClientRect(), b = d.getBoundingClientRect(); return b.top >= a.top - 1 && Math.min(b.bottom, b.top + 120) <= Math.min(a.bottom, innerHeight) + 1; });
+    await expect.poll(inView, { message: 'the opened section shows' }).toBe(true);
+  });
 });

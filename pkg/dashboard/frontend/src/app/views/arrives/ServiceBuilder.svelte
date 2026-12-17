@@ -479,6 +479,8 @@
   let msg = $state('');
   // the status wraps in full, never cut (cold test 7 C8)
   const say = (m: string) => { msg = m; };
+  // cold test 8 C12: a section opened in the details panel scrolls itself into view, never opening below the fold
+  $effect(() => { const el = sideEl; if (!el) return; const f = (e: Event) => { const d = e.target as HTMLDetailsElement; if (d.open && el.contains(d)) requestAnimationFrame(() => d.scrollIntoView({ block: 'nearest' })); }; el.addEventListener('toggle', f, true); return () => el.removeEventListener('toggle', f, true); });
   // what lights while something is dragged or connected: an attachable's compatible targets, else every other block
   const lit = $derived.by((): Set<string> | null => {
     if (dragOff && attachable(dragOff, P)) return new Set(targetsOf(c, dragOff, P));
