@@ -95,6 +95,18 @@ spec:
             {{- $storage := dict }}
             {{- with getExtraResources . "storage" }}{{ $storage = (index . 0).resource }}{{ end }}
             {{- $storageSecret := dig "status" "secretName" "" $storage }}
+            {{- /* the bucket endpoint, the only value read from its Secret: a host for the S3 clients, plain HTTP when its URL says so */}}
+            {{- $endpoint := "" }}
+            {{- with getExtraResources . "storageSecret" }}{{ $endpoint = dig "resource" "data" "AWS_ENDPOINT_URL" "" (index . 0) | b64dec | trimSuffix "/" }}{{ end }}
+            {{- $s3Host := trimPrefix "http://" (trimPrefix "https://" $endpoint) }}
+            {{- $s3Insecure := hasPrefix "http://" $endpoint }}
+            {{- /* Mimir refuses an endpoint whose first label is the bucket's name, which a bucket served by a Service named after it has (<bucket>.<namespace>.svc): it reaches that Service by its cluster IP */}}
+            {{- $s3Port := regexFind ":[0-9]+$" $s3Host }}
+            {{- $s3Labels := splitList "." (trimSuffix $s3Port $s3Host) }}
+            {{- $s3Service := dict }}
+            {{- if and (ge (len $s3Labels) 3) (eq (index $s3Labels 2) "svc") }}{{ $s3Service = dict "name" (index $s3Labels 0) "namespace" (index $s3Labels 1) }}{{ end }}
+            {{- $mimirS3 := $s3Host }}
+            {{- with getExtraResources . "s3Service" }}{{ with dig "resource" "spec" "clusterIP" "" (index . 0) }}{{ $mimirS3 = printf "%s%s" . $s3Port }}{{ end }}{{ end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
@@ -112,6 +124,9 @@ spec:
               members: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-members, namespace: pacto-operator-system}
               {{- with $storageSecret }}
               storageSecret: {apiVersion: v1, kind: Secret, matchName: {{ . }}, namespace: {{ $ns }}}
+              {{- end }}
+              {{- with $s3Service }}
+              s3Service: {apiVersion: v1, kind: Service, matchName: {{ .name }}, namespace: {{ .namespace }}}
               {{- end }}
             {{- $database := dict }}
             {{- with getExtraResources . "database" }}{{ $database = (index . 0).resource }}{{ end }}
@@ -133,11 +148,6 @@ spec:
             {{- $pairs = append $pairs (dict "issuer" $issuer "subject" (toString .subject) "tenant" (get $tenantIndex (toString .tenant))) }}
             {{- else }}{{ $unknownClusters = append $unknownClusters (toString .cluster) }}{{ end }}
             {{- end }}
-            {{- /* the bucket endpoint, the only value read from its Secret: a host for the S3 clients, plain HTTP when its URL says so */}}
-            {{- $endpoint := "" }}
-            {{- with getExtraResources . "storageSecret" }}{{ $endpoint = dig "resource" "data" "AWS_ENDPOINT_URL" "" (index . 0) | b64dec | trimSuffix "/" }}{{ end }}
-            {{- $s3Host := trimPrefix "http://" (trimPrefix "https://" $endpoint) }}
-            {{- $s3Insecure := hasPrefix "http://" $endpoint }}
             {{- $reason := "" }}
             {{- $message := "" }}
             {{- if not $service }}
@@ -275,7 +285,7 @@ spec:
                     "ingest_storage" (dict "enabled" false)
                     "ingester" (dict "push_grpc_method_enabled" true "ring" (dict "replication_factor" 1))
                     "store_gateway" (dict "sharding_ring" (dict "replication_factor" 1))
-                    "common" (dict "storage" (dict "backend" "s3" "s3" (dict "bucket_name" "${BUCKET}" "endpoint" $s3Host "insecure" $s3Insecure "access_key_id" "${AWS_ACCESS_KEY_ID}" "secret_access_key" "${AWS_SECRET_ACCESS_KEY}")))
+                    "common" (dict "storage" (dict "backend" "s3" "s3" (dict "bucket_name" "${BUCKET}" "endpoint" $mimirS3 "insecure" $s3Insecure "access_key_id" "${AWS_ACCESS_KEY_ID}" "secret_access_key" "${AWS_SECRET_ACCESS_KEY}")))
                     "blocks_storage" (dict "storage_prefix" "mimir")
                     "limits" (dict "compactor_blocks_retention_period" (printf "%dh" (mul (default 30 $retention.metrics) 24))))))) }}
             {{- /* the ingest collector: one OIDC provider per trusted issuer; a routing connector per signal sends each validated pair to its tenant's pipelines, whose exporters set X-Scope-OrgID. The authenticated context carries the token's sub as its subject and, read as its only group, its iss: a pair matches on both, so a matching subject minted on another trusted cluster is dropped. ponytail: iss rides the groups claim because the authenticator exposes no other claim; a claims attribute replaces it when the extension has one. */}}

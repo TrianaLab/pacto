@@ -88,6 +88,8 @@ templates:
         identityProviders:
           - name: dex
             issuer: ${DEX_ISSUER}
+            # Grafana verifies the ID token a claims-based login sets against it.
+            jwksURI: ${DEX_ISSUER}/keys
             clientID: invoices
             clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
             namespaces: [${APP_NS}]

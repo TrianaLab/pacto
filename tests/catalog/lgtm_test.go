@@ -420,3 +420,13 @@ func TestLGTMIngestRunsHealthCheck(t *testing.T) {
 	containsAll(t, lgtmText(t), `$extensions := dict "health_check" (dict "endpoint" "${env:MY_POD_IP}:13133")`,
 		`"service" (dict "extensions" (keys $extensions | sortAlpha)`)
 }
+
+// TestLGTMMimirReachesTheBucketByItsServiceIP: Mimir refuses an endpoint
+// whose first label is the bucket's name, so a bucket behind a Service of
+// that name (<bucket>.<namespace>.svc) is reached by its cluster IP.
+func TestLGTMMimirReachesTheBucketByItsServiceIP(t *testing.T) {
+	containsAll(t, lgtmText(t),
+		`s3Service: {apiVersion: v1, kind: Service, matchName: {{ .name }}, namespace: {{ .namespace }}}`,
+		`{{ with dig "resource" "spec" "clusterIP" "" (index . 0) }}{{ $mimirS3 = printf "%s%s" . $s3Port }}{{ end }}`,
+		`"bucket_name" "${BUCKET}" "endpoint" $mimirS3`)
+}

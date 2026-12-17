@@ -834,7 +834,7 @@ diagnostics:
     expect: {exit: any}
   - run: [kubectl, get, releases.helm.m.crossplane.io, -A, -o, yaml]
     expect: {exit: any}
-  - run: [kubectl, -n, "${APP_NS}", logs, -l, "app.kubernetes.io/name in (grafana,loki,mimir,tempo)", --all-containers, --prefix, --previous, --tail=15, --max-log-requests=40]
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/instance, --all-containers, --prefix, --previous, --tail=15, --max-log-requests=40]
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", get, events, --sort-by=.lastTimestamp]
     expect: {exit: any}
