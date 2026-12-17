@@ -292,14 +292,19 @@ export function ownEdit(s: CNode): Record<string, unknown> {
   if (add.length) out.add_interfaces = add;
   return out;
 }
-const portWords = (p: Port) => `${p.name} (${p.protocol === 'grpc' ? 'gRPC' : 'HTTP'}${p.port ? ` on port ${p.port}` : ''})`;
+// cold test 8 M7: an interface the draft changes says what it was ("api (HTTP on port 8081, was 8080)")
+const portWords = (p: Port, was?: Port) => {
+  const pr = (x: Port) => (x.protocol === 'grpc' ? 'gRPC' : 'HTTP');
+  const before = was ? [pr(was) !== pr(p) ? pr(was) : '', was.port !== p.port ? (was.port ? `port ${was.port}` : 'no port') : ''].filter(Boolean).join(' on ') : '';
+  return `${p.name} (${pr(p)}${p.port ? ` on port ${p.port}` : ''}${before ? `, was ${before}` : ''})`;
+};
 // the same edit in words, one sentence a field
 function ownItems(s: CNode): ChangeItem[] {
   const e = ownEdit(s);
   const add = (s.ports ?? []).filter((p) => (e.add_interfaces as { name: string }[] | undefined)?.some((x) => x.name === p.name));
   const gone = ((e.remove_interfaces as string[] | undefined) ?? []).filter((n) => !add.some((p) => p.name === n));
   return [...(e.owner ? [`${s.name} is owned by ${e.owner}`] : []), ...(e.domain ? [`${s.name} is in the domain ${e.domain}`] : []),
-    ...(add.length ? [`${s.name} offers ${andList(add.map(portWords))}`] : []), ...(gone.length ? [`${s.name} stops offering ${andList(gone)}`] : [])].map((text) => ({ text }));
+    ...(add.length ? [`${s.name} offers ${andList(add.map((p) => portWords(p, s.base?.ports?.find((b) => b.name === p.name))))}`] : []), ...(gone.length ? [`${s.name} stops offering ${andList(gone)}`] : [])].map((text) => ({ text }));
 }
 // The form of a service's own fields, drawn by the shared SchemaForm like every other block's: its name only while it is
 // new (a published service's name is its address in the registry), its owner team and its business domain (which a new

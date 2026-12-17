@@ -780,7 +780,7 @@ describe('a service edits its own fields', () => {
     n.owner = 'billing'; n.domain = 'finance'; n.ports = [{ name: 'api', port: 8081, protocol: 'http' }, { name: 'rpc', port: 9090, protocol: 'grpc' }];
     const [ch] = changesOf(c, OFFS, {}).now;
     expect(ch).toMatchObject({ kind: 'service', name: 'fees', edit: { owner: 'billing', domain: 'finance', remove_interfaces: ['api'], add_interfaces: [{ name: 'api', type: 'openapi', port: 8081 }, { name: 'rpc', type: 'grpc', port: 9090 }] } });
-    expect(changeItemsOf(c).map((x) => x.text)).toEqual(['fees is owned by billing', 'fees is in the domain finance', 'fees offers api (HTTP on port 8081) and rpc (gRPC on port 9090)']);
+    expect(changeItemsOf(c).map((x) => x.text)).toEqual(['fees is owned by billing', 'fees is in the domain finance', 'fees offers api (HTTP on port 8081, was port 8080) and rpc (gRPC on port 9090)']); // cold test 8 M7: the old value beside the new
     n.ports = [];
     expect(changeItemsOf(c).map((x) => x.text)).toContain('fees stops offering api');
   });
