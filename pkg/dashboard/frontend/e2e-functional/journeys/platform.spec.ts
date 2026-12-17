@@ -54,7 +54,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
   // the published main ladder as a page draws it: its rungs and the checks on the step into prod
   const ladderReads = async (page: Page, where: string) => {
     await expect(view(page).locator('.svc-lad [data-rung]'), `${where}: main reads test, staging, prod`).toHaveText([/test/, /staging/, /prod/]);
-    await expect(view(page).locator('.svc-lad [data-checks]').last(), `${where}: 6 platform checks and 1 added by services into prod`).toHaveAttribute('data-checks', '6 +1');
+    await expect(view(page).locator('.svc-lad [data-checks]').last(), `${where}: 6 platform checks into prod`).toHaveAttribute('data-checks', '6');
   };
   test('[UC-ENVIRONMENTS] happy: J2 adds staging between test and prod on the main ladder and publishes it, checks staying into prod', async ({ page }) => {
     await open(page, '#/', { as: 'pat' });
@@ -83,11 +83,11 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await go(page, '#/delivery');
     const lm = view(page).locator('#lm-host');
     await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"]`).first(), 'Delivery draws main through staging').toBeAttached();
-    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 +1 into prod').toHaveAttribute('data-checks', '6 +1');
+    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 into prod (waves and the error budget are one gate, cold test 7 C1)').toHaveAttribute('data-checks', '6');
     await lm.locator('[data-mst="prod"]').first().click();
     await page.locator(`[data-gstep="${MAIN}|staging"]:visible`).first().click();
     const pop = page.locator('[role=dialog]:visible, dialog[open]').last();
-    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6 +1');
+    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6');
     await expect(pop.locator(`[data-gopen="${MAIN}|person"]`).locator('xpath=..'), 'the approval names who approves and who owns it').toContainText('Approval: team payments-leads · owned by team platform');
     await page.keyboard.press('Escape');
     await go(page, '#/services/payments-service');

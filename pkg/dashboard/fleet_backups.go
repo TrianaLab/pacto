@@ -1,9 +1,12 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -34,7 +37,36 @@ func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBack
 	if err != nil {
 		return nil, fleetLookupError(err)
 	}
+	// the restores and backups asked for and not done, from their operation records: the data page reads the record
+	// To decide and the Audit log read (cold test 7, blocker 1); an unread list leaves the runs as they are
+	if v.Namespace != "" && s.inScope(v.Namespace) == nil {
+		if api, err := s.deliveryFor(ctx); err == nil {
+			if ops, err := api.Operations(ctx, v.Namespace); err == nil {
+				v.Pending = pendingDataOps(ops, in.Configuration)
+			}
+		}
+	}
 	return v, nil
+}
+
+// pendingDataOps is the restores and backups of configuration in ops that
+// are not concluded, newest first. An operation that names no configuration
+// is the namespace's one backed-up box, so it counts for any.
+func pendingDataOps(ops []delivery.OperationObject, configuration string) []fleet.PendingOperation {
+	var out []fleet.PendingOperation
+	for _, o := range ops {
+		t := strings.TrimPrefix(o.Spec.Type, "delivery.pacto.trianalab.io/")
+		if o.Spec.Type != delivery.TypeRestore && o.Spec.Type != delivery.TypeBackup || o.Status.Phase == delivery.PhaseConcluded {
+			continue
+		}
+		if r := o.Spec.Params.Restore; r != nil && r.Configuration != "" && r.Configuration != configuration {
+			continue
+		}
+		out = append(out, fleet.PendingOperation{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: t, Phase: string(o.Status.Phase),
+			Question: o.Status.Question, By: o.Spec.Actor.User, Created: o.Metadata.CreationTimestamp})
+	}
+	slices.SortStableFunc(out, func(a, b fleet.PendingOperation) int { return cmp.Compare(b.Created, a.Created) })
+	return out
 }
 
 // backupReader reads the backups of ns as the caller, through the delivery

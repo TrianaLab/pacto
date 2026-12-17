@@ -691,13 +691,15 @@ export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
   }
   return at;
 }
-// The platforms Tidy up stands each side on, each named for what is on it: it spans the models of its side still at
-// their place (moved: the ones a person moved elsewhere), at least as wide as its name, widened away from the service.
+// The platforms Tidy up stands each side on, each named for what is on it: it spans the Tidy up places of every model of
+// its side (at), at least as wide as its name, widened away from the service. Moving a model never removes, hides or
+// shrinks its platform (maintainer blocker, 2026-12-17): the platform is drawn from the places, never from where a
+// pointer holds a model, so it stays put for the whole drag and after the drop.
 const PAD = 1.3;
-export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>, moved: ReadonlySet<string> = new Set()): IPlat[] {
+export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>): IPlat[] {
   if (!node(c, sid)) return [];
   return scopeSides(c, sid).flatMap(({ label, ids, sx }) => {
-    const ps = ids.filter((id) => !moved.has(id) && at[id]).map((id) => at[id]);
+    const ps = ids.filter((id) => at[id]).map((id) => at[id]);
     if (!ps.length) return [];
     const x0 = Math.min(...ps.map((p) => p.x)) - PAD, y0 = Math.min(...ps.map((p) => p.y)) - PAD;
     const w = Math.max(...ps.map((p) => p.x)) + PAD - x0, d = Math.max(...ps.map((p) => p.y)) + PAD - y0, need = Math.max(w, nameUnits(label));

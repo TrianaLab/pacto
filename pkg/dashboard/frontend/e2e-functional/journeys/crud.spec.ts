@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore, publishes } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -177,7 +177,9 @@ test.describe('CRUD: agent drafts', () => {
   test('[UC-AGENT-DRAFTS] happy: a draft row opens its object, which lists it under Pending drafts (M15l)', async ({ page }) => {
     // an agent's draft is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
     await open(page, '#/?show=all');
-    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
+    await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
+    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
+    for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
     const row = view(page).locator('#me-queue [data-act^="draft-publish:"]').first();
     const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
     const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
@@ -199,6 +201,7 @@ test.describe('CRUD: agent drafts', () => {
     await w.click();
     const d = dlg(page);
     await expect(d, 'withdrawing shows what will happen first').toContainText('The draft closes; nobody publishes it');
+    await acceptGates(d);
     await d.locator('[data-confirm]').click();
     await expect.poll(async () => ((await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? []).some((x: { id: string }) => x.id === id), { message: 'the draft left the pending list', timeout: 15_000 }).toBe(false);
   });
@@ -699,11 +702,13 @@ test.describe('CRUD: Stages and autonomy', () => {
 
 test.describe('CRUD: operations (Delivery decisions)', () => {
   // a day-2 request the demo user may withdraw (its actions include cancel): payments-worker's held rollback, whose name
-  // carries a digest of the demo's data, read from the link Home's Review list draws to it (a sign-off, never a promotion,
-  // so Delivery's To decide does not list it)
+  // carries a digest of the demo's data, read from the link Home's To decide list draws to it (cold test 7 B1: an
+  // operation waiting for a person is decided next to the promotions)
   const withdraw = async (page: Page) => {
     await open(page, '#/');
-    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
+    await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
+    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
+    for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
     const link = view(page).locator('a[href*="#/delivery/decisions/"][href*="payments-worker-rollback-"]').first();
     await expect(link, 'Home links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
     // the address names the namespace and the operation (cold test 4 C2)
@@ -713,6 +718,7 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     await page.locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
     await expect(dlg(page)).toContainText('What will happen');
+    await acceptGates(dlg(page));
     await dlg(page).locator('[data-confirm]').click();
   };
   test('[UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn', async ({ page }) => {

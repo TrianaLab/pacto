@@ -117,7 +117,7 @@ describe('acting safely', () => {
     actions.confirm = async (id) => { done.push(id); return { undo: async () => { done.push('undo:' + id); }, receipt: 'Signed · record op-1' }; };
     document.body.insertAdjacentHTML('beforeend', '<button data-act="approve:x" id="b">Approve</button>');
     $('#b').click();
-    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    await vi.waitFor(() => { flushSync(); expect($('#dlg-root h2')).toBeTruthy(); }); // the dialog is a lazy chunk
     expect($('#dlg-root h2').textContent).toBe('Approve: approve:x');
     expect($('#dlg-root .rows').textContent).toBe('Step <one>');
     $<HTMLButtonElement>('[data-confirm="approve:x"]').click();

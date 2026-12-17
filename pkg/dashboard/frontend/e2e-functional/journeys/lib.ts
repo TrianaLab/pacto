@@ -196,3 +196,10 @@ export async function publishes(page: Page, button: Locator, o?: Parameters<Loca
   await button.click(o);
   await signInAgain(page);
 }
+
+// acceptGates(dialog): once the confirm step has drawn, tick "I accept" on each gate Pacto cannot tell or that fails
+// (cold test 7 C1): Approve stays disabled until each is ticked
+export async function acceptGates(dlg: Locator) {
+  await dlg.locator('[data-confirm], .btn.primary').first().waitFor();
+  for (const b of await dlg.locator('[data-accept-gate]').all()) await b.check();
+}

@@ -13,7 +13,6 @@
   import ConnectDialog from './ConnectDialog.svelte';
   import AgentsDialog from './AgentsDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
-  import ActionConfirm from './kit/ActionConfirm.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
   import { typingIn } from '../lib/live.svelte.ts';
@@ -308,7 +307,7 @@
   {:else if d.kind === 'agents'}<AgentsDialog tools={d.tools} page={d.page} />
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
-  {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
+  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.draft}></div><p class="sp-empty" role="status">Loading search…</p></div>{:then P}<P.default />{/await}{/if}</div>

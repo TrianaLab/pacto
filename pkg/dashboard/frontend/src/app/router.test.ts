@@ -176,7 +176,7 @@ describe('the route inventory (#600 M16 phase 3)', () => {
     // an address whose first segment is a name (#/${page}/...) is the caller's, checked where it is built
     const bad = written().filter(([, h]) => !h.startsWith('#/x') && land(h) !== 'area');
     expect(bad).toEqual([]);
-  });
+  }, 30000); // it reads every view's source: slow on a loaded runner
 
   it('says Page not found only for an address nothing answers', () => {
     expect(land('#/nowhere')).toBe('missing');

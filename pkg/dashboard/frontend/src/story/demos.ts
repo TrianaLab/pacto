@@ -68,12 +68,13 @@ export const DELIVERY: Story = {
       id: 'approve', act: 'approve', pace: 'hold', thumb: 'Approve 2.2.0', action: 'Approve 2.2.0.', detected: '2.2.0 approved',
       narration: 'Approve it. Pacto asks you to confirm, then signs the approval as you.',
       route: () => stay(onDecision(), decision),
-      target: () => q<HTMLElement>('[data-confirm]') ?? approve(),
+      target: () => q<HTMLElement>('[data-accept-gate]:not(:checked)') ?? q<HTMLElement>('[data-confirm]') ?? approve(), // an unknown gate is accepted first (cold test 7 C1)
       done: approved,
       result: verdict,
       async skip() {
         await goto(decision, () => q('[data-confirm]') || approve());
         if (!q('[data-confirm]')) { click(approve()); await until(() => q('[data-confirm]')); }
+        document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
         click(q('[data-confirm]'));
         await until(approved);
       },

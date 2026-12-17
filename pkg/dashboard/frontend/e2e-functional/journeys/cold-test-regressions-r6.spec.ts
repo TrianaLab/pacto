@@ -6,7 +6,7 @@
 // r6 B4: pkg/fleet TestPreviewStateOutlivesTheNextPublish (a preview keeps its refs after the next publish)
 // r6 B5: internal/cli TestMCPFleetSourceServesTheFleet; internal/mcp TestUnservedToolsNamedOnceWithOneRestartLine
 import { type Page } from '@playwright/test';
-import { test, expect, view, open, settled, publishes, LIVE } from './lib';
+import { test, expect, view, open, settled, publishes, LIVE, acceptGates } from './lib';
 
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
 const pal = async (page: Page, q: string) => { await view(page).locator('[data-cb-pq]').fill(q); await view(page).locator(`[data-cb-pal^="off:${q}"]`).first().click(); await view(page).locator('[data-cb-pq]').fill(''); };
@@ -67,6 +67,7 @@ test.describe('cold test round 6', () => {
     await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`${SVC} ${v1} to test`);
     await view(page).locator('#todo-rail .mq-main').first().click();
     await view(page).locator('.ph [data-act^="approve:"]').click();
+    await acceptGates(page.locator('#dlg-root'));
     await page.locator('#dlg-root [data-confirm]').click();
     await expect(view(page).locator('figure.fig2')).toContainText(/Test is done/, { timeout: 90_000 });
     // the next publish
@@ -88,7 +89,9 @@ test.describe('cold test round 6', () => {
     const SVC = 'payments-webhooks';
     const bar = view(page).locator('[data-cb-bar]');
     await open(page, `#/services/${SVC}?edit=1&env=test`); await ready(page, SVC);
-    await pal(page, 'postgresql');
+    // the testers' draft: a database with a backup on it (a restored draft planned before the catalog dropped its claims,
+    // and a storage location shown in the form but never kept left it at ParameterRequired)
+    await pal(page, 'postgresql'); await pal(page, 'backup');
     await expect(bar).not.toHaveAttribute('data-cb-bar', '0');
     const n = await bar.getAttribute('data-cb-bar');
     await page.reload(); await settled(page); await ready(page, SVC);
@@ -100,7 +103,9 @@ test.describe('cold test round 6', () => {
     await expect(d.locator('[data-cf-verdict]'), 'the restored draft is checked').toBeVisible({ timeout: 30_000 });
     await expect(d.locator('[data-cf-publish]')).toBeEnabled();
     await d.getByRole('button', { name: 'Keep editing' }).click();
-    // C4: Undo still works after the reload
+    // C4: Undo still works after the reload: the backup, then the database, each with its connection
+    await view(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(bar).not.toHaveAttribute('data-cb-bar', n!);
     await view(page).getByRole('button', { name: 'Undo' }).click();
     await expect(bar).toHaveAttribute('data-cb-bar', '0');
     await view(page).getByRole('button', { name: 'Undo' }).click().catch(() => undefined);
@@ -131,5 +136,14 @@ test.describe('cold test round 6', () => {
     await view(page).locator('[data-cb-discard]').click();
     await expect(view(page).locator('[data-cb-msg], [role=status]').filter({ hasText: /discarded: nothing runs there now/ }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('validation failed')).toHaveCount(0);
+    // a second preview is discarded from Delivery's Temporary environments, by its id alone
+    await pal(page, 'bucket');
+    await view(page).locator('[data-cb-preview]').click();
+    await expect(view(page).locator('[data-cb-pv]')).toBeVisible({ timeout: 30_000 });
+    const id = (await view(page).locator('[data-cb-pv]').innerText()).match(/preview-[0-9a-f]+/)![0];
+    await go(page, '#/delivery');
+    await view(page).getByText(/^Temporary$/).first().click();
+    await page.locator(`[role=dialog] [data-tmp-discard="${id}"]`).click();
+    await expect(page.locator('#toast')).toContainText(`${id} discarded: nothing runs there now`, { timeout: 30_000 });
   });
 });

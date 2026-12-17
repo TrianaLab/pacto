@@ -25,6 +25,8 @@ type Draft = NonNullable<BlockDraftList['drafts']>[number];
 export type Group = 'decide' | 'fix' | 'review';
 export type AttItem = {
   key: string; group: Group; svc: string; title: string; why: string; href: string;
+  // a Decide item that is a day-2 operation, not a promotion: its kind ('restore', 'backup'); the data page lists it
+  op?: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
   acts: [string, string][];
   // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
@@ -96,8 +98,11 @@ export function attentionOf(i: AttInput): Attention | null {
   const out = new Map<string, AttItem>();
   const add = (it: AttItem) => { if (!acted.has(it.key) && !out.has(it.key)) out.set(it.key, it); };
   // superseded and acted are judged on what was read, so acting on the newest version never brings an older one back
-  const decs = supersede(i.decisions);
-  const promos = decs.filter((d) => d.type === PROMOTE || !d.type);
+  // a destructive operation waiting for a person (a restore, cold test 7 B1) is decided in the same To decide list as a
+  // promotion, and never superseded by one: only a newer promotion replaces an older promotion
+  const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
+  const decs = [...supersede(i.decisions.filter(isPromo)), ...i.decisions.filter((d) => !isPromo(d))];
+  const promos = decs.filter(isPromo);
   // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1)
   const newest = new Map<string, string>();
   for (const d of promos) if (!newest.has(d.svc) || cmpVer(d.ver, newest.get(d.svc)!) > 0) newest.set(d.svc, d.ver);
@@ -121,7 +126,7 @@ export function attentionOf(i: AttInput): Attention | null {
     if (seenWait.has(w)) continue;
     add({ key: `fix:wait:${w.svc}:${w.env}`, group: 'fix', svc: w.svc, title: `${w.svc}: pass ${w.why}`, why: '', href: w.href, acts: [], keeps: keepsText(w) });
   }
-  for (const d of decs) if (!(d.type === PROMOTE || !d.type)) add({ key: d.key, group: 'review', svc: d.svc, title: d.title, why: d.why, href: d.href, acts: d.acts });
+  for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
   for (const x of i.previews ?? []) add(x);
@@ -158,7 +163,8 @@ export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? A.it
 // Publishing never delivers, so a published version always has a next step until it runs everywhere.
 export type Next = { text: string; href: string; act: string };
 export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null {
-  const d = (A?.decide ?? []).filter((x) => x.svc === svc && (!ver || x.ver === ver))[0];
+  // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
+  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && (!ver || x.ver === ver))[0];
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. Publishing does not deliver it: it waits for an approval into each environment, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
@@ -172,7 +178,7 @@ const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // envOf: the environment the delivery read names for a Stage (namespace, stage); the Stage's namespace when it names none
 export type EnvOf = (ns: string, stage: string) => string;
 const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'type'>, env: string) =>
-  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${env}` : `Sign off ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${env}`).replace(/\s+/g, ' ').trim();
+  (d.type === PROMOTE || !d.type ? `Approve ${d.service ?? ''} ${d.toVersion ?? ''} to ${env}` : `Approve the ${d.type.split('/').pop()} of ${d.service ?? ''}${d.toVersion ? ' ' + d.toVersion : ''} in ${env}`).replace(/\s+/g, ' ').trim();
 
 // waitWhy: why a change waits, in one short line. A check that keeps it names the check in words ('Error budget: 12%
 // left'); a change only a person may move on says so, whether an agent raised it, and who is asked.

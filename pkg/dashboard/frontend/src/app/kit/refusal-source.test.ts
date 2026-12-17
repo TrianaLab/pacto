@@ -16,5 +16,5 @@ describe('refusal codes never render as text (flow audit B6)', () => {
     const found: Record<string, number> = {};
     for (const f of walk(ROOT)) { const n = (readFileSync(f, 'utf8').match(CODE_AS_TEXT) ?? []).length; if (n) found[path.relative(ROOT, f)] = n; }
     expect(found).toEqual(ALLOWED);
-  });
+  }, 30000); // a source walk is slow on a loaded runner
 });

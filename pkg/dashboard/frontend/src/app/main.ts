@@ -9,7 +9,8 @@ import { installActing } from './kit/acting.ts';
 import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
 import { installZoom } from './kit/zoom.ts';
-import { nav } from './ui.svelte.ts';
+import { nav, toast } from './ui.svelte.ts';
+import { installChunkLoad, UPDATED } from './kit/chunkLoad.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
 import { installPalette, installAccept } from './data/api/home.ts';
@@ -20,6 +21,8 @@ import { takeSignInLink } from '../lib/signInLink.ts';
 takeSignInLink();
 // a bare address is Home; replaceState fires no hashchange, so the address state the router reads is told too
 if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
+// a chunk a redeploy replaced reloads the page once, then says Pacto was updated (never the browser's raw text)
+installChunkLoad(() => toast(UPDATED.replace(/\. Reload$/, '.'), { act: ['Reload', () => location.reload()] }));
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
 void loadFrame();
 mount(Root, { target: document.body });

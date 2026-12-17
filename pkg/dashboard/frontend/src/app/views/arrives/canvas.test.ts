@@ -637,7 +637,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(scopePlats(c, a.id, at).map((p) => p.label)).toEqual(['What it uses']);
   });
 
-  it('a model moved off its place leaves the platform of its side, and the platform keeps to the models still on it', () => {
+  it('a platform spans the places of its side, so moving a model never removes or shrinks it (maintainer blocker)', () => {
     const c = empty(), a = svc(c, 'a'), b = svc(c, 'b'), d = svc(c, 'd');
     edge(connect(c, b.id, a.id, PAIRS)); edge(connect(c, d.id, a.id, PAIRS));
     const at = scopeLayout(c, a.id);
@@ -645,9 +645,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const [all] = scopePlats(c, a.id, at);
     expect(on(all, at[b.id]) && on(all, at[d.id]), 'both callers on one platform').toBe(true);
     expect(on(all, at[a.id]), 'the service stands off it').toBe(false);
-    const [kept] = scopePlats(c, a.id, at, new Set([d.id]));
-    expect(on(kept, at[b.id]) && kept.w < all.w, 'it keeps to the caller still at its place').toBe(true);
-    expect(scopePlats(c, a.id, at, new Set([b.id, d.id])), 'no model left: no platform').toEqual([]);
+    expect(scopePlats.length, 'no argument for where a pointer holds a model').toBe(3);
   });
 });
 

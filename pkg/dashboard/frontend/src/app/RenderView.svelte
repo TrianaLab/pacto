@@ -11,6 +11,7 @@
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
+  import { pageError, chunkOk, UPDATED } from './kit/chunkLoad.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   // a failed read is one plain sentence (flow audit B3): never a code or a chunk's address
   import { whyText } from './data/errors.ts';
@@ -49,9 +50,12 @@
       pageProps = p;
       error = '';
       shown = r.key;
+      chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      error = whyText(e).replace(/^./, (c) => c.toUpperCase());
+      error = pageError(e);
+      if (!error) return; // the page reloads
+      if (error !== UPDATED) error = whyText(e).replace(/^./, (c) => c.toUpperCase());
       shown = r.key;
     } finally {
       if (my === seq) {
@@ -97,7 +101,7 @@
   <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
-    <div class="empty" role="alert"><b>This page could not load. {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
+    <div class="empty" role="alert">{#if error === UPDATED}<b>Pacto was updated.</b><button type="button" class="btn sm" onclick={() => location.reload()}>Reload</button>{:else}<b>This page could not load. {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button>{/if}</div>
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its

@@ -51,6 +51,22 @@ type BackupsView struct {
 	// NotDelivered is set when the version running in Environment lacks
 	// the data box: no run, range or action belongs to it there yet.
 	NotDelivered *BackupsNotDelivered `json:"notDelivered,omitempty" doc:"Set when the version running in the environment does not have the data box yet: the newest version adds it and is not delivered there. No run or range is read"`
+	// Pending is filled by the dashboard from the delivery API (cold test 7,
+	// blocker 1): the restores and backups of this data box that are asked
+	// for and not done, read from their operation records.
+	Pending []PendingOperation `json:"pending,omitempty" doc:"The restores and backups of the data box asked for and not done yet, newest first, from their operation records"`
+}
+
+// PendingOperation is a restore or a backup of a data box that was asked
+// for and is not done: its operation record, as every page names it.
+type PendingOperation struct {
+	Namespace string `json:"namespace" doc:"The namespace of the operation record"`
+	Name      string `json:"name" doc:"The operation record's name"`
+	Type      string `json:"type" enum:"restore,backup" doc:"What was asked"`
+	Phase     string `json:"phase" doc:"Where it is: Held when it waits for a person"`
+	Question  string `json:"question,omitempty" doc:"What a person is asked, and of whom, when it waits"`
+	By        string `json:"by,omitempty" doc:"Who asked for it"`
+	Created   string `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
 }
 
 // BackupsNotDelivered names the version that adds a data box and the one
