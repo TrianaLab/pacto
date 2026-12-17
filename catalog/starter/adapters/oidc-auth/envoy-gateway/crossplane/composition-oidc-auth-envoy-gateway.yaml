@@ -217,7 +217,12 @@ spec:
                 providers:
                   - name: {{ $idp.name }}
                     issuer: {{ $idp.issuer | quote }}
-                    remoteJWKS: {uri: {{ $idp.jwksURI | quote }}}
+                    remoteJWKS:
+                      uri: {{ $idp.jwksURI | quote }}
+                      {{- if $ca }}
+                      {{- /* the JWKS the issuer's host serves, through the same Backend that trusts its private CA */}}
+                      backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: {{ $name }}-oidc-idp, port: {{ $idpPort }}}]
+                      {{- end }}
                     extractFrom: {cookies: [{{ $name }}-id-token]}
               authorization:
                 defaultAction: Deny

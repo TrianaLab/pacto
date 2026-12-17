@@ -613,3 +613,21 @@ func compositionCase(c allowedCase) (renderCase, string) {
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }
+
+// TestOIDCClaimsReadTheJWKSThroughTheTrustedBackend: with a provider behind
+// a private CA, the ID token's JWKS is fetched through the same Backend
+// that trusts that CA, as the sign-in is; without it Envoy cannot verify
+// the token and every claims check answers 401.
+func TestOIDCClaimsReadTheJWKSThroughTheTrustedBackend(t *testing.T) {
+	for _, p := range []string{"adapters/oidc-auth/envoy-gateway/crossplane/composition-oidc-auth-envoy-gateway.yaml", "crossplane/oidc-auth/composition-oidc.yaml"} {
+		raw, err := os.ReadFile(filepath.Join(tree, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `                    remoteJWKS:
+                      uri: {{ $idp.jwksURI | quote }}
+                      {{- if $ca }}`) {
+			t.Errorf("%s: remoteJWKS does not go through the trusted Backend", p)
+		}
+	}
+}
