@@ -172,7 +172,10 @@
     const deps = model?.name === svc.name ? model.deps.filter((x) => x.offering && !x.unresolved) : [];
     // a block it only depends on was published with no values
     if (svc.name === scope) pubVals = Object.fromEntries([...deps.map((d) => [d.name, {}]), ...cfgs.map((x) => [x.name, x.values ?? {}])]);
+    // a published box takes its published id here: the selection follows it, so a click right after a publish stays (r6 M16)
+    const was = node(c, sel);
     seedRevision(c, svc, cfgs, deps, (o) => (cat?.offerings ?? []).some((x) => x.n === o));
+    if (was && sel !== was.id) sel = was.id;
   }
   // the draft is kept with its undo steps, so a reload undoes what the person did before it (cold test 6, C4)
   const keep = () => saveCanvas($state.snapshot(c) as Canvas, undo);
