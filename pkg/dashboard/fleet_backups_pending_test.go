@@ -39,3 +39,31 @@ func TestPendingDataOpsReadsTheRecords(t *testing.T) {
 		t.Errorf("record %+v", p)
 	}
 }
+
+// TestOpsOfBoxReadsTheStageNamespace: a restore proposed on the service's
+// Stage in the box's environment (prod/payments-webhooks) is read with the
+// records of the namespace the box runs in (payments); another service's
+// Stage and another environment are not (cold test 7, blocker 1).
+func TestOpsOfBoxReadsTheStageNamespace(t *testing.T) {
+	st := func(ns, name, svc, env string) delivery.StageObject {
+		s := delivery.StageObject{Metadata: delivery.ObjectMeta{Namespace: ns, Name: name}}
+		s.Spec.Service.Name, s.Spec.Environment = svc, env
+		return s
+	}
+	op := func(ns, name, stage string) delivery.OperationObject {
+		o := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: ns, Name: name}}
+		o.Spec.Stage = stage
+		return o
+	}
+	got := opsOfBox(
+		[]delivery.StageObject{st("prod", "pw", "pw", "prod"), st("test", "pw", "pw", "test"), st("prod", "other", "other", "prod")},
+		[]delivery.OperationObject{op("prod", "a", "pw"), op("test", "b", "pw"), op("prod", "c", "other"), op("payments", "d", "x")},
+		"pw", "prod", "payments")
+	var names []string
+	for _, o := range got {
+		names = append(names, o.Metadata.Name)
+	}
+	if want := "a d"; strings.Join(names, " ") != want {
+		t.Fatalf("ops %q, want %q", strings.Join(names, " "), want)
+	}
+}
