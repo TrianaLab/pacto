@@ -442,6 +442,8 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .plist > li .k { font: 600 var(--text-sm)/1.4 var(--font-sans); font-variant-caps: normal; letter-spacing: 0; color: var(--c-text); }
 .plist > li .k a { color: var(--c-text); } .plist > li .k a:hover { color: var(--c-accent); } .prob-row .pt a { font-weight: var(--weight-semibold); }
 .btn.sm { min-height: 32px; padding: 0 10px; font-size: var(--text-xs); display: inline-flex; align-items: center; text-decoration: none; }
+/* the page header holds one button size: a small button passed to it and the Ask an agent beside it read as their neighbours */
+.ph .ph-actions > .btn.sm, .ph .ph-actions > .ap > .apb.btn { padding: 0 var(--sp-3); font-size: var(--text-sm); }
 .btn.big { min-height: 44px; padding: 0 18px; font-size: var(--text-base); font-weight: var(--weight-semibold); }
 .g.pmark, .pill.pmark { min-inline-size: 24px; min-block-size: 24px; display: inline-grid; place-items: center; } .fn-gp:focus { outline: none; } .fn-gp:focus-visible .fn-gh, .fn-gp:hover .fn-gh { stroke: var(--c-accent); stroke-width: 2.5; fill: var(--c-surface-raised); }
 .segb[aria-current="true"], .aggb[aria-current="true"] { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }

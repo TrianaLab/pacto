@@ -148,7 +148,7 @@
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
 
 <!-- agent access is Settings' (flow audit C2: one agent-access path), so its flow reads as a page of Settings > Agents -->
-<Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [label]]} /><PageHeader title={label} code={code ?? other?.code ?? null} />
+<Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [label]]} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
 <div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 {#if published}

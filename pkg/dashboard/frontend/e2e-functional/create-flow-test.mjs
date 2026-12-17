@@ -18,7 +18,8 @@ const visible = (sel) => p.evaluate((s) => { const r = document.querySelector(s)
 const budget = () => p.evaluate(() => [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form a[href], .cf-form summary')].filter((el) => el.offsetParent !== null && !el.closest('.cf-cards') && !el.closest('.st-grp') && !(el.closest('details:not([open])') && el.tagName !== 'SUMMARY') && !el.closest('.ap') && !el.closest('.pe-chips li:not(:first-child)')).length); /* a labelled toggle group (where it is available) is one choice */
 const railIn = () => p.evaluate(() => { const r = (h) => [...document.querySelectorAll('.cf-p')].find((s) => s.querySelector('h2')?.textContent === h)?.getBoundingClientRect(); const a = r('Teams will see'), c = r('Checks'); return !!a && !!c && a.top >= 0 && c.bottom <= innerHeight; });
 const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form [role=tab]')].find((x) => x.offsetParent !== null); return !!el && el.getBoundingClientRect().top < innerHeight; });
-const prompt = () => p.locator('.cf-rail [data-ap-prev]').first().getAttribute('aria-label').catch(() => '');
+// the one Ask an agent sits in the page header and asks for the whole draft on every step (flow audit C4)
+const prompt = () => p.locator('#app .ph [data-ap-prev]').first().getAttribute('aria-label').catch(() => '');
 
 // oneMenuOfGoals
 await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(200);
