@@ -227,14 +227,17 @@ spec:
               authorization:
                 defaultAction: Deny
                 rules:
+                  {{- /* a claim such as groups is a list in the ID token and others a string: Envoy Gateway matches each type only as declared, so one rule admits each */}}
+                  {{- range $type := list "String" "StringArray" }}
                   - action: Allow
                     principal:
                       jwt:
                         provider: {{ $idp.name }}
                         claims:
                           {{- range $spec.claims }}
-                          - {name: {{ .name | quote }}, values: {{ toJson .values }}}
+                          - {name: {{ .name | quote }}, valueType: {{ $type }}, values: {{ toJson .values }}}
                           {{- end }}
+                  {{- end }}
               {{- end }}
             {{- end }}
             {{- end }}

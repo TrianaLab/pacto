@@ -634,5 +634,8 @@ func TestOIDCClaimsReadTheJWKSThroughTheTrustedBackend(t *testing.T) {
 		if !strings.Contains(string(raw), `{{- range $spec.claims }}{{ $scopes = append $scopes (toString .name) }}{{ end }}`) {
 			t.Errorf("%s: the sign-in does not ask for the claims as scopes", p)
 		}
+		if !strings.Contains(string(raw), `{{- range $type := list "String" "StringArray" }}`) {
+			t.Errorf("%s: a list claim such as groups never matches", p)
+		}
 	}
 }
