@@ -432,9 +432,15 @@ macros:
   # ingest's routing drops it), so the trace stays absent under tenant
   # and under every other.
   dropped-at-ingest:
-    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${id}",
-        image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}
-      expect: {exit: any}
+    # The ingest accepts the export (the token is valid) and its routing
+    # drops it; a failed send is retried, so the absence below is never a
+    # send that did not happen.
+    - wait:
+        timeout: 180s
+        check:
+          step: {otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${id}",
+            image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}}
+          because: the ingest accepts the export of ${sa}'s valid token
     - always:
         for: 60s
         interval: 10s
@@ -446,9 +452,12 @@ macros:
   # refused-at-ingest kind cluster ns tenant: a ServiceAccount no allow entry
   # names sends straight to the ingest and reaches no tenant.
   refused-at-ingest:
-    - run: [kubectl, -n, "${ns}", create, serviceaccount, intruder]
-      cluster: ${cluster}
-      expect: {exit: any}
+    - wait:
+        timeout: 120s
+        check:
+          run: [sh, -c, "kubectl -n ${ns} get serviceaccount intruder || kubectl -n ${ns} create serviceaccount intruder"]
+          cluster: ${cluster}
+          because: the ServiceAccount intruder exists in ${ns}
     - use: dropped-at-ingest
       with: {cluster: "${cluster}", ns: "${ns}", tenant: "${tenant}", id: "${RUN}-${kind}-intruder", sa: intruder}
     - pass: "${kind}: an unadmitted ServiceAccount's signals reach no tenant"
@@ -465,8 +474,14 @@ macros:
     - run: [kubectl, -n, "${ns}", create, serviceaccount, "${sa}"]
       cluster: ${cluster}
       because: team-b creates the ServiceAccount ${sa} in the ${kind} environment
-    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-${kind}",
-        log: true, metric: true, image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}
+    # A send is retried: the API server of a vcluster is reached through a
+    # port-forward the run restarts when it drops.
+    - wait:
+        timeout: 180s
+        check:
+          step: {otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-${kind}",
+            log: true, metric: true, image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}}
+          because: the ${kind} environment's ServiceAccount ${sa} exports a trace, a log line and a metric to the ingest
     - wait:
         timeout: 180s
         check:
