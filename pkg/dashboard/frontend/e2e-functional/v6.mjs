@@ -14,8 +14,8 @@ const isPrompt = (t, w) => ok(!/mcpServers|https?:\/\/pacto\.acme\.io\/mcp|pacto
 const isConn = (t, w) => ok(!/## Goal|## Must not|## Evidence|Use the Pacto MCP tools/.test(t), 'no task text in connect copy: ' + w);
 const viaDrawer = async (sel, w) => { await p.click(sel); await p.waitForTimeout(300); isPrompt(await p.inputValue('#ap-ta'), w + ' drawer'); await p.click('[data-ap-copyta]'); await p.waitForTimeout(200); isPrompt(await clip(), w + ' copy'); };
 try { await p.goto(BASE + R('#/')); /* a service page's findings sit in its to do rail; Home's Problems fold keeps the rows */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); // a slow runner draws the rows after the page loads
-ok(!(await p.$('.prob-row [data-ap], .prob-row [data-ap-prev]')), 'no prompt on a row: the page header holds the one Ask an agent (flow audit C4)'); ok((await p.$$('#app .ph [data-ap-prev]')).length === 1, 'one Ask an agent in the page header');
-await p.click('#ov-needs > summary'); await p.waitForTimeout(200); /* the rows sit in the folded Problems */ await viaDrawer('#app .ph [data-ap-prev]', 'page header'); await p.keyboard.press('Escape');
+ok(!(await p.$('.prob-row [data-ap], .prob-row [data-ap-prev]')), 'no prompt on a row: the page header holds the one Ask an agent (flow audit C4)'); ok((await p.$$('.ph [data-ap-prev]')).length === 1, 'one Ask an agent in the page header');
+await p.click('#ov-needs > summary'); await p.waitForTimeout(200); /* the rows sit in the folded Problems */ await viaDrawer('.ph [data-ap-prev]', 'page header'); await p.keyboard.press('Escape');
 await viaDrawer('.apall', 'fixall');
 await p.click('.dlg [data-connect]'); await p.waitForTimeout(300); ok(await p.isVisible('#cn-body'), 'drawer -> connect');
 await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); let t = await clip(); isConn(t, 'json'); ok(t.includes('mcpServers') && (ENV.REAL ? /"url": "[^"]+\/mcp"/.test(t) : t.includes('"url": "https://pacto.acme.io/mcp"')), 'connect json names mcpServers and the url');

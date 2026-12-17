@@ -1488,7 +1488,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden auto; } /* the drawing keeps its height; what runs under it (a preview's row) scrolls into view (cold test 6, C12) */
 /* the panel toggles say their state with a check, never the accent: one highlighted item in the toolbar (cold test 3 M19) */
 .cb-tools .cb-tg[aria-pressed="true"] { color: var(--c-text); border-color: var(--c-border-strong); background: none; }
-.cb-tools .cb-tg[aria-pressed="true"]::before { content: "✓ "; }
+/* the check sits in its own padding, so the label stays centred in the content box */
+.cb-tools .cb-tg[aria-pressed="true"] { position: relative; padding-inline-start: var(--sp-5); }
+.cb-tools .cb-tg[aria-pressed="true"]::before { content: "✓"; position: absolute; inset-inline-start: var(--sp-2); }
 .cb-blkacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 0; }
 .cb-pvbadge { font-size: var(--text-sm); color: var(--c-text-2); }
 .cb-issuers { margin: 0; padding-inline-start: var(--sp-4); }
