@@ -56,19 +56,30 @@
 .iso-p.out polygon { stroke-dasharray: 5 4; stroke: var(--c-info); }
 .iso-p.drill { cursor: zoom-in; } .iso-p.drill:hover .qt, .iso-p.drill:focus-visible .qt { fill: var(--iso-plat-top-14); }
 .iso-p:focus-visible { outline: none; } .iso-p:focus-visible polygon { stroke: var(--c-accent); stroke-width: 2; }
-.iso-p .eng { font: 500 var(--iso-fs-12)/1 var(--font-svg); dominant-baseline: auto; letter-spacing: 0; fill: var(--c-text-2); } /* Plex Mono has no small capitals */
-.iso-p .flat { font: 700 22px/1 var(--font-svg); fill: var(--iso-flat); }
-.iso-p .cnt { font: 500 var(--iso-fs-11) var(--font-svg); fill: var(--c-text-3); }
-/* delivery ladder (ladderStack): reached rungs lit on the accent the 2D ladder uses for reached rungs, the current rung
-   outlined with its "now" flag, rungs ahead muted; only problems glow; rungs and gate steps are the hit targets */
+/* a district (feedback 9, geo.ts: a platform with no height): a flat patch on the ground with a soft dashed outline, so it
+   never hides anything; a district inside a district tints stronger. Kinds keep their pastel on the boxes, states too */
+.iso-p.district .qt { fill: var(--iso-plat-top); fill-opacity: .6; } .iso-p.district:is(.d1, .d2) .qt { fill-opacity: 1; }
+.iso-p.district polygon { stroke: var(--iso-edge); stroke-opacity: .5; stroke-dasharray: 6 4; }
+/* a signpost: a district's or a step's name on a screen-aligned plate on a post at its front corner, with a chip (a count,
+   or what runs on a step), painted after every volume; the plate zooms to its area */
+.iso-sign { cursor: zoom-in; } .iso-sign:focus-visible { outline: none; }
+.iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-sign .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
+.iso-sign text { font: var(--weight-medium) var(--iso-fs-12) var(--font-svg); fill: var(--c-text); }
+.iso-sign rect.chip { fill: var(--iso-chan); stroke: none; } .iso-sign text.chip { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
+.iso-sign:is(:hover, :focus-visible) rect:not(.chip), .iso-sign.now rect:not(.chip) { stroke: var(--c-accent); stroke-width: 2; }
+.iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip) { stroke: var(--c-err); }
+/* a plate the layout moved off a volume points back at its model */
+.iso-n .pl .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
+/* delivery ladder (ladderStack, feedback 7): reached steps lit on the accent the 2D ladder uses for reached rungs, the
+   current step outlined with its "now" flag, steps ahead muted; only problems glow; the track joins the steps in order and
+   a gate is a barrier across it, failed in the error tone on the barrier itself */
 .iso-p.rung .qt { fill: var(--iso-plat-top-7); }
 .iso-p.reached .qt { fill: var(--iso-plat-top-20); } .iso-p.reached .ql { fill: var(--iso-plat-l-14); } .iso-p.reached .qr { fill: var(--iso-plat-r-10); }
 .iso-p.now .qt { fill: var(--iso-plat-top-30); } .iso-p.now .ql { fill: var(--iso-plat-l-20); } .iso-p.now .qr { fill: var(--iso-plat-r-14); }
 .iso-p.now polygon { stroke: var(--c-accent); stroke-width: 1.6; }
 .iso-p.ahead { opacity: .55; } .iso-p.ahead polygon { stroke-dasharray: 4 3; }
-.iso-p .eng.big { font-size: var(--iso-fs-17); fill: var(--c-text); }
-.iso-p.ahead .eng.big { fill: var(--c-text-3); }
-.iso-p.gstep.next polygon { stroke: var(--c-accent); stroke-dasharray: 5 3; }
+.iso-e.track .ch { stroke-width: 10; opacity: 1; } .iso-e.track .flw { stroke-width: 2; stroke-dasharray: none; }
+.iso-n.gate.s-breaking { --iso-top: var(--s-err-t); --iso-l: var(--s-err-l); --iso-r: var(--s-err-r); }
 .iso-p.s-attention polygon { stroke: var(--c-warn); } .iso-p.s-breaking polygon { stroke: var(--c-err); } .iso-p.s-unknown polygon { stroke: var(--c-neutral); stroke-dasharray: 3 3; }
 .iso-n.halo use { filter: drop-shadow(0 0 4px var(--st)) drop-shadow(0 0 9px color-mix(in oklab, var(--st) 60%, transparent)); }
 .iso-p.hit { cursor: pointer; } .iso-p.hit:focus-visible { outline: none; }

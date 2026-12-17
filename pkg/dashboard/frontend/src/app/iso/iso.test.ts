@@ -47,6 +47,15 @@ let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const stage = (sc: (o: { far: boolean }) => Scene, more: Record<string, unknown> = {}) => { const host = document.createElement('div'); document.body.append(host); app = mount(IsoStage, { target: host, props: { build: sc, label: 'Test', ...more } }); flushSync(); return host; };
 
+// RECORD=1 writes what this build draws back into iso.fixtures.json (a deliberate change of the drawing), then fails
+const RECORD = typeof process !== 'undefined' && process.env.RECORD === '1';
+if (RECORD) describe('record', () => it('writes the fixtures', async () => {
+  const { writeFileSync } = await import('node:fs');
+  const out: Record<string, Case> = {};
+  for (const [id, c] of Object.entries(fx)) { const host = stage(() => build(id, c)); out[id] = { ...c, vb: scene(build(id, c)).vb.join(' '), html: host.querySelector('svg.iso-svg .vp')!.innerHTML.replace(/<!---->/g, ''), own: true }; unmount(app!); app = undefined; document.body.innerHTML = ''; }
+  writeFileSync(process.cwd() + '/src/app/iso/iso.fixtures.json', JSON.stringify(out, null, 1) + '\n');
+  throw new Error('recorded: run again without RECORD');
+}));
 describe('IsoStage draws the recorded scenes character for character', () => {
   for (const [id, c] of Object.entries(fx)) it(id, () => {
     expect(scene(build(id, c)).vb.join(' ')).toBe(c.vb);
@@ -65,13 +74,25 @@ describe('the label pass', () => {
   });
 });
 
-describe('ladderStack nests delivery', () => {
+describe('ladderStack draws the ladder as steps on one track (feedback 7)', () => {
   const sc = () => build('nested-ladder', fx['nested-ladder']);
-  it('stands each rung higher than the one before, a gate on the step between two rungs, on one base', () => {
-    const p = sc().plats; const rungs = p.filter((x) => x.cls?.startsWith('rung')); const steps = p.filter((x) => x.cls?.startsWith('gstep'));
+  it('stands each step one low notch above the one before, in promotion order, on one district', () => {
+    const p = sc().plats; const rungs = p.filter((x) => x.cls?.startsWith('rung'));
     expect(rungs.map((r) => r.label)).toEqual(['dev', 'staging', 'audit', 'production']);
-    rungs.forEach((r, i) => { if (i) { expect(r.z!).toBeGreaterThan(rungs[i - 1].z!); const g = steps[i - 1]; expect(g.x).toBeGreaterThan(rungs[i - 1].x + rungs[i - 1].w); expect(g.x + g.w).toBeLessThan(r.x); expect(g.z!).toBeLessThan(r.z!); expect(g.z!).toBeGreaterThan(rungs[i - 1].z!); } });
+    rungs.forEach((r, i) => { expect(r.h, 'height is the order only').toBeCloseTo(r.z!); if (i) { expect(r.x, 'left to right').toBeCloseTo(rungs[i - 1].x + rungs[i - 1].w); expect(r.z! - rungs[i - 1].z!, 'one notch, never more').toBeCloseTo(rungs[1].z! - rungs[0].z!); } });
+    expect(Math.max(...rungs.map((r) => r.z!)), 'a low cap').toBeLessThanOrEqual(1);
     expect(p.filter((x) => x.cls === 'base')).toHaveLength(1);
+    expect(p.every((x) => x.label), 'no unnamed box').toBe(true);
+    expect(rungs.every((r) => r.chip), 'every step says what runs there').toBe(true);
+  });
+  it('joins every step to the next with a track and stands each gate across it as a barrier that opens the gate', () => {
+    const S = sc(); const rungs = S.plats.filter((x) => x.cls?.startsWith('rung'));
+    const tr = S.edges.filter((e) => e.cls === 'track');
+    expect(tr).toHaveLength(rungs.length - 1);
+    tr.forEach((e, i) => { const xs = e.path!.map((q) => q[0]); expect(xs[0]).toBeLessThan(rungs[i + 1].x); expect(xs.at(-1)!).toBeGreaterThan(rungs[i + 1].x); expect(e.path!.at(-1)![2]).toBeGreaterThan(e.path![0][2]); });
+    const gates = S.nodes.filter((n) => n.kind.startsWith('gate-'));
+    expect(gates.length).toBeGreaterThan(0);
+    for (const g of gates) { expect(g.kind).toBe(g.state === 'ok' ? 'gate-open' : 'gate-closed'); expect(g.kl).toMatch(/^gate · (open|closed|failed|state unknown)/); expect(g.focus).not.toBe(false); const y = tr[0].path![0][1]; expect(g.y).toBeCloseTo(y); }
   });
   it('marks reached, now and ahead, flags now, and folds a fourth cluster into a chip', () => {
     const p = sc().plats.filter((x) => x.cls?.startsWith('rung'));
@@ -84,7 +105,6 @@ describe('ladderStack nests delivery', () => {
     const n = sc().nodes;
     expect(n.filter((x) => x.halo).every((x) => x.state !== 'ok')).toBe(true);
     expect(n.filter((x) => x.dim).every((x) => x.state === 'ok')).toBe(true);
-    expect(n.find((x) => x.name === 'production approval')!.focus).toBe(false);
   });
 });
 
@@ -115,6 +135,9 @@ describe('the scenes on real data', () => {
     const d = deliveryRungs(svc({ dlv, targets: [t('staging', '1.2.0'), t('prod', '1.1.0')] }))!;
     expect(d.rungs.map((r) => r.env.name)).toEqual(['dev', 'staging', 'prod']);
     expect(d.rungs.map((r) => r.gate?.state ?? null)).toEqual([null, 'ok', 'attention']);
+    // feedback 7: a barrier opens its own gate's drill-down, and each step says what runs there
+    expect(d.rungs[2].gate!.href).toBe('#/build/path?focus=' + encodeURIComponent('env:prod/gate:l:staging>prod'));
+    expect(d.rungs.map((r) => r.runs)).toEqual(['', 'v1.2.0', 'v1.1.0']);
     expect(d.rungs[1].env.state).toBe('attention');
     expect(d.now).toBe(1);
     expect(d.rungs[0].clusters![0]).toMatchObject({ name: 'this cluster', state: 'unknown', href: null });
@@ -226,8 +249,8 @@ describe('the neighbourhood scales', () => {
     if (ink < SHAPE.ink) out.push(`ink ${ink.toFixed(3)}`);
     const labels = L.occ.filter((o) => !o.id);
     for (const a of labels) for (const b of L.occ) if (a !== b && sat(a.q, b.q)) out.push(`a label overlaps ${b.id ? 'model ' + b.id : 'a label'}`);
-    sc.plats.forEach((p, i) => { const named = L.plats.find((o) => o.title.startsWith(p.label) && o.name); if (p.label && !named) out.push(`platform ${p.label} draws no name`); void i; });
-    for (const p of L.plats) if (p.name && /…$|\.\.$/.test(p.name.text)) out.push(`platform name ${p.name.text} is shortened`);
+    for (const p of sc.plats) if (p.label && !L.signs.some((g) => g.text === p.label)) out.push(`platform ${p.label} draws no signpost`);
+    for (const g of L.signs) if (/…$|\.\.$/.test(g.text)) out.push(`signpost ${g.text} is shortened`);
     for (const e of L.edges) if (e.lb && !e.lb.hide && /…$|\.\.$/.test(e.lb.text)) out.push(`conduit label ${e.lb.text} is shortened`);
     const on = (p: IPlat) => sc.nodes.some((n) => n.x! >= p.x && n.x! <= p.x + p.w && n.y! >= p.y && n.y! <= p.y + p.d);
     for (const p of sc.plats) if (!p.label && !on(p)) out.push('a platform with no model and no label');
@@ -362,13 +385,14 @@ describe('labels at a minimum size (cold test 3, M12)', () => {
     expect(pl.tf).toMatch(/ scale\(1\.5\)$/);
     expect(one.nodes.find((n) => n.n.name === 'ledger')!.plate!.tf).not.toMatch(/scale/);
     expect(big.edges[0].lb!.tf, 'a line label too').toMatch(/^matrix\(1\.5,0,0,1\.5,/);
-    expect(big.plats[0].name?.m ?? '', 'a platform name too').toMatch(/^matrix\(1\.299,/);
+    expect(big.signs[0].tf, 'a signpost too').toMatch(/ scale\(1\.5\)$/);
   });
-  it('hides a label that would touch another at the larger size, never overlaps it', () => {
+  it('moves or hides a label that would touch another at the larger size, never overlaps it', () => {
     const one = scene(sc()), big = scene(sc(), 1.8);
     const shown = (L: ReturnType<typeof scene>) => L.nodes.filter((n) => n.plate && !n.plate.cls.includes('hide')).length;
     expect(shown(one)).toBe(3);
-    expect(shown(big)).toBeLessThan(3);
+    // feedback 7: a plate a model would cover moves off it with a leader line, or waits for hover when no spot is free
+    expect(big.nodes.filter((n) => n.plate && (n.plate.ld || n.plate.cls.includes('hide'))).length).toBeGreaterThan(0);
     const labels = big.occ.filter((o) => !o.id);
     for (const a of labels) for (const b of big.occ) if (a !== b && sat(a.q, b.q)) throw new Error('a label overlaps');
   });
@@ -376,17 +400,45 @@ describe('labels at a minimum size (cold test 3, M12)', () => {
     const crowd = (): Scene => ({ label: 't', plats: [], edges: [], keep: true, nodes: [0, 1, 2, 3].map((i) => ({ kind: 'service', name: `svc-${i}`, state: 'ok' as const, x: i * 0.6, y: 0 })) });
     const L = scene(crowd());
     expect(L.nodes.filter((n) => !n.plate || n.plate.cls.includes('hide')), 'every name drawn').toEqual([]);
-    expect(scene({ ...crowd(), keep: false }).nodes.some((n) => n.plate?.cls.includes('hide')), 'elsewhere a crowded name waits for hover').toBe(true);
+    expect(scene({ ...crowd(), keep: false }).nodes.some((n) => n.plate?.cls.includes('hide') || n.plate?.ld), 'elsewhere a crowded name moves off with a leader line or waits for hover').toBe(true);
     expect(L.cut.match(/M/g)!.length, 'the hit areas\' clip holds a hole for each model and its ring').toBe(1 + 2 * 4);
   });
 });
 
-describe('platform names and the platforms in front', () => {
-  it('moves a name off a face the platform in front covers', () => {
-    const L = scene({ label: 't', nodes: [], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'no domain' }, { x: 0, y: 3, w: 6, d: 3, h: 1.5, label: 'prod' }] });
-    const back = L.plats.find((p) => p.name?.text === 'no domain' || p.title === 'no domain')!;
-    expect(back.name, 'its left face is covered, so it goes on the right face').not.toBeNull();
-    expect(back.name!.m, 'on the right face').toMatch(/^matrix\(\.866,-\.5/);
+// feedback 9: a group is a district on the ground, its name on a signpost; feedback 7: no volume hides a label
+describe('districts, steps and their signposts', () => {
+  const L = () => scene({ label: 't', nodes: [{ kind: 'service', name: 'api', state: 'ok', x: 1.5, y: 1.5 }], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'no domain', count: 1 }, { x: 0, y: 3, w: 6, d: 3, h: 0.5, label: 'prod', chip: 'v1.2.0' }] });
+  it('draws a district flat (one face, no height) before every step, and a step as a box', () => {
+    const [d, st] = L().plats;
+    expect(d.cls).toMatch(/\bdistrict d0\b/);
+    expect(d.faces, 'a flat patch hides nothing').toHaveLength(1);
+    expect(st.cls).not.toMatch(/district/);
+    expect(st.faces).toHaveLength(3);
+  });
+  it('names each on a signpost with its chip, never engraved on a face, and gives it the box it zooms to', () => {
+    const g = L().signs;
+    expect(g.map((x) => [x.text, x.chip?.text])).toEqual([['no domain', '1'], ['prod', 'v1.2.0']]);
+    for (const x of g) { expect(x.title).toMatch(/^Zoom to /); expect(x.zb[2]).toBeGreaterThan(0); expect(x.zb[3]).toBeGreaterThan(0); }
+  });
+  it('tints a district inside a district stronger', () => {
+    const P = scene({ label: 't', nodes: [], edges: [], plats: [{ x: 0, y: 0, w: 10, d: 10, label: 'outer' }, { x: 1, y: 1, w: 4, d: 4, label: 'inner' }] }).plats;
+    expect(P.map((p) => p.cls.match(/d\d/)![0])).toEqual(['d0', 'd1']);
+  });
+  it('moves a plate a model in front would cover, with a leader line back to its model', () => {
+    const S = scene({ label: 't', plats: [], edges: [], nodes: [{ kind: 'service', name: 'behind', state: 'ok', x: 0, y: 0 }, { kind: 'service', name: 'in-front', state: 'ok', x: 0.7, y: 0.7 }] });
+    const moved = S.nodes.filter((n) => n.plate?.ld);
+    expect(moved.length, 'one plate moved off the other model').toBeGreaterThan(0);
+    expect(moved.every((n) => !n.plate!.cls.includes('hide'))).toBe(true);
+  });
+  it('zooms the camera to a district when its signpost is pressed', () => {
+    const host = stage(() => ({ label: 't', nodes: [{ kind: 'service', name: 'api', state: 'ok', x: 1.5, y: 1.5 }], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'payments', count: 1 }, { x: 20, y: 0, w: 6, d: 3, label: 'far away' }] }));
+    const vp = () => host.querySelector('svg.iso-svg .vp')!.getAttribute('transform');
+    const before = vp();
+    const sign = host.querySelector<SVGGElement>('.iso-sign[data-zoom]')!;
+    expect(sign.getAttribute('role')).toBe('button');
+    expect(sign.getAttribute('aria-label')).toBe('Zoom to payments');
+    sign.dispatchEvent(new MouseEvent('click', { bubbles: true })); flushSync();
+    expect(vp()).not.toBe(before);
   });
 });
 

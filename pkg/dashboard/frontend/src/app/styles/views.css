@@ -1322,7 +1322,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .iso-leg .edges { display: grid; grid-template-columns: 1fr; gap: var(--iso-2); font-size: var(--text-xs); color: var(--c-text-2); }
 .iso-leg .edges span { display: flex; align-items: center; gap: var(--sp-2); }
 .iso-leg .edges svg { flex: none; } .iso-leg .side li { grid-template-columns: auto 1fr; justify-items: start; text-align: start; column-gap: var(--sp-2); }
-.iso-svg.lod-far :is(.pl, .lb, .eng, .bdg) { display: none; }
+.iso-svg.lod-far :is(.pl, .lb, .bdg) { display: none; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .side .dot { margin-left: auto; flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: var(--c-err); }
 .umenu [role=menuitem] { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-height: 36px; padding: 8px var(--sp-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
@@ -1502,7 +1502,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-e .hit, .iso-hits .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */ .iso-hits .hit { cursor: pointer; }
 .iso-n.drop use { filter: drop-shadow(0 0 4px var(--c-accent)) drop-shadow(0 0 10px var(--c-accent)); } .iso-n.drop .pl rect { stroke: var(--c-accent); stroke-width: 2; } /* cold test 5 M11: the block a drag would land on */
-.cb-iso .iso-svg.lod-far :is(.pl, .eng) { display: inline; } /* cold test 5 C15: the builder's names stay drawn at any zoom */
+.cb-iso .iso-svg.lod-far .pl { display: inline; } /* cold test 5 C15: the builder's names stay drawn at any zoom */
 .cb-iso .zoom.iso-ui.br { inset-block: var(--iso-ctl-top) auto; } /* cold test 4 M3: the zoom stack keeps its place under the controls, whatever the bar below says */
 .cb-iso .iso-svg { inline-size: calc(100% - 48px); } /* cold test 5 M12: the drawing leaves the zoom stack its own column, so it covers no name */
 .iso-port { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; cursor: crosshair; }
