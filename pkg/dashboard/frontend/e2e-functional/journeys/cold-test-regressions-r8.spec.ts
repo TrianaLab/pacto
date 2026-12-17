@@ -51,4 +51,16 @@ test.describe('cold test round 8', () => {
     // r8 M19: no word about a temporary environment's address before Try is chosen
     await expect(view(page).locator('[data-cb-noaddr]')).toHaveCount(0);
   });
+
+  test('[UC-SERVICE-BUILD] edge: r8 C9 the builder opens on an environment the service runs in, and offers only those', async ({ page }) => {
+    await go(page, `#/services/${SVC}?edit=1&env=dev`); await ready(page);
+    const sel = view(page).locator('[data-cb-envsel]');
+    const opts = await sel.locator('option').allTextContents();
+    expect(opts.length, 'it runs somewhere').toBeGreaterThan(0);
+    expect(opts, 'no environment it does not run in').not.toContain('dev');
+    await expect(sel).toHaveValue(opts[0]);
+    // r8 C21: the interface rows name their columns
+    await room(page).locator(`.iso-n[data-name="${SVC}"]`).last().locator('use').click();
+    await expect(view(page).locator('[data-cb-ports-h] span')).toHaveText(['Name', 'Port', 'Protocol']);
+  });
 });
