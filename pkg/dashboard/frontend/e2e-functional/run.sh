@@ -48,6 +48,11 @@ for o in "" large flat; do J+=("dlv-axe$o|ORG=$o t 'axe org=$o' node dlv-axe.mjs
 J+=("landmarks|t landmarks node landmarks.mjs") # every route-map.yaml entry: headings, fold, relations and actions
 for k in 0 1 2 3; do J+=("domain-model-test-$k|SHARD=$k/4 t 'domain-model-test $k/4' node domain-model-test.mjs"); done # 20 minutes in one job ran past a CI shard's budget
 for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-test nav-test code-test claim-test src-test pe-test prod-vqa wizard-walk deadclick-test labels-test gpfed-test show-test r8-test audit-test gates-test gate-on-line topbar-layer-test ops-test schema-test prod-test dialog-keys create-flow-test cost-test schema-mirror audit-src-test aud-section-test; do J+=("$t|t $t node $t.mjs"); done
+# the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), next to wizard-walk: every
+# choice of every flow, every entry point of every goal, raw refusal codes and dead-end notices; expected red until the fix
+# batch (known-defects.yaml jobs:)
+for k in 0 1 2 3 4 5 6 7; do J+=("path-graph-$k|SHARD=$k/8 t 'path-graph $k/8' node path-graph.mjs"); done # eight parts: each walks its seeds in both modes within a CI shard's budget
+for t in goal-divergence raw-code dead-end; do J+=("$t|t $t node $t.mjs"); done
 for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
 for k in 0 1 2 3; do J+=("no-remount-on-live-tick-$k|SHARD=$k/4 t 'no-remount-on-live-tick $k/4' node no-remount-on-live-tick.mjs"); done # a live tick never remounts an open zoom, panel or popover; the self-check runs in the first part

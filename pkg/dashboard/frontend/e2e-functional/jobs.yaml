@@ -351,6 +351,158 @@ jobs:
       - golden-paths
       - offerings
       - sources
+  - job: path-graph-0
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 1 of 8 (SHARD=0/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-1
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 2 of 8 (SHARD=1/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-2
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 3 of 8 (SHARD=2/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-3
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 4 of 8 (SHARD=3/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-4
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 5 of 8 (SHARD=4/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-5
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 6 of 8 (SHARD=5/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-6
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 7 of 8 (SHARD=6/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: path-graph-7
+    file: path-graph.mjs
+    class: generic
+    checks: >-
+      every path of every wizard, drawer and builder flow (amendment 2026-12-17 of the unified audit plan): a walker
+      generated from the DOM tries every tab, pick card, mode switch, select, fold, primary (also with nothing chosen)
+      and secondary action, in ?live=0 and live, before and after the data settles; every leaf ends in a next step, done
+      or a disabled control that says why, never an error after a click, a dead notice or a raw refusal code. Writes
+      ART/paths.txt (sharded: paths-<i>of<n>.txt). Part 8 of 8 (SHARD=7/8). Expected red until the fix batch (known-defects.yaml jobs:)
+    routes:
+      - build
+      - golden-paths
+      - offerings
+      - services
+      - sources
+  - job: goal-divergence
+    file: goal-divergence.mjs
+    class: generic
+    checks: >-
+      every goal of use-cases.yaml with a flow, from every entry point (Home, sidebar, palette, Build, Offerings, entity
+      pages, builder): the same draft shape, fields, defaults, refusal code and next step; plus the 27 divergent paths of
+      the plan's section 3 (divergence-rows.yaml). Writes ART/divergence.txt. Expected red until the fix batch
+    routes:
+      - build
+      - delivery
+      - golden-paths
+      - offerings
+      - services
+      - settings
+      - sources
+      - stages
+      - welcome
+  - job: raw-code
+    file: raw-code.mjs
+    class: generic
+    checks: >-
+      no visible text shows a refusal code as written, on every route of the route map and the extra flow routes
+      (vqa-detect.js raw-code, its codes synced from docs/refusal-reference.md). Expected red until the fix batch
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: dead-end
+    file: dead-end.mjs
+    class: generic
+    checks: >-
+      a notice, empty state, callout or refusal that says something cannot happen holds a link or button that moves the
+      reader forward, on every route of the route map and the extra flow routes (vqa-detect.js dead-end). Expected red
+      until the fix batch
+    routes: route-map.yaml and extra-routes.yaml (every route)
   - job: deadclick-test
     file: deadclick-test.mjs
     class: generic
