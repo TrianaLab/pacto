@@ -13,6 +13,9 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
+  # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
+  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-conn', match: '^(service-edit|build-service-one)@(1440|390) button:Connection: .+$', got: 'covered by' }
   # ---- builder cold test round 6: a Stage's ladder rung has one link, to its Stage (r5 M4), so no environment panel opens
   # from it and its find box is gone (cold-test-regressions-r6.spec.ts walks it) ----
   - { spec: UC-PROMOTE, asserts: 'each rung has one link, to its Stage', match: '^(stage|service|x-service-2)@(1440|390) button:Environment \* > text:Find a target or environment in \*$', got: 'missing' }
