@@ -129,7 +129,6 @@ routes:
         aboveFold: false
     actions:
       - 'Ask an agent: …'
-      - Approve
       - Domain
       - Team
       - Environment

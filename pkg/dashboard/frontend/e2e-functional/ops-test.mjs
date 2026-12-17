@@ -26,7 +26,7 @@ await p.fill('[data-opf="replicas"]', '3'); await p.fill('[data-opf="reason"]', 
 // the operation is proposed after the 10 s undo window; its toast then names what it became
 const t = await p.waitForFunction(() => { const x = document.querySelector('#toast')?.textContent?.trim() || ''; return /Open its record|Not proposed/.test(x) && x; }, null, { timeout: 20000 }).then((h) => h.jsonValue(), async () => (await p.textContent('#toast'))?.trim() || '');
 const rec = await p.locator('#toast [data-toast-link]').getAttribute('href').catch(() => '');
-ok(/^Scale of payments-worker in prod (confirmed|waits for an approval|requested) on Stage payments-worker\. Open its record/.test(t) && /^#\/delivery\/decisions\//.test(rec || ''), `the operation lands on the Stage and its toast opens its record (flow audit B5) (${t} -> ${rec})`);
+ok(/^Scale of payments-worker in prod (is running|is requested|waits for someone else( in team [^ ]+)? to approve it)\. Open its record/.test(t) && /^#\/delivery\/decisions\//.test(rec || ''), `the operation lands on the Stage and its toast opens its record (flow audit B5) (${t} -> ${rec})`);
 
 await p.go('#/delivery?focus=env:prod');
 ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .env-stages a[href^="#/stages/"]').count() > 0, 'the Delivery environment zoom borrows no service for Operations: it lists its Stages, each holding its own');
