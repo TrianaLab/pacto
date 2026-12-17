@@ -24,12 +24,16 @@
 #   5. use before allow: checkout's backend obs-platform is refused
 #      UseNotAllowed until obs-platform lists it; then checkout's rendered
 #      endpoint is the stack's signed endpoints.otlp;
-#   6. signals: from the namespace environment a trace, a log line and a
-#      metric arrive in Tempo, Loki and Mimir under payments.checkout; the
-#      member's issuer answers the hub and the operator lists the issuer of
-#      the vcluster environment;
-#   7. negatives: an unadmitted ServiceAccount's signals reach no tenant
-#      (the ingest drops a token no trust pair names), a signal is absent
+#   6. signals: from each environment kind a trace, a log line and a metric
+#      arrive in Tempo, Loki and Mimir under that environment's tenant
+#      (payments.checkout, payments.checkout.pr-482, payments.checkout.qa)
+#      through the same ingest route; the operator lists the issuer of each
+#      environment and the CA it serves with, and the vcluster and member
+#      sides send with their admitted ServiceAccount's token as a collector
+#      there sends;
+#   7. negatives: in every environment kind an unadmitted ServiceAccount's
+#      signals reach no tenant (the ingest drops a token no trust pair
+#      names) and its trace is absent under another tenant, a signal is absent
 #      under another tenant and a client's X-Scope-OrgID is ignored, another
 #      team cannot read the stack's database or its Secrets, removing an
 #      allow entry cuts the next export, disagreeing
@@ -82,6 +86,10 @@ vars:
   # (delivery.IngestServiceAccount): both sides compute it from the allow
   # entry alone.
   CHECKOUT_HASH: 78e94ec4
+  SA_VC: checkout-otlp-${ENV}-${CHECKOUT_HASH}
+  SA_MEMBER: checkout-otlp-qa-${CHECKOUT_HASH}
+  # The environment offering that adopts the member kind cluster as qa.
+  EXISTING_XRD: environmentexistings.e2e.pacto.trianalab.io
   # The delivery policy's repository: the publisher policy at the tag
   # policy, the placement policy beside it at the tag placement.
   POLICY_REPO: acme/delivery-policy
@@ -226,13 +234,13 @@ templates:
       - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
       - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
       - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
-         values: {host: "${ui_host}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+         values: {host: "grafana-3.obs.${DOMAIN}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
       - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
-         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
-      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
-      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
-      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
-      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+         values: {host: "otlp-3.obs.${DOMAIN}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "grafana-3.obs.${DOMAIN}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "otlp-3.obs.${DOMAIN}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "grafana-3.obs.${DOMAIN}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "otlp-3.obs.${DOMAIN}", type: A, gateway: shared-gateway}}
       - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
          values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
       - name: lgtm-2
@@ -445,6 +453,32 @@ macros:
     - use: dropped-at-ingest
       with: {cluster: "${cluster}", ns: "${ns}", tenant: "${tenant}", id: "${RUN}-${kind}-intruder", sa: intruder}
     - pass: "${kind}: an unadmitted ServiceAccount's signals reach no tenant"
+  # signals-direct kind cluster ns tenant sa: checkout's admitted
+  # ServiceAccount sa in ns of cluster sends a trace, a log line and a
+  # metric tagged RUN-kind through the stack's ingest route with its own
+  # token, as checkout's collector there sends: Tempo, Loki and Mimir hold
+  # them under tenant, and neither another tenant nor the namespace
+  # environment's holds the trace.
+  signals-direct:
+    - run: [kubectl, create, namespace, "${ns}"]
+      cluster: ${cluster}
+      expect: {exit: any}
+    - run: [kubectl, -n, "${ns}", create, serviceaccount, "${sa}"]
+      cluster: ${cluster}
+      because: team-b creates the ServiceAccount ${sa} in the ${kind} environment
+    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-${kind}",
+        log: true, metric: true, image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}
+    - wait:
+        timeout: 180s
+        check:
+          all:
+            - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${tenant}", traceID: "${RUN}-${kind}", expect: found}}
+            - step: {tenantQuery: {backend: loki, url: "http://127.0.0.1:${LOCAL_LOKI_PORT}", tenant: "${tenant}", traceID: "${RUN}-${kind}", expect: found}}
+            - step: {tenantQuery: {backend: mimir, url: "http://127.0.0.1:${LOCAL_MIMIR_PORT}", tenant: "${tenant}", traceID: "${RUN}-${kind}", expect: found}}
+          because: the ${kind} environment's trace, log line and metric reach Tempo, Loki and Mimir under ${tenant}
+    - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-${kind}", expect: absent}
+    - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${T_NS}", traceID: "${RUN}-${kind}", expect: absent}
+    - pass: "${kind}: checkout's signals arrive under ${tenant} and under no other tenant"
 
 setup:
   - name: catalog
@@ -597,7 +631,24 @@ setup:
           check:
             step: {jwksReachable: {issuer: "${MEMBER_ISSUER}", namespace: "${APP_NS}", image: "${CURL_IMG}"}}
             because: the member's issuer ${MEMBER_ISSUER} serves its JWKS to the hub
-      - pass: the member ${MEMBER} runs and its issuer ${MEMBER_ISSUER} answers the hub on the kind network
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        cluster: b
+        save: MEMBER_UID
+        because: the member's kube-system namespace has a uid
+      - run: [kubectl, config, view, --raw, --minify, -o, "jsonpath={.clusters[0].cluster.certificate-authority-data}"]
+        cluster: b
+        save: {var: MEMBER_CA_DATA, regex: '^(\S+)'}
+        because: the member's kubeconfig names the CA its API server, and so its issuer, serves with
+      # qa is the member: an environment offering that adopts a running
+      # cluster reports its uid, issuer and issuer CA.
+      - run: [kubectl, apply, -f, "${FIX}/environment-existing.yaml"]
+        because: the environment-existing XRD and its Composition apply
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${EXISTING_XRD}", --timeout=120s]
+        because: the XRD ${EXISTING_XRD} reads Established
+      - pacto: [push, "oci://${REG_HOST}/acme/environment-existing:1.0.0", -p, "${FIX}/environment-existing"]
+        save: {var: EXISTING, regex: 'sha256:[0-9a-f]{64}'}
+        because: pushing environment-existing:1.0.0 resolves a digest
+      - pass: the member ${MEMBER} (${MEMBER_UID}) runs and its issuer ${MEMBER_ISSUER} answers the hub on the kind network
 
 steps:
   - name: gateway
@@ -800,9 +851,12 @@ steps:
       - envRequest:
           publish:
             version: 0.9.0
-            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}]
+            environments:
+              - {name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}
+              - {name: qa, lifetime: temporary, expiresIn: 180m, offering: "oci://${REG_HOST}/acme/environment-existing:1.0.0@${EXISTING}",
+                 values: "{class: existing-cluster, uid: \"${MEMBER_UID}\", oidcIssuer: \"${MEMBER_ISSUER}\", issuerCAData: \"${MEMBER_CA_DATA}\", memberKeyID: none}"}
         save: DEPLOY_090
-      - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0]}}
+      - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0], refs: ["acme/environment-existing@${EXISTING}"]}}
       - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust]}}
       - envRequest: {created: {environment: "${ENV}"}}
         save: OP
@@ -814,12 +868,22 @@ steps:
             because: the VCluster of ${ENV} reads Ready
       - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
         save: M_UID
+      - envRequest: {created: {environment: qa}}
+      - get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+        expect: {json: [{path: "{.items[0].status.cluster.issuerCA}", empty: false}]}
+        save: {var: VC_ISSUER, path: "{.items[0].status.cluster.oidcIssuer}"}
+        because: the vcluster of ${ENV} reports its issuer and the CA it serves it with
+      # Each environment lists its own issuer: the vcluster's API server for
+      # ${ENV}, the member's for qa, the hub's for every namespace.
       - platformJQ:
           run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, json]
-          filter: (.data.environments // "") | contains($$e)
-          args: {e: "${ENV}"}
+          filter: >-
+            (.data.environments | contains($$e) and contains("qa"))
+            and (.data.issuers | contains($$vc) and contains($$m))
+            and ([.data["ca.crt"] | scan("BEGIN CERTIFICATE")] | length >= 3)
+          args: {e: "${ENV}", vc: "${VC_ISSUER}", m: "${MEMBER_ISSUER}"}
           wait: 300s
-        because: the operator lists the issuer of ${ENV}'s vcluster in pacto-operator-idp-members
+        because: the operator lists the issuers of ${ENV} and qa, and the CA each serves with, in pacto-operator-idp-members
       - run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, "jsonpath={.data.issuers}"]
         save: IDP_ISSUERS
       - pass: "the operator lists the issuers ${IDP_ISSUERS}"
@@ -849,6 +913,10 @@ steps:
             run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, "jsonpath={.items[0].spec.ingest.trust[*].subject}"]
             expect: {notContains: ["checkout-otlp-staging-${CHECKOUT_HASH}"]}
             because: obs-platform 1.2.0 trusts checkout's staging ServiceAccount no longer
+      - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o,
+          'jsonpath={range .items[0].spec.ingest.trust[*]}{.cluster}/{.subject}={.tenant}{"\n"}{end}']
+        expect: {contains: ["${M_UID}/system:serviceaccount:${OTHER_NS}:${SA_VC}=${T_VC}", "${MEMBER_UID}/system:serviceaccount:${OTHER_NS}:${SA_MEMBER}=${T_MEMBER}"]}
+        because: obs-platform 1.2.0 trusts checkout's ServiceAccount in the vcluster ${ENV} and in the member qa, each under its own tenant
       - run: [kubectl, -n, "${APP_NS}", rollout, status, "deploy/${STACK_BASE}-ingest", --timeout=300s]
         because: the ingest rolls out without checkout's staging pair
       - use: dropped-at-ingest
@@ -858,14 +926,18 @@ steps:
         with: {allow: "[]", ui_host: "grafana2.obs.${DOMAIN}"}
       - use: stack-refused
         with: {ver: 1.3.0, code: HostsDisagree}
-      # A second stack in the same service: 22 changes in one provision.
+      # Two stacks in one service: its first provision is 22 changes. (A
+      # stack added to a running service plans only its own 11 or 12.)
       - write: {path: "${WORK}/stack-1.4.0.yaml", template: stack-doubled}
-        with: {allow: "[]", ui_host: "${UI_HOST}"}
+        with: {allow: "[]"}
       - use: stack-publish
-        with: {ver: 1.4.0}
+        with: {ver: 1.4.0, STACK: obs-doubled}
+      - apply: {template: stage}
+        with: {svc: obs-doubled, env: staging, ns: "${APP_NS}"}
+        as: break-glass
       - use: deliver
-        with: {svc: "${STACK}", ver: 1.4.0, ns: "${APP_NS}", env: staging}
-      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.4.0}", refused: ProvisionTooLarge,
+        with: {svc: obs-doubled, ver: 1.4.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: obs-doubled-staging, contract: "${C_obs-doubled_1.4.0}", refused: ProvisionTooLarge,
           text: create another service from the observability-stack golden path}
       - write: {path: "${WORK}/claiming/pacto.yaml", template: claiming-offering}
       - platformJQ:
@@ -874,6 +946,31 @@ steps:
           filter: .valid == false and any(.errors[]; .code == "OfferingClaimsDirectly")
         because: an offering with a configurations[].ref is refused OfferingClaimsDirectly
       - pass: team-b cannot read the stack's data, removing an entry cuts the next export, disagreeing hosts are HostsDisagree, a second stack is ProvisionTooLarge, a claiming offering is OfferingClaimsDirectly
+
+  - name: signals-vcluster
+    title: signals from the vcluster environment arrive under payments.checkout.pr-482
+    context: {step: signals, environment: vcluster}
+    do:
+      - apply: {template: issuer-discovery}
+        cluster: member
+      - wait:
+          timeout: 180s
+          check:
+            step: {jwksReachable: {issuer: "${VC_ISSUER}", namespace: "${APP_NS}", image: "${CURL_IMG}"}}
+            because: the vcluster's issuer ${VC_ISSUER} serves its JWKS to the hub
+      - use: signals-direct
+        with: {kind: vcluster, cluster: member, ns: "${OTHER_NS}", tenant: "${T_VC}", sa: "${SA_VC}"}
+      - use: refused-at-ingest
+        with: {kind: vcluster, cluster: member, ns: "${OTHER_NS}", tenant: "${T_VC}"}
+
+  - name: signals-member
+    title: signals from the member cluster environment arrive under payments.checkout.qa
+    context: {step: signals, environment: cluster}
+    do:
+      - use: signals-direct
+        with: {kind: cluster, cluster: b, ns: "${OTHER_NS}", tenant: "${T_MEMBER}", sa: "${SA_MEMBER}"}
+      - use: refused-at-ingest
+        with: {kind: cluster, cluster: b, ns: "${OTHER_NS}", tenant: "${T_MEMBER}"}
 
   - name: retire
     title: lgtm in use is BlockInUse; once checkout drops backend the stack's data is kept

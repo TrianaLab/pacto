@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Existing cluster environment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["uid", "oidcIssuer", "issuerCAData", "memberKeyID"],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The Composition the environment is composed with.",
+      "enum": ["existing-cluster"],
+      "x-pacto-tier": "contract"
+    },
+    "uid": {"type": "string", "description": "The uid of the cluster's kube-system namespace.", "x-pacto-tier": "contract"},
+    "oidcIssuer": {"type": "string", "description": "The issuer of the cluster's ServiceAccount tokens.", "x-pacto-tier": "contract"},
+    "issuerCAData": {"type": "string", "description": "The base64 PEM certificate authority the issuer serves with.", "x-pacto-tier": "contract"},
+    "memberKeyID": {"type": "string", "description": "The key id the cluster's member Pacto signs with.", "x-pacto-tier": "contract"}
+  }
+}
