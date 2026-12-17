@@ -57,7 +57,7 @@ const SENSE = (CH) => {
     if (t) return t; if ((x.getAttribute('title') || '').trim()) return x.getAttribute('title').trim();
     const host = x.closest('.actions, .cf-nav, .flow-nav, form, section, .dlg') || x.parentElement; const near = host && [...host.querySelectorAll('.why, .blocked, .reason, .cf-gatenote, [role=status], .more, small')].find((e) => vis(e) && e.textContent.trim().length > 8 && !e.contains(x));
     return near ? near.textContent.trim() : ''; };
-  const els = [...root.querySelectorAll('button, a[href], select, summary, input[type=radio], input[type=checkbox], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=option]')].filter((x) => vis(x) && !x.closest(SKIP) && !(x.tagName === 'A' && /^(https?:|mailto:)/.test(x.getAttribute('href') || '')) && !/^(Copy|Download|Fit|Zoom|Show the|Hide the|Ask an agent)/i.test(label(x)));
+  const els = [...root.querySelectorAll('button, a[href], select, summary, input[type=radio], input[type=checkbox], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=option]')].filter((x) => vis(x) && !x.closest(SKIP) && !(x.tagName === 'A' && /^(https?:|mailto:)/.test(x.getAttribute('href') || '')) && !(x.tagName === 'A' && (x.getAttribute('aria-current') && x.getAttribute('aria-current') !== 'false' || x.getAttribute('href') === location.hash)) /* the step or tab the reader is on */ && !/^(Copy|Download|Fit|Zoom|Show the|Hide the|Ask an agent)/i.test(label(x)));
   const seen = new Map(); const acts = []; const gids = new Map();
   for (const x of els) { const k = kindOf(x); const key = (k + '|' + label(x) + '|' + data(x)).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
     // a group of alike choices: the same parent and the same tag and class
@@ -143,7 +143,8 @@ async function walk(B, seed, mode) {
         const newErr = s2.errors.filter((x) => !b.errors.includes(x));
         const outs = [];
         if (p.errs.length > e0) { outs.push('FAIL page error ' + p.errs.slice(e0).join(' | ').slice(0, 100)); F(`${w2} @ ${b.hash}`, `page error: ${p.errs.slice(e0).join(' | ').slice(0, 100)}`); }
-        if (newErr.length) { outs.push(`FAIL shows an error: ${newErr[0]}`); F(`${w2} @ ${b.hash}`, `${a.kind === 'primary' && !b.acts.some((x) => x.on) ? 'primary with nothing chosen ' : ''}shows an error after the click: "${newErr.join(' / ').slice(0, 140)}"`); }
+        if (newErr.length && a.kind === 'fill') outs.push(`validates the filled values: ${newErr[0].slice(0, 80)}`); /* the walker's own values may be refused; a raw code there still fails below */
+        else if (newErr.length) { outs.push(`FAIL shows an error: ${newErr[0]}`); F(`${w2} @ ${b.hash}`, `${a.kind === 'primary' && !b.acts.some((x) => x.on) ? 'primary with nothing chosen ' : ''}shows an error after the click: "${newErr.join(' / ').slice(0, 140)}"`); }
         for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`);
         const left = s2.hash !== b.hash && !FLOW.test(s2.hash);
         if (s2.done) outs.push(`done at ${s2.hash}`);
@@ -171,7 +172,7 @@ const seedDrop = []; for (const [k, hs] of cls) { const auto = hs.filter((h) => 
 const SEEDS = [...seeds.keys()].filter((s) => !process.env.ONLY || s.includes(process.env.ONLY)).sort();
 if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
 // before the data settles is walked from the hand-listed and mapped seeds (a discovered link is a later screen of one)
-const units = SEEDS.flatMap((s) => MODES.filter((m) => !m.startsWith('early') || !/^link on/.test(seeds.get(s))).map((m) => [s, m])).filter((_, i) => i % SN === SH);
+const units = SEEDS.filter((_, i) => i % SN === SH).flatMap((s) => MODES.filter((m) => !m.startsWith('early') || !/^link on/.test(seeds.get(s))).map((m) => [s, m])); /* a part walks its seeds in every mode */
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
 await Promise.all(units.map(([s, m]) => slot(() => walk(B, s, m).finally(() => walked++))));
 clearInterval(beat);

@@ -34,7 +34,8 @@ const SHAPE = (names) => {
   const vis = (x) => x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
   const N = (t) => { let o = (t || '').trim().replace(/\s+/g, ' '); for (const n of names) if (n.length > 2) o = o.split(n).join('*'); return o.replace(/\b[a-z0-9]+(?:[-.][a-z0-9]+)+\b/g, '*').replace(/\d+/g, '#').slice(0, 70); };
   const ov = [...document.querySelectorAll('#dlg-root .dlg, #dlg-root [role=dialog], dialog[open], .drawer.on, .drw.on, [role=dialog]:not([hidden]), .ovm-l, .lbx-pop:not([hidden]), #sres, .apl, [role=menu]')].filter((d) => vis(d) && !d.closest('#pacto-signin')).pop();
-  const root = ov || document.querySelector('main .view.on') || document.querySelector('main') || document.querySelector('#app');
+  const sq = document.querySelector('#sq'); const ov2 = ov || (sq && vis(sq) ? sq.closest('[role=dialog], dialog, .pal, .palette') || sq.parentElement : null); /* the command palette */
+  const root = ov2 || document.querySelector('main .view.on') || document.querySelector('main') || document.querySelector('#app');
   const cls = (e) => (typeof e.className === 'string' ? e.className : '').trim().split(/\s+/).filter((c) => !/^svelte-/.test(c)).slice(0, 2).join('.');
   const head = N((ov ? ov.querySelector('h1, h2, h3, header, .dlg-h, legend') : document.querySelector('#cf-h, main h2, main h1'))?.textContent);
   const fl = [...root.querySelectorAll('input:not([type=hidden]), select, textarea')].filter((x) => vis(x) || (x.classList.contains('dd-native') && x.parentElement && vis(x.parentElement))).map((x) => ({ k: x.dataset.cff || x.getAttribute('name') || N(x.labels?.[0]?.textContent || x.getAttribute('aria-label') || x.placeholder || x.type), v: x.type === 'checkbox' || x.type === 'radio' ? String(x.checked) : String(x.value ?? '') }));
@@ -43,7 +44,7 @@ const SHAPE = (names) => {
   const errs = [...document.querySelectorAll('.ferr:not([hidden]), .cf-block, [role=alert], .callout.err')].filter((e) => vis(e) && e.textContent.trim()).map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120));
   const codes = [...new Set(errs.join(' ').match(/\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b/g) || [])].filter((c) => window.__vqaCodes?.has(c));
   const next = errs.length ? [...document.querySelectorAll('.ferr a[href], .cf-block a[href], [role=alert] a[href], .callout.err a[href]')].filter(vis).map((a) => N(a.textContent)).join(', ') : '';
-  return { hash: location.hash.replace(/([?&])n=[a-z0-9]+&?/, '$1').replace(/[?&]$/, ''), ov: ov ? `${ov.tagName.toLowerCase()}.${cls(ov)}` : '', head, fields: fl.map((f) => f.k).sort(), defaults: Object.fromEntries(fl.map((f) => [f.k, f.v])), steps, primary: pr ? { label: N(pr.textContent), dis: !!(pr.disabled || pr.getAttribute('aria-disabled') === 'true') } : null, errs, codes, next };
+  return { hash: location.hash.replace(/([?&])n=[a-z0-9]+&?/, '$1').replace(/[?&]$/, ''), ov: ov2 ? (sq && ov2.contains(sq) ? 'palette' : `${ov2.tagName.toLowerCase()}.${cls(ov2)}`) : '', head, fields: fl.map((f) => f.k).sort(), defaults: Object.fromEntries(fl.map((f) => [f.k, f.v])), steps, primary: pr ? { label: N(pr.textContent), dis: !!(pr.disabled || pr.getAttribute('aria-disabled') === 'true') } : null, errs, codes, next };
 };
 const shapeOf = (p, names) => p.evaluate(SHAPE, names);
 const namesOf = (h) => decodeURIComponent(h).split(/[#/?&=:]/).filter((s) => s.length > 2 && !STATIC.has(s) && !/^(services|offerings|stages|build|sources|settings|delivery|goal|step|env|tab|add|true)$/.test(s));
@@ -54,13 +55,15 @@ const rsig = (s) => [s.ov || kindOf(s.hash), s.steps.join('>'), s.fields.join(',
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
 const log = []; const findings = []; const uncovered = [];
 
+// PART=goals or PART=rows runs one half (iteration); the suite runs both
+const PART = process.env.PART || 'all';
 // ---- goals: entry points from every route and from the palette ----
 const entries = new Map(); // key goal|href -> {goal, href, from: Set}
 const addEntry = (href, from, label) => { for (const g of goalOf(href)) { const k = g.id + '|' + href; if (!entries.has(k)) entries.set(k, { goal: g.id, href, from: new Set() }); entries.get(k).from.add(`${from} "${label}"`); } };
-await Promise.all(R.map((r) => slot(async () => { const p = await B.page();
+await Promise.all(R.filter(() => PART !== 'rows').map((r) => slot(async () => { const p = await B.page();
   try { await p.open(r.hash); for (const [h, l] of await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #side a[href^="#/"], .ph a[href^="#/"], #dlg-root a[href^="#/"]')].filter((a) => a.checkVisibility()).map((a) => [a.getAttribute('href'), (a.getAttribute('aria-label') || a.textContent).trim().replace(/\s+/g, ' ').slice(0, 40)]))) addEntry(h, r.id, l); } catch { /* a route that does not draw is the route jobs' finding */ }
   await p.close2(); })));
-{ const VERBS = ['add', 'create', 'new', 'request', 'start', 'connect', 'declare', 'back up', 'restore', 'publish', 'offer', 'cluster', 'environment'];
+if (PART !== 'rows') { const VERBS = ['add', 'create', 'new', 'request', 'start', 'connect', 'declare', 'back up', 'restore', 'publish', 'offer', 'cluster', 'environment'];
   const p = await B.page(); await p.open('#/');
   for (const v of VERBS) { try { await p.keyboard.press('Control+k'); await p.locator('#sq').fill(v, { timeout: 4000 }); await p.waitForTimeout(500);
     for (const [h, l] of await p.evaluate(() => [...document.querySelectorAll('#sres a[href^="#/"], #sres [data-h], #sres [data-href]')].map((a) => [a.getAttribute('href') || a.dataset.h || a.dataset.href, a.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)]))) if (h) addEntry(h, `palette "${v}"`, l);
@@ -93,7 +96,7 @@ function d0(a) { return a[0]; }
 
 // ---- rows: the 27 divergent paths of section 3 ----
 const rowOut = [];
-for (const row of ROWS) { if (row.na) { rowOut.push(`${row.id} ${row.action}: n/a (${row.na})`); continue; }
+for (const row of ROWS.filter(() => PART !== 'goals')) { if (row.na) { rowOut.push(`${row.id} ${row.action}: n/a (${row.na})`); continue; }
   const got = await Promise.all(row.places.map((pl) => slot(async () => { const p = await B.page(); const nm = namesOf(pl.at);
     try { await p.open(pl.at);
       if (pl.menu) { const m = p.locator('main .ph button[aria-label="More actions"], main button[aria-label="More actions"]').first(); if (await m.count()) { await m.click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(300); } }
@@ -106,7 +109,9 @@ for (const row of ROWS) { if (row.na) { rowOut.push(`${row.id} ${row.action}: n/
         label = (await el.evaluate((x) => (x.getAttribute('aria-label') || x.textContent).trim().replace(/\s+/g, ' ').slice(0, 50))); void re;
         if (pl.want === 'absent') { await p.close2(); return { pl, found: true, label }; }
         await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {}); await el.click({ timeout: 4000 }).catch(() => el.evaluate((x) => x.click())); }
-      await p.waitForTimeout(400); await p.settle(); const s = await shapeOf(p, nm); await p.close2(); return { pl, found: true, label, s };
+      // a drawer or dialog may open after a slow read: wait for one (at most 2.5 s) before reading what opened
+      await p.waitForFunction(() => [...document.querySelectorAll('#dlg-root .dlg, [role=dialog]:not([hidden]), .drawer.on, #sq')].some((d) => d.checkVisibility()), null, { timeout: 2500 }).catch(() => {});
+      await p.waitForTimeout(300); await p.settle(); const s = await shapeOf(p, nm); await p.close2(); return { pl, found: true, label, s };
     } catch (x) { await p.close2(); return { pl, found: false, err: x.message.split('\n')[0].slice(0, 80) }; } })));
   const home = row.home ? new RegExp(row.home) : null; const rl = [`${row.id} ${row.action}${home ? ` (home ${row.home})` : ''}`];
   const live = got.filter((g) => g.s); const ss = new Map(); for (const g of live) { const k = rsig(g.s); (ss.get(k) || ss.set(k, []).get(k)).push(g); }

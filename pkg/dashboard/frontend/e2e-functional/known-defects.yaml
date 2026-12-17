@@ -12,6 +12,10 @@
 #   console[]    defect + finding; match: a regex over a journey's page or console error.
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
+#   jobs[]       a whole job that is expected red (paths-lib.mjs finish): job, baseline (the file that lists its findings,
+#                grouped by root cause) and findings (its count today; a sharded job's count holds for each of its parts). The job prints each
+#                finding as a `red` line and passes while it finds no more than that; one more fails it. The fix batch
+#                lowers the count with every fix and deletes the entry at 0. Never a list of the findings themselves.
 crawler:
   - { defect: D-301, finding: delivery-301, match: '^(delivery|delivery-stages|delivery-autonomy)@(1440|390) link-target:#/delivery/decisions/.+$', got: 'not-found' }
   # Offerings' How it is built is read-only since Build builds (13b-2): its adapter fields live on the Build page
@@ -271,3 +275,10 @@ asymmetry:
 console:
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
+# ---- the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), red on their first
+# run: the fix batch works from the baseline file, which lists every finding by root cause ----
+jobs:
+  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 127 }
+  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 29 }
+  - { job: raw-code, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 9 }
+  - { job: dead-end, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 8 }
