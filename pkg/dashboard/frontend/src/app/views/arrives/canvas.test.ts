@@ -736,6 +736,10 @@ describe('a block\'s own code (cold test 3 C12)', () => {
     expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
     expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
     expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\nuses:\n  - name: orders-db\n    offering: postgresql\ninterfaces: []');
+    // cold test 8 C22: a published block the draft changes reads as the draft; one it leaves alone as published
+    expect(blockCodeOf(c, a, changesOf(c, OFFS, {}).now).files[0].kind).toBe('draft: differs from the published block');
+    expect(blockCodeOf(c, a, []).files[0].kind).toBe('published block');
+    expect(blockCodeOf(c, db, changesOf(c, OFFS, {}).now).mcp).toMatch(/^pacto_block_plan \{\n {2}"kind": "service"/);
   });
   it('r5 M8: a service\'s code names its owner and the blocks it uses, beside its interfaces', () => {
     const c = empty(); const a = svc(c, 'a', { pub: true }); const db = offering(c, 'orders-db', 'postgresql');

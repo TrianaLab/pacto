@@ -562,7 +562,8 @@ export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: s
   const files = cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) }));
   const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
-  const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
+  // cold test 8 C22: the agent call is the same object as the YAML, laid out to read, never one line cut off
+  const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c, null, 2)}`).join('\n')}\npacto_block_publish {"intent_digests": [...], "change_set": "<id>"}` : 'pacto_block_plan';
   return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
 }
 
@@ -577,7 +578,8 @@ export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[],
     : { name: n.name, ...(n.owner || team ? { owner: n.owner || team } : {}), ...listed('uses', c.nodes.filter((x) => x.kind === 'offering' && ownerOf(c, x.id) === n.id).map((x) => ({ name: x.name, offering: x.offering ?? '' }))),
       ...listed('calls', c.edges.filter((e) => e.kind === 'dep' && e.from === n.id).map((e) => node(c, e.to)?.name ?? '').filter(Boolean)), interfaces: n.ports ?? [] };
   const mine = cs.filter((x) => x.name === own?.name), k = codeOf(own?.name ?? n.name, mine);
-  return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: n.pub ? 'published block' : 'draft block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
+  // cold test 8 C22: a published block the draft changes reads Draft, never "published block" over unpublished values
+  return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: !n.pub ? 'draft block' : n.changed || mine.length ? 'draft: differs from the published block' : 'published block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
 }
 
 // ── geometry: free positions and edges routed around boxes ──

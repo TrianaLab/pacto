@@ -329,7 +329,9 @@ describe('Frame', () => {
     // r5 M8: one full stop, no Git or registry paragraph, and the agent's tool said in words before its name
     expect(t).not.toMatch(/\.\./);
     expect(t).not.toMatch(/\bGit\b|container registry/);
-    expect(document.querySelector('#dlg-root .agentline')!.textContent!.replace(/\s+/g, ' ')).toMatch(/An AI agent connected to Pacto makes the same change with its tool pacto_block_plan/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent!.replace(/\s+/g, ' ')).toMatch(/An AI agent connected to Pacto makes the same change with its tool:/);
+    // cold test 8 C22: the tool call is its own code block, never one cut-off line
+    expect(document.querySelector('#dlg-root pre[data-code-mcp]')!.textContent).toMatch(/^pacto_block_plan/);
     closeDialog();
   });
 
