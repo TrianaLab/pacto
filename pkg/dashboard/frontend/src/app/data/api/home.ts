@@ -294,7 +294,7 @@ export const drillNeighborhood = (svc: string, kind = 'service') => cached(`dril
 // Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items (one result
 // per concept, the rest folded) and replace the previous search's hits. Actions and recent items stay as they are.
 // a golden path is a service with a template, and each catalog kind opens its own page (#600 M15l D15)
-const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Owner', domain: 'Domain', offering: 'Offering', interface: 'Interface', adapter: 'Adapter' };
+const PAL_K: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Team', domain: 'Domain', offering: 'Offering', interface: 'Interface', adapter: 'Adapter' };
 const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'iface', Adapter: 'adp' };
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => {
@@ -338,12 +338,14 @@ export async function advisoryItems(text: string): Promise<PaletteItem[]> {
   return typed && !hits.some((x) => x.t === typed) ? [{ k: 'Advisory', t: typed, s: 'open the advisory', h: href(typed) }, ...hits] : hits;
 }
 // The environments and ladders whose names match what was typed, each opening its panel on the Delivery map (#600 M15l),
-// from the same delivery read
+// from the same delivery read; and the clusters by name, each opening its cluster page (flow audit C10)
 export async function placeItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const env = await readEnvironments({}).catch(() => null);
+  const [env, cl] = await Promise.all([readEnvironments({}).catch(() => null), Promise.resolve().then(readClusters).catch(() => null)]);
   const ok = (t: string) => words.every((w) => t.toLowerCase().includes(w));
-  return [...(env?.environmentNames ?? []).map((n): PaletteItem => ({ k: 'Environment', t: n, s: 'environment', h: `#/delivery?focus=${encodeURIComponent('env:' + n)}` })),
+  const clusters = [cl?.hub?.name, ...(cl?.clusters ?? []).map((c) => c.name)].filter((x): x is string => !!x);
+  return [...clusters.map((n): PaletteItem => ({ k: 'Cluster', t: n, s: 'cluster', h: `#/clusters/${encodeURIComponent(n)}` })),
+    ...(env?.environmentNames ?? []).map((n): PaletteItem => ({ k: 'Environment', t: n, s: 'environment', h: `#/delivery?focus=${encodeURIComponent('env:' + n)}` })),
     ...(env?.ladders ?? []).map((l): PaletteItem => ({ k: 'Ladder', t: l.name, s: `ladder · ${(l.stations ?? []).join(' → ')}`, h: `#/delivery?focus=${encodeURIComponent('ladder:' + l.id)}` }))].filter((x) => ok(x.t)).slice(0, 20);
 }
 export function installPalette(wait = 200) {
@@ -402,8 +404,8 @@ export function installPalette(wait = 200) {
 // accept:range:<service> plans "accept the proposed ranges" for that service; confirming signs the reviewed plan by its
 // intent digest, with the signed-in person's identity. A refusal (from the answer or an ApiError) names its code and the
 // command and MCP tool that do it instead; nothing is accepted client-side.
-const refusalText = (r: { message?: string; code?: string; cli?: string; command?: string; mcp?: string }) =>
-  `${r.message || 'Pacto refused'}${r.code ? ` (${r.code})` : ''}.${r.cli || r.command ? ` Run ${r.cli || r.command}` : ''}${r.mcp ? ` or ${r.mcp}` : ''}${r.cli || r.command ? '.' : ''}`;
+// the refusal table loads when a refusal arrives: this module is in the first load
+const refusalText = async (r: { message?: string; code?: string; cli?: string; command?: string }) => (await import('../refusal.ts')).refusalLine({ ...r, cli: r.cli || r.command });
 const digests = new Map<string, { intentDigest: string; signTicket?: string }>();
 export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const svc = id.replace(/^accept:range:/, '');
@@ -411,8 +413,8 @@ export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   let a: Awaited<ReturnType<typeof api.fleetAccept>>;
   // a plan Pacto cannot make offers no Accept button: the dialog says why and what to do instead
   const cannot = (why: string): ActionPlan => ({ title: `Accept range on ${svc}`, plan: ['Nothing is accepted: Pacto could not plan it.'], impact: '', why: '', signed: false, done: 'Not accepted', refused: why });
-  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { return cannot(refusalText(e as ApiError)); }
-  if (a.refusal || !a.plan) return cannot(a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.');
+  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { return cannot(await refusalText(e as ApiError)); }
+  if (a.refusal || !a.plan) return cannot(a.refusal ? await refusalText(a.refusal) : 'Pacto proposes no range to accept.');
   digests.set(svc, { intentDigest: a.plan.intentDigest, signTicket: a.execute?.signTicket });
   return {
     title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, signed: true, done: 'Range accepted',
@@ -429,8 +431,8 @@ export async function acceptConfirm(id: string): Promise<{ receipt?: string; sai
   const m = await import('../freshSignIn.ts');
   if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
   let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
-  try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
-  if (a.refusal) throw new Error(refusalText(a.refusal as never));
+  try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(await refusalText(e as ApiError)); }
+  if (a.refusal) throw new Error(await refusalText(a.refusal as never));
   return { receipt: a.record ? signedSaid(actor().name) : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)

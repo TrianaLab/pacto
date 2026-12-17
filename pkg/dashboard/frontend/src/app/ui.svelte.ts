@@ -42,7 +42,9 @@ export const palette = $state<{
   examples: { service?: string; team?: string; version?: string };
   pending: boolean;
   failed: boolean;
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false });
+  // what was typed while the palette's chunk loaded (flow audit B3): the palette starts from it, so no keystroke is lost
+  draft: string;
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, draft: '' });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
@@ -120,6 +122,13 @@ export async function copyRaw(text: string): Promise<boolean> {
 export async function copyText(text: string, msg = 'Prompt copied') {
   toast((await copyRaw(text)) ? msg : 'Copy failed: open Preview and copy the text');
 }
+
+// The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
+// too), else the system's light or dark setting, followed live until they pick. public/theme.js applies the same rule
+// before first paint.
+export const THEME_KEY = 'pacto-theme';
+export const themeOf = (saved: string | null, asked: string | null, osDark: boolean): 'light' | 'dark' =>
+  asked === 'light' || asked === 'dark' ? asked : saved === 'light' || saved === 'dark' ? saved : osDark ? 'dark' : 'light';
 
 export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.

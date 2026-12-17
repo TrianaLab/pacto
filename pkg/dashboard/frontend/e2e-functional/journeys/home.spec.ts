@@ -351,7 +351,7 @@ test.describe('UC-LIVE', () => {
 test.describe('UC-AGENT', () => {
   test('[UC-AGENT] happy: the agent prompt names real MCP tools and the Code view opens', async ({ page }) => {
     await open(page, '#/golden-paths/http-service');
-    await view(page).getByRole('button', { name: /^Agent prompt/ }).first().click();
+    await view(page).getByRole('button', { name: /^Ask an agent/ }).first().click();
     const ta = page.locator('.apdrawer textarea, [role=dialog] textarea').filter({ visible: true }).first();
     await expect(ta).toBeVisible();
     expect(await ta.inputValue(), 'the prompt names an MCP tool').toMatch(/pacto_[a-z_]+/);

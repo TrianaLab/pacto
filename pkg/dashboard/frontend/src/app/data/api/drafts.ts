@@ -14,7 +14,9 @@ import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
 import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
-import { personLine } from '../errors.ts';
+import { personLine, refusalOf } from '../errors.ts';
+// the refusal table loads when a refusal arrives: this module is in the first load
+const said = () => import('../refusal.ts');
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
@@ -54,7 +56,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
     const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
     const r = bp?.refusals?.[0];
     return { title: `Publish the agent's draft ${id}`, plan: [], impact: '', why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
-      refused: r ? `${r.code}: ${r.message}` : (e as Error).message, facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
+      refused: (await said()).refusalLine(r ?? refusalOf(e)), facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
   }
   plans.set(id, p);
   const r = p.refusals?.[0];
@@ -68,7 +70,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
     impact: p.grade ? `graded ${p.grade} against what is published` : '',
     why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
     facts: [['Intent digest', p.intentDigest ?? ''], ...(personLine(p) ? [['Needs a person', personLine(p)] as [string, string]] : [])],
-    refused: r ? `${r.code}: ${r.message}` : undefined,
+    refused: r ? (await said()).refusalLine(r) : undefined,
   };
 }
 

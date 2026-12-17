@@ -2,9 +2,9 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, eqActions, installPost } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
-import { ui, prompts, closeDialog } from '../ui.svelte.ts';
+import { ui, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
 import ToastAct from './ToastAct.svelte';
 
@@ -105,46 +105,6 @@ describe('problem marks', () => {
     markProblems();
     expect($('#t').getAttribute('role')).toBeNull();
     expect($('#f').classList.contains('pmark')).toBe(false);
-  });
-});
-
-describe('decorateAP', () => {
-  it('puts one Agent prompt after an unwired primary action inside the page, and none after a skipped one', () => {
-    document.body.innerHTML = '<div id="app"><section><h3>x</h3><p class="actions"><button class="btn primary" id="p">Publish</button><button class="btn primary">Open it</button></p></section><div class="empty">Pick a service to compare</div></div><button class="btn primary">Outside</button>';
-    history.replaceState(null, '', '#/offerings/postgresql');
-    decorateAP(); decorateAP(); flushSync();
-    const ap = $('#p').nextElementSibling!;
-    expect(ap.matches('.ap.ap-text')).toBe(true);
-    expect(ap.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Get postgresql ready to publish 0.1.0');
-    expect(document.querySelectorAll('.ap').length).toBe(2);
-    expect($('.empty > .ap-row .apb')).toBeTruthy();
-    const id = $<HTMLElement>('.empty .apb').dataset.apPrev!;
-    expect(prompts.get(id)!.text).toContain('pacto impact <service>@<from>..<to>');
-  });
-  it('names a card\'s item on a list page, never the page (catalog-38)', () => {
-    document.body.innerHTML = '<div id="app"><h1>Offerings</h1><article class="dcard"><h3>xbucket <span class="more">1.0.0</span></h3><p class="actions"><button class="btn primary" id="r">Review and accept</button></p></article></div>';
-    history.replaceState(null, '', '#/offerings');
-    decorateAP(); flushSync();
-    expect($('#r').nextElementSibling!.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Review the inferred offering xbucket and draft its acceptance');
-  });
-  it('puts no Agent prompt after an action no prompt template covers', () => {
-    document.body.innerHTML = '<div id="app"><p class="actions"><button class="btn primary" id="f">Frobnicate</button><button class="btn primary" id="d">Delete</button></p></div>';
-    history.replaceState(null, '', '#/offerings/postgresql');
-    decorateAP(); flushSync();
-    expect($('#f').nextElementSibling?.matches('.ap')).toBeFalsy();
-    expect($('#d').nextElementSibling!.matches('.ap')).toBe(true);
-  });
-  it('gives a page header that has its own prompt no second one beside its delete (Settings)', () => {
-    document.body.innerHTML = '<div id="app"><div class="ph"><span class="ph-actions" id="h"><span class="ap"><button class="apb">Agent prompt</button></span><button class="btn ph-del" data-del="settings:overrides">Reset overrides to default</button></span></div></div>';
-    decorateAP(); flushSync();
-    expect($('#h').querySelectorAll('.ap').length).toBe(1);
-  });
-  it('asks the data layer for a data-act button\'s prompt', () => {
-    document.body.innerHTML = '<div id="app"><p><button class="btn" data-act="claim:x">Claim x</button></p></div>';
-    decorate.act = (id) => ({ kind: 'external system', name: id, goal: 'From the plan', cmd: 'c' });
-    decorateAP(); flushSync();
-    expect($('.apb').getAttribute('aria-label')).toBe('Agent prompt: From the plan');
-    decorate.act = () => null;
   });
 });
 

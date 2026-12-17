@@ -59,12 +59,12 @@ describe('kit DelMenu', () => {
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2'));
   });
 
-  it('a failure that is not an API answer shows its message under the Unknown code', async () => {
+  it('a failure that is not an API answer says Pacto did not answer, never the transport\'s words or a code', async () => {
     vi.spyOn(api, 'blockPlan').mockRejectedValue(new TypeError('Failed to fetch'));
     const g = await show(offeringDelItems('postgresql', '1.0.0', ['orders']));
     g.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     await settle();
-    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Unknown Failed to fetch');
+    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Pacto did not answer. Try again in a moment.');
     expect(document.querySelector('[data-act-del]')).toBeNull();
   });
 

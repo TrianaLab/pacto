@@ -431,7 +431,7 @@ test.describe('UC-AGENT', () => {
     const labels: string[] = [];
     for (const href of (await whys()).slice(0, 3)) {
       await open(page, href);
-      const ap = page.locator('.dcause').getByRole('button', { name: /^Agent prompt:/ });
+      const ap = page.locator('.dcause').getByRole('button', { name: /^Ask an agent:/ });
       await expect(ap).toBeVisible({ timeout: 10000 });
       labels.push((await ap.getAttribute('aria-label')) || '');
     }

@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixture from './frame.fixture.html?raw';
 import Frame from './Frame.svelte';
-import { ui, openDialog, openSearch, closeDialog, palette } from './ui.svelte.ts';
+import { ui, openDialog, openSearch, closeSearch, closeDialog, palette } from './ui.svelte.ts';
 import { guardLeave } from './router.ts';
 
 function canon(n: Node): string {
@@ -98,7 +98,7 @@ describe('Frame', () => {
     expect(hover, 'hover changes the text only').not.toMatch(/background/);
   });
 
-  it('holds who you are in the User menu: profile, theme, Pacto mode, Connect an agent and the Glossary (#600 M16 phase 3)', () => {
+  it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
     flushSync();
     expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
@@ -110,11 +110,19 @@ describe('Frame', () => {
     for (const gone of ['#live-toggle', '#connect-btn', '.side-foot', '#hint']) expect(document.querySelector(gone), gone).toBeNull();
     (document.querySelector('#user-btn') as HTMLButtonElement).click();
     flushSync();
-    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform', 'Connect an agent', 'Glossary']);
+    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform', 'Connect an agent']);
     expect(document.querySelector('#user-menu a[role=menuitem]')!.getAttribute('href')).toBe('#/people/alice%40acme.io');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     flushSync();
     expect(document.querySelector('#user-menu')).toBeNull();
+    // the Glossary is one visible click away, and its field takes focus
+    (document.querySelector('#help-btn') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
+    expect(document.activeElement?.id).toBe('gloss-q');
+    expect(location.hash, 'its address can be shared').toMatch(/[?&]glossary=1/);
+    closeDialog(); flushSync();
+    expect(location.hash).not.toMatch(/glossary/);
   });
 
   it('lists the people a host signs in itself, so Switch person is one click from the menu', () => {
@@ -130,6 +138,17 @@ describe('Frame', () => {
     flushSync();
     expect(asked).toEqual(['pay-agent']);
     expect(document.querySelector('#user-menu')).toBeNull();
+    delete w.__pactoPeople; delete w.__pactoSetPersona;
+  });
+
+  it('shows each person\'s role as a visible line, never only in a hover title (flow audit B7)', () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoSetPersona?: (n: string) => Promise<string> };
+    w.__pactoPeople = [['alice', 'Alice', 'team payments; changes that break other teams go to those teams'], ['val', 'Val', 'team payments, view only']];
+    w.__pactoSetPersona = async () => '';
+    app = mount(Frame, { target: document.body, props });
+    (document.querySelector('#user-btn') as HTMLButtonElement).click();
+    flushSync();
+    expect([...document.querySelectorAll('#user-menu [data-person] .um-role')].map((x) => x.textContent)).toEqual(['team payments', 'team payments, view only']);
     delete w.__pactoPeople; delete w.__pactoSetPersona;
   });
 
@@ -212,8 +231,9 @@ describe('Frame', () => {
     flushSync();
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
     expect(document.querySelector('#dlg-root .gloss .on dt')!.textContent).toBe('Step');
+    expect(location.hash, 'the address keeps the word while it is open, so it can be shared (flow audit C12)').toBe('#/?glossary=rung');
+    closeDialog(); flushSync();
     expect(location.hash).toBe('#/');
-    closeDialog();
   });
 
   it('opens a dialog modal: the shell goes inert, Escape closes it', () => {
@@ -345,5 +365,24 @@ describe('Frame', () => {
     why = '';
     expect(unload(), 'the guard lets it go').toBe(false);
     off();
+  });
+
+  it('never shows a question mark for a person it does not know yet (flow audit B3)', () => {
+    app = mount(Frame, { target: document.body, props: { ...props, user: null } });
+    flushSync();
+    expect(document.querySelector('#user-btn')!.textContent!.trim()).toBe('Menu');
+    expect(document.querySelector('#user-btn i svg')).not.toBeNull();
+  });
+
+  it('keeps what was typed before the palette loaded (flow audit B3)', async () => {
+    palette.items = [{ k: 'Service', t: 'payments-service', h: '#/services/payments-service' }];
+    palette.draft = 'pay';
+    app = mount(Frame, { target: document.body, props });
+    openSearch();
+    await vi.waitFor(() => expect(document.querySelector('#sq')).not.toBeNull());
+    flushSync();
+    expect((document.querySelector('#sq') as HTMLInputElement).value).toBe('pay');
+    expect(palette.draft).toBe('');
+    closeSearch();
   });
 });

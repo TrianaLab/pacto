@@ -145,7 +145,7 @@ describe('home data: sections', () => {
 });
 
 describe('home data: the palette index', () => {
-  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
+  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
 
   it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
@@ -157,7 +157,7 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy.mock.calls.filter((c) => c[0]?.text), 'one search, once the typing pauses').toEqual([[expect.objectContaining({ text: 'ord' })]]);
     // the palette's commands stay, the hits follow them
-    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Owner', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
+    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Team', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
     // and each service the search names brings its commands (cold test 1, B4/B5)
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders').map((x) => x.h)]);
     vi.useRealTimers();
@@ -183,7 +183,7 @@ describe('home data: the palette index', () => {
 });
 
 describe('home data: the palette on a removed service\'s old page (cold test 4, C14)', () => {
-  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = []; });
   afterEach(() => { vi.useRealTimers(); location.hash = ''; });
   it('brings the commands of the service whose page is open only while that service exists', async () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities: p.name === 'orders' ? [{ key: 'service:orders', kind: 'service', label: 'orders' }] : [] }) as never);
@@ -197,7 +197,7 @@ describe('home data: the palette on a removed service\'s old page (cold test 4, 
 });
 
 describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
-  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); palette.items = []; });
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = []; });
   // subscriptions keeps a backed-up postgresql database; edge-gateway stores nothing
   const fleet = () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities:
@@ -302,12 +302,12 @@ describe('home data: Accept range', () => {
     expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
   });
 
-  it('shows a refusal with its code and the command that does it instead', async () => {
+  it('shows a refusal in words with the command that does it instead, never its code', async () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
     // refused: the dialog offers no Accept button (refused disables it) and says why and what does it instead
-    expect(await acceptPlan('accept:range:orders')).toMatchObject({ refused: 'Nothing to accept (AcceptNothingProposed). Run pacto accept orders or pacto_accept.', plan: ['Nothing is accepted: Pacto could not plan it.'] });
+    expect(await acceptPlan('accept:range:orders')).toMatchObject({ refused: 'Nothing to accept. Do it from a terminal: pacto accept orders.', plan: ['Nothing is accepted: Pacto could not plan it.'] });
     vi.spyOn(api, 'fleetAccept').mockRejectedValue({ status: 500, message: 'down' } as never);
-    expect((await acceptPlan('accept:range:orders'))?.refused).toContain('down');
+    expect((await acceptPlan('accept:range:orders'))?.refused).toContain('Down.');
     await expect(acceptConfirm('accept:range:other')).rejects.toThrow('open Accept range again');
     expect(await acceptPlan('approve:x')).toBeNull();
   });

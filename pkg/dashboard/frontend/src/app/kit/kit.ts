@@ -29,11 +29,13 @@ export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
 const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
 export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
-// asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-// A time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on 24 hours, like the header's as-of: the one way every page
-// writes a time (cold test 5 B3, M10: the builder, Delivery and the Audit log); what is no time comes back as is.
+// The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
+// 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
+// as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+export const when = localStamp;
+// asOfText for a server asOf: the same format; no asOf, no text.
+export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));

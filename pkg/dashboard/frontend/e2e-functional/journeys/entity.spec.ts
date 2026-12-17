@@ -84,7 +84,7 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
         await expect(dialog(page).locator('[data-del-confirm]'), `${sel} asks to confirm before anything is published`).toBeVisible();
         await dialog(page).locator('[data-del-back]').click();
       }
-      await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${sel} hands over to an agent`).toBeVisible();
+      await expect(dialog(page).getByRole('button', { name: /^Ask an agent: Prepare this deletion/ }), `${sel} hands over to an agent`).toBeVisible();
       await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
       await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
     }

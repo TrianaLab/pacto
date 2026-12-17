@@ -125,7 +125,7 @@ describe('a service\'s Changes', () => {
 
   it('shows the answer\'s asOf and says a partial answer is partial', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ meta: { ...meta, completeness: 'partial' } }) });
-    expect(body.querySelector('.asof-t')!.textContent).toMatch(/Nov 30, 2026/);
+    expect(body.querySelector('.asof-t')!.textContent).toMatch(/^2026-11-30 \d\d:\d\d$/);
     expect(body.querySelector('.gate .more')!.textContent).toContain('Partial answer');
   });
 

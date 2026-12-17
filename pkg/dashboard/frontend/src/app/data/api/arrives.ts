@@ -3,6 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
+import { refusalLine } from '../refusal.ts';
 import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
@@ -827,8 +828,8 @@ export function installSettingsActs() {
     try {
       const p = await api.blockPlan({ kind: 'settings', values });
       planned.set(id, { values, intent: p.intentDigest ?? '', ticket: p.signTicket });
-      if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
-    } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
+      if (p.refusals?.length) refused = p.refusals.map(refusalLine).join(' ');
+    } catch (e) { refused = refusalLine(refusalOf(e)); }
     return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
   };
   actions.confirm = async (id) => {

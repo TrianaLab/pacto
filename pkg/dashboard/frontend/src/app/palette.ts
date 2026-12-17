@@ -11,8 +11,8 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
   A('Build: Path to production, offerings, golden paths', '#/build', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
-  A('Start a new service', '#/build/service', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
-  A('Create an environment', '#/build/path?focus=new:env', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
+  A('Start a new service', '#/build/service', 'new service build a service create a service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
+  A('Create an environment', '#/build/path?focus=new:env', 'new environment add environment add an environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
   A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
   A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its one place in Build (#600 M16 phase 9)
@@ -23,10 +23,10 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
   A('Preview a change', '#/build/service', 'preview temporary environment try a change before it ships change a service edit'),
   A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
-  A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents'), A('Go to Home', '#/', 'home my work overview start page', 1),
+  A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
   A('Home: everything', '#/?show=all', 'overview fleet map platform'),
-  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
-  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
+  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote restart freeze unfreeze roll back stage'), A('Go to Metrics', '#/metrics', 'stats verdicts lead time cost run records'),
+  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
   A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
@@ -43,7 +43,7 @@ export function svcCommands(n: string, may = true): PaletteItem[] {
     A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
-const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)\w*/gi;
+const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back|data ?box)\w*/gi;
 export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').test(text);
 // what a restore search names besides its verb ("restore payments-webhooks" names payments-webhooks)
 export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').replace(/\s+/g, ' ').trim();
@@ -80,7 +80,7 @@ export function auditAnswer(input: string): PaletteItem | null {
     else if (!STOP.has(w)) rest.push(w);
   }
   if (rest.length) p.set('q', rest.join(' '));
-  const where = [p.get('env') && `Where ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
+  const where = [p.get('env') && `in ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
   return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: '#/audit' + (p.size ? '?' + p : ''), pin: 2 };
 }
 
@@ -92,8 +92,14 @@ const personOf = (input: string): PaletteItem | null => {
   return null;
 };
 
+// The right column of every result (flow audit M5): the kind, in the lexicon's words, the same for every row; a command
+// has none, and a glossary word shows its line there (the answer in place). What a result says about itself (s) is its
+// tooltip.
+const KIND_WORDS: Record<string, string> = { Action: '', Term: 'Glossary', 'Inferred service': 'Found running', Advisory: 'Vulnerability' };
+export const kindLabel = (k: string) => KIND_WORDS[k] ?? k;
+
 // Which kind stands for a name several kinds share: the concept's main page first.
-const KIND_RANK = ['Service', 'Offering', 'Golden path', 'Owner', 'Person', 'Domain', 'External system', 'Inferred service', 'Stage', 'Environment', 'Ladder', 'Cluster', 'Repository', 'Interface', 'Adapter', 'Advisory', 'Contract', 'Action', 'Term'];
+const KIND_RANK = ['Service', 'Offering', 'Golden path', 'Team', 'Person', 'Domain', 'External system', 'Inferred service', 'Stage', 'Environment', 'Ladder', 'Cluster', 'Repository', 'Interface', 'Adapter', 'Advisory', 'Contract', 'Action', 'Term'];
 const rank = (k: string) => { const i = KIND_RANK.indexOf(k); return i < 0 ? KIND_RANK.length : i; };
 // One concept, several kinds: an offering and the interface and adapters behind it, a service and its contract. Any
 // other kind is its own concept, so a team and a domain that share a name stay two results.
@@ -120,8 +126,9 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // keywords find; then a word found inside a name; then a match in what a result says about itself (cold test minor 7)
   const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3);
   res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  // one row per object (flow audit C10): the same address, or the same kind and name reached two ways, shows once
   const seen = new Set<string>(), concepts = new Set<string>();
-  res = res.filter((r) => !seen.has(r.h) && !!seen.add(r.h));
+  res = res.filter((r) => { const ks = [r.h, r.k + ':' + norm(r.t)]; if (ks.some((k) => seen.has(k))) return false; ks.forEach((k) => seen.add(k)); return true; });
   const top: PaletteItem[] = [], more: PaletteItem[] = [];
   for (const r of res) {
     const c = conceptOf(r);

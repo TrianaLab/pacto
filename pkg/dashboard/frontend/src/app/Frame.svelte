@@ -3,7 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
@@ -52,18 +52,24 @@
   const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current); })());
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
-  // Theme: light unless the reader chose dark (public/theme.js applies it before first paint); ?theme= overrides it.
-  let theme = $state(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-  const qTheme = new URLSearchParams(location.search).get('theme');
-  if (qTheme === 'light' || qTheme === 'dark') theme = qTheme;
+  // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
+  // they pick; public/theme.js applied the same rule before first paint.
+  const os = matchMedia?.('(prefers-color-scheme: dark)');
+  let theme = $state(themeOf(localStorage.getItem(THEME_KEY), new URLSearchParams(location.search).get('theme'), document.documentElement.dataset.theme === 'dark'));
   $effect(() => {
     document.documentElement.dataset.theme = theme;
+  });
+  $effect(() => {
+    if (!os?.addEventListener) return;
+    const f = (e: MediaQueryListEvent) => { if (!localStorage.getItem(THEME_KEY)) theme = e.matches ? 'dark' : 'light'; };
+    os.addEventListener('change', f);
+    return () => os.removeEventListener('change', f);
   });
   // the palette's Switch theme
   $effect(() => { const t = () => toggleTheme(); window.addEventListener('pacto:theme', t); return () => window.removeEventListener('pacto:theme', t); });
   function toggleTheme() {
     theme = theme === 'light' ? 'dark' : 'light';
-    localStorage.setItem('pacto-theme', theme);
+    localStorage.setItem(THEME_KEY, theme);
   }
 
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
@@ -87,7 +93,9 @@
   const toastOn = $derived(toastLive() || !!ui.act);
   // a toast closes as soon as what it is about changes
   $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
-  // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
+  // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]. The
+  // menu shows each one's role as a visible line (flow audit B7): the part of who they are before its first ';'
+  const roleOf = (who: string) => who.split(';')[0].trim();
   const people = () => (window as unknown as { __pactoPeople?: [string, string, string][] }).__pactoPeople ?? [];
   const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
   function setPerson(id: string) {
@@ -109,15 +117,12 @@
   });
   const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
   const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
-  // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page and leaves the address clean
+  // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page (flow audit C12): the address
+  // keeps ?glossary= while it is open, so it can be shared, and GlossaryDialog takes it out when it closes
   function glossaryFromAddress() {
-    const [p, q] = location.hash.split('?');
-    const sp = new URLSearchParams(q ?? '');
-    if (!sp.has('glossary')) return;
+    const sp = new URLSearchParams(location.hash.split('?')[1] ?? '');
+    if (!sp.has('glossary') || ui.dialog?.kind === 'glossary') return;
     const term = sp.get('glossary') ?? '';
-    sp.delete('glossary');
-    history.replaceState(null, '', location.pathname + location.search + (p || '#/') + (sp.size ? '?' + sp : ''));
-    nav.hash = location.hash;
     // after the address change is handled (an old #/glossary redirects first, and the page it redraws closes any open
     // dialog in the same turn): ponytail, a timeout, as Declare does
     setTimeout(() => openGlossary(term === '1' ? '' : term));
@@ -251,16 +256,16 @@
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
     <UpdBar />
+    <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
-    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : undefined} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : undefined} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true">{#if user?.name}{user.name.slice(0, 1).toUpperCase()}{:else}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       {#if user}<a role="menuitem" href="#/people/{encodeURIComponent(user.email)}" onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
-      {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}</button>{/each}
+      {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}<span class="more um-role">{roleOf(who)}</span></button>{/each}
       {:else if user && session.data?.mode === 'shared' && hostSignsIn()}<button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button>{/if}
       <button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button>
       {#if level}<a role="menuitem" id="prof-level" href="#/settings?q=level" title="How much Pacto writes: observe, govern or platform; change it in Settings" onclick={() => (menuOpen = false)}>Pacto mode: {level}</a>{/if}
       <button type="button" role="menuitem" onclick={() => { menuOpen = false; openDialog({ kind: 'connect' }); }}>Connect an agent</button>
-      <button type="button" role="menuitem" onclick={() => openGlossary()}>Glossary</button>
       {#if user && session.data?.mode === 'shared' && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}
     </div>{/if}
   </div>
@@ -303,6 +308,6 @@
   {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
+{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.draft}></div><p class="sp-empty" role="status">Loading search…</p></div>{:then P}<P.default />{/await}{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

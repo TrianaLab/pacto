@@ -18,7 +18,8 @@
   import { ApiError } from '../../lib/api.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
-  import { refusalOf, personLine, type Refusal } from '../data/errors.ts';
+  import { refusalOf, personLine, type Refusal as RefusalT } from '../data/errors.ts';
+  import Refusal from './Refusal.svelte';
   import { cliOf, delOwner, asksOf, askLabel, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
@@ -37,7 +38,7 @@
   let x = $state<DelItem | null>(null);
   const flow = createBlockFlow(() => (x?.change ? [x.change] : []));
   const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true });
-  let actErr = $state<Refusal | null>(null);
+  let actErr = $state<RefusalT | null>(null);
   let acting = $state(false);
   let done = $state('');
   // the Confirm step (cold test 5 C13): the item's button asks first, and only Yes publishes
@@ -99,7 +100,7 @@
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
   <h3 class="h4">{x.usesLabel} <span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more">{busy() ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
-  {#if r}<div class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}{#if r.cli}<br><span class="mono">{r.cli}</span>{/if}</div>{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto planned it with no refusal.{personLine(flow.plan) ? ` ${personLine(flow.plan)}` : ''} Publishing writes it as you.</p>{/if}
+  {#if r}<Refusal {r} />{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto planned it with no refusal.{personLine(flow.plan) ? ` ${personLine(flow.plan)}` : ''} Publishing writes it as you.</p>{/if}
   <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}
   {#if ask && !r && !done}<p class="callout warn" data-del-ask role="status">Select Yes to {x.label.toLowerCase()} {x.name}.</p>{/if}
   <div class="actions">{#if !refused() && !done}{#if ask}<button type="button" class="btn primary" data-del-confirm={x.key} disabled={busy()} aria-busy={busy() ? 'true' : undefined} onclick={() => confirm(x!)}>Yes, {x.label.toLowerCase()}</button><button type="button" class="btn" data-del-back="1" disabled={busy()} onclick={() => (ask = false)}>Back</button>{:else}<button type="button" class="btn" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => (ask = true)}>{x.label}</button>{/if}{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>

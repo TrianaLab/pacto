@@ -10,6 +10,7 @@
   import { canChange } from '../lib/session.svelte.ts';
   import type { CodeSpec, PromptSpec } from './ui.svelte.ts';
   import AgentPrompt from './AgentPrompt.svelte';
+  import { pageSpec, promptOf } from './kit/prompts.ts';
   import Tabs from './kit/Tabs.svelte';
   import AsOf from './kit/AsOf.svelte';
   import CodeBtn from './kit/CodeBtn.svelte';
@@ -30,6 +31,8 @@
     title: string; n?: string | number; asOf?: string; purpose?: string; code?: CodeSpec | null;
     actions?: Snippet; actions2?: Snippet; mid?: Snippet; status?: Snippet; sub?: Snippet; tail?: Snippet; lead?: Snippet; heading?: Snippet;
     bdi?: boolean; hClass?: string; hId?: string; focusable?: boolean;
+    // stamp: false on a page that read nothing (not found), which then shows no as-of time (flow audit M3)
+    stamp?: boolean;
     // the EntityPage shell (#600 M16 phase 4): verdict, the page's one-sentence answer; owner, the team that owns
     // what the page shows, read through the session (OwnerLine): 'You can change it', 'view only' or, for an agent,
     // that agents propose and a person publishes. A DelMenu in the header then draws only its ask, never a second line.
@@ -44,13 +47,18 @@
     dels?: DelItem[]; delOwner?: string;
     primary?: Snippet; ask?: PromptSpec | null; more?: Snippet; tabs?: { items: [string, string, string | number | null | undefined, string][]; cur: string };
   };
-  let { title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, verdict, owner, claims, primary, ask, more, tabs, dels = [], delOwner: dOwner }: Props = $props();
+  let { title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, stamp = true, verdict, owner, claims, primary, ask, more, tabs, dels = [], delOwner: dOwner }: Props = $props();
   const dOwn = $derived(dels.length ? delOwnerOf(dels, dOwner) : '');
   const mayDel = $derived(!dOwn || canChange(dOwn));
   const asks = $derived(mayDel ? [] : asksOf(dels));
   const lineOwner = $derived(owner || (asks.length ? dOwn : ''));
   const what = $derived(subject ? `this ${subject.slice(0, subject.indexOf(':')).replace('-', ' ')}` : 'it');
   const hasMore = $derived(!!more || (dels.length > 0 && mayDel));
+  // Ask an agent (flow audit C4): every page has exactly one, here. A page that passes no ask gets the page's own prompt
+  // (the one the "a" key copies), read once the page is drawn; ask={null} is a page with nothing to ask (not found).
+  let pageAsk = $state<PromptSpec | null>(null);
+  $effect(() => { void nav.hash; void title; if (ask === undefined) queueMicrotask(() => (pageAsk = promptOf(pageSpec()))); });
+  const askSpec = $derived(ask === undefined ? pageAsk : ask);
   // an object page (a service, an offering, anything with an owner or a verdict) titles at --text-lg, a top-level page at --text-3xl
   const obj = $derived(!!(subject || verdict || lineOwner));
   setContext('pacto:ph-owner', () => !!owner);
@@ -71,4 +79,4 @@
   const helpId = `${uid}-help`;
 </script>
 
-<div class={obj ? 'ph obj' : 'ph'}>{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{@render mid?.()}{#if actions || code || primary || ask || hasMore || showMe}<span class="ph-actions">{#if showMe}<button type="button" class="btn ph-showme" data-show-me aria-expanded={helpOpen ? 'true' : 'false'} aria-controls={helpId} onclick={() => (helpOpen = !helpOpen)}>Show me how</button>{/if}{@render actions?.()}{@render primary?.()}{#if ask}<AgentPrompt spec={ask} />{/if}{#if hasMore}<MenuButton label="More" aria="More actions" cls="ph-more">{@render more?.()}{#if mayDel && dels.length}{#await import('./kit/DelMenu.svelte') then M}<M.default items={dels} owner={dOwner} flat />{/await}{/if}</MenuButton>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}<div class="ph-status">{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span></div>{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || lineOwner}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if lineOwner}<OwnerLine owner={lineOwner} {asks} {claims} {what} />{/if}</div>{/if}</div>{#if showMe && helpOpen}<div class="callout ph-help" id={helpId} role="region" aria-label="How this page works"><p>{showMe.help}</p><p class="actions"><button type="button" class="btn" data-show-me-demo onclick={showMe.demo}>Walk me through it step by step</button> <button type="button" class="linkb" onclick={() => (helpOpen = false)}>Close</button></p></div>{/if}{#if purpose}<p class="purpose">{purpose}</p>{/if}{#if tabs}<Tabs items={tabs.items} cur={tabs.cur} />{/if}
+<div class={obj ? 'ph obj' : 'ph'}>{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{@render mid?.()}{#if actions || code || primary || askSpec || hasMore || showMe}<span class="ph-actions">{#if showMe}<button type="button" class="btn ph-showme" data-show-me aria-expanded={helpOpen ? 'true' : 'false'} aria-controls={helpId} onclick={() => (helpOpen = !helpOpen)}>Show me how</button>{/if}{@render actions?.()}{@render primary?.()}{#if askSpec}<AgentPrompt spec={askSpec} />{/if}{#if hasMore}<MenuButton label="More" aria="More actions" cls="ph-more">{@render more?.()}{#if mayDel && dels.length}{#await import('./kit/DelMenu.svelte') then M}<M.default items={dels} owner={dOwner} flat />{/await}{/if}</MenuButton>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}<div class="ph-status">{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}{#if stamp}<AsOf {asOf} />{/if}{@render tail?.()}</span></div>{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || lineOwner}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if lineOwner}<OwnerLine owner={lineOwner} {asks} {claims} {what} />{/if}</div>{/if}</div>{#if showMe && helpOpen}<div class="callout ph-help" id={helpId} role="region" aria-label="How this page works"><p>{showMe.help}</p><p class="actions"><button type="button" class="btn" data-show-me-demo onclick={showMe.demo}>Walk me through it step by step</button> <button type="button" class="linkb" onclick={() => (helpOpen = false)}>Close</button></p></div>{/if}{#if purpose}<p class="purpose">{purpose}</p>{/if}{#if tabs}<Tabs items={tabs.items} cur={tabs.cur} />{/if}

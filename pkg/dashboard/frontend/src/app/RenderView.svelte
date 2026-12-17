@@ -12,6 +12,8 @@
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
   import { scopeReady } from './data/frame.svelte.ts';
+  // a failed read is one plain sentence (flow audit B3): never a code or a chunk's address
+  import { whyText } from './data/errors.ts';
 
   let { res }: { res: Resolved } = $props();
 
@@ -49,7 +51,7 @@
       shown = r.key;
     } catch (e) {
       if (my !== seq) return;
-      error = (e as Error).message || 'Pacto did not answer';
+      error = whyText(e).replace(/^./, (c) => c.toUpperCase());
       shown = r.key;
     } finally {
       if (my === seq) {
@@ -95,7 +97,7 @@
   <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
-    <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
+    <div class="empty" role="alert"><b>This page could not load. {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
   {:else if view}
     {@const View = view}
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its

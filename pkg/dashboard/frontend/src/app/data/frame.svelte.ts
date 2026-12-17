@@ -74,8 +74,24 @@ export function fromOverview(o: ProductOverview) {
 // opens on your team rather than on the whole fleet it would show while /api/me has not answered yet.
 export let scopeReady: Promise<void> = Promise.resolve();
 
+// The one person store (flow audit B7): a host that signs people in itself (the browser demo) acts as the person last
+// picked, across reloads. An address that names a person (?as=) and a running story pick their own and are not saved.
+type PersonHost = { __pactoPeople?: [string, string, string][]; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
+export const PERSON_KEY = 'pacto-person';
+const pinned = () => new URLSearchParams(location.search).has('as') || document.documentElement.hasAttribute('data-story');
+let restored = false;
+export async function restorePerson() {
+  if (restored) return;
+  restored = true;
+  const w = window as unknown as PersonHost, saved = localStorage.getItem(PERSON_KEY);
+  if (!w.__pactoSetPersona || !saved || pinned() || saved === w.__pactoAs || !w.__pactoPeople?.some((p) => p[0] === saved)) return;
+  await w.__pactoSetPersona(saved, false).catch(() => '');
+}
+addEventListener('pacto:identity', () => { const as = (window as unknown as PersonHost).__pactoAs; if (as && !pinned()) localStorage.setItem(PERSON_KEY, as); });
+
 // loadFrame reads the frame's figures once at boot; a failed read leaves its figure out.
 export async function loadFrame() {
+  await restorePerson();
   // a first read can fail while the engine starts (the browser demo) or the network blinks: the teams decide Home's whole
   // layout, so the read is tried again before Home settles on the fleet's (a person with no team, or no answer at all)
   const meRead = (async () => { for (let i = 0; ; i++) { try { return await api.me(); } catch { if (i === 2) return null; await new Promise((r) => setTimeout(r, 400 * (i + 1))); } } })();

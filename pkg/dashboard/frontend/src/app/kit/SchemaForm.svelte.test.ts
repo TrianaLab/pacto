@@ -316,3 +316,14 @@ describe('the starter catalog in the schema form', () => {
 
 // vite's import.meta.glob, typed for this file only
 declare global { interface ImportMeta { glob: (pattern: string, o: { eager: true; import: 'default'; query?: string }) => Record<string, unknown> } }
+
+describe('flow audit B6: a field reads its schema title, never its raw key', () => {
+  it('labels a field by its title, else its key in words', () => {
+    const schema = { type: 'object', properties: { minScore: { type: 'integer', title: 'Lowest score' }, backupBucket: { type: 'string' } } } as JsonSchema;
+    const el = show({ schema, vals: held({}), check: null });
+    const labels = [...el.querySelectorAll('label.fld > span')].map((s) => s.textContent);
+    expect(labels).toContain('Lowest score');
+    expect(labels).toContain('Backup bucket');
+    expect(el.textContent).not.toMatch(/minScore|backupBucket/);
+  });
+});
