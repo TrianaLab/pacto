@@ -41,7 +41,7 @@ func envReport(env, uid, issuer string) fleet.RawProvisioning {
 func TestMemberIssuersReadsVerifiedReadyClusters(t *testing.T) {
 	old := envReport("dev", "old-uid", "https://old.example.io")
 	old.ObservedAt = at.Add(-time.Hour)
-	issuers, envs := MemberIssuers([]fleet.RawProvisioning{old, envReport("dev", "vc-uid", "https://vcluster.dev.example.io"),
+	issuers, envs, _ := MemberIssuers([]fleet.RawProvisioning{old, envReport("dev", "vc-uid", "https://vcluster.dev.example.io"),
 		envReport("prod", "member-uid", "https://member.prod.example.io"), {Name: "database", Environment: "dev"}})
 	if !maps.Equal(issuers, map[string]string{"vc-uid": "https://vcluster.dev.example.io", "member-uid": "https://member.prod.example.io"}) ||
 		!maps.Equal(envs, map[string]string{"dev": "vc-uid", "prod": "member-uid"}) {
@@ -56,7 +56,7 @@ func TestMemberIssuersSkipsUnverified(t *testing.T) {
 	notReady.Phase = string(evidence.PhaseDeleting)
 	noCluster := envReport("qa", "u3", "https://c.example.io")
 	noCluster.Cluster = nil
-	if issuers, envs := MemberIssuers([]fleet.RawProvisioning{unverified, notReady, noCluster}); len(issuers) != 0 || len(envs) != 0 {
+	if issuers, envs, cas := MemberIssuers([]fleet.RawProvisioning{unverified, notReady, noCluster}); len(issuers) != 0 || len(envs) != 0 || len(cas) != 0 {
 		t.Fatalf("issuers %v, environments %v", issuers, envs)
 	}
 }
@@ -143,9 +143,39 @@ func TestMembersStartConverges(t *testing.T) {
 // TestMemberIssuersDropsAConflictingCluster: two environments that name one
 // cluster with different issuers list no issuer for it.
 func TestMemberIssuersDropsAConflictingCluster(t *testing.T) {
-	issuers, _ := MemberIssuers([]fleet.RawProvisioning{envReport("dev", "u1", "https://a.example.io"), envReport("qa", "u1", "https://evil.example.io"),
-		envReport("prod", "u2", "https://b.example.io"), envReport("stage", "u2", "https://b.example.io")})
-	if !maps.Equal(issuers, map[string]string{"u2": "https://b.example.io"}) {
-		t.Fatalf("issuers %v", issuers)
+	issuers, _, cas := MemberIssuers([]fleet.RawProvisioning{envReport("dev", "u1", "https://a.example.io"), envReport("qa", "u1", "https://evil.example.io"),
+		withCA(envReport("prod", "u2", "https://b.example.io"), "CA-B"), envReport("stage", "u2", "https://b.example.io"),
+		withCA(envReport("test", "u1", "https://a.example.io"), "CA-A")})
+	if !maps.Equal(issuers, map[string]string{"u2": "https://b.example.io"}) || !maps.Equal(cas, map[string]string{"u2": "CA-B"}) {
+		t.Fatalf("issuers %v, CAs %v", issuers, cas)
+	}
+}
+
+// withCA is r with its cluster naming the issuer CA ca.
+func withCA(r fleet.RawProvisioning, ca string) fleet.RawProvisioning {
+	c := *r.Cluster
+	c.IssuerCA = ca
+	r.Cluster = &c
+	return r
+}
+
+// TestMembersBundlesEachListedIssuerCA: the CA bundle holds this cluster's
+// own CA, then each listed cluster's issuer CA once, so the ingest verifies
+// a vcluster's or a member cluster's issuer as it verifies the host's.
+func TestMembersBundlesEachListedIssuerCA(t *testing.T) {
+	applies := 0
+	m, c := members([]fleet.RawProvisioning{withCA(envReport("dev", "vc-uid", "https://vc.example.io"), "VC\n"),
+		withCA(envReport("qa", "member-uid", "https://member.example.io"), "MEMBER"), withCA(envReport("own", "host-uid", "https://kubernetes.default.svc"), "PEM\n")}, &applies)
+	m.OwnCA = []byte("PEM")
+	ctx := context.Background()
+	if err := m.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: "pacto-operator-system", Name: "pacto-operator-idp-members"}, cm); err != nil {
+		t.Fatal(err)
+	}
+	if got := cm.Data[CAKey]; got != "PEM\nMEMBER\nVC\n" {
+		t.Fatalf("CA bundle %q", got)
 	}
 }

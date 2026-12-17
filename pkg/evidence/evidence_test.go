@@ -826,6 +826,12 @@ func TestProducedClusterBounded(t *testing.T) {
 		"secret bad ns":    func(c *ProducedCluster) { c.KubeconfigSecret = "Not_A_NS/x" },
 		"secret no name":   func(c *ProducedCluster) { c.KubeconfigSecret = "pacto-environments/" },
 		"secret two parts": func(c *ProducedCluster) { c.KubeconfigSecret = "a/b/c" },
+		"ca not pem":       func(c *ProducedCluster) { c.IssuerCA = "not a certificate" },
+		"ca a key": func(c *ProducedCluster) {
+			c.IssuerCA = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+		},
+		"ca trailing text": func(c *ProducedCluster) { c.IssuerCA = testCA + "tail" },
+		"ca too long":      func(c *ProducedCluster) { c.IssuerCA = strings.Repeat(testCA, MaxIssuerCABytes/len(testCA)+1) },
 	} {
 		c := ok
 		edit(&c)
@@ -838,6 +844,19 @@ func TestProducedClusterBounded(t *testing.T) {
 	raw, _ := json.Marshal(base)
 	if !strings.Contains(string(raw), `"cluster":{"uid":"4b2a-uid","oidcIssuer":"https://oidc.pr-482.example","memberKeyID":"member-1","kubeconfigSecret":"pacto-env-pr-482/pr-482-kubeconfig"}`) {
 		t.Errorf("wire form = %s", raw)
+	}
+}
+
+// testCA is a PEM certificate block (its body is never parsed).
+const testCA = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+
+// TestProducedClusterIssuerCA: a cluster may name the PEM certificate
+// authority its issuer serves with, and one or more certificate blocks pass.
+func TestProducedClusterIssuerCA(t *testing.T) {
+	c := ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-env-pr-482/pr-482-kubeconfig", IssuerCA: testCA + testCA}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("a cluster with its issuer CA refused: %v", err)
 	}
 }
 

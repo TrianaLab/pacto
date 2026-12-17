@@ -6,6 +6,7 @@ package evidence
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"regexp"
@@ -353,16 +354,23 @@ var objectName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?/)?[a-z0-9](
 // its service account tokens, the id of the key its member Pacto signs with
 // and the namespace/name of the Secret holding its kubeconfig, which Pacto
 // names and never reads. Each field is at most [MaxProducedClusterBytes]
-// printable bytes, never a URL with credentials.
+// printable bytes, never a URL with credentials. IssuerCA, when the
+// offering reports it, is the PEM certificate authority the issuer serves
+// its discovery document and JWKS with, at most [MaxIssuerCABytes]: what a
+// stack's ingest verifies the issuer with.
 type ProducedCluster struct {
 	UID              string `json:"uid"`
 	OIDCIssuer       string `json:"oidcIssuer"`
 	MemberKeyID      string `json:"memberKeyID"`
 	KubeconfigSecret string `json:"kubeconfigSecret"`
+	IssuerCA         string `json:"issuerCA,omitempty"`
 }
 
 // MaxProducedClusterBytes bounds each field of a produced cluster.
 const MaxProducedClusterBytes = 253
+
+// MaxIssuerCABytes bounds a produced cluster's issuer CA bundle.
+const MaxIssuerCABytes = 16384
 
 // Validate checks every field of c is set, bounded, printable and free of
 // URL credentials, and that the kubeconfig Secret is namespace/name.
@@ -383,6 +391,9 @@ func (c ProducedCluster) Validate() error {
 	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !k8sname.Label(ns) || name == "" || strings.Contains(name, "/") {
 		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
 	}
+	if c.IssuerCA != "" && (len(c.IssuerCA) > MaxIssuerCABytes || !pemCertificates(c.IssuerCA)) {
+		return fmt.Errorf("cluster.issuerCA must be PEM certificates of at most %d bytes", MaxIssuerCABytes)
+	}
 	return nil
 }
 
@@ -396,6 +407,23 @@ const (
 	WrapReadyToManage      = "ready-to-manage"
 	WrapValuesUnobservable = "values-unobservable"
 )
+
+// pemCertificates reports whether s holds only PEM CERTIFICATE blocks, at
+// least one.
+func pemCertificates(s string) bool {
+	rest, n := []byte(s), 0
+	for {
+		var b *pem.Block
+		b, rest = pem.Decode(rest)
+		if b == nil {
+			return n > 0 && strings.TrimSpace(string(rest)) == ""
+		}
+		if b.Type != "CERTIFICATE" {
+			return false
+		}
+		n++
+	}
+}
 
 // MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
 const MaxProvisionMismatches = 20

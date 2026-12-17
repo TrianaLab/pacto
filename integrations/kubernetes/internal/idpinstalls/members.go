@@ -11,6 +11,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
+	"strings"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -33,7 +35,8 @@ import (
 // issuer and EnvironmentsKey each environment that produced a cluster to
 // its uid, both YAML maps, sorted. Key CAKey holds the PEM bundle of the
 // certificate authorities the listed issuers serve their discovery
-// documents with, as far as this cluster knows them: its own API server's.
+// documents with, as far as this cluster knows them: its own API server's,
+// then the issuer CA each listed cluster's report names.
 const (
 	MembersSuffix   = "-idp-members"
 	IssuersKey      = "issuers"
@@ -48,9 +51,10 @@ const (
 // Ready and names its cluster. A vcluster environment names the vcluster's
 // own API server, a cluster environment its member cluster: one rule for
 // both, read from the report and never from the environment's kind. A
-// cluster two environments name with different issuers is left out.
-func MemberIssuers(records []fleet.RawProvisioning) (issuers, environments map[string]string) {
-	issuers, environments = map[string]string{}, map[string]string{}
+// cluster two environments name with different issuers is left out. cas
+// are the issuer CAs the listed clusters' reports name, by cluster uid.
+func MemberIssuers(records []fleet.RawProvisioning) (issuers, environments, cas map[string]string) {
+	issuers, environments, cas = map[string]string{}, map[string]string{}, map[string]string{}
 	envs := map[string]bool{}
 	for _, r := range records {
 		if r.Name == fleet.EnvironmentUse && r.Environment != "" {
@@ -68,14 +72,18 @@ func MemberIssuers(records []fleet.RawProvisioning) (issuers, environments map[s
 		}
 		issuers[r.Cluster.UID] = r.Cluster.OIDCIssuer
 		environments[env] = r.Cluster.UID
+		if r.Cluster.IssuerCA != "" {
+			cas[r.Cluster.UID] = r.Cluster.IssuerCA
+		}
 	}
 	// Two environments naming one cluster with different issuers list
 	// neither: an ingest trusts no token of a cluster whose issuer is in
 	// doubt.
 	for uid := range conflicting {
 		delete(issuers, uid)
+		delete(cas, uid)
 	}
-	return issuers, environments
+	return issuers, environments, cas
 }
 
 // Members writes the member issuers ConfigMap every Interval, and only when
@@ -120,7 +128,7 @@ func (m *Members) sync(ctx context.Context) error {
 	if why != "" {
 		return errors.New("the provisioning reports were not all read, so the member issuers stay as they are: " + why)
 	}
-	issuers, environments := MemberIssuers(reports)
+	issuers, environments, cas := MemberIssuers(reports)
 	own, err := m.OwnIssuer(ctx)
 	if err != nil {
 		return err
@@ -128,7 +136,18 @@ func (m *Members) sync(ctx context.Context) error {
 	if m.OwnUID != "" && own != "" {
 		issuers[m.OwnUID] = own
 	}
-	data := map[string]string{IssuersKey: sortedYAML(issuers), EnvironmentsKey: sortedYAML(environments), CAKey: string(m.OwnCA)}
+	bundle := string(m.OwnCA)
+	for _, uid := range slices.Sorted(maps.Keys(cas)) {
+		ca := strings.TrimSuffix(cas[uid], "\n")
+		if strings.Contains(bundle, ca) {
+			continue
+		}
+		if bundle != "" && !strings.HasSuffix(bundle, "\n") {
+			bundle += "\n"
+		}
+		bundle += ca + "\n"
+	}
+	data := map[string]string{IssuersKey: sortedYAML(issuers), EnvironmentsKey: sortedYAML(environments), CAKey: bundle}
 	name := m.Fullname + MembersSuffix
 	cur := &corev1.ConfigMap{}
 	switch err := m.Reader.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: name}, cur); {

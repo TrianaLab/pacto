@@ -479,7 +479,7 @@ func appliedSig(o outcome) string {
 		exp = o.expiresAt.UTC().Format(time.RFC3339)
 	}
 	if c := o.cluster; c != nil {
-		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
+		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret + "|" + c.IssuerCA
 	}
 	var sig strings.Builder
 	sig.WriteString(string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster + "|" + strings.Join(o.composed, ","))

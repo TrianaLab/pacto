@@ -226,6 +226,9 @@ spec:
             {{- end }}
             {{- $adminConfig := "" }}
             {{- with getExtraResources . "admin" }}{{ $adminConfig = dig "resource" "data" "config" "" (index . 0) }}{{ end }}
+            {{- /* the certificate authority the vcluster's API server, and so its issuer, serves with: the admin kubeconfig's */}}
+            {{- $issuerCA := "" }}
+            {{- with $adminConfig }}{{ range (dig "clusters" (list) (fromYaml (b64dec .))) }}{{ $issuerCA = b64dec (dig "cluster" "certificate-authority-data" "" .) }}{{ end }}{{ end }}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
@@ -444,6 +447,9 @@ spec:
               kubeconfigSecret: {{ $kubeconfig }}
               cluster:
                 oidcIssuer: {{ $issuer }}
+                {{- with $issuerCA }}
+                issuerCA: {{ . | quote }}
+                {{- end }}
                 {{- if and $uid $memberKey }}
                 uid: {{ $uid | quote }}
                 memberKeyID: {{ $memberKey | quote }}

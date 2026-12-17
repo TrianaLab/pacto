@@ -49,11 +49,14 @@ const (
 
 // Interface is what Pacto reads from a produced cluster: three string
 // fields of the composite status and the key of the connection secret
-// holding its kubeconfig, which Pacto names and never reads.
+// holding its kubeconfig, which Pacto names and never reads. IssuerCA is an
+// optional fourth field, the PEM certificate authority the issuer serves
+// with, which an offering whose issuer a public CA signs leaves out.
 type Interface struct {
 	UID           string
 	Issuer        string
 	MemberKey     string
+	IssuerCA      string
 	ConnectionKey string
 }
 
@@ -62,6 +65,7 @@ var InterfaceV1 = Interface{
 	UID:           "status.cluster.uid",
 	Issuer:        "status.cluster.oidcIssuer",
 	MemberKey:     "status.cluster.memberKeyID",
+	IssuerCA:      "status.cluster.issuerCA",
 	ConnectionKey: "kubeconfig",
 }
 

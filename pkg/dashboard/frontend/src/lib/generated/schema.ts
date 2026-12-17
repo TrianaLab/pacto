@@ -5897,6 +5897,7 @@ export interface components {
             required: number;
         };
         "Evidence.ProducedCluster": {
+            issuerCA?: string;
             kubeconfigSecret: string;
             memberKeyID: string;
             oidcIssuer: string;
