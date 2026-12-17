@@ -199,6 +199,7 @@ describe('Frame', () => {
     await new Promise((ok) => setTimeout(ok));
     openDialog({ kind: 'connect' });
     flushSync();
+    await vi.waitFor(() => expect(document.querySelector('#dlg-root .dlg')).not.toBeNull()); // the dialog loads with its first open
     const host = document.querySelector<HTMLElement>('#dlg-root .dlg')!;
     const from = document.createElement('button'); host.append(from); from.focus();
     const heard: boolean[] = [];
@@ -236,11 +237,11 @@ describe('Frame', () => {
     expect(location.hash).toBe('#/');
   });
 
-  it('opens a dialog modal: the shell goes inert, Escape closes it', () => {
+  it('opens a dialog modal: the shell goes inert, Escape closes it', async () => {
     app = mount(Frame, { target: document.body, props });
     openDialog({ kind: 'help' });
     flushSync();
-    expect(document.querySelector('#dlg-root .dlg h2')!.textContent).toBe('Keyboard shortcuts');
+    await vi.waitFor(() => expect(document.querySelector('#dlg-root .dlg h2')?.textContent).toBe('Keyboard shortcuts'));
     const inert = () => (document.querySelector('#shell-wrap') as HTMLElement & { inert?: boolean }).inert === true; // jsdom: a property, no attribute
     expect(inert()).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

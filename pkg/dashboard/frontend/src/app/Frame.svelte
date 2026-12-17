@@ -8,10 +8,7 @@
   import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
-  import ShortcutsDialog from './ShortcutsDialog.svelte';
   import GlossaryDialog from './GlossaryDialog.svelte';
-  import ConnectDialog from './ConnectDialog.svelte';
-  import AgentsDialog from './AgentsDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
@@ -301,10 +298,10 @@
 </div>
 </div>
 <div id="dlg-root">{#if ui.dialog}{@const d = ui.dialog}
-  {#if d.kind === 'help'}<ShortcutsDialog />
-  {:else if d.kind === 'connect'}<ConnectDialog />
+  {#if d.kind === 'help'}{#await import('./ShortcutsDialog.svelte') then M}<M.default />{/await}
+  {:else if d.kind === 'connect'}{#await import('./ConnectDialog.svelte') then M}<M.default />{/await}
   {:else if d.kind === 'glossary'}<GlossaryDialog term={d.term} />
-  {:else if d.kind === 'agents'}<AgentsDialog tools={d.tools} page={d.page} />
+  {:else if d.kind === 'agents'}{#await import('./AgentsDialog.svelte') then M}<M.default tools={d.tools} page={d.page} />{/await}
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
   {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
