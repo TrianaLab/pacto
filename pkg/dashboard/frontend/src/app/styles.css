@@ -2226,5 +2226,5 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* a page's own actions at the top of the rail beside its model (TodoRail acts) */
 .mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }
 /* cold test 8 C5: a variable row keeps its name, example and key together; a long example wraps inside itself */
-.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6ch; }
+.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); }
 .cb-ex { overflow-wrap: anywhere; }

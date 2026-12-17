@@ -162,7 +162,7 @@ describe('the gates that apply to a change', () => {
 });
 
 describe('cold test 8 C1: a decided change reads its gates from its operation record', () => {
-  const STEP = [{ type: 'person', state: 'holding', rule: 'A person from team payments approves' }, { type: 'waves', state: 'unknown', rule: 'Waves and an error budget' }];
+  const STEP = [{ type: 'person', state: 'holding', rule: 'A person from team payments approves', label: '', stages: 1 }, { type: 'waves', state: 'unknown', rule: 'Waves and an error budget', label: '', stages: 1 }];
   const op = (status: object) => ({ operation: { metadata: { namespace: 'prod', name: 'pay-1' }, spec: { type: 'promote', stage: 'pay', actor: { user: 'promoter' } }, status: { plan: { toVersion: '1.9.0', floor: { owners: ['payments'] } }, ...status } } }) as never;
   it('names who approved and when, and who accepted a gate Pacto could not tell, once it moved', () => {
     const done = decisionChecklist(op({ outcome: 'Succeeded', approvals: [{ by: 'alice@acme.io', decision: 'approve', name: 'a', authTime: '2026-12-17T15:04:00Z' }] }), STEP);

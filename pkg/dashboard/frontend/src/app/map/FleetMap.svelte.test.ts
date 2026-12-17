@@ -172,7 +172,7 @@ describe('the fleet view', () => {
     // cold test 8 B1: before the person is in the map, the wheel is the page's
     const pass = new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }); cv!.dispatchEvent(pass); await tick();
     expect(pass.defaultPrevented, 'the wheel scrolls the page').toBe(false);
-    cv!.focus();
+    (cv as HTMLElement).focus();
     cv!.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }));
     await tick();
     const k0 = k();
