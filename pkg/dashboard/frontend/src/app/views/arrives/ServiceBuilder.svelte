@@ -193,7 +193,8 @@
   // a block with an empty required field blocks the review: it says which, never OK
   // an offering claimed before its consume entries are read (enrich, above) would plan without the configuration it
   // brings, so the review waits for them and plans again once they land
-  const reading = $derived(c.edges.filter((e) => !e.pub && e.kind === 'claim').map((e) => node(c, e.to)?.offering ?? '').filter((o) => cat?.offerings.some((x) => x.n === o) && !rich[o]));
+  // a draft restored before the catalog is read waits for it too: planned then, its claims would drop out (cold test 6, B1)
+  const reading = $derived(c.edges.filter((e) => !e.pub && e.kind === 'claim').map((e) => node(c, e.to)?.offering ?? '').filter((o) => !!o && (!read || (!!cat?.offerings.some((x) => x.n === o) && !rich[o]))));
   function changes(): BlockChangeBody[] | Refusal {
     if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     // a route planned before Pacto read its gateway's base domains would publish with no host
@@ -567,7 +568,9 @@
     const has = me && !attachable(o.n, P) ? c.nodes.find((n) => n.kind === 'offering' && n.offering === o.n && ownerOf(c, n.id) === me.id) : undefined;
     if (has && !onto) { sel = has.id; tab = 'settings'; say(`${scope} already uses ${o.n} as ${has.name}. Its settings are on the right.`); return; }
     let n: CNode | undefined;
-    edit(() => { n = addNode(c, { kind: 'offering', name: uniqName(c, o.n), offering: o.n, values: defaultsIn(o, accepts[o.n]) }); });
+    // a storage location is written as the form shows it, so a restored draft holds it too (cold test 6, B1 and C19)
+    const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)), vs = defaultsIn(o, accepts[o.n]);
+    edit(() => { n = addNode(c, { kind: 'offering', name: uniqName(c, o.n), offering: o.n, values: loc && !vs[loc.k] ? { ...vs, [loc.k]: storageLocations(o)[0] } : vs }); });
     sel = n!.id; say(`Placed ${n!.name}.`);
     const target = onto || (attachable(o.n, P) ? hinted(o.n) : '');
     if (target) { from = n!.id; join(target, '', true, true); }
@@ -690,7 +693,10 @@
   async function preview() {
     pvBusy = true; pvErr = null; pvSaid = ''; msg = '';
     try {
-      clearTimeout(timer); await probe.preview(); // the plans of the canvas as it is now
+      // the plans of the canvas as it is now: a block still being read, or a plan a newer one replaced, is waited for, so
+      // Try never says there is nothing to try right after a block is placed (cold test 6, B4)
+      for (let i = 0; i < 75; i++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
+      if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
       const runs = sentences.map((x) => x.text);
@@ -873,9 +879,6 @@
     const it = palette.find((p) => p.offering === backupKind(n)); if (!it) return;
     const before = c.nodes.length; place(it, n.id);
     const b = c.nodes[before]; if (!b) return;
-    const o = offs.find((x) => x.n === b.offering);
-    const loc = o?.tune.find((t) => /storageLocation$/i.test(t.k));
-    edit(() => { b.values = { ...(b.values ?? {}), ...(loc && !b.values?.[loc.k] ? { [loc.k]: storageLocations(o!)[0] } : {}) }; });
     say(`${b.name} backs up ${n.name}${b.values?.schedule ? `, ${cronWords(b.values.schedule) ? cronWords(b.values.schedule).replace(/^E/, 'e').replace(/^O/, 'o') : `on the schedule ${b.values.schedule} (UTC)`}` : ''}${b.values?.retentionDays ? `, kept ${b.values.retentionDays} days` : ''}. Change it on the right.`);
     sel = b.id;
   }
