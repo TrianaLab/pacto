@@ -150,7 +150,7 @@ async function walk(B, seed, mode) {
         if (s2.done) outs.push(`done at ${s2.hash}`);
         else if (left) outs.push(`next: leaves the flow to ${s2.hash}`);
         else if (s2.sig !== b.sig) { outs.push(visited.has(s2.sig) ? `next: a visited state (${s2.head})` : `next: ${s2.hash}${s2.dlg ? ' dialog' : ''} "${s2.head}"`); if (!visited.has(s2.sig) && !early) q.push({ path: ap, depth: depth + 1 }); }
-        else if (p.url() !== url0 || s2.text !== b.text || s2.dlg !== b.dlg) outs.push('in place: the view changed');
+        else if (p.url() !== url0 || s2.text !== b.text || s2.dlg !== b.dlg || s2.sign !== b.sign) outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : 'in place: the view changed');
         else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
         lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); } }
   } catch (e) { F('(walk)', 'crashed ' + e.message.split('\n')[0].slice(0, 120)); }
