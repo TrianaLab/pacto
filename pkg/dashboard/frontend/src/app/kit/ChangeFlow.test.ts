@@ -237,11 +237,11 @@ describe('ChangeFlow', () => {
     expect(pub).not.toHaveBeenCalled();
   });
 
-  it('offers no choice between two identical options: the preview\'s run is what publishes (cold test 6, M11)', async () => {
+  it('offers no choice between two identical options (cold test 6, M11)', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const { q } = put({ sentences: [{ text: 'x' }], drawer: true, from: { label: 'What pv-1 runs', note: 'n', ready: true, same: true, removes: 'pv-1', publish: vi.fn() } });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(document.querySelector('[data-cf-drawer] [data-cf-from]')).toBeNull();
-    expect(document.querySelector('[data-cf-drawer] [data-cf-same]')?.textContent).toContain('publishing publishes what it ran');
+    expect(document.querySelector('[data-cf-drawer] [data-cf-same]')?.textContent).toContain('keeps running until you discard it');
   });
 });

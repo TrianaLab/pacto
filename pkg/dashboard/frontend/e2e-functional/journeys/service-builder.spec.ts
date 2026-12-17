@@ -308,11 +308,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     // C7: one ship action: the review offers what the temporary environment runs, never a second button
     await expect(view(page).locator('[data-cb-pvpublish]')).toHaveCount(0);
+    // the draft moves on past what the preview runs, so the review offers both (cold test 6, M11)
+    await view(page).locator('[data-cb-mode="draft"]').click().catch(() => undefined);
+    await pal(page, 'cache');
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    // the same change in both: no choice is offered and what the preview ran is published (cold test 6, M11)
-    const pick = d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' });
-    if (await pick.count()) await pick.click(); else await expect(d.locator('[data-cf-same]')).toBeVisible();
+    await d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
     await publishes(page, d.locator('[data-cf-publish]'));
     const msg = view(page).locator('[data-cb-msg]');
     await expect(msg).toContainText('Published what the temporary environment ran', { timeout: 30_000 });

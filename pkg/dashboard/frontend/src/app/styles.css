@@ -2163,7 +2163,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-plist { flex: 1 1 auto; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
 .cb-hint { margin: 0; }
-.cb-room { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden; }
+.cb-room { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden auto; } /* the drawing keeps its height; what runs under it (a preview's row) scrolls into view (cold test 6, C12) */
 /* the panel toggles say their state with a check, never the accent: one highlighted item in the toolbar (cold test 3 M19) */
 .cb-tools .cb-tg[aria-pressed="true"] { color: var(--c-text); border-color: var(--c-border-strong); background: none; }
 .cb-tools .cb-tg[aria-pressed="true"]::before { content: "✓ "; }
@@ -2176,7 +2176,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* a model's port shows on hover, focus, selection and as a target */
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
 .cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */
-.cb-room .cb-bar { flex: 0 1 auto; min-block-size: 0; overflow-y: auto; }
+.cb-room > * { flex-shrink: 0; } .cb-room > .cb-stage { flex-shrink: 1; }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

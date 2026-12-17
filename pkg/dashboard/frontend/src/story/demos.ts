@@ -395,6 +395,8 @@ const CANVAS = `#/build/service?env=${PROOM}`;
 const onCanvas = () => path().startsWith('/build/service');
 const changes = () => Number(q<HTMLElement>('#app [data-cb-bar]')?.dataset.cbBar ?? 0);
 const pvBar = () => q<HTMLElement>('#app [data-cb-pv]');
+// the preview's status line, what the spotlight frames: the whole row scrolls inside the builder's bar under the drawing
+const pvLine = () => q<HTMLElement>('#app [data-cb-pv] .cb-pvst') ?? pvBar();
 const pvReady = () => pvBar()?.dataset.cbPv === 'ready';
 
 export const PREVIEW: Story = {
@@ -428,15 +430,15 @@ export const PREVIEW: Story = {
       route: () => stay(onCanvas(), CANVAS),
       target: () => q<HTMLElement>('#app [data-cb-preview]'),
       done: () => !!pvBar(),
-      result: pvBar,
+      result: pvLine,
     }),
     step({
       id: 'ready', act: 'ready', pace: 'hold', action: 'Watch it turn ready.', detected: 'ready',
       narration: 'The platform provisions the environment and runs the service there. In a few seconds every box reads ready, and the bar counts down the time left.',
       route: () => stay(onCanvas(), CANVAS),
-      target: pvBar,
+      target: pvLine,
       done: pvReady,
-      result: pvBar,
+      result: pvLine,
       async skip() { await until(pvReady, 300); },
     }),
     step({

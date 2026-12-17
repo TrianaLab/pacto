@@ -71,7 +71,7 @@
   let navC = $state(navPref());
   // the builder is the whole page: below 1600px it folds the sidebar to icons so the drawing keeps its width (cold test 6,
   // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
-  $effect(() => { navC = /^#\/services\/[^?]+\?(.*&)?edit=1(&|$)/.test(nav.hash) && innerWidth < 1600 ? true : navPref(); });
+  $effect(() => { navC = /^#\/(services\/[^?]+\?(.*&)?edit=1(&|$)|build\/service(\/|\?|$))/.test(nav.hash) && innerWidth < 1600 ? true : navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
