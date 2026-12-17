@@ -171,6 +171,18 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 	return a.ix.Sync(context.Background(), path)
 }
 
+// operation records o in the Audit log as the recorder's registry index
+// lists an operation record (deliveryrecord.IndexAnnotations): the action by
+// who asked, about the service, in the Stage's environment, tagged in the
+// repository of that environment's decisions about the service.
+func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action string, at time.Time) error {
+	env := o.Metadata.Namespace
+	p := storyAuditRegistry + "decisions/" + env + "/" + svc
+	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, svc, "", at)
+	d.Annotations[ociindex.AnnEnvironment] = env
+	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
+}
+
 // check is the Audit log's existence and verdict check over the store.
 func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, string, error) {
 	if _, err := a.reg.Manifest(ctx, e.Registry+"/"+e.Repository, e.Digest); err != nil {
