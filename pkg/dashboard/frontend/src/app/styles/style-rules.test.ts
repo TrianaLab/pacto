@@ -50,3 +50,33 @@ it('catches each form it looks for', () => {
   }
   for (const s of ['<rect fill="var(--c-ok)"/>', "ctx.fillStyle = palette.ok;", '<i style:color={tone}>', '<a href="#top">']) expect(hits(s), s).toEqual([]);
 });
+
+// Focus rings get room (maintainer feedback 8, L5 of the layout baseline): every ring is inset (outline-offset -2px with
+// the 2px --focus-ring), so it needs no space around the control and never paints over a neighbour or a fold's open body.
+it('draws every focus ring inset', () => {
+  const css = readdirSync(join(SRC, 'app', 'styles')).filter((f) => f.endsWith('.css')).map((f) => readFileSync(join(SRC, 'app', 'styles', f), 'utf8')).join('\n');
+  const offsets = [...css.matchAll(/outline-offset:\s*([^;}]+)/g)].map((m) => m[1].trim());
+  expect(offsets.length).toBeGreaterThan(0);
+  expect(offsets.filter((o) => o !== '-2px'), 'an outset ring needs room it does not have: use outline-offset: -2px').toEqual([]);
+  expect(css).toMatch(/(^|\n):focus-visible \{ outline: var\(--focus-ring\); outline-offset: -2px; \}/);
+});
+
+// The spacing rule (maintainer feedback 8 and 10, L1 of the layout baseline): the items of a list keep at least --sp-2
+// between them, so every gap in the stylesheets is 0 or at least 8px; only the drawn bars (segments, cells, dots, the
+// joined tabs and zoom stack), whose items carry no text, sit closer.
+const DRAWN = /\.(segbar|strip|cells|wsq|cdot|vl-bar|sev-strip|pring|inl-dots|msd|cov|bub|wave|tabs|tmt|seg|zoom|sp-bars|spark)\b/;
+function tightGaps(css: string): string[] {
+  const out: string[] = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim().split('\n').pop()!;
+    if (DRAWN.test(sel)) continue;
+    for (const g of m[2].matchAll(/(?<![-\w])((?:row-|column-)?gap):\s*([^;}]+)/g)) if (/(?<![\w-])(?:[1-7](?:\.\d+)?px|0\.\d+rem|var\(--sp-1\))/.test(g[2])) out.push(`${sel} { ${g[1]}: ${g[2].trim()} }`);
+  }
+  return out;
+}
+it('keeps list items at least --sp-2 apart', () => {
+  const dir = join(SRC, 'app', 'styles');
+  const tight = readdirSync(dir).filter((f) => f.endsWith('.css') && f !== 'tokens.css').flatMap((f) => tightGaps(readFileSync(join(dir, f), 'utf8')).map((x) => `${f}: ${x}`));
+  expect(tight, 'a list gap under --sp-2 runs its items together: use var(--sp-2) or more').toEqual([]);
+  expect(tightGaps('.a { gap: 4px 12px } .b { row-gap: var(--sp-1) } .c { gap: 0 } .d { gap: var(--sp-2) } .segbar { gap: 2px }')).toEqual(['.a { gap: 4px 12px }', '.b { row-gap: var(--sp-1) }']);
+});
