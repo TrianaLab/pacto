@@ -912,11 +912,14 @@ jobs:
           node-version: '22'
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       # package-cache: no Crossplane in any cluster fetches a pinned package
-      # from xpkg.crossplane.io (kind-run.sh seeds the cache).
+      # from xpkg.crossplane.io (kind-run.sh seeds the cache); render-images:
+      # no catalog render pulls a function mid-scenario.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
         with:
           package-cache: 'true'
+          render-images: 'true'
+          render-core: 'false'
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
         run: make kind-install
