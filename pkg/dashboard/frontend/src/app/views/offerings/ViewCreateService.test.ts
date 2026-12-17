@@ -69,3 +69,21 @@ it('C11: what the golden path comes with is an option the person sees and turns 
   g.querySelector<HTMLButtonElement>('[data-gpub]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith(expect.objectContaining({ without: ['postgresql'] }));
 });
+
+it('keeps Publish disabled with its reason beside it until the name is valid (path coverage, root cause 2)', async () => {
+  const plan = vi.spyOn(api, 'fleetCreateService');
+  const gp = { d: { entity: { key: 'acme/http-service', label: 'http-service', kind: 'service' }, service: { currentRevision: { version: '1.0.0' }, template: { requirements: { items: [] } } } }, contract: '' };
+  const r = route('#/golden-paths/http-service/create');
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewCreateService, { target: g, props: { gp: gp as never, name: 'http-service', route: r.route as Route } }));
+  await settle();
+  const pub = g.querySelector<HTMLButtonElement>('[data-gpub]')!;
+  expect(pub.disabled).toBe(true);
+  expect(document.getElementById(pub.getAttribute('aria-describedby')!)?.textContent).toBe('Name the new service');
+  pub.click(); await settle();
+  expect(plan).not.toHaveBeenCalled();
+  const nm = g.querySelector<HTMLInputElement>('input[aria-required="true"]')!; nm.value = 'orders-api'; nm.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  expect(pub.disabled).toBe(false);
+  expect(pub.hasAttribute('aria-describedby')).toBe(false);
+});
