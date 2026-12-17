@@ -50,6 +50,10 @@ describe('home data: sections', () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, wins: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
   });
+  it('reads an as-of time that does not parse as now, never throwing', async () => {
+    for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    await expect(homeExtra('<img src=x>2026-11-22')).resolves.toMatchObject({ teams: [] });
+  });
 
   it('asks again for what is in flight on every read, as it moves without a new snapshot', async () => {
     const inf = vi.spyOn(api, 'deliveryInflight').mockResolvedValue({ moving: 1 } as never);

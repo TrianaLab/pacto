@@ -116,9 +116,11 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
 export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
-  const since = new Date(new Date(asOf || Date.now()).getTime() - 864e5).toISOString();
+  // an as-of time that does not parse reads as now, never a thrown RangeError (the taint detector sends one)
+  const at = Number.isNaN(Date.parse(asOf)) ? new Date() : new Date(asOf);
+  const since = new Date(at.getTime() - 864e5).toISOString();
   const who = frame.user?.email;
-  const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
+  const day = at.toISOString().slice(0, 10) + 'T00:00:00Z';
   const fleetWide = SCOPE.get() === 'fleet';
   // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
   const infP = soft(api.deliveryInflight(sq));
