@@ -707,6 +707,10 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    // the use= link opens the picker on its card (path coverage G1, G6); its Declare opens from the card
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-cfpick')).toBe('found|xbucket'));
+    expect(ui.dialog).toBeNull();
+    (document.activeElement as HTMLButtonElement).click();
     await vi.waitFor(() => expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Declare xbucket' }));
     ui.dialog = null;
     // one path to review: nothing publishes with defaults past the version and owner steps
