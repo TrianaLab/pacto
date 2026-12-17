@@ -4,7 +4,7 @@
 //   tabs, radio and pick cards, mode switches, selects (a few options each), folds, every primary and secondary action,
 //   "primary with nothing chosen" (the primary is pressed before anything is picked) and a fill of the empty fields
 // on every state, in ?live=0 and live, after the data settled (the whole graph) and before it settled (the choices of
-// the first screen). A state is the route plus the chosen controls, the open dialog and the step heading (visited-state
+// the first screen). A state is the route plus the controls it draws and which are disabled, the open dialog and the step heading (visited-state
 // hash), replayed from its seed on a fresh page. Every leaf ends in a next step, done, or a disabled control that says
 // why. A leaf fails when a click shows an error, does nothing, raises a page error, or lands on a state with a raw
 // refusal code or a dead-end notice (vqa-detect.js raw-code and dead-end, read after every interaction).
@@ -72,7 +72,10 @@ const SENSE = (CH) => {
   const errSel = '.ferr:not([hidden]), .cf-block, [role=alert], .callout.err, .err-msg, .fld-err';
   const errors = [...document.querySelectorAll(errSel)].filter((e) => vis(e) && e.textContent.trim()).map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120));
   const head = (dlg?.querySelector('h1, h2, h3, header, .dlg-h') || document.querySelector('#cf-h, main h2, main h1'))?.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) || '';
-  const sel = acts.filter((a) => a.on).map((a) => a.key).sort().join(',') + '|' + acts.filter((a) => a.kind === 'select').map((a) => a.key + '=' + a.val).join(',');
+  // a state is what the reader can do next, not which alike choice was picked: the controls drawn and which are disabled.
+  // Every choice is still clicked; picks that leave the same controls in the same state merge (no combinatorial blow-up,
+  // no choice dropped), while a pick that enables a primary or opens fields is a new state
+  const sel = [...new Set(acts.map((a) => (a.dis ? '!' : '') + a.key))].sort().join(',');
   const hash = location.hash.replace(/([?&])n=[a-z0-9]+&?/, '$1').replace(/[?&]$/, '');
   const done = DONE(hash) || !!document.querySelector('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done');
   return { hash, sig: [hash, dlg ? 'dlg:' + head : head, sel, fields.length].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: [...keep], dropped, nActs: acts.length, fields: fields.length, errors, done, text: (root.innerText || '').length };

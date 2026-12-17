@@ -61,7 +61,7 @@ const PART = process.env.PART || 'all';
 const entries = new Map(); // key goal|href -> {goal, href, from: Set}
 const addEntry = (href, from, label) => { for (const g of goalOf(href)) { const k = g.id + '|' + href; if (!entries.has(k)) entries.set(k, { goal: g.id, href, from: new Set() }); entries.get(k).from.add(`${from} "${label}"`); } };
 await Promise.all(R.filter(() => PART !== 'rows').map((r) => slot(async () => { const p = await B.page();
-  try { await p.open(r.hash); for (const [h, l] of await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #side a[href^="#/"], .ph a[href^="#/"], #dlg-root a[href^="#/"]')].filter((a) => a.checkVisibility()).map((a) => [a.getAttribute('href'), (a.getAttribute('aria-label') || a.textContent).trim().replace(/\s+/g, ' ').slice(0, 40)]))) addEntry(h, r.id, l); } catch { /* a route that does not draw is the route jobs' finding */ }
+  try { await p.open(r.hash); const own = FLOW.test(r.hash) ? kindOf(r.hash) : null; /* a flow's own stepper and Back are no entry points */ for (const [h, l] of (await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #side a[href^="#/"], .ph a[href^="#/"], #dlg-root a[href^="#/"]')].filter((a) => a.checkVisibility()).map((a) => [a.getAttribute('href'), (a.getAttribute('aria-label') || a.textContent).trim().replace(/\s+/g, ' ').slice(0, 40)]))).filter(([h]) => !own || kindOf(h) !== own)) addEntry(h, r.id, l); } catch { /* a route that does not draw is the route jobs' finding */ }
   await p.close2(); })));
 if (PART !== 'rows') { const VERBS = ['add', 'create', 'new', 'request', 'start', 'connect', 'declare', 'back up', 'restore', 'publish', 'offer', 'cluster', 'environment'];
   const p = await B.page(); await p.open('#/');
@@ -82,7 +82,9 @@ for (const g of GOALS) { const es = driven.filter((d) => d.goal === g.id).sort((
   const shapes = new Map(); for (const d of es) { const k = sig(d.s); (shapes.get(k) || shapes.set(k, []).get(k)).push(d); }
   // a goal whose entries open different first screens of the same flow kind is one divergence; another flow kind (a list
   // that links on) is a different stage, compared within its kind
-  const byKind = new Map(); for (const d of es) { const k = kindOf(d.s.hash); (byKind.get(k) || byKind.set(k, []).get(k)).push(d); }
+  // the same object only: two environments, offerings or golden paths draw their own fields (a temporary environment its
+  // lifetime), so entries are compared when they open the same thing
+  const byKind = new Map(); for (const d of es) { const k = kindOf(d.s.hash) + (namesOf(d.href).length ? ` (${namesOf(d.href).sort().join(', ')})` : ''); (byKind.get(k) || byKind.set(k, []).get(k)).push(d); }
   for (const [k, ds] of byKind) { const ss = new Map(); for (const d of ds) { const x = sig(d.s); (ss.get(x) || ss.set(x, []).get(x)).push(d); }
     if (ss.size > 1) findings.push(`goal ${g.id} ${k}: ${ss.size} different drafts from ${ds.length} entry points: ${[...ss.entries()].map(([x, v]) => `[${x}] from ${v.map((d) => d.href).slice(0, 3).join(' ')}`).join(' ≠ ')}`);
     for (const ds2 of ss.values()) { if (ds2.length < 2) continue;

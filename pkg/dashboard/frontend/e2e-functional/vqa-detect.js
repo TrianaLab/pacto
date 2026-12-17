@@ -4,10 +4,9 @@ window.__vqaCodes = new Set('AcceptNothingProposed ActorMismatch AdapterCoreUnma
 window.__vqa = function () {
   const F = []; const seenKey = new Set();
   const REP = []; window.__vqaReports = REP; // report-only categories (*-report) never fail a check; vqa.mjs lists them
-  // a pending category (window.__vqaPending, default below) reports in every job and fails only in the jobs that own it
-  // (raw-code, dead-end, path-graph, goal-divergence and layout-cats set window.__vqaPending = []); the fix batch of
-  // docs/superpowers/plans/2026-12-17-path-coverage-baseline.md empties the default and they fail everywhere
-  const PEND = new Set(window.__vqaPending ?? ['raw-code', 'dead-end', 'too-close', 'list-rhythm', 'focus-ring-overlap']);
+  // a pending category (window.__vqaPending) reports in every job and fails only in the jobs that own it; the preview-1
+  // fix batch emptied the default, so raw-code, dead-end and the layout rules fail in every job
+  const PEND = new Set(window.__vqaPending ?? []);
   const add = (cat, el, msg) => { const d = desc(el); const k = cat + '|' + d + '|' + msg.replace(/\d+/g, '#'); if (seenKey.has(k)) return; seenKey.add(k); (/-report$/.test(cat) || PEND.has(cat) ? REP : F).push({ cat, el: d, msg }); };
   const desc = (el) => { if (!el || el.nodeType !== 1) return '?'; const c = (typeof el.className === 'string' ? el.className : el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.'); let host = el.parentElement; let hp = ''; for (let i = 0; host && i < 3; i++, host = host.parentElement) { const hc = (typeof host.className === 'string' ? host.className : host.getAttribute('class') || '').trim().split(/\s+/)[0]; if (host.id || hc) { hp = (host.id ? '#' + host.id : '.' + hc) + ' > '; break; } } const t = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return `${hp}${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${c ? '.' + c : ''} "${t}"`; };
   const de = document.documentElement; const vw = de.clientWidth;
