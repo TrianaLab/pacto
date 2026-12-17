@@ -600,8 +600,13 @@ steps:
       - grafanaLogin: {host: "${UI_HOST}", expect: 302, ca: "${KEYS}/e2e-ca.crt", resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}"}}
       - grafanaLogin: {host: "${UI_HOST}", user: admin@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 403, ca: "${KEYS}/e2e-ca.crt",
           resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}
-      - grafanaLogin: {host: "${UI_HOST}", user: obs@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
-          resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}
+      # Grafana may still be restarting while its database settles.
+      - wait:
+          timeout: 300s
+          check:
+            step: {grafanaLogin: {host: "${UI_HOST}", user: obs@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
+              resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}}
+            because: a user of group observability is admitted to ${UI_HOST}
       - pass: an anonymous visit to ${UI_HOST} redirects to Dex, a user outside observability is refused and one in it is admitted
 
   - name: backups
