@@ -12,6 +12,10 @@
 #   console[]    defect + finding; match: a regex over a journey's page or console error.
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
+#   jobs[]       a whole job that is expected red (paths-lib.mjs finish): job, baseline (the file that lists its findings,
+#                grouped by root cause) and findings (its count today; a sharded job's count holds for each of its parts). The job prints each
+#                finding as a `red` line and passes while it finds no more than that; one more fails it. The fix batch
+#                lowers the count with every fix and deletes the entry at 0. Never a list of the findings themselves.
 crawler:
   # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
   # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
@@ -289,3 +293,18 @@ asymmetry:
 console:
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
+# ---- the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), red on their first
+# run: the fix batch works from the baseline file, which lists every finding by root cause ----
+jobs:
+  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 127 }
+  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 29 }
+  - { job: raw-code, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 9 }
+  - { job: dead-end, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 8 }
+  # ---- the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule),
+  # red on their first run; one count per part (SHARD=0/2, 1/2). focus-ring-overlap keeps 2 over the count it measured:
+  # two runs on one build read 394/543 and 396/544 (a focus ring next to a block that is still settling). label-occlusion
+  # passed on its first run and has no entry ----
+  - { job: too-close, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [1499, 1366] }
+  - { job: list-rhythm, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [73, 69] }
+  - { job: focus-ring-overlap, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [398, 546] }
+  - { job: tab-title, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 10 }
