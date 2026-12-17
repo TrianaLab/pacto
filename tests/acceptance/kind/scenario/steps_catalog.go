@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io/fs"
@@ -9,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // catalogPushStep publishes the starter catalog as an upstream does
@@ -21,7 +24,9 @@ import (
 // (release/mirror) are first pushed byte for byte to the forwarded
 // registry's mirror/ (the release mirror under ghcr.io exists only once
 // released) and the tree is built from a copy whose Compositions read them
-// from REG_HOST/mirror at the same digest. The push is retried over a fresh
+// from REG_HOST/mirror at the same digest; each chart of the tree's
+// charts.yaml is copied the same way to catalog/charts/, which the
+// provider-helm Releases then read from REG_HOST over plain HTTP. The push is retried over a fresh
 // forward: kubectl's port-forward can drop under the load.
 //
 //	catalogPush: {base: REPO, version: V, key: FILE, mirror: {namespace, target, local, remote}}
@@ -47,7 +52,7 @@ func (c *catalogPushStep) Run(ctx context.Context, r *Runner, s *scope, a Action
 		return err
 	}
 	if c.Mirror != nil {
-		if err := r.mirrorCharts(ctx, s, c.Mirror); err != nil {
+		if err := r.mirrorCharts(ctx, s, c.Mirror, dir); err != nil {
 			return err
 		}
 		mirrored := filepath.Join(f[5], "starter-mirrored")
@@ -65,7 +70,7 @@ func (c *catalogPushStep) Run(ctx context.Context, r *Runner, s *scope, a Action
 
 // mirrorCharts pushes release/mirror to the forwarded registry, up to three
 // times, a fresh forward each time the registry does not answer.
-func (r *Runner) mirrorCharts(ctx context.Context, s *scope, fwd *PortForward) error {
+func (r *Runner) mirrorCharts(ctx context.Context, s *scope, fwd *PortForward, dir string) error {
 	local, err := s.Expand(fwd.Local)
 	if err != nil {
 		return err
@@ -79,7 +84,10 @@ func (r *Runner) mirrorCharts(ctx context.Context, s *scope, fwd *PortForward) e
 				continue
 			}
 		}
-		if res = r.runIn(ctx, s, "", nil, "", "bash", filepath.Join(r.root, "release", "mirror", "push.sh"), "push", lreg+"/mirror"); res.ok() {
+		if res = r.runIn(ctx, s, "", nil, "", "bash", filepath.Join(r.root, "release", "mirror", "push.sh"), "push", lreg+"/mirror"); !res.ok() {
+			continue
+		}
+		if res = r.copyCharts(ctx, s, lreg, dir); res.ok() {
 			return nil
 		}
 	}
@@ -87,6 +95,41 @@ func (r *Runner) mirrorCharts(ctx context.Context, s *scope, fwd *PortForward) e
 }
 
 var mirrorURL = regexp.MustCompile(`(?m)^([ \t]*)url: oci://ghcr\.io/trianalab/pacto/mirror/(.*)$`)
+
+// catalogCharts is where the catalog's charts.yaml mirrors each chart;
+// forProvider is the provider-helm Release parameters a Composition that
+// installs one writes.
+var (
+	catalogCharts = "ghcr.io/trianalab/pacto/catalog/charts/"
+	forProvider   = regexp.MustCompile(`(?m)^([ \t]*)forProvider:\n`)
+)
+
+// copyCharts copies each chart of dir's charts.yaml from its upstream, by
+// digest, to lreg/catalog/charts/<name>:<version> with oras cp, which keeps
+// the digest the Compositions pin (the release mirror under ghcr.io exists
+// only once released). A tree with no charts.yaml copies nothing.
+func (r *Runner) copyCharts(ctx context.Context, s *scope, lreg, dir string) Result {
+	raw, err := os.ReadFile(filepath.Join(dir, "charts.yaml"))
+	if os.IsNotExist(err) {
+		return Result{}
+	}
+	var list struct {
+		Charts []struct{ Upstream, Version, Digest, Mirror string }
+	}
+	if err == nil {
+		err = yaml.Unmarshal(raw, &list)
+	}
+	if err != nil {
+		return Result{Exit: 1, Stderr: err.Error()}
+	}
+	for _, c := range list.Charts {
+		to := lreg + "/catalog/charts/" + strings.TrimPrefix(strings.TrimPrefix(c.Mirror, "oci://"+catalogCharts), "oci://") + ":" + c.Version
+		if res := r.runIn(ctx, s, "", nil, "", "oras", "cp", "--to-plain-http", strings.TrimPrefix(c.Upstream, "oci://")+"@"+c.Digest, to); !res.ok() {
+			return res
+		}
+	}
+	return Result{}
+}
 
 // mirrorTree copies the catalog tree to dst with every Composition reading
 // its chart from regHost/mirror, over plain HTTP.
@@ -107,7 +150,12 @@ func mirrorTree(src, dst, regHost string) error {
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(out, mirrorURL.ReplaceAll(b, []byte("${1}url: oci://"+regHost+"/mirror/${2}\n${1}insecure: true")), 0o644)
+		b = mirrorURL.ReplaceAll(b, []byte("${1}url: oci://"+regHost+"/mirror/${2}\n${1}insecure: true"))
+		if bytes.Contains(b, []byte("oci://"+catalogCharts)) {
+			b = bytes.ReplaceAll(b, []byte("oci://"+catalogCharts), []byte("oci://"+regHost+"/catalog/charts/"))
+			b = forProvider.ReplaceAll(b, []byte("${1}forProvider:\n${1}  plainHTTP: true\n"))
+		}
+		return os.WriteFile(out, b, 0o644)
 	})
 }
 

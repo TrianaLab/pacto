@@ -126,7 +126,7 @@ templates:
       resources: [schedules, backups, restores]
       verbs: [get, list, watch, create, update, patch, delete]
     - apiGroups: [gateway.networking.k8s.io]
-      resources: [gateways, httproutes, backendtlspolicies]
+      resources: [gateways, httproutes, grpcroutes, backendtlspolicies]
       verbs: [get, list, watch, create, update, patch, delete]
     - apiGroups: [cert-manager.io]
       resources: [certificates]
@@ -145,6 +145,9 @@ templates:
       verbs: [get, list, watch, create, update, patch, delete]
     - apiGroups: [opentelemetry.io]
       resources: [opentelemetrycollectors, instrumentations]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [helm.m.crossplane.io]
+      resources: [releases]
       verbs: [get, list, watch, create, update, patch, delete]
     - apiGroups: [extensions.agents.x-k8s.io]
       resources: [sandboxtemplates, sandboxwarmpools]
@@ -165,9 +168,9 @@ templates:
       name: e2e-crossplane-adapter-data-starter
       labels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"}
     rules:
-    - apiGroups: ["", apps, batch, networking.k8s.io, postgresql.cnpg.io, external-secrets.io, velero.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io]
+    - apiGroups: ["", apps, batch, networking.k8s.io, postgresql.cnpg.io, external-secrets.io, velero.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io, helm.m.crossplane.io]
       resources: [secrets, configmaps, services, persistentvolumeclaims, deployments, statefulsets, jobs, networkpolicies, clusters, scheduledbackups,
-        secretstores, externalsecrets, schedules, backups, ocirepositories, helmreleases]
+        secretstores, externalsecrets, schedules, backups, ocirepositories, helmreleases, releases]
       verbs: [get, delete]
 setup:
   - name: install
