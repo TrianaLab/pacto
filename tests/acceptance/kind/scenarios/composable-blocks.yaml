@@ -28,10 +28,11 @@
 #      metric arrive in Tempo, Loki and Mimir under payments.checkout; the
 #      member's issuer answers the hub and the operator lists the issuer of
 #      the vcluster environment;
-#   7. negatives: an unadmitted ServiceAccount is refused at the ingest, a
-#      signal is absent under another tenant and a client's X-Scope-OrgID is
-#      ignored, another team cannot read the stack's database or its
-#      Secrets, removing an allow entry cuts the next export, disagreeing
+#   7. negatives: an unadmitted ServiceAccount's signals reach no tenant
+#      (the ingest drops a token no trust pair names), a signal is absent
+#      under another tenant and a client's X-Scope-OrgID is ignored, another
+#      team cannot read the stack's database or its Secrets, removing an
+#      allow entry cuts the next export, disagreeing
 #      hosts are HostsDisagree, a second stack in one service is
 #      ProvisionTooLarge and an offering with a configurations[].ref
 #      is OfferingClaimsDirectly;
@@ -418,17 +419,32 @@ macros:
           because: the ${kind} collector's trace, log line and metric reach Tempo, Loki and Mimir under ${tenant}
     - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-${kind}", expect: absent}
     - pass: "${kind}: checkout's signals arrive under ${tenant} and under no other tenant"
-  # refused-at-ingest kind cluster ns: a ServiceAccount no allow entry
-  # names sends straight to the ingest with its own token and is refused.
+  # dropped-at-ingest kind cluster ns tenant id sa: the ServiceAccount sa
+  # sends trace id straight to the ingest with its own token; a valid token
+  # whose (issuer, subject) no trust pair names reaches no tenant (the
+  # ingest's routing drops it), so the trace stays absent under tenant
+  # and under every other.
+  dropped-at-ingest:
+    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${id}",
+        image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}
+      expect: {exit: any}
+    - always:
+        for: 60s
+        interval: 10s
+        check:
+          all:
+            - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${tenant}", traceID: "${id}", expect: absent}}
+            - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${id}", expect: absent}}
+          because: the trace ${id} of ${sa}, which no trust pair names, reaches neither ${tenant} nor another tenant
+  # refused-at-ingest kind cluster ns tenant: a ServiceAccount no allow entry
+  # names sends straight to the ingest and reaches no tenant.
   refused-at-ingest:
     - run: [kubectl, -n, "${ns}", create, serviceaccount, intruder]
       cluster: ${cluster}
       expect: {exit: any}
-    - otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: intruder, endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-${kind}-intruder",
-        image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}
-      expect: {contains: [Unauthenticated]}
-      because: the ingest refuses a token of a ServiceAccount no allow entry names, from the ${kind} environment
-    - pass: "${kind}: an unadmitted ServiceAccount is refused at the ingest"
+    - use: dropped-at-ingest
+      with: {cluster: "${cluster}", ns: "${ns}", tenant: "${tenant}", id: "${RUN}-${kind}-intruder", sa: intruder}
+    - pass: "${kind}: an unadmitted ServiceAccount's signals reach no tenant"
 
 setup:
   - name: catalog
@@ -768,7 +784,7 @@ steps:
             because: the trace of a client that set X-Scope-OrgID other.tenant lands under ${T_NS}
       - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-spoof", expect: absent}
       - use: refused-at-ingest
-        with: {kind: namespace, cluster: "", ns: "${OTHER_NS}"}
+        with: {kind: namespace, cluster: "", ns: "${OTHER_NS}", tenant: "${T_NS}"}
 
   - name: environments
     title: a vcluster environment and the member cluster each list their issuer for the stack
@@ -822,12 +838,15 @@ steps:
         with: {svc: "${STACK}", ver: 1.2.0, ns: "${APP_NS}", env: staging}
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.2.0}"}
       - wait:
-          timeout: 180s
+          timeout: 300s
           check:
-            step: {otlpSend: {namespace: "${OTHER_NS}", serviceAccount: "${COLLECTOR_SA}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-removed",
-              image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}}
-            expect: {contains: [Unauthenticated]}
-            because: once checkout leaves allow its next export is refused
+            run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, "jsonpath={.items[0].spec.ingest.trust[*].subject}"]
+            expect: {notContains: ["checkout-otlp-staging-${CHECKOUT_HASH}"]}
+            because: obs-platform 1.2.0 trusts checkout's staging ServiceAccount no longer
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, "deploy/${STACK_BASE}-ingest", --timeout=300s]
+        because: the ingest rolls out without checkout's staging pair
+      - use: dropped-at-ingest
+        with: {cluster: "", ns: "${OTHER_NS}", tenant: "${T_NS}", id: "${RUN}-removed", sa: "${COLLECTOR_SA}"}
       # A route whose host its certificate does not name.
       - write: {path: "${WORK}/stack-1.3.0.yaml", template: stack-values}
         with: {allow: "[]", ui_host: "grafana2.obs.${DOMAIN}"}
