@@ -1,6 +1,6 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
-import { NEW_LADDER } from './kit/vocab.ts';
+import { BUILD_GOALS as G, doorOf } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
@@ -10,14 +10,18 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 // the person join them from the Delivery inbox (data layer).
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
-  A('Build: Path to production, offerings, golden paths', '#/build', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
-  A('Start a new service', '#/build/service', 'new service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
-  A('Create an environment', '#/build/path?focus=new:env', 'new environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
-  A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
-  A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
-  // the import or install of every other catalog kind, each opening its one place in Build (#600 M16 phase 9)
-  A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
-  A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
+  // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS)
+  A('Go to Build', '#/build', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  A('Build: A service', doorOf('service').h, 'build a service change a service new service data route certificate agent'),
+  A('Build: The platform', doorOf('platform').h, 'path to production environments ladders gates data sources agent permissions'),
+  A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
+  A('Start a new service', G.service[1], 'new service golden path template start'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1]),
+  A('Create an environment', G.environment[1], 'new environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
+  A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
+  A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
+  // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
+  A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
+  A('Install a producer', G.producer[1], 'add producer crossplane provider package'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)

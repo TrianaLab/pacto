@@ -29,7 +29,7 @@ it('counts the services there are to change on Build a service', async () => {
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [{}, {}], ladders: [{ path: [], gates: {} }] } as never } });
   flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
   expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('2 services to change');
-  expect(document.querySelector('[data-bk-count="path"]')?.textContent).toBe('2 environments · 1 ladder, the orders a version moves through them');
+  expect(document.querySelector('[data-bk-count="platform"]')?.textContent).toBe('2 environments · 1 ladder');
   spy.mockRestore();
 });
 

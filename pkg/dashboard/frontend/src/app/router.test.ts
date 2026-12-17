@@ -17,10 +17,10 @@ describe('the port router', () => {
     expect(route('#/fleet/services/payments-service')).toEqual({ kind: 'redirect', to: '#/services/payments-service' });
     expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/' });
     expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
-    expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+    // a bare catalog kind lands on Build's catalog door, where what no offering uses is edited (maintainer, 2026-12-17)
     // a bare catalog kind lands on Build's Offer something, where what no offering uses is edited (#600 M16 phase 10)
-    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/build/offer' });
-    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/build/offer' });
+    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/build/catalog' });
+    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/build/catalog' });
     expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
     expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
     expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
@@ -118,8 +118,8 @@ const DELETED: [from: string, to: string][] = [
   ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
   ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
-  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings/agents'],
-  ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
+  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/catalog'], ['#/adapters', '#/build/catalog'], ['#/connect', '#/settings/agents'],
+  ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/catalog'], ['#/offerings?tab=offerings', '#/offerings'],
   ['#/offerings/postgresql/create?step=1&svc=gifts', '#/services/gifts?edit=1&add=postgresql'],
   // Request is the service builder with the offering added (cold test 1, R3)
   ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
@@ -128,6 +128,9 @@ const DELETED: [from: string, to: string][] = [
   // chooser (r4 C15)
   ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
+  // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
+  ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
+  ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/build/catalog?import=producer'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.

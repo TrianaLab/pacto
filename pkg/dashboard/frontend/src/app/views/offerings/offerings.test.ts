@@ -58,7 +58,7 @@ describe('the catalog pages', () => {
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
     // consumer only: making offerings is Build's, one link at the foot; no table, no Audit log, no New offering
-    expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/offer');
+    expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/catalog');
     expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
   });
@@ -356,7 +356,7 @@ describe('the catalog pages', () => {
   it("Build's page of an offering carries its editors in the same shell, and links back to how teams see it (13b-2)", async () => {
     show('#/build/offer/postgresql', { page: page() });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
-    expect([...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'Offer something', 'postgresql']);
+    expect([...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'postgresql']);
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql', '#/build/offer/postgresql?tab=built', '#/build/offer/postgresql?tab=history']);
     expect(document.querySelector('[data-see-teams]')?.getAttribute('href')).toBe('#/offerings/postgresql');
     expect(document.querySelector('[data-request]'), 'Request is the Offerings page\'s').toBeNull();

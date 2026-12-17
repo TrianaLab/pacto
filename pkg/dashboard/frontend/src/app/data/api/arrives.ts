@@ -3,7 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid } from '../../kit/vocab.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -27,14 +27,15 @@ import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
 
-// The create goals and steps: the same words, each goal a kind of block.
+// The create goals and steps: the same words, each goal a kind of block. Each goal starts behind one of Build's three
+// doors (BUILD_GOALS): the words stay so the palette and old links find them, and every one lands on its door.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
-  ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
+  ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
-  ['golden-path', 'Start new services from a template', 'a ready repository with the offerings it needs', 'golden-path'],
+  ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
@@ -43,14 +44,9 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
-// Where a goal starts (#600 M16 phase 9): a service at Build a service, the one chooser of its starts (r4 C15), an
-// environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
-// adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
-// offering, a golden path and agent access walk the four steps (CF_FLOWS)
-const GOAL_HOME: Record<string, string> = { service: '#/build/service', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
-  source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
+// Where a goal starts: its door's page with the goal's state, or the four steps (CF_FLOWS) behind the catalog and the platform
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
-export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);
+export const cfGoalHref = (k: string) => BUILD_GOALS[k]?.[1] ?? cfHref(k, 1);
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();

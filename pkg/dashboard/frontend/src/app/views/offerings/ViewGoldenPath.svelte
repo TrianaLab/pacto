@@ -14,6 +14,7 @@
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Crumb from '../../kit/Crumb.svelte';
+  import BuildLevel from '../arrives/BuildLevel.svelte';
   import Waffle from '../../kit/Waffle.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
@@ -32,7 +33,7 @@
   type Edit = { dels: (kids: string[], total: number, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
   let { gp: page, name, map = null, edit = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap; edit?: Edit | null } = $props();
   const seeHref = $derived(`#/golden-paths/${encodeURIComponent(name)}`), editHref = $derived(`#/build/golden-paths/${encodeURIComponent(name)}`);
-  const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], ['Golden paths', '#/build/golden-paths'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
+  const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog?open=golden'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
   // the ladder a service created from it follows: the platform map's assignment, never a copy in the template
   const follows = $derived(followsWords(map));
   const gp = $derived(page && 'd' in page ? page : null);
@@ -61,15 +62,15 @@
 </script>
 
 {#if inf && page}
-  <Crumb parts={crumb} />
+  <Crumb parts={crumb} />{#if edit}<BuildLevel n={1} />{/if}
   <PageHeader title={name}>{#snippet sub()}inferred from {inf.pub}{/snippet}{#snippet actions()}{#if inf.url}<a class="btn" href={inf.url} target="_blank" rel="noopener">Open in {portal}</a>{/if}{#if acceptHref && edit}<a class="btn primary" href={acceptHref}>{W.declare}</a>{:else if acceptHref && mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Offer it in Build</a>{/if}{/snippet}</PageHeader>
   <p class="purpose">A template Pacto found in {portal}. It is not a golden path until a person accepts it, so Create service does not offer it and no service records it.</p>
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
   <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
 {:else if !gp || !t}
-  <NotFound kind="Golden path" {name} back={edit ? ['Golden paths', '#/build/golden-paths'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
+  <NotFound kind="Golden path" {name} back={edit ? ['The catalog', '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
 {:else}
-  <Crumb parts={crumb} />
+  <Crumb parts={crumb} />{#if edit}<BuildLevel n={1} />{/if}
   <PageHeader title={name} owner={owner || PLATFORM} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={edit?.dels(kids.map((v) => v.label), nKids, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<a class="btn primary" href="#/golden-paths/{encodeURIComponent(name)}/create" title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
   <BuiltBy />
   {@render edit?.drafts?.()}
