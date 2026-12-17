@@ -298,10 +298,10 @@ lint:
 jobs:
   - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 127 }
   - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 29 }
-  - { job: dead-end, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 8 }
+  - { job: dead-end, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 7 }
   # ---- the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule),
-  # red on their first run; one count per part (SHARD=0/2, 1/2). focus-ring-overlap keeps 2 over the count it measured:
-  # two runs on one build read 394/543 and 396/544 (a focus ring next to a block that is still settling). label-occlusion
-  # passed on its first run and has no entry ----
-  - { job: too-close, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [1499, 1366] }
-  - { job: list-rhythm, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [73, 69] }
+  # one count per part (SHARD=0/2, 1/2), lowered by the preview-1 kit lane (one Legend, the spacing rule, inset focus
+  # rings, the tab title from the h1): what is left sits in view components. focus-ring-overlap, tab-title and raw-code
+  # reached 0 and label-occlusion passed on its first run, so none has an entry ----
+  - { job: too-close, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [4, 13] }
+  - { job: list-rhythm, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: [4, 4] }
