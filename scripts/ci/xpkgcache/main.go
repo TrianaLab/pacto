@@ -49,11 +49,14 @@ import (
 // roots are the trees whose pins a kind cluster or a render installs.
 var roots = []string{"catalog", filepath.Join("tests", "acceptance", "kind")}
 
+// registry is the one registry whose pins are cached: the one that stalls.
+const registry = "xpkg.crossplane.io/"
+
 var (
-	// pinned is a package reference by digest: fixtures and scripts.
-	pinned = regexp.MustCompile(`xpkg\.crossplane\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}`)
+	// pinned is an image reference by digest: fixtures and scripts.
+	pinned = regexp.MustCompile(`[a-z0-9.-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}`)
 	// dependsOn is a crossplane.yaml dependency pinned by digest.
-	dependsOn = regexp.MustCompile(`- (?:function|provider|configuration): (xpkg\.crossplane\.io/[a-z0-9._/-]+)\s*\n\s*version: "?(sha256:[0-9a-f]{64})`)
+	dependsOn = regexp.MustCompile(`- (?:function|provider|configuration): (\S+)\s*\n\s*version: "?(sha256:[0-9a-f]{64})`)
 )
 
 // maxCache stays well under the 20Mi sizeLimit of Crossplane's package-cache
@@ -105,9 +108,14 @@ func discover(repo string) ([]string, error) {
 			if err != nil {
 				return err
 			}
-			refs = append(refs, pinned.FindAllString(string(raw), -1)...)
+			found := pinned.FindAllString(string(raw), -1)
 			for _, m := range dependsOn.FindAllStringSubmatch(string(raw), -1) {
-				refs = append(refs, m[1]+"@"+m[2])
+				found = append(found, m[1]+"@"+m[2])
+			}
+			for _, ref := range found {
+				if strings.HasPrefix(ref, registry) {
+					refs = append(refs, ref)
+				}
 			}
 			return nil
 		})
