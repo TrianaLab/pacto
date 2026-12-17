@@ -361,7 +361,7 @@ describe('IsoStage', () => {
     expect(host.querySelector('[data-iso-lv="3"]')!.getAttribute('aria-current')).toBe('step');
   });
   it('never leaves the scene on a wheel, and an embedded one leaves the wheel to the page until clicked into (cold test 8 B1)', () => {
-    let up = 0; const host = stage(sc, { crumb: 'checkout', level: 3, onUp: () => up++, ctrlZoom: true });
+    let up = 0; const host = stage(sc, { crumb: 'checkout', level: 3, onUp: () => up++ });
     const st = host.querySelector<HTMLElement>('.iso-stage')!;
     const wheel = () => { const w = new WheelEvent('wheel', { deltaY: 600, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync(); return w; };
     expect(wheel().defaultPrevented, 'the page scrolls').toBe(false);
