@@ -9,7 +9,7 @@ import { PAL_ACTIONS } from '../../palette.ts';
 import { route } from '../../router.ts';
 import ViewBuild from './ViewBuild.svelte';
 import CreateMenu from './CreateMenu.svelte';
-import BuildLevel from './BuildLevel.svelte';
+import BuildLevel from '../../kit/BuildLevel.svelte';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -78,15 +78,15 @@ it('opens a Create menu of the three doors and settings', async () => {
 it('names a level and the one below it, the deepest and the platform plane', () => {
   app = mount(BuildLevel, { target: document.body, props: { n: 2 } });
   flushSync();
-  expect(document.querySelector('[data-bk-level]')?.textContent).toBe(`Level 2 of 5: offering. Here you change ${BUILD_LEVELS[1][1]}. One level down, the interface: ${BUILD_LEVELS[2][1]}.`);
+  expect(document.querySelector('[data-bk-level]')?.textContent).toBe(`Level 2 of 5: offering, ${BUILD_LEVELS[1][1]}. One level down, the interface: ${BUILD_LEVELS[2][1]}.`);
   unmount(app);
   app = mount(BuildLevel, { target: document.body, props: { n: 5 } });
   flushSync();
-  expect(document.querySelector('[data-bk-level]')?.textContent).toContain('This is the deepest level.');
+  expect(document.querySelector('[data-bk-level]')?.textContent).toContain('The deepest level.');
   unmount(app);
   app = mount(BuildLevel, { target: document.body, props: { n: 'platform' } });
   flushSync();
-  expect(document.querySelector('[data-bk-level]')?.textContent).toBe('The platform. Where and under which rules every level runs.');
+  expect(document.querySelector('[data-bk-level]')?.textContent).toBe('The platform, where and under which rules every level runs.');
 });
 
 // the palette keys its rows by address: a door that is also a goal's start is one entry, so no group lists an address twice

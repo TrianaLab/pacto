@@ -79,11 +79,11 @@ export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
 export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
 // The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
 export const BUILD_LEVELS: [name: string, changes: string][] = [
-  ['service', 'which offerings a service uses and the values it sets'],
-  ['offering', 'what teams can request: the interface it answers, the adapter that builds it, its defaults and where it is available'],
-  ['interface', 'the fields a team fills and their versions, the same on every platform'],
-  ['adapter', 'how this platform turns a request into resources, such as a Crossplane composition or a Helm chart'],
-  ['producer and scope', 'the package that creates the real resources and the account, cluster or namespace it may touch'],
+  ['service', 'the offerings it uses and its values'],
+  ['offering', 'what teams can request and how it is built'],
+  ['interface', 'the fields a team fills, the same on every platform'],
+  ['adapter', 'how this platform turns a request into resources'],
+  ['producer and scope', 'what creates the resources and where it may act'],
 ];
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;

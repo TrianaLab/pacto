@@ -16,7 +16,6 @@
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import BuildLevel from '../arrives/BuildLevel.svelte';
   import Table from '../../kit/Table.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Term from '../../kit/Term.svelte';
@@ -77,7 +76,7 @@
 {#if !o}
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
 {:else}
-  <Crumb parts={edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog'], [name]] : [['Offerings', '#/offerings'], [name]]} />{#if edit}<BuildLevel n={2} />{/if}
+  <Crumb parts={edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog'], [name]] : [['Offerings', '#/offerings'], [name]]} level={edit ? 2 : undefined} />
   <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} owner={inferred ? undefined : o.owner || PLATFORM} claims={inferred ? undefined : o.owners} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred}<a class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>{inferred ? 'Offer it in Build' : 'Edit in Build'}</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}<a class="ovm-i" href={withQ('#/audit', { obj: name })}>Show in Audit log</a>{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}
