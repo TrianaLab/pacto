@@ -1320,7 +1320,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .iso-leg ul:not(.legend) > li { display: grid; justify-items: center; align-content: start; gap: 0; padding: var(--sp-1) var(--iso-2); text-align: center; font-size: var(--text-xs); color: var(--c-text); line-height: var(--iso-lh-125); }
 .iso-leg .legend { margin-block-end: var(--sp-2); } .iso-leg .kinds > li { flex-basis: 100%; }
 .iso-leg .edges svg { flex: none; } .iso-leg .side li { grid-template-columns: auto 1fr; justify-items: start; text-align: start; column-gap: var(--sp-2); }
-.iso-svg.lod-far :is(.pl, .lb, .eng, .bdg) { display: none; }
+.iso-svg.lod-far :is(.pl, .lb, .bdg) { display: none; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .side .dot { margin-left: auto; flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: var(--c-err); }
 .umenu [role=menuitem] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) 8px; min-height: 36px; padding: 8px var(--sp-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
@@ -1338,17 +1338,9 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
    the node picked on the drawing at the top of the list, and one line that closes the page */
 .home-lead { min-block-size: 1.5em; margin: 0 0 var(--sp-3); font-size: var(--text-md); color: var(--c-text); }
 .fv-main { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; }
-/* ── Home (direction A): the to do list left, the key figures right, the fleet drawing below both ── */
-.home-grid:has(> .kf) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); }
-.home-grid:has(> .kf) > .kf { grid-column: 2; grid-row: 1; align-self: start; } /* the card is as tall as its figures, never stretched to the to do list with an empty foot */
-.home-grid:has(> .kf) > .mapwrap { grid-column: 1 / -1; grid-row: 2; }
-/* the rail lives inside the drawing's wrapper, which spans both rows on the page's own tracks (subgrid): the rail takes the
-   first cell, the drawing the whole second row, and the key figures card shows through the wrapper's empty cell */
-.home-grid:has(> .kf) > .mapwrap.has-q { grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; container-type: normal; pointer-events: none; }
-.home-grid:has(> .kf) > .mapwrap.has-q > * { container-type: inline-size; pointer-events: auto; } /* a container is no subgrid, so the two cells hold the queries the wrapper held */
-.home-grid:has(> .kf) > .mapwrap.has-q > .mq { grid-column: 1; grid-row: 1; max-block-size: 26rem; }
-.home-grid:has(> .kf) > .mapwrap.has-q > .fv-main { grid-column: 1 / -1; grid-row: 2; }
-@media (max-width: 1180px) { .home-grid:has(> .kf) { display: flex; flex-direction: column; } .home-grid:has(> .kf) > .mapwrap.has-q { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .home-grid:has(> .kf) > .mapwrap.has-q > :is(.mq, .fv-main) { grid-column: auto; grid-row: auto; max-block-size: none; } }
+/* ── Home (direction A, feedback 6): the key figures top the to do rail, the fleet drawing beside the rail; below 1180px
+   the rail stacks above the drawing (the .mapwrap.has-q rule) ── */
+.fv-rail { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; container-type: inline-size; }
 /* the key figures: one card, a row per figure ruled from the next, the figure with its words beside it and its parts under both */
 .kf { display: flex; flex-direction: column; padding-block: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); }
 .kf > .answer { padding-block-start: var(--sp-3); font: var(--weight-regular) var(--text-sm)/var(--lh-prose) var(--font-sans); }
@@ -1508,7 +1500,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-e .hit, .iso-hits .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */ .iso-hits .hit { cursor: pointer; }
 .iso-n.drop use { filter: drop-shadow(0 0 4px var(--c-accent)) drop-shadow(0 0 10px var(--c-accent)); } .iso-n.drop .pl rect { stroke: var(--c-accent); stroke-width: 2; } /* cold test 5 M11: the block a drag would land on */
-.cb-iso .iso-svg.lod-far :is(.pl, .eng) { display: inline; } /* cold test 5 C15: the builder's names stay drawn at any zoom */
+.cb-iso .iso-svg.lod-far .pl { display: inline; } /* cold test 5 C15: the builder's names stay drawn at any zoom */
 .cb-iso .zoom.iso-ui.br { inset-block: var(--iso-ctl-top) auto; } /* cold test 4 M3: the zoom stack keeps its place under the controls, whatever the bar below says */
 .cb-iso .iso-svg { inline-size: calc(100% - 48px); } /* cold test 5 M12: the drawing leaves the zoom stack its own column, so it covers no name */
 .iso-port { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; cursor: crosshair; }

@@ -130,6 +130,11 @@
     if (f < 1 && k2 <= 0.55 && onUp) { onUp(); return; }
     tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; apply();
   }
+  // zoomTo(b): the camera on the box b (SVG units, a signpost's district or step), with a little room round it
+  function zoomTo(b?: number[]) {
+    if (!b) return; const k2 = Math.min(8, Math.max(0.4, Math.min(vb[2] / b[2], vb[3] / b[3]) * 0.85)); touch(); framedSay = '';
+    k = k2; tx = vb[0] + vb[2] / 2 - k2 * (b[0] + b[2] / 2); ty = vb[1] + vb[3] / 2 - k2 * (b[1] + b[3] / 2); apply();
+  }
   const go = (h: string) => navTo(h);
   function closeLeg() { leg = false; legBtn?.focus(); }
   let sideFrom: HTMLElement | SVGElement | null = null;
@@ -146,6 +151,7 @@
     if (t.closest('.iso-leg')) return;
     if (t.closest('[data-iso-up]')) { onUp?.(); return; }
     const ek = t.closest<SVGElement>('.iso-e[data-key], [data-hit]'); if (ek && edit?.edge) { edit.edge(ek.dataset.key ?? ek.dataset.hit!); return; }
+    const zs = t.closest<SVGElement>('[data-zoom]'); if (zs) { zoomTo(L.signs[+zs.dataset.zoom!]?.zb); return; }
     const p = t.closest<SVGElement>('.iso-p[data-drill]'); if (p && onDrill) { if (onDrill(p.dataset.drill!)) gen++; return; }
     const g = t.closest<SVGElement>('.iso-n[data-i]'); if (!g) { const ph = t.closest<Element>('[data-href]'); if (ph) go(ph.getAttribute('data-href')!); return; }
     const n = sc.nodes[+g.dataset.i!];
@@ -227,7 +233,7 @@
       const kg = t.closest<SVGElement>('.iso-n[data-i]'); if (edit?.key && kg && edit.key(e, sc.nodes[+kg.dataset.i!])) { e.preventDefault(); e.stopPropagation(); return; }
       const ke = t.closest<SVGElement>('.iso-e[data-key]'); if (edit?.edge && ke && edit.edge(ke.dataset.key!, e)) { e.preventDefault(); e.stopPropagation(); return; }
       // a model's badge is a problem mark: the page's mark handler opens its cause
-      if ((e.key === 'Enter' || e.key === ' ') && !t.closest('.pmark') && t.closest('.iso-n, .iso-p[data-drill], [data-href]')) { e.preventDefault(); act(e); return; }
+      if ((e.key === 'Enter' || e.key === ' ') && !t.closest('.pmark') && t.closest('.iso-n, .iso-p[data-drill], [data-href], [data-zoom]')) { e.preventDefault(); act(e); return; }
       if (e.key === 'Escape' && leg) { e.stopPropagation(); closeLeg(); return; }
       if (e.key === 'Escape' && side) { e.stopPropagation(); closeSide(); return; }
       if (e.key === 'Escape' && onUp && !t.closest('input')) { e.stopPropagation(); onUp(); return; }
@@ -258,20 +264,22 @@
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}
-        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
-        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
-        {:else}<g class={p.cls}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
+        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
+        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
+        {:else}<g class={p.cls}><title>{p.title}</title><Shapes list={p.faces} /></g>{/if}
       {/each}
       {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="3.2"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- conduit labels after every conduit, so no conduit that shares a lane draws over a label -->
       {#each L.edges as e, i (i)}{#if e.lb}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids}><g class="lb" class:hide={e.lb.hide} transform={e.lb.tf}><rect x={e.lb.x} y={e.lb.y} width={e.lb.w} height="17" rx="8.5" /><text x={e.lb.tx} y={e.lb.ty}>{e.lb.text}</text></g></g>{/if}{/each}
       {#each L.nodes as o (o.i)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class={o.cls} class:drop={over === o.i} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}><rect width={pl.w} height={pl.ph} rx={Math.min(pl.ph / 2, 10)} /><rect class="stripe" x="3" y="4" width="3" height={pl.ph - 8} rx="1.5" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
+        <g class={o.cls} class:drop={over === o.i} use:ent={o.n} data-i={o.i} data-key={o.n.key} data-name={edit ? o.n.name : undefined} tabindex={o.aria ? 0 : undefined} role={o.aria ? (o.n.more ? 'button' : 'link') : undefined} aria-label={o.aria ?? undefined}>{#if o.sel}<polygon class="selg" points={o.sel} />{/if}<use href="#iso-m-{o.n.kind}" transform={o.tf} />{#if edit?.connect}{@const pp = P((o.n.x ?? 0) + 0.55, (o.n.y ?? 0) - 0.55, 0.3)}<circle class="iso-port" cx={f1(pp[0])} cy={f1(pp[1])} r="10"><title>Drag to connect {o.n.name}</title></circle>{/if}{#if o.bdg}<g class="bdg" transform={o.bdg.tf}><circle r="6.5" /><text y="3.2">{o.bdg.g}</text></g>{/if}{#if o.plate}{@const pl = o.plate}<g class={pl.cls} transform={pl.tf}>{#if pl.ld}<path class="ld" d={pl.ld} />{/if}<rect width={pl.w} height={pl.ph} rx={Math.min(pl.ph / 2, 10)} /><rect class="stripe" x="3" y="4" width="3" height={pl.ph - 8} rx="1.5" /><text x="8" y="13.5">{pl.text}</text>{#if pl.text2}{' '}<text x="8" y="26.5">{pl.text2}</text>{/if}{#if pl.kl}{' '}<text class="k" x="8" y={pl.ky ?? 27}>{pl.kl}</text>{/if}{#if pl.g}<g class="bdg" transform="translate({pl.gx},{pl.ph / 2})"><circle r="6.5" /><text y="3.2">{pl.g}</text></g>{/if}</g>{/if}</g>
       {/each}
       <!-- cold test 5 B5: the connections' wide hit areas above every name plate, clipped off the models and their rings -->
       {#if L.edges.some((e) => e.key)}<clipPath id={clip}><path clip-rule="evenodd" d={L.cut} /></clipPath><g class="iso-hits" clip-path="url(#{clip})">{#each L.edges as e, i (i)}{#if e.key}<path class="hit" data-hit={e.key} d={e.d} />{/if}{/each}</g>{/if}
       {#if link}<polyline class="iso-ghost" points="{sp(link.x, link.y)} {sp(link.at[0], link.at[1])}" />{/if}
+      <!-- the signposts after every volume (feedback 7 and 9): a district's or a step's name is never hidden; the plate zooms to it -->
+      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><path class="stem" d={g.stem} /><g transform={g.tf}><rect width={g.w} height={g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{g.chip.text}</text>{/if}</g></g>{/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>

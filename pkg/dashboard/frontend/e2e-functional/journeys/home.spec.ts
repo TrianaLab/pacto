@@ -4,6 +4,10 @@ import { type Page } from '@playwright/test';
 import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, LIVE } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+// feedback 6: one read of the rail (key figures over the to do list) and the drawing, so a line that fills in above them
+// between two reads never skews the comparison
+// (the skeleton Home draws first has no key figures: wait for them)
+const railBoxes = async (page: Page) => (await page.locator('#tiles').waitFor(), page).evaluate(() => ['#mapwrap > .fv-rail', '#tiles', '#me-queue', '#mapwrap .graph', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 
 test.describe('UC-HOME', () => {
@@ -47,9 +51,9 @@ test.describe('UC-HOME', () => {
       await expect(cv, `${h} draws the fleet in 2D`).toBeVisible();
       await expect(st, `${h} draws no 3D of the whole fleet`).toHaveCount(0);
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
-      expect(q && g && q.y + q.height <= g.y + 1, `${h} the list sits above the map`).toBe(true);
+      expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits in the rail beside the map (feedback 6)`).toBe(true);
       const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
-      // the drawing sits under the list and the key figures (direction A): bring it into view before clicking a node
+      // bring the drawing into view before clicking a node
       await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded();
       const at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt(n), name);
       expect(at, `${h} draws ${name}`).not.toBeNull();
@@ -67,7 +71,7 @@ test.describe('UC-HOME', () => {
   });
   // meMap: the to do list sits above the map beside the key figures (direction A), whatever answers first; each reload holds back a
   // different read (the session's teams, the attention list, the map, the delivery decisions) at the engine's entry point
-  test('[UC-HOME] edge: the to do list stays above the map, beside the key figures, whatever answers first', async ({ page }) => {
+  test('[UC-HOME] edge: the key figures and the to do list stay in the rail beside the map, whatever answers first', async ({ page }) => {
     test.slow(); // five cold loads (or one per picker option): past the default budget on a loaded CI runner
     await page.addInitScript(() => {
       const slow = [/^\/api\/me\b/, /^\/api\/fleet\/attention\b/, /^\/api\/fleet\/map\b/, /^\/api\/delivery\b/][(() => { try { return +(sessionStorage.getItem('wfy-n') || 0) % 5; } catch { return 4; } })()];
@@ -81,10 +85,9 @@ test.describe('UC-HOME', () => {
       const q = page.locator('#me-queue');
       await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is on the page`).toBeAttached();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
-      // one read of the three boxes, so a line that fills in above them between two reads never skews the comparison
-      const [a, b, k] = await page.evaluate(() => ['#me-queue', '#mapwrap .graph', '#tiles'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
-      expect(a && b && a.y + a.height <= b.y + 1, `reload ${n}: the queue is above the map (${JSON.stringify([a, b])})`).toBe(true);
-      expect(a && k && a.x + a.width <= k.x + 1 && Math.abs(a.y - k.y) < 2, `reload ${n}: the key figures sit beside it, on the same row (${JSON.stringify([a, k])})`).toBe(true);
+      const [rl, k, q2, g] = await railBoxes(page);
+      expect(k.y + k.height <= q2.y + 1 && Math.abs(k.x - q2.x) < 2, `reload ${n}: the key figures top the rail, the to do list under them (${JSON.stringify([k, q2])})`).toBe(true);
+      expect(rl.x + rl.width <= g.x + 1, `reload ${n}: the drawing sits beside the rail (${JSON.stringify([rl, g])})`).toBe(true);
     }
   });
 });
@@ -107,8 +110,24 @@ test.describe('UC-HOME layout', () => {
       }
     }
   });
+  // feedback 6 (2026-12-17): the actions live in the left rail beside the drawing, the drawing starts above the fold at
+  // 1280x800, and below 1180px the rail stacks above the drawing
+  test('[UC-HOME] happy: the rail and the drawing share a row at 1280 and 1440, and stack below 1180', async ({ page }) => {
+    for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 1100, height: 800 }]) {
+      await page.setViewportSize(vp);
+      await open(page, '#/');
+      await expect(page.locator('#me-queue')).toBeVisible();
+      await expect(page.locator('#mapwrap .graph')).toBeVisible();
+      const [rl, , , g, m] = await railBoxes(page);
+      const at = `${vp.width}x${vp.height} ${JSON.stringify([rl, g])}`;
+      if (vp.width > 1180) {
+        expect(rl.x + rl.width <= g.x + 1 && Math.abs(rl.y - m.y) < 2, `the rail and the drawing share a row at ${at}`).toBe(true);
+        expect(g.y + 120, `the drawing starts above the fold at ${at}`).toBeLessThan(vp.height);
+      } else expect(rl.y + rl.height <= m.y + 1, `the rail stacks above the drawing at ${at}`).toBe(true);
+    }
+  });
   for (const [name, wrap] of [['answers late', 'late'], ['fails once', 'fail']] as const) {
-    test(`[UC-HOME] edge: the queue stays above the map, beside the key figures, when /api/me ${name}`, async ({ page }) => {
+    test(`[UC-HOME] edge: the queue stays in the rail beside the map, under the key figures, when /api/me ${name}`, async ({ page }) => {
       await page.addInitScript((mode) => {
         let n = 0;
         const iv = setInterval(() => {
@@ -126,8 +145,8 @@ test.describe('UC-HOME layout', () => {
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
       await expect(q).toBeVisible();
       await expect(g).toBeVisible();
-      const [qb, kb, mb] = await page.evaluate(() => ['#me-queue', '#tiles', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
-      expect(qb.y + qb.height <= mb.y + 1 && qb.x + qb.width <= kb.x + 1 && Math.abs(qb.y - kb.y) < 2, `the queue is above the map's controls, level with the key figures (${JSON.stringify([qb, kb, mb])})`).toBe(true);
+      const [rl, kb, qb, , mb] = await railBoxes(page);
+      expect(kb.y + kb.height <= qb.y + 1 && rl.x + rl.width <= mb.x + 1 && Math.abs(rl.y - mb.y) < 2, `the rail holds the key figures over the queue, level with the drawing (${JSON.stringify([rl, kb, qb, mb])})`).toBe(true);
       await expect(page.locator('#wfy'), 'no Waiting for you above the map').toHaveCount(0);
     });
   }
