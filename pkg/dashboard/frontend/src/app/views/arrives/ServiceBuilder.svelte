@@ -443,7 +443,8 @@
   const pvSt = (n: CNode): St | null => { const b = boxOf(n); return mode !== 'preview' || !b ? null : b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown'; };
   // a model's kind line in plain words: what it is, whether it is new, not published yet or a published one changed here
   // (never "not published" for one that runs, cold test 5 C17), and its backup mark
-  const klOf = (n: CNode) => [kindOf(n) + (n.kind === 'service' && isNewN(n) ? ' · new' : !n.pub ? ' · not published' : n.changed ? ' · changed' : ''), n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
+  // cold test 8 M20: the kind only where it differs from the name, never "redis / redis"
+  const klOf = (n: CNode) => [kindOf(n) === n.name ? '' : kindOf(n), n.kind === 'service' && isNewN(n) ? 'new' : !n.pub ? 'not published' : n.changed ? 'changed' : '', n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
   const build = (): Scene => {
     const ids = [...laid.keys()], ix = new Map(ids.map((id, i) => [id, i]));
     const nodes: INode[] = ids.map((id) => {

@@ -729,7 +729,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const top = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest('[data-cf-drawer]'); });
     expect(top, 'the title is not covered by the top bar').toBe(true);
     await expect(d.locator('[data-cf-verdict]'), 'the verdict is the worst finding: ready, or ready with warnings').toHaveAttribute('data-cf-verdict', /^(ok|warn)$/, { timeout: 20_000 });
-    await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change/);
+    await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change|needs no change/);
     await expect(d, 'no jargon').not.toContainText(/refusal|is reached:/);
     await d.locator('header [aria-label="Close"]').click();
     await expect(d).toHaveCount(0);

@@ -68,6 +68,9 @@ test.describe('cold test round 8', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await go(page, `#/services/${SVC}?edit=1`); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    // r8 M20: the kind line says the kind only where it differs from the name
+    const kl = room(page).locator('.iso-n[data-name="postgresql"] .pl text.k').last();
+    if (await kl.count()) expect(await kl.textContent()).not.toMatch(/^postgresql\b/);
     await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
     await expect(view(page).locator('[data-cb-conn-vars] li').first()).toContainText(/^\$\S+such as.+from the Secret key \S+$/, { timeout: 20_000 });
     await view(page).locator('[data-cb-rename] > summary').click();
