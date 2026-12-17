@@ -342,7 +342,6 @@ templates:
   claiming-offering: |
     pactoVersion: "2.6"
     service: {name: claiming, version: 1.0.0, owner: {team: platform}, offering: lgtm}
-    interfaces: [{name: lgtm, ref: "${ref:lgtm}"}]
     configurations: [{name: db, ref: "${ref:postgresql}", configuration: provisioning, required: true}]
 
 macros:
