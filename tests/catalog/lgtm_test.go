@@ -421,12 +421,12 @@ func TestLGTMIngestRunsHealthCheck(t *testing.T) {
 		`"service" (dict "extensions" (keys $extensions | sortAlpha)`)
 }
 
-// TestLGTMMimirReachesTheBucketByItsServiceIP: Mimir refuses an endpoint
+// TestLGTMMimirReachesTheBucketByItsServiceIP: Loki and Mimir refuse an endpoint
 // whose first label is the bucket's name, so a bucket behind a Service of
 // that name (<bucket>.<namespace>.svc) is reached by its cluster IP.
 func TestLGTMMimirReachesTheBucketByItsServiceIP(t *testing.T) {
 	containsAll(t, lgtmText(t),
 		`s3Service: {apiVersion: v1, kind: Service, matchName: {{ .name }}, namespace: {{ .namespace }}}`,
-		`{{ with dig "resource" "spec" "clusterIP" "" (index . 0) }}{{ $mimirS3 = printf "%s%s" . $s3Port }}{{ end }}`,
-		`"bucket_name" "${BUCKET}" "endpoint" $mimirS3`)
+		`{{ with dig "resource" "spec" "clusterIP" "" (index . 0) }}{{ $s3Direct = printf "%s%s" . $s3Port }}{{ end }}`,
+		`"bucket_name" "${BUCKET}" "endpoint" $s3Direct`, `"s3" (dict "endpoint" $s3Direct "insecure" $s3Insecure`)
 }

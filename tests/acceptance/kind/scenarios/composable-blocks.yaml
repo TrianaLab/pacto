@@ -553,11 +553,12 @@ steps:
           run: [kubectl, -n, "${APP_NS}", get, operation, "${STACK_OP}", -o, json]
           filter: '[.status.plan.provision.changes[] | select(.partOf == "lgtm")] | length == 10'
         because: ten of the stack's changes are parts of lgtm
+      # The Evidence Server keeps only reports a trusted producer key signed.
       - platformJQ:
-          pacto: [fleet, status, --service, "${STACK}", --output-format, json, --local, "", --k8s]
-          filter: '[.. | objects | select(.provisioning? != null) | .provisioning[] | select(.verified and .phase == "Ready")] | length >= 11'
+          run: [kubectl, -n, "${NS}", exec, deploy/pacto-evidence, --, wget, -qO-, "http://127.0.0.1:8686/api/evidence/v1/targets"]
+          filter: '[.provisioning[] | select(.service == $$s and .phase == "Ready" and (.producerKeyId // "") != "") | .name] | unique | length == 11'
+          args: {s: "${STACK}"}
           wait: 900s
-        dir: ${WORK}
         because: every change of the stack reads Ready in a signed provisioning report
       - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, "jsonpath={.items[0].status.endpoints.otlp}"]
         expect: {equals: "https://${INGEST_HOST}:443"}
