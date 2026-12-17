@@ -458,7 +458,7 @@ setup:
       - pass: the starter catalog ${PACK} is copied, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}, run ${RUN}
 
   - name: providers
-    title: provider-helm installs the stack's charts and the chart's external-dns serves DNSEndpoints
+    title: provider-helm installs the stack's charts, the chart's external-dns serves DNSEndpoints and the OpenTelemetry Operator runs collectors
     context: {phase: setup}
     do:
       - apply: {template: provider-helm}
@@ -484,7 +484,16 @@ setup:
             because: the HelmRelease pacto-operator-external-dns reads Ready
       - run: [kubectl, get, crd, dnsendpoints.externaldns.k8s.io]
         because: external-dns serves the DNSEndpoint API
-      - pass: provider-helm and external-dns (provider inmemory) run
+      # The OpenTelemetry Operator, which runs checkout's collectors
+      # (otel-collector's setup).
+      - run: [helm, install, opentelemetry-operator, opentelemetry-operator, --repo, "https://open-telemetry.github.io/opentelemetry-helm-charts",
+          --version, 0.131.0, -n, opentelemetry-operator-system, --create-namespace,
+          --set, manager.collectorImage.repository=otel/opentelemetry-collector-contrib, --wait, --timeout, 600s]
+        infra: install the OpenTelemetry Operator
+        because: the OpenTelemetry Operator rolls out
+      - run: [kubectl, get, crd, opentelemetrycollectors.opentelemetry.io, instrumentations.opentelemetry.io]
+        because: the OpenTelemetry Operator serves OpenTelemetryCollector and Instrumentation
+      - pass: provider-helm, external-dns (provider inmemory) and the OpenTelemetry Operator run
 
   - name: member
     title: the member kind cluster beside the hub, its issuer reachable from the hub
