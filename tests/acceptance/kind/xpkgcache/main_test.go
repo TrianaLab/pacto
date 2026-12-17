@@ -28,7 +28,7 @@ func TestCacheKeyIsTheOneCrossplaneCoreComputes(t *testing.T) {
 // Both pin forms are found: a package reference by digest (fixtures) and a
 // crossplane.yaml dependency whose version is a digest (the starter catalog).
 func TestDiscoverFindsEveryPinForm(t *testing.T) {
-	refs, err := discover(filepath.Join("..", "..", ".."))
+	refs, err := discover(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

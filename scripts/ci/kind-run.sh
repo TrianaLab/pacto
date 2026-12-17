@@ -21,7 +21,7 @@ shift
 mkdir -p "$(dirname "$log")"
 
 # PACTO_XPKG_CACHE (setup-crossplane package-cache) is the Crossplane package
-# cache of every package the repository pins (scripts/ci/xpkgcache).
+# cache of every package the repository pins (tests/acceptance/kind/xpkgcache).
 # Crossplane core fetching a package from xpkg.crossplane.io mid-run is what
 # stalled the producers and crossplane scenarios; core never asks the registry
 # for a digest-pinned package its cache already holds. So, every second, the
