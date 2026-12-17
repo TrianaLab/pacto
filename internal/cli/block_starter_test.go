@@ -113,7 +113,9 @@ func TestBlockStarter(t *testing.T) {
 	if first.Outcome != app.StarterProposed || first.Draft == "" || second.Draft != first.Draft {
 		t.Fatalf("%+v %+v", first, second)
 	}
-	if out, err := run(); err != nil || !strings.Contains(out, "no starter catalog of its own") {
+	// A build with no starter catalog of its own refuses with the flag to
+	// name, and exits non-zero (flow audit C17).
+	if out, err := run(); err == nil || !strings.Contains(err.Error(), "--catalog <repository>:<version>") {
 		t.Fatal(err, out)
 	}
 	var b2 bytes.Buffer

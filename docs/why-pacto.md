@@ -72,7 +72,7 @@ SKIP environments       no environments declared
 SKIP guarantees         no dependency declares requires
 SKIP readiness          not requested (--readiness)
 SKIP closure            not requested (--closure)
-Next: pacto impact PUBLISHED_REF orders-2.4.0
+Next: pacto impact --running orders-2.4.0
 ```
 
 ### With Pacto: diff the two revisions
@@ -140,7 +140,7 @@ PASS guarantees
 SKIP readiness          not requested (--readiness)
 PASS closure
   WARN  [DEPENDENCY_INTERFACE_DEPRECATED] dependencies[0]: orders@2.4.0 interface orders-v1 is deprecated since 2026-09-01, sunset 2026-12-01; successor orders-api
-Next: pacto impact PUBLISHED_REF billing
+Next: pacto impact --running billing
 ```
 
 The `guarantees` stage passes because `orders` still offers per-key ordering.

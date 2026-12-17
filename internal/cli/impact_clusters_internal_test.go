@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 )
@@ -99,6 +100,7 @@ func TestImpactSingleClusterOutputUnchanged(t *testing.T) {
 		"Classification: BREAKING\n" +
 		"Breaking changes: 0\n" +
 		"Potentially breaking changes: 0\n" +
+		"Required bump: major (2.0.0 is one)\n" +
 		"Affected consumers (1):\n" +
 		"  checkout                     direct     confidence=declared     compat=incompatible owner=team:shop\n" +
 		"    path: checkout > payments  provenance: declared  via: dependency\n" +
@@ -127,5 +129,21 @@ func TestClusterAgeWords(t *testing.T) {
 		if got := clusterAgeWords(clustersAsOf, c.sum); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.sum, got, c.want)
 		}
+	}
+}
+
+// TestImpactNamesBreakingChangesAndBump: the text names each breaking change
+// and the bump the new version needs (flow audit M12).
+func TestImpactNamesBreakingChangesAndBump(t *testing.T) {
+	res := singleClusterResult()
+	res.NewVersion = "1.0.1"
+	res.BreakingChanges = []diff.Change{{Path: "workload", Type: diff.Modified, OldValue: "service", NewValue: "job", Reason: "workload modified"}}
+	wantLines(t, impactText(t, res), "Breaking changes: 1\n  - workload (modified): workload modified [service -> job]\n",
+		"Required bump: major: 1.0.1 needs a major bump over 1.0.0: publish 2.0.0 or higher\n")
+	res.OldVersion, res.Classification = "", "POTENTIAL_BREAKING"
+	wantLines(t, impactText(t, res), "Required bump: minor\n")
+	res.Classification = "NON_BREAKING"
+	if got := impactText(t, res); strings.Contains(got, "Required bump") {
+		t.Fatalf("a non-breaking change needs no bump line:\n%s", got)
 	}
 }
