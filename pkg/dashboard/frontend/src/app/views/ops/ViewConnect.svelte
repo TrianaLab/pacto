@@ -36,7 +36,6 @@
   // a step opens only once the steps before it pass (path coverage, root cause 2): Review and publish with a choice that
   // does not pass stays on Choices, where the field says what to fix beside the disabled primary
   const asked = $derived(done ? 4 : !k ? 1 : Math.max(1, Math.min(3, +(p.get('step') || 1) || 1)));
-  const step = $derived(asked === 3 && bad ? 2 : asked);
   const ep = $derived(p.get('ep') ?? '');
   const CL = $derived(src.clusters);
   const hubName = $derived(CL?.hub.name || 'hub');
@@ -50,6 +49,7 @@
   const bad = $derived(!k ? null
     : !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) ? { code: 'NameInvalid', msg: 'Name it in lower-case letters, digits and dashes.' }
     : (doc?.ep ? connectCheck(ep, doc.ep) : null) ?? (epRef ? { code: epRef.code, msg: epRef.message } : null) ?? (doc?.scope && !scl ? { code: 'ParameterRequired', msg: 'Pick a member cluster.' } : null));
+  const step = $derived(asked === 3 && bad ? 2 : asked);
   const found = $derived(srcFound(src));
   // the endpoint's own error shows once something is typed there; an empty endpoint is told by the step's Fix this line
   const epBad = $derived(!!bad && !!ep.trim());
