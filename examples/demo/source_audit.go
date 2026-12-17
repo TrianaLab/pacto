@@ -376,11 +376,13 @@ func auditDemoDesc(path, id, kind, action, actor, object, subject string, at tim
 }
 
 // auditServices are the declared services of q by name, sorted: the objects
-// of the demo's history.
+// of the demo's history. An event about one opens its service page, so a
+// starter interface or adapter (a canonical record, listed as its own kind
+// with no service page) is none of them.
 func auditServices(q *fleet.Query) []string {
 	var out []string
 	for _, s := range q.SnapshotForSerialization().Services {
-		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
+		if !s.Inferred() && s.Canonical == "" && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
 		}
 	}
