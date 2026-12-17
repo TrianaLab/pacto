@@ -433,3 +433,4 @@ a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCA
 .legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; }
 .legend-l { min-inline-size: 0; }
 .learn { font-size: var(--text-xs); } /* "Learn more" in the header status row (kit/LearnMore) */
+.pg-skip { margin-inline-end: var(--sp-1); color: var(--c-text-3); } /* kit/Table: the pages a pager skips, inside the next page button */
