@@ -317,7 +317,7 @@ describe('the Operations row follows the Stage', () => {
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     await windowEnds(propose);
-    expect(ui.toast).toBe('Restart of payments in prod waits for a person to approve it in To decide. Open its record.');
+    expect(ui.toast).toBe('Restart of payments in prod waits for someone else to approve it. Open its record.');
     expect(ui.tx.href).toBe('#/delivery/decisions/payments/op-9');
   });
 });
