@@ -1,9 +1,11 @@
 // Cold test round 8 (docs/superpowers/plans/2026-12-17-builder-cold-test-8.md) and round 4's unverified blocker: each
 // test reproduces what a tester hit and passes now. Pinned without a browser as well:
 // r4 unverified, r8 C3: src/app/views/arrives/canvas.test.ts (each person's draft is kept apart)
+// demo people: examples/demo TestDemoPeopleDecideWhatSomeoneElseAsked, TestDemoReplayedRestoreKeepsItsName and
+//        TestStoryWorldRecordsRestoresAndBackups; pkg/dashboard TestInbox (asked); delivery.test.ts askedOf
 // r8 B2 (an agent refusal with three next steps) is an MCP answer: the agent lane pins it in internal/mcp.
 import { type Page } from '@playwright/test';
-import { test, expect, view, open, LIVE } from './lib';
+import { test, expect, view, open, settled, acceptGates, LIVE } from './lib';
 
 const SVC = 'payments-webhooks';
 const BUILD = `#/build/service/${SVC}?env=test`;
@@ -43,5 +45,41 @@ test.describe('cold test round 8', () => {
     await page.waitForTimeout(500);
     expect(page.url(), 'the wheel never changes the page').toBe(at);
     await expect(view(page).locator('h1')).toHaveText('edge-gateway');
+  });
+
+  test('[UC-BACKUP] edge: r7 B1 after a reload: alice asks for a restore and waits for it on Delivery, lena of team billing approves it, and the Audit log records both', async ({ page }) => {
+    test.setTimeout(300_000);
+    await open(page, '#/services/subscriptions/data/database');
+    await view(page).locator('[data-db-backups] [data-db-restore]').click();
+    const d = page.locator('[role=dialog]');
+    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await d.locator('input[data-opf=from][value=pitr]').check();
+    const t = new Date(Date.now() - 864e5); t.setMinutes(0, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
+    await d.getByRole('button', { name: /^Restore$/ }).click();
+    const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
+    await expect(link).toBeVisible({ timeout: 30_000 });
+    const href = (await link.getAttribute('href'))!;
+    // who asked sees it waiting, and for whom
+    await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
+    const row = view(page).locator(`#dl-waiting [data-asked$="${href.split('/').pop()}"]`);
+    await expect(row).toContainText('Restore of subscriptions in', { timeout: 20_000 });
+    await expect(row).toContainText('Waits for someone else in team billing to approve it');
+    await expect(row.locator('a')).toHaveAttribute('href', href);
+    // another person, in this browser after a reload: the same record, at the same address, with Approve
+    await open(page, href, { as: 'lena' });
+    await expect(view(page).locator('h1')).toHaveText('Restore subscriptions in production', { timeout: 30_000 });
+    await view(page).locator('[data-act^="approve:"]').first().click();
+    const dl = page.locator('[role=dialog]:visible, dialog[open]').last();
+    await acceptGates(dl);
+    await dl.locator('.btn.primary').click();
+    const s = page.locator('#pacto-signin');
+    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(view(page).locator('[data-act^="approve:"]'), 'decided').toHaveCount(0, { timeout: 30_000 });
+    await page.evaluate(() => { location.hash = '#/audit?q=subscriptions'; }); await settled(page);
+    const log = view(page).locator('.aud-e');
+    await expect(log.filter({ hasText: 'approved a restore of subscriptions' }).first(), 'the approval').toContainText(/lena/i, { timeout: 30_000 });
+    await expect(log.filter({ hasText: 'asked for a restore of subscriptions' }).first(), 'and the request').toBeVisible();
   });
 });
