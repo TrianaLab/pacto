@@ -301,7 +301,8 @@ spec:
             {{- $_ := set $pipelines (printf "metrics/tenant-%d" $i) (dict "receivers" (list "routing/metrics") "processors" (list "resource/strip" "batch") "exporters" (list (printf "otlp_http/mimir-%d" $i))) }}
             {{- end }}
             {{- $receiver := dict "protocols" (dict "grpc" (dict "endpoint" "${env:MY_POD_IP}:4317" "include_metadata" false) "http" nil) }}
-            {{- $extensions := dict }}
+            {{- /* the chart refuses a collector whose service runs no health_check extension: its probes read it */}}
+            {{- $extensions := dict "health_check" (dict "endpoint" "${env:MY_POD_IP}:13133") }}
             {{- if $pairs }}
             {{- $_ := set (get $receiver "protocols").grpc "auth" (dict "authenticator" "oidc") }}
             {{- $_ := set $extensions "oidc" (dict "providers" $providers) }}

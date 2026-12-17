@@ -171,7 +171,9 @@ spec:
                 connectors: {}
                 exporters:
                     nop: null
-                extensions: {}
+                extensions:
+                    health_check:
+                        endpoint: ${env:MY_POD_IP}:13133
                 processors:
                     resource/identity:
                         attributes:
@@ -202,7 +204,8 @@ spec:
                     prometheus: null
                     zipkin: null
                 service:
-                    extensions: []
+                    extensions:
+                        - health_check
                     pipelines:
                         logs:
                             exporters:

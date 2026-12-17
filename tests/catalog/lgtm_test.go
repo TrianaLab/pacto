@@ -413,3 +413,10 @@ func TestLGTMFindsPartsByTheResourceNameTheSlotHolds(t *testing.T) {
 		t.Error("the Composition still finds a part by its configuration name")
 	}
 }
+
+// TestLGTMIngestRunsHealthCheck: the collector chart refuses a service with
+// no health_check extension, which its probes read.
+func TestLGTMIngestRunsHealthCheck(t *testing.T) {
+	containsAll(t, lgtmText(t), `$extensions := dict "health_check" (dict "endpoint" "${env:MY_POD_IP}:13133")`,
+		`"service" (dict "extensions" (keys $extensions | sortAlpha)`)
+}
