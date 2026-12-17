@@ -584,3 +584,39 @@ func lastCodeOf(t *testing.T, w *storyWorld, tag string) (auditlog.Event, string
 	t.Fatalf("no record tagged %s", tag)
 	return auditlog.Event{}, ""
 }
+
+// TestStoryWorldRecordsRestoresAndBackups: the Audit log records who asked
+// for a restore or a backup and who approved or rejected it, one record each,
+// two restores apart; any other operation's request records nothing.
+func TestStoryWorldRecordsRestoresAndBackups(t *testing.T) {
+	w := testStoryWorld(t)
+	restore := func(n string) *delivery.OperationObject {
+		return &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "subscriptions", Name: n}, Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeRestore}}
+	}
+	backup := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "subscriptions", Name: "subscriptions-backup-3"}, Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeBackup}}
+	for _, step := range []func() error{
+		func() error { return w.delivery.proposed(restore("subscriptions-restore-1"), story.Alice.User) },
+		func() error { return w.decided(restore("subscriptions-restore-1"), story.Lena.User, delivery.Approve) },
+		func() error { return w.delivery.proposed(restore("subscriptions-restore-2"), story.Alice.User) },
+		func() error { return w.decided(restore("subscriptions-restore-2"), story.Lena.User, delivery.Reject) },
+		func() error { return w.delivery.proposed(backup, story.Alice.User) },
+		func() error { return w.delivery.proposed(&delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeRestart}}, story.Alice.User) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := w.audit.reader.Read(auditlog.Filter{Objects: []string{"subscriptions"}, Environments: []string{"subscriptions"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range p.Events {
+		got = append(got, e.Actor+" "+e.Action)
+	}
+	want := []string{story.Alice.User + " asked for a backup of", story.Lena.User + " rejected a restore of", story.Alice.User + " asked for a restore of",
+		story.Lena.User + " approved a restore of", story.Alice.User + " asked for a restore of"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("events newest first %q, want %q", got, want)
+	}
+}

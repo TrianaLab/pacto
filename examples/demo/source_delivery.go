@@ -118,6 +118,8 @@ type demoDelivery struct {
 	// decided is told of each decision a person makes in the dashboard, under
 	// the lock; the story world (source_story.go) records it.
 	decided func(o *delivery.OperationObject, by string, decision delivery.Decision) error
+	// proposed records who asked for an operation, as decided records who decided it
+	proposed func(o *delivery.OperationObject, by string) error
 
 	// ladderBy and ladderAt are who confirmed the open ladder proposal in
 	// the dashboard and when; empty until someone does.
@@ -1609,6 +1611,11 @@ func (d *demoDelivery) Propose(_ context.Context, req delivery.Request) (*delive
 	d.changed()
 	if err != nil {
 		return nil, delivery.PlanAnswer{Plan: p}, err
+	}
+	if d.proposed != nil {
+		if err := d.proposed(o, actor.User); err != nil {
+			return nil, delivery.PlanAnswer{Plan: p}, err
+		}
 	}
 	c := clone(*o)
 	return &c, d.answer(p, req, actor), nil
