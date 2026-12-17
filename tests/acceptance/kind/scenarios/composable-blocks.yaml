@@ -873,6 +873,15 @@ steps:
         expect: {json: [{path: "{.items[0].status.cluster.issuerCA}", empty: false}]}
         save: {var: VC_ISSUER, path: "{.items[0].status.cluster.oidcIssuer}"}
         because: the vcluster of ${ENV} reports its issuer and the CA it serves it with
+      # The vcluster's issuer serves its discovery document to anyone, as the
+      # member's does, before the stack trusts it.
+      - apply: {template: issuer-discovery}
+        cluster: member
+      - wait:
+          timeout: 180s
+          check:
+            step: {jwksReachable: {issuer: "${VC_ISSUER}", namespace: "${APP_NS}", image: "${CURL_IMG}"}}
+            because: the vcluster's issuer ${VC_ISSUER} serves its JWKS to the hub
       # Each environment lists its own issuer: the vcluster's API server for
       # ${ENV}, the member's for qa, the hub's for every namespace.
       - platformJQ:
@@ -951,13 +960,6 @@ steps:
     title: signals from the vcluster environment arrive under payments.checkout.pr-482
     context: {step: signals, environment: vcluster}
     do:
-      - apply: {template: issuer-discovery}
-        cluster: member
-      - wait:
-          timeout: 180s
-          check:
-            step: {jwksReachable: {issuer: "${VC_ISSUER}", namespace: "${APP_NS}", image: "${CURL_IMG}"}}
-            because: the vcluster's issuer ${VC_ISSUER} serves its JWKS to the hub
       - use: signals-direct
         with: {kind: vcluster, cluster: member, ns: "${OTHER_NS}", tenant: "${T_VC}", sa: "${SA_VC}"}
       - use: refused-at-ingest
