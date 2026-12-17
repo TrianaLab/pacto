@@ -370,6 +370,16 @@ macros:
       because: pacto init ${STACK} ${ver} --from observability-stack succeeds
     - use: publish
       with: {svc: "${STACK}", ver: "${ver}", dir: "${WORK}/${STACK}-${ver}/${STACK}"}
+  # stack-refused ver code: pacto init obs-platform ver from the golden path
+  # with WORK/stack-ver.yaml; its push plans the change and refuses it code.
+  stack-refused:
+    - pacto: [init, "${STACK}", --from, "${ref:observability-stack}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/stack-${ver}.yaml", --set, "service.version=${ver}", --set, service.domain=platform]
+      dir: ${WORK}/${STACK}-${ver}
+      because: pacto init ${STACK} ${ver} --from observability-stack succeeds
+    - pacto: [push, "oci://${REG_HOST}/acme/${STACK}:${ver}", -p, "${WORK}/${STACK}-${ver}/${STACK}"]
+      expect: {exit: failure, contains: ["${code}"]}
+      because: pushing ${STACK} ${ver} is refused ${code}
   # collector ver backend: checkout ver naming backend ("backend: X," or "").
   collector:
     - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
@@ -604,14 +614,16 @@ steps:
     title: checkout's backend is refused until obs-platform admits it
     context: {step: admission, environment: namespace}
     do:
-      - use: collector
+      # The push itself plans checkout's use and refuses it before anything
+      # reaches the registry.
+      - write: {path: "${WORK}/checkout-1.0.0/pacto.yaml", template: checkout}
         with: {ver: 1.0.0, backend: "backend: obs-platform,"}
+      - pacto: [push, "oci://${REG_HOST}/acme/checkout:1.0.0", -p, "${WORK}/checkout-1.0.0"]
+        expect: {exit: failure, contains: [UseNotAllowed]}
+        because: pushing checkout 1.0.0, whose backend obs-platform does not admit it, is refused UseNotAllowed
       - apply: {template: stage}
         with: {svc: checkout, env: staging, ns: "${OTHER_NS}"}
         as: break-glass
-      - use: deliver
-        with: {svc: checkout, ver: 1.0.0, ns: "${OTHER_NS}", env: staging}
-      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.0.0}", refused: UseNotAllowed, text: obs-platform}
       - use: stack
         with: {ver: 1.1.0, allow: '[payments/checkout, "payments/checkout@${ENV}", payments/checkout@qa]', ui_host: "${UI_HOST}"}
       - use: deliver
@@ -720,11 +732,10 @@ steps:
             expect: {contains: [Unauthenticated]}
             because: once checkout leaves allow its next export is refused
       # A route whose host its certificate does not name.
-      - use: stack
-        with: {ver: 1.3.0, allow: "[]", ui_host: "grafana2.obs.${DOMAIN}"}
-      - use: deliver
-        with: {svc: "${STACK}", ver: 1.3.0, ns: "${APP_NS}", env: staging}
-      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.3.0}", refused: HostsDisagree, text: ui-route}
+      - write: {path: "${WORK}/stack-1.3.0.yaml", template: stack-values}
+        with: {allow: "[]", ui_host: "grafana2.obs.${DOMAIN}"}
+      - use: stack-refused
+        with: {ver: 1.3.0, code: HostsDisagree}
       # A second stack in the same service: 22 changes in one provision.
       - write: {path: "${WORK}/stack-1.4.0.yaml", template: stack-doubled}
         with: {allow: "[]", ui_host: "${UI_HOST}"}
@@ -746,11 +757,10 @@ steps:
     title: lgtm in use is BlockInUse; once checkout drops backend the stack's data is kept
     context: {step: retire}
     do:
-      - use: stack-without-lgtm
-        with: {ver: 2.0.0}
-      - use: deliver
-        with: {svc: "${STACK}", ver: 2.0.0, ns: "${APP_NS}", env: staging}
-      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.0}", refused: BlockInUse, text: checkout}
+      - write: {path: "${WORK}/stack-2.0.0.yaml", template: stack-parts}
+        with: {ui_host: "${UI_HOST}"}
+      - use: stack-refused
+        with: {ver: 2.0.0, code: BlockInUse}
       # Step 8: the revision without lgtm serves no otlp, and impact follows
       # checkout's use to it.
       - platformJQ:
