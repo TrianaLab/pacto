@@ -122,7 +122,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     await closes(page);
   };
   test('[UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog', async ({ page }) => {
-    await imports(page, '#/build/offer', 'interface');
+    await imports(page, '#/build/catalog', 'interface');
   });
   test('[UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it', async ({ page }) => {
     await imports(page, '#/build/offer/postgresql?tab=built', 'adapter');

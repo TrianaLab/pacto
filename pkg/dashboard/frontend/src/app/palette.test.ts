@@ -55,7 +55,7 @@ describe('catalog kinds (#600 M15l D15)', () => {
     const adp = paletteItem({ kind: 'adapter', key: 'acme/aws-rds', label: 'aws-rds', href: '/fleet/adapters/aws-rds' } as never);
     expect([gp, ifc, adp].map((x) => [x.k, x.h])).toEqual([['Golden path', '#/golden-paths/http-service'], ['Interface', '#/interfaces/postgresql'], ['Adapter', '#/adapters/aws-rds']]);
     expect(paletteGroups('p', [gp, ifc, adp], [], () => []).groups[0].list.map((r) => r.k)).toEqual(['Interface', 'Golden path']);
-    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/offer?import=interface', '#/build/offer?import=adapter', '#/sources?focus=src:crossplane&install=1', '#/build/offer?import=catalog']);
+    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/catalog?import=interface', '#/build/catalog?import=adapter', '#/build/catalog?import=producer', '#/build/catalog?import=catalog']);
     expect(PAL_ACTIONS.find((a) => a.t === 'Request an offering for a service')?.h).toBe('#/offerings?tab=add');
   });
 });

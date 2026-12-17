@@ -9,8 +9,7 @@ import ViewBuild from './views/arrives/ViewBuild.svelte';
 import BuildPath from './views/arrives/BuildPath.svelte';
 import ServiceBuilder from './views/arrives/ServiceBuilder.svelte';
 import ViewDataBox from './views/entity/ViewDataBox.svelte';
-import BuildOffer from './views/arrives/BuildOffer.svelte';
-import BuildGolden from './views/arrives/BuildGolden.svelte';
+import BuildCatalog from './views/arrives/BuildCatalog.svelte';
 import BuildAdvanced from './views/arrives/BuildAdvanced.svelte';
 import CfView from './views/arrives/CfView.svelte';
 import ViewRegistry from './views/arrives/ViewRegistry.svelte';
@@ -38,7 +37,7 @@ import ViewStage from './views/delivery/ViewStage.svelte';
 const TABLE: [hash: string, view: Component<any>][] = [
   ['#/', ViewHome], ['#/?full=1', ViewHome],
   ['#/changes?offering=pg', SvcChanges], ['#/services/payments/changes', SvcChanges], ['#/services/payments/data/db', ViewDataBox], ['#/build/service', ServiceBuilder], ['#/externals/stripe/changes', ViewExtChanges],
-  ['#/build', ViewBuild], ['#/build/path', BuildPath], ['#/build/offer', BuildOffer], ['#/build/golden-paths', BuildGolden], ['#/build/advanced', BuildAdvanced], ['#/build/new?goal=offer&step=2', CfView], ['#/build/new?goal=agent', CfView],
+  ['#/build', ViewBuild], ['#/build/path', BuildPath], ['#/build/catalog', BuildCatalog], ['#/build/advanced', BuildAdvanced], ['#/build/new?goal=offer&step=2', CfView], ['#/build/new?goal=agent', CfView],
   ['#/build/registry', ViewRegistry], ['#/settings', ViewSettings],
   ['#/vulnerabilities/CVE-1', ViewVuln], ['#/repositories/github.com/o/r', ViewRepo],
   ['#/offerings', ViewOfferings], ['#/offerings/postgresql', ViewOffering], ['#/offerings/requests/gifts.postgresql', ViewRequestResult],

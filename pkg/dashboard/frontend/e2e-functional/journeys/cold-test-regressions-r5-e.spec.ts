@@ -284,16 +284,17 @@ test.describe('cold test round 5, lane F', () => {
     await expect(page, 'its page, not the builder again').toHaveURL(new RegExp(`#/services/${name}$`));
   });
 
-  test('r4 C15: Create a service and Build > Build a service open the same chooser, From scratch included', async ({ page }) => {
-    await open(page, '#/build');
+  test('r4 C15: Create a service and Build > A service open the same chooser, From scratch included', async ({ page }) => {
+    await open(page, '#/?show=all');
     await view(page).locator('[data-createm]').click();
-    await page.getByRole('menuitem', { name: /Create a service/ }).click();
+    await expect(page.getByRole('menuitem'), 'the Create menu is the three doors and settings (cold test 8 minor 16)').toHaveCount(4);
+    await page.getByRole('menuitem', { name: /^A service/ }).click();
     await expect(page).toHaveURL(/#\/build\/service$/);
     await expect(view(page).locator('h2').filter({ hasText: 'Which service?' })).toBeVisible();
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('[data-cb-start="golden-path"]').first()).toBeVisible();
     await open(page, '#/build');
-    await view(page).locator('[data-bk-job="service"]').click();
+    await view(page).locator('[data-bk-door="service"]').click();
     await expect(page).toHaveURL(/#\/build\/service$/);
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
   });

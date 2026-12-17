@@ -355,7 +355,7 @@ describe('the arrives-with routes (M10)', () => {
   it('keeps the create step between 1 and 4 and knows the goals', () => {
     expect(stepOf(new URLSearchParams('step=9'))).toBe(4);
     expect(stepOf(new URLSearchParams('step=x'))).toBe(1);
-    expect(goalOf(new URLSearchParams('goal=offer'))?.[1]).toBe('Offer something to teams');
+    expect(goalOf(new URLSearchParams('goal=offer'))?.[1]).toBe('Offer to teams');
     expect(goalOf(new URLSearchParams('goal=nope'))).toBeUndefined();
   });
 
@@ -440,12 +440,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(g.at(-1)![2].map((x) => x.id)).toEqual(['brand-new']);
   });
 
-  it('lists the starter catalog Pacto ships in Offer something and the create flow, as a catalog start', async () => {
+  it('lists the starter catalog Pacto ships in The catalog and the create flow, as a catalog start', async () => {
     expect(STARTER.filter((x) => x.kind === 'offering').map((x) => x.name)).toEqual(expect.arrayContaining(['postgresql', 'certificate', 'cache', 'observability']));
     expect(STARTER.some((x) => x.kind === 'template')).toBe(true);
     expect(cfStarters('offer').find((x) => x.id === 'cache')).toMatchObject({ src: 'starter', start: { catalog: '' } });
     const decl = { ...CAT.offerings[0], n: 'postgresql', key: 'offering:postgresql', prov: 'declared' };
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/offer'), cat: { ...CAT, offerings: [...CAT.offerings, decl] }, ifaces: [] } });
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: { ...CAT, offerings: [...CAT.offerings, decl] }, ifaces: [] } });
     flushSync();
     const rows = [...document.body.querySelectorAll('[data-bk-starter]')].map((b) => b.getAttribute('data-bk-starter'));
     expect(rows).toContain('certificate');
@@ -481,6 +481,37 @@ describe('the arrives-with routes (M10)', () => {
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).avail).toEqual({ prod: ['postgresql'] });
     unmount(b);
     sessionStorage.clear();
+  });
+
+  // cold test dead ends (maintainer, 2026-12-17): Offer to teams > Your own > No, build it here lists what the clusters can
+  // create (the kinds a producer defines), or says how to get some; golden path > Your own says what a template is and how on
+  it('leads Your own forward: what the clusters can create, and what a template is with a way on', () => {
+    sessionStorage.clear();
+    const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Offer to teams']);
+    expect(document.body.querySelector('[data-bk-level]')?.getAttribute('data-bk-level')).toBe('2');
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click(); flushSync();
+    expect([...document.body.querySelectorAll('[data-cfbuild] [data-cfpick]')].map((x) => x.getAttribute('data-cfpick'))).toEqual(['found|xbucket']);
+    unmount(cf); sessionStorage.clear();
+    // nothing the clusters can create: install a producer, never a dead end
+    const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: { ...CAT, offerings: CAT.offerings.map((o) => ({ ...o, xrd: false })) }, releases: [], teams: [] } });
+    flushSync();
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('[data-cfbuild] [data-cfpick]')).toBeNull();
+    expect(document.body.querySelector('[data-cfbuildgo="producer"]')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    unmount(none); sessionStorage.clear();
+    const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Save as a golden path']);
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('[data-cfgpown]')?.textContent).toContain('a template: a starter repository');
+    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toBe('https://pacto.run/latest/golden-paths/');
+    (document.body.querySelector('[data-cfgpgo="starter"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('[data-cftab="starter"]')?.getAttribute('aria-selected')).toBe('true');
+    unmount(gp); sessionStorage.clear();
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
@@ -695,22 +726,24 @@ describe('the arrives-with routes (M10)', () => {
     expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
   });
 
-  it('gives the interface, adapter and catalog their one Import in Offer something, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
+  it('gives the interface, adapter, producer and catalog their one Add to the catalog from a reference in The catalog, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
     sessionStorage.clear();
     expect(goalOf(new URLSearchParams({ goal: 'adapter' }))).toBeUndefined();
-    expect(cfGoalHref('adapter')).toBe('#/build/offer?import=adapter');
+    expect(cfGoalHref('adapter')).toBe('#/build/catalog?import=adapter');
     // r4 C15: Create a service opens the builder's one chooser, golden paths and From scratch together
     expect(cfGoalHref('service')).toBe('#/build/service');
-    const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/offer'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
+    const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
     expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
+    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
     expect(document.body.querySelector('[data-bk-unused="queue"]')).not.toBeNull();
     unmount(o1); document.body.innerHTML = '';
     const o = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     (document.body.querySelector('[data-cftab="starter"]') as HTMLButtonElement).click(); flushSync();
-    expect(document.body.querySelector('[data-cfremote]')?.getAttribute('href')).toBe('#/build/offer?import=catalog');
+    expect(document.body.querySelector('[data-cfremote]')?.getAttribute('href')).toBe('#/build/catalog?import=catalog');
     unmount(o);
   });
 

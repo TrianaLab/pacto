@@ -8,6 +8,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
+  import { BUILD_GOALS, doorOf } from '../../kit/vocab.ts';
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
@@ -26,6 +27,8 @@
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, registry = '', where = {} }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
+  // the door this flow sits behind (Build has three doors): its crumb, so the way back is the door it was opened from
+  const door = $derived(doorOf(BUILD_GOALS[k]?.[0] ?? 'catalog'));
 
   // the draft lives in the session, one goal at a time, so a reload or a step back keeps every choice
   // svelte-ignore state_referenced_locally
@@ -37,6 +40,8 @@
   const tried = $derived(d.tried ?? {});
 
   const found = $derived(cfFound(k, cat, where, releases ?? []));
+  // No, build it here: what your clusters can create, the resource kinds a producer such as Crossplane defines (its XRDs)
+  const creatable = $derived(found.filter((it) => it.key && cat?.offerings.some((o) => o.key === it.key && o.xrd)));
   const starters = $derived(cfStarters(k));
   // From an interface: the interfaces Pacto reads, and for the one picked its pinned reference and adapters
   let ifaces = $state<Iface[] | null>(null);
@@ -145,9 +150,10 @@
 </script>
 
 {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
+{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" aria-haspopup={it.key ? 'dialog' : undefined} onclick={() => (it.key ? decl[it.key]?.open() : pick(it))}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if it.key}<Declare bind:this={decl[it.key]} bare serviceKey={it.key} name={it.title} kind={k === 'offer' ? 'offering' : 'golden path'} auto={named(it)} />{/if}</li>{/snippet}
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}
 
-<Crumb parts={[['Build', '#/build'], [label]]} /><PageHeader title={label} code={code ?? other?.code ?? null} />
+<Crumb parts={[['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'offer' ? 2 : k === 'golden-path' ? 1 : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? 'Published' : `Step ${at} of 4, ${CF_STEPS[at - 1]}`}</p>
 <div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 {#if published}
@@ -173,24 +179,27 @@
             {#if !x}<p class="more" id="cf-own-r">Pacto reads it as you type; the plan checks the chart and where it comes from.</p>
             {:else if 'code' in x}<p class="ferr" id="cf-own-r">{x.message} <span class="mono cf-code">{x.code}</span></p>
             {:else}<div id="cf-own-r" class="cf-own-ok"><p><span class="g g-ok" aria-hidden="true">✓</span> Read {x.says}. The plan checks that it exists and comes from a trusted source.</p><button type="button" class="btn primary" data-cfuseown="1" onclick={() => pick(x)}>Continue with this chart</button></div>{/if}
-          {:else if mode === 'build'}<p class="callout info" id="cf-own-r">Pacto reads no list of the resources your clusters can create yet, so it cannot offer them here. Pick one from Found in your clusters, or ask an agent to draft it.</p>{/if}
+          {:else if mode === 'build'}<div id="cf-own-r" data-cfbuild="1">{#if creatable.length}<p class="more">What your clusters can create. Pick one: each request creates one of it, and you choose what teams can set next.</p><ul class="cf-cards">{#each creatable as it (it.id)}{@render fcard(it)}{/each}</ul>
+            {:else}<p class="callout info">{cat ? 'Pacto reads nothing your clusters can create yet.' : 'What your clusters can create is unknown: Pacto could not read it.'} A producer, such as Crossplane, defines the kinds of resources a cluster can create; install one and its kinds show here.</p><div class="actions"><a class="btn" href="#/sources?focus=src:crossplane&install=1" data-cfbuildgo="producer">Install a producer</a>{#if ifacePicks.length}<button type="button" class="btn" data-cfbuildgo="iface" onclick={() => (d.tab = 'iface')}>Build it from an interface</button>{/if}</div>{/if}</div>{/if}
           <p class="more cf-ask">Not sure? Ask an agent <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
+        <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
         <label class="fld"><span>Where the template lives</span><input data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><button type="button" class="btn" data-cfuseown="1" disabled={!d.ownRef.trim()} onclick={() => pick(cfOwnPick(d.ownRef.trim()))}>Continue with this template</button></div>
+        <p class="more" data-cfgpnone="1">No template yet? <button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or <a href="#/sources/connect?step=1" data-cfgpgo="portal">connect your portal</a> so Pacto finds its templates. <a href="https://pacto.run/latest/golden-paths/" target="_blank" rel="noopener">How golden paths work</a></p>
       {:else if d.tab === 'iface' && k === 'offer'}
         <p class="more">Build it from an interface: teams ask for the same thing on every platform, and you pick the adapter each environment uses.</p>
         <ul class="cf-cards">{#each ifacePicks as it (it.id)}{@render scard(it)}{:else}<li class="more">{ifaces ? 'Pacto holds no interface with an adapter yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
-        <p class="more"><a href="#/build/offer?import=interface" data-cfremote="1">Import an interface</a> another installation publishes.</p>
+        <p class="more"><a href="#/build/catalog?import=interface" data-cfremote="1">Import an interface</a> another installation publishes.</p>
       {:else if d.tab === 'starter'}
         {#if k === 'offer' && starters.length}{#each starterGroups(starters) as [gk, gl, items] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more">{items.length}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
-        <p class="more">Starters come from the catalog Pacto ships. <a href="#/build/offer?import=catalog" data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
+        <p class="more">Starters come from the catalog Pacto ships. <a href="#/build/catalog?import=catalog" data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto found no offering running that is not in the catalog yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
-        <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" aria-haspopup={it.key ? 'dialog' : undefined} onclick={() => (it.key ? decl[it.key]?.open() : pick(it))}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{#if it.key}<Declare bind:this={decl[it.key]} bare serviceKey={it.key} name={it.title} kind={k === 'offer' ? 'offering' : 'golden path'} auto={named(it)} />{/if}</li>{/each}</ul>
+        <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}{@render fcard(it)}{/each}</ul>
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release{#if releases?.total}{' '}<span class="more">of {fmt(releases.total)}</span>{/if}</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first {fmt(releases.length)} of {fmt(releases.total)} running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={() => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) pick(cfRunPick(r)); }}>Continue with this release</button></details>{/if}
         <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>Nothing matches. Try "Not listed?"</p>
       {/if}
@@ -204,7 +213,7 @@
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
     {#if k === 'offer' && d.pick?.src === 'iface'}<section class="cf-avail cf-built" aria-labelledby="cf-ad-h"><h3 class="h4" id="cf-ad-h">How it is built</h3>
       {#if ifStart === undefined}<p class="more" role="status">Pacto is reading the adapters of {d.pick.id}…</p>
-      {:else if !ifStart}<p class="more">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/offer?import=interface">Import it</a> by digest first.</p>
+      {:else if !ifStart}<p class="more">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
       {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} aria-describedby="cf-e-adapter" aria-invalid={fe('adapter') ? 'true' : undefined}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}{/if}</section>{/if}
     {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} /></section>{/if}

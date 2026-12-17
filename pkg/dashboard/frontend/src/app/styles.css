@@ -232,7 +232,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); } /* the top bar,
 
 /* Page furniture */
 .crumb { font-size: var(--text-sm); color: var(--c-text-3); display: flex; gap: 6px; flex-wrap: wrap; }
-.crumb a { color: var(--c-text-2); text-decoration: none; } .crumb a:hover { color: var(--c-accent); }
+.crumb a { color: var(--c-text-2); text-decoration: none; } .crumb a:hover { color: var(--c-accent); } .crumb .bk-level { flex: 1; text-align: end; }
 .lede { margin: 0; color: var(--c-text-2); max-inline-size: 78ch; }
 .lede strong { color: var(--c-text); }
 .ph .n { font-size: var(--text-sm); color: var(--c-text-3); }

@@ -667,7 +667,9 @@ routes:
         heading: h1
         aboveFold: true
     actions:
-      - Create…
+      - A service…
+      - The platform…
+      - The catalog…
   - id: build-path
     dashboard: '#/build/path'
     landmarks:
@@ -734,29 +736,30 @@ routes:
         aboveFold: true
     actions:
       - Restore…
-  - id: build-offer
-    dashboard: '#/build/offer'
+  - id: build-catalog
+    dashboard: '#/build/catalog'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      - id: offerings
+        heading: h2:Offerings…
+        aboveFold: true
+      - id: golden
+        heading: h2:Golden paths…
       - id: bring-in
         heading: h2:Bring in what you already run
+      - id: add-ref
+        heading: h2:Add to the catalog from a reference
       - id: unused
         heading: h2:Not used by any offering yet
     actions:
+      - Offer to teams
+      - Save as a golden path
       - Import a catalog
       - Import an interface
       - Import an adapter
-  - id: build-golden
-    dashboard: '#/build/golden-paths'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: not-offered
-        heading: h2:Not offered yet
-        aboveFold: true
+      - Install a producer
   - id: build-advanced
     dashboard: '#/build/advanced'
     landmarks:

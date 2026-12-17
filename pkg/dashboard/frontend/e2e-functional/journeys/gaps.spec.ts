@@ -545,11 +545,14 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: the Create menu names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+  test('[UC-CONNECT-SOURCE] edge: The platform names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
     await open(page, '#/build');
-    await view(page).locator('[data-createm]').click({ timeout: 3000 });
-    await expect(page.getByRole('menuitem', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
-    await expect(page.locator('.create-l')).not.toContainText('four short steps');
+    await view(page).locator('[data-bk-door="platform"]').click({ timeout: 3000 });
+    await expect(page).toHaveURL(/#\/build\/path$/);
+    const go = view(page).locator('[data-bk-plane-go="source"]');
+    await expect(go).toHaveText('Connect a data source', { timeout: 5000 });
+    await expect(go).toHaveAttribute('href', '#/sources/connect?step=1');
+    await expect(view(page).locator('[data-bk-plane]')).not.toContainText('four short steps');
   });
 });
 test.describe('UC-WELCOME', () => {
