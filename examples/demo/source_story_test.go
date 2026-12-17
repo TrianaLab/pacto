@@ -600,7 +600,9 @@ func TestStoryWorldRecordsRestoresAndBackups(t *testing.T) {
 		func() error { return w.delivery.proposed(restore("subscriptions-restore-2"), story.Alice.User) },
 		func() error { return w.decided(restore("subscriptions-restore-2"), story.Lena.User, delivery.Reject) },
 		func() error { return w.delivery.proposed(backup, story.Alice.User) },
-		func() error { return w.delivery.proposed(&delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeRestart}}, story.Alice.User) },
+		func() error {
+			return w.delivery.proposed(&delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeRestart}}, story.Alice.User)
+		},
 	} {
 		if err := step(); err != nil {
 			t.Fatal(err)
