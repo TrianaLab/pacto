@@ -1,6 +1,6 @@
 // The isometric scenes draw the recorded drawing for the same input (iso.fixtures.json), the nested delivery ladder keeps its order, and the scenes on
 // real data never invent a model and never call an unknown fine.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
@@ -345,6 +345,17 @@ describe('IsoStage', () => {
     host.querySelector('.iso-stage')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(up).toBe(2);
     expect(host.querySelector('[data-iso-lv="3"]')!.getAttribute('aria-current')).toBe('step');
+  });
+  it('never leaves the scene on a wheel, and an embedded one leaves the wheel to the page until clicked into (cold test 8 B1)', () => {
+    let up = 0; const host = stage(sc, { crumb: 'checkout', level: 3, onUp: () => up++, ctrlZoom: true });
+    const st = host.querySelector<HTMLElement>('.iso-stage')!;
+    const wheel = () => { const w = new WheelEvent('wheel', { deltaY: 600, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync(); return w; };
+    expect(wheel().defaultPrevented, 'the page scrolls').toBe(false);
+    st.focus();
+    vi.useFakeTimers();
+    for (let i = 0; i < 40; i++) { expect(wheel().defaultPrevented, 'clicked into, it zooms').toBe(true); vi.advanceTimersByTime(50); }
+    vi.useRealTimers();
+    expect(up, 'zooming out stops at the top level').toBe(0);
   });
 });
 
