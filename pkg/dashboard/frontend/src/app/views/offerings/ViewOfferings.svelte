@@ -44,7 +44,10 @@
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
   const fams = $derived(fcat || ffam ? facetsOf((catalog.ifaces ?? []).filter((i) => !fcat || i.cat === fcat)).fams : []);
-  const catOf = (o: Off) => (o.cat ? `${o.cat}${o.fam ? ` · ${famLabel(o.fam)}` : ''}` : '');
+  // a card names its category only: the family is a filter word (key value, relational), which a card leaves out (flow audit C15)
+  const catOf = (o: Off) => o.cat || '';
+  // nobody using an offering yet reads as that, never as a bare 0 (flow audit C15)
+  const usedBy = (o: Off) => (o.consumers || o.hidden ? usedByText(o, mine) : 'Nobody uses it yet');
   // shown once its bindings or its detail are read, so an unread card never says unknown
   const where = (o: Off) => (o.bound || o.envs ? worksInText(o) : '');
   const pk = $derived(pageParam('pk', Infinity, route.query));
@@ -55,7 +58,7 @@
 </script>
 
 {#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}" use:seen={o}><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div><!-- the label line is always there, so titles in one row line up --><span class="ocard-cat" data-cat={catOf(o) || undefined}>{catOf(o) || 'no interface'}</span><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary} data-owner-text>{o.summary}</p>{/if}
-    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedByText(o, mine)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}
+    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedBy(o)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}
     <details class="md ocard-ch"><summary>What you can choose</summary><Shape {o} /></details>
     <div class="actions"><a class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</a></div></article>{/snippet}
 
@@ -76,7 +79,7 @@
   {:else if can.length === 0}<div class="empty"><b>Nothing to request yet</b><span>Your platform team offers databases, caches and queues in Build.</span></div>
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   <Pager k="pk" n={req.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />
-  {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and {fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared: <span class="mono">pacto fleet entities --kind offering</span></p>{/if}</details>{/if}
+  {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and <a href="#/build/offer">{fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared</a></p>{/if}</details>{/if}
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
 <p class="more off-foot">An offering is a database, cache or queue the platform team runs that you can add to a service. Platform team? <a href="#/build/offer">Manage offerings in Build</a></p>

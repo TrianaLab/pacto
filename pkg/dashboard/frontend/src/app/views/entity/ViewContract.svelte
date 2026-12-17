@@ -19,7 +19,6 @@
   import Fsegs from './Fsegs.svelte';
   import Filt from './Filt.svelte';
   import PagedList from '../../kit/PagedList.svelte';
-  import Ring from './Ring.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import Drawer from '../../kit/Drawer.svelte';
@@ -96,19 +95,19 @@
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code}>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} owner={m.team || undefined}>
   {#snippet heading()}{' '}<span class="ver2">{m.version}</span>{/snippet}
   {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
   {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
-  {#snippet actions()}{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} />{/if}{/snippet}
+  {#snippet more()}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
-{#if m.pactoVersion}<div class="hchips"><span class="more">pactoVersion {m.pactoVersion}</span></div>{/if}{#if m.digest || m.prov.sig?.signer}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : 'digest'}><dl class="kvg">{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
+{#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 {#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{m.cmpErr.why}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
-  {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(m.completeness.length, 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
+  {#snippet aside()}<ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(m.completeness.length, 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
 </Fig>
 {#if m.svc && rev}<Fig cls="fig-fleet" question="What is around {m.name} {m.version}?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
 {#if m.hread}<HistorySection name={m.name} read={m.hread} curVer={m.version} focus={m.current ? [] : [m.version]} />{/if}

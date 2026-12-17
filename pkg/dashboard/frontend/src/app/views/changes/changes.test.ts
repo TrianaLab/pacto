@@ -217,7 +217,10 @@ describe('the changes data', () => {
     let body = draw(ViewChanges, { ...props, imp: impact({ refusals, refusalsTotal: 2 }) });
     const box = body.querySelector('.chg-ref')!;
     expect(box.querySelector('b')!.textContent).toBe('Refused.');
-    expect([...box.querySelectorAll('.t1')].map((x) => x.textContent)).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    // each refusal reads as its cause and one next step (flow audit B6): the code stays on data-code, never as text
+    expect([...box.querySelectorAll('[data-refusal]')].map((x) => x.getAttribute('data-code'))).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    expect(box.textContent).not.toContain('DependencyRangeBroken');
+    expect(box.textContent).toContain('Checkout accepts ^1.0.');
     expect(box.querySelector('code')!.textContent).toBe('pacto impact a b');
     expect(box.textContent).not.toContain('Nothing applied');
     unmount(app!); app = undefined; document.body.innerHTML = '';

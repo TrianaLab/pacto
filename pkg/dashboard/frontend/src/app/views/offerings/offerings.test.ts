@@ -80,7 +80,8 @@ describe('the catalog pages', () => {
     const cards = [...document.querySelectorAll('.offcards > article')];
     expect(cards.map((c) => c.querySelector('[data-model]')?.getAttribute('data-model')), 'every card leads with its model, the neutral block where its kind has none').toEqual(['offering-database', 'offering-cache', 'offering']);
     expect(cards.every((c) => c.firstElementChild?.classList.contains('ocard-fig'))).toBe(true);
-    expect(cards[0].querySelector('[data-cat]')?.textContent).toBe('database · relational');
+    // a card names its category only (flow audit C15: no unexplained family chip such as "key value")
+    expect(cards[0].querySelector('[data-cat]')?.textContent).toBe('database');
     expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Works in test · prod', 'Where it works is unknown', null]);
     // what you can choose is folded on the card
     expect(cards[0].querySelector('details.ocard-ch > summary')?.textContent).toBe('What you can choose');
@@ -94,7 +95,7 @@ describe('the catalog pages', () => {
     // a family reads as words, never the schema's camelCase
     show('#/offerings?cat=cache', { catalog: { ...cat, offerings: [off({ n: 'redis', key: 'redis', cat: 'cache', fam: 'keyValue' })], ifaces } });
     expect([...document.querySelectorAll('.off-filt .off-fam a')].map((a) => a.textContent?.trim())).toEqual(['key value']);
-    expect(document.querySelector('[data-cat]')?.textContent).toBe('cache · key value');
+    expect(document.querySelector('[data-cat]')?.textContent).toBe('cache');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings?cat=queue', { catalog: { ...cat, offerings: [], ifaces } });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements queue');
@@ -115,7 +116,9 @@ describe('the catalog pages', () => {
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
     expect(document.querySelector('.pager')).toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (299)');
-    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared: pacto fleet entities --kind offering');
+    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
+    // the rest opens a list, never a command (flow audit B8)
+    expect(document.querySelector('[data-not-available-more] a')?.getAttribute('href')).toBe('#/build/offer');
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {
@@ -320,6 +323,21 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).not.toContain('3 services request it');
   });
 
+  it('flow audit B1, C15: Used by reads the server\'s distinct services; nobody using it reads so; an offering you cannot request asks for access', () => {
+    // TODO PR #680: offering.consumers.services is the one count once the server sends it
+    const d64 = { ...detail, offering: { ...detail.offering, consumers: { ...detail.offering.consumers, services: 64 } } };
+    show('#/offerings/postgresql', { page: { ...page({}, d64), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 1, hidden: 0 } } });
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64.');
+    expect(document.body.textContent).toContain('64 services request it');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
+    expect(document.querySelector('[data-request]'), 'no Request that dead-ends').toBeNull();
+    expect(document.querySelector('[data-ask-access]')?.getAttribute('href')).toBe('#/teams/infra-data');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ consumers: 0, hidden: 0 })] } });
+    expect(document.querySelector('.offcards [data-used-by]')?.textContent).toContain('Nobody uses it yet');
+  });
+
   it('draws an offering page in three tabs: Overview for a consumer, How it is built and History (M16 phase 10)', async () => {
     show('#/offerings/postgresql', { page: { ...page(), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } }, mine: new Set(['billing']) });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
@@ -327,7 +345,8 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
     expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 (1 yours).');
     // the Offerings page only reads: no owner editor and no removal, and Edit in Build for whoever may change it (13b-2)
-    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Copy reference', 'Show in Audit log']);
+    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Copy reference']);
+    // the History tab holds its Audit log section, so More does not repeat it (flow audit M10)
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
     expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
@@ -361,7 +380,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-see-teams]')?.getAttribute('href')).toBe('#/offerings/postgresql');
     expect(document.querySelector('[data-request]'), 'Request is the Offerings page\'s').toBeNull();
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull());
-    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
+    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Change owner', 'Copy reference', 'Retire offering', 'Delete offering']);
   });
 
   it('opens Delete with what uses the offering, plans it through the kernel and publishes the plan reviewed; a refusal shows its code', async () => {
