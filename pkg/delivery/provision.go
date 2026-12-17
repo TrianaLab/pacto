@@ -233,6 +233,10 @@ type ProvisionInput struct {
 	// ("" when they were): a wrapped workload's switch to managed is then
 	// unknown, never silently left out.
 	ReportsUnread string
+	// Reports are the provisioning reports read beside Snapshot, those it
+	// drops included: a use fills from the report of a service whose
+	// revision the snapshot does not hold.
+	Reports []fleet.RawProvisioning
 	// Place is where the Stage's claims can render.
 	Place RenderPlace
 	// Stage is the Stage the plan provisions for, named in the next step of
@@ -442,8 +446,8 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	}
 	// ponytail: the running side reads today's report too, so an unchanged
 	// revision plans nothing; a moved endpoint renders with the next change.
-	fillRequests(from, in.Environment, in.Snapshot)
-	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot)...)
+	fillRequests(from, in.Environment, in.Snapshot, in.Reports)
+	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot, in.Reports)...)
 	ingestPlan(in, from, to)
 	fromParts, toParts := partsOf(from), partsOf(to)
 	p.Notes = append(p.Notes, nowPartNotes(in, from, fromParts, toParts)...)

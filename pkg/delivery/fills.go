@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -13,7 +14,7 @@ import (
 // fillRequests fills the uses of each request of reqs in env (fillUses) on
 // a copy of its values, and is why a fill is unknown, in configuration
 // order.
-func fillRequests(reqs map[string]*request, env string, snap *fleet.FleetSnapshot) (unknown []string) {
+func fillRequests(reqs map[string]*request, env string, snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) (unknown []string) {
 	for _, name := range slices.Sorted(maps.Keys(reqs)) {
 		r := reqs[name]
 		if r == nil {
@@ -25,7 +26,7 @@ func fillRequests(reqs map[string]*request, env string, snap *fleet.FleetSnapsho
 		}
 		r.values = maps.Clone(r.values)
 		var why []string
-		r.filled, why = fillUses(name, r.values, slots, env, snap)
+		r.filled, why = fillUses(name, r.values, slots, env, snap, raws...)
 		unknown = append(unknown, why...)
 	}
 	return unknown
@@ -54,8 +55,11 @@ func withFilled(values map[string]any, filled map[string]string) map[string]any 
 // unset and say why in unknown, as "<configuration>.<sibling>: <reason>":
 // Pacto never guesses a value. A use with no value fills nothing, so a
 // sibling written by hand stays. filled is each value written, by value
-// path.
-func fillUses(configuration string, values map[string]any, slots []schemax.Slot, env string, snap *fleet.FleetSnapshot) (filled map[string]string, unknown []string) {
+// path. raws are reports the snapshot dropped for naming a revision it does
+// not hold, which the used service's always is: the verified, Observed ones
+// are read too.
+func fillUses(configuration string, values map[string]any, slots []schemax.Slot, env string, snap *fleet.FleetSnapshot,
+	raws ...fleet.RawProvisioning) (filled map[string]string, unknown []string) {
 	for _, s := range slots {
 		v, _ := s.Value(values).(string)
 		if s.Kind != schemax.SlotUse || v == "" {
@@ -69,7 +73,7 @@ func fillUses(configuration string, values map[string]any, slots []schemax.Slot,
 			if err != nil {
 				why = err.Error()
 			} else {
-				got, why = filledValue(use, s.Fills[sibling], env, snap)
+				got, why = filledValue(use, s.Fills[sibling], env, snap, raws)
 			}
 			if why != "" {
 				unknown = append(unknown, configuration+"."+at+": "+why)
@@ -87,7 +91,7 @@ func fillUses(configuration string, values map[string]any, slots []schemax.Slot,
 
 // filledValue is the value at the status path the newest signed report of
 // the configuration use names holds, or why there is none to read.
-func filledValue(use block.UseValue, path, env string, snap *fleet.FleetSnapshot) (value, why string) {
+func filledValue(use block.UseValue, path, env string, snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) (value, why string) {
 	if use.Environment != "" {
 		env = use.Environment
 	}
@@ -99,7 +103,7 @@ func filledValue(use block.UseValue, path, env string, snap *fleet.FleetSnapshot
 		return "", "no operational graph was read, so the signed report of " + what + " in " + env + " is unknown"
 	}
 	newest := map[string]fleet.ProvisioningRecord{}
-	for _, r := range observedReports(snap, "") {
+	for _, r := range fillReports(snap, raws) {
 		if _, holds := r.Status[path]; !holds || r.Service != use.Service || r.Environment != env ||
 			use.Configuration != "" && r.Name != use.Configuration {
 			continue
@@ -119,6 +123,21 @@ func filledValue(use block.UseValue, path, env string, snap *fleet.FleetSnapshot
 	default:
 		return newest[names[0]].Status[path], ""
 	}
+}
+
+// fillReports are snap's verified, Observed reports and those of raws.
+// ponytail: a raw report's status is read as its signed envelope carries it,
+// unvalidated; run it through the fleet's checks if fills ever read more
+// than a string.
+func fillReports(snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) []fleet.ProvisioningRecord {
+	reps := observedReports(snap, "")
+	for _, raw := range raws {
+		if raw.Verified && raw.Outcome == string(evidence.Observed) {
+			reps = append(reps, fleet.ProvisioningRecord{Service: raw.Service, Domain: raw.Domain, Kind: raw.Kind, Name: raw.Name,
+				Environment: raw.Environment, Outcome: raw.Outcome, ObservedAt: raw.ObservedAt, Verified: true, Status: raw.Status})
+		}
+	}
+	return reps
 }
 
 // siblingPath is the value path of the property sibling beside the slot at

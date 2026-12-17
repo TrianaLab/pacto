@@ -159,3 +159,21 @@ func TestDNSRecordFillsTargetFromGatewayAddress(t *testing.T) {
 		t.Fatalf("values %v, filled %v, unknown %v", values, filled, unknown)
 	}
 }
+
+// TestFillReadsAReportTheSnapshotDropped: the snapshot keeps only reports
+// of the revisions it holds, never the used service's; its verified,
+// Observed raw report fills the sibling, and an unsigned one does not.
+func TestFillReadsAReportTheSnapshotDropped(t *testing.T) {
+	raw := fleet.RawProvisioning{Service: "obs-platform", Kind: "configuration", Name: "lgtm", Environment: "prod", Verified: true,
+		Outcome: string(evidence.Observed), ObservedAt: now.Add(-time.Minute), Status: map[string]string{"endpoints.otlp": otlpURL}}
+	unsigned := raw
+	unsigned.Verified, unsigned.Status = false, map[string]string{"endpoints.otlp": "https://forged.example.io:443"}
+	values := map[string]any{"backend": "obs-platform"}
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), raw, unsigned); values["endpoint"] != otlpURL || unknown != nil {
+		t.Fatalf("values %v, unknown %v", values, unknown)
+	}
+	values = map[string]any{"backend": "obs-platform"}
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), unsigned); len(unknown) != 1 {
+		t.Fatalf("an unsigned raw report filled %v", values)
+	}
+}
