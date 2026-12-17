@@ -43,7 +43,7 @@ type IngestPlace struct {
 // ingestPlan writes the ingest trust and the workload identities of both
 // sides of a provision plan (ingestRequests).
 func ingestPlan(in ProvisionInput, from, to map[string]*request) {
-	known := KnownClusters(in.Place, in.Snapshot)
+	known := KnownClusters(in.Place, in.Snapshot, in.Reports)
 	for _, reqs := range []map[string]*request{from, to} {
 		ingestRequests(reqs, in.Service.Domain, in.Service.Name, in.Environment, in.Place.Ingest.Rules, known)
 	}
@@ -110,8 +110,11 @@ func AdmittedTrust(rules []PlacementRule, allow []string, serves, claimEnv strin
 
 // KnownClusters are the clusters an ingest may trust with no rule naming
 // one: this cluster and its hub (place), and every cluster a verified,
-// Ready environment report of snap names, sorted.
-func KnownClusters(place RenderPlace, snap *fleet.FleetSnapshot) []string {
+// Ready environment report of snap or of reports names, sorted. reports
+// are the provisioning reports the plan reads beside snap, the ones the
+// operator lists each environment's issuer from, so a cluster whose issuer
+// is listed is known even before snap carries its report.
+func KnownClusters(place RenderPlace, snap *fleet.FleetSnapshot, reports []fleet.RawProvisioning) []string {
 	set := map[string]bool{}
 	for _, c := range []string{place.Cluster, place.Hub} {
 		if c != "" {
@@ -123,6 +126,11 @@ func KnownClusters(place RenderPlace, snap *fleet.FleetSnapshot) []string {
 			if r.Verified && r.Phase == string(evidence.PhaseReady) && r.Cluster != nil {
 				set[r.Cluster.UID] = true
 			}
+		}
+	}
+	for _, r := range reports {
+		if r.Verified && r.Phase == string(evidence.PhaseReady) && r.Cluster != nil {
+			set[r.Cluster.UID] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(set))

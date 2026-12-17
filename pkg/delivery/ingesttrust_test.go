@@ -175,7 +175,7 @@ func envReport(env, uid string) fleet.ProvisioningRecord {
 // cluster trusts it beside the host, and a rule naming it trusts it alone.
 func TestAdmittedTrustVclusterEnvironmentUsesItsOwnIssuer(t *testing.T) {
 	snap := &fleet.FleetSnapshot{GeneratedAt: now, Provisioning: []fleet.ProvisioningRecord{envReport("dev", vclusterID)}}
-	if got := KnownClusters(RenderPlace{Cluster: hostUID}, snap); !reflect.DeepEqual(got, []string{hostUID, vclusterID}) {
+	if got := KnownClusters(RenderPlace{Cluster: hostUID}, snap, nil); !reflect.DeepEqual(got, []string{hostUID, vclusterID}) {
 		t.Fatalf("known %v", got)
 	}
 	if c := stackPlan(placeCheckout(vclusterID), snap, "payments/checkout"); len(c.Trust) != 1 || c.Trust[0].Cluster != vclusterID {
@@ -190,7 +190,7 @@ func TestAdmittedTrustClusterEnvironmentUsesItsIssuer(t *testing.T) {
 	unverified := envReport("prod", moveUID)
 	unverified.Verified = false
 	snap := &fleet.FleetSnapshot{GeneratedAt: now, Provisioning: []fleet.ProvisioningRecord{envReport("dev", memberUID), unverified}}
-	if got := KnownClusters(RenderPlace{}, snap); !reflect.DeepEqual(got, []string{memberUID}) {
+	if got := KnownClusters(RenderPlace{}, snap, nil); !reflect.DeepEqual(got, []string{memberUID}) {
 		t.Fatalf("known %v", got)
 	}
 	if c := stackPlan(placeCheckout(memberUID), snap, "payments/checkout"); len(c.Trust) != 1 || c.Trust[0].Cluster != memberUID {
@@ -242,5 +242,19 @@ func TestWithTrustLeavesValuesWithoutAllowList(t *testing.T) {
 	}
 	if got := withTrust(nil, []contract.InterfaceServe{{Name: "otlp", Allow: "allow"}}, nil); !reflect.DeepEqual(got, map[string]any{"trust": []any{}}) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// TestKnownClustersReadsTheReportsBesideTheSnapshot: a verified, Ready
+// environment report the plan reads beside a snapshot that lacks it (the
+// report the operator lists the cluster's issuer from) makes its cluster
+// known; an unverified one does not.
+func TestKnownClustersReadsTheReportsBesideTheSnapshot(t *testing.T) {
+	unverified := fleet.RawProvisioning{Name: fleet.EnvironmentUse, Environment: "prod", Phase: string(evidence.PhaseReady),
+		Cluster: &evidence.ProducedCluster{UID: moveUID}}
+	reports := []fleet.RawProvisioning{{Name: fleet.EnvironmentUse, Environment: "dev", Verified: true, Phase: string(evidence.PhaseReady),
+		Cluster: &evidence.ProducedCluster{UID: vclusterID}}, unverified}
+	if got := KnownClusters(RenderPlace{Cluster: hostUID}, &fleet.FleetSnapshot{}, reports); !reflect.DeepEqual(got, []string{hostUID, vclusterID}) {
+		t.Fatalf("known %v", got)
 	}
 }
