@@ -19,6 +19,30 @@ set -uo pipefail
 log="$1"
 shift
 mkdir -p "$(dirname "$log")"
+
+# PACTO_XPKG_CACHE (setup-crossplane package-cache) is the Crossplane package
+# cache of every package the repository pins (scripts/ci/xpkgcache).
+# Crossplane core fetching a package from xpkg.crossplane.io mid-run is what
+# stalled the producers and crossplane scenarios; core never asks the registry
+# for a digest-pinned package its cache already holds. So, every second, the
+# cache goes into the package-cache volume of every Crossplane pod on every
+# kind node, whichever scenario, chart or cluster created it, before core
+# starts reconciling packages. A package outside the cache still fetches as
+# before.
+if [ -d "${PACTO_XPKG_CACHE:-}" ]; then
+  (
+    while :; do
+      for node in $(docker ps -q --filter label=io.x-k8s.kind.cluster 2>/dev/null); do
+        docker exec "$node" test -d /pacto-xpkg 2>/dev/null || docker cp "$PACTO_XPKG_CACHE/." "$node:/pacto-xpkg" >/dev/null 2>&1 || continue
+        docker exec "$node" sh -c 'for d in /var/lib/kubelet/pods/*/volumes/kubernetes.io~empty-dir/package-cache; do [ -d "$d" ] && cp -n /pacto-xpkg/*.gz "$d"/; done' >/dev/null 2>&1 || true
+      done
+      sleep 1
+    done
+  ) &
+  seeder=$!
+  trap 'kill "$seeder" 2>/dev/null || true' EXIT
+fi
+
 "$@" 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 [ "$rc" -eq 0 ] && exit 0
