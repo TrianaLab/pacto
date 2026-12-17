@@ -2188,6 +2188,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-e .hit, .iso-hits .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */ .iso-hits .hit { cursor: pointer; }
 .iso-n.drop use { filter: drop-shadow(0 0 4px var(--c-accent)) drop-shadow(0 0 10px var(--c-accent)); } .iso-n.drop .pl rect { stroke: var(--c-accent); stroke-width: 2; } /* cold test 5 M11: the block a drag would land on */
+.iso-p.drop path, .iso-p.drop polygon { stroke: var(--c-accent); stroke-width: 2; } /* cold test 8: the platform a drag would land on */
 .cb-iso .iso-svg.lod-far :is(.pl, .eng) { display: inline; } /* cold test 5 C15: the builder's names stay drawn at any zoom */
 .cb-iso .zoom.iso-ui.br { inset-block: var(--iso-ctl-top) auto; } /* cold test 4 M3: the zoom stack keeps its place under the controls, whatever the bar below says */
 .cb-iso .iso-svg { inline-size: calc(100% - 48px); } /* cold test 5 M12: the drawing leaves the zoom stack its own column, so it covers no name */

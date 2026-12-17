@@ -453,6 +453,21 @@ describe('the edit mode of the shared scene', () => {
     expect(ro.querySelector('.iso-e[data-key]')?.getAttribute('tabindex')).toBe('0');
   });
 
+  it('cold test 8: lights the platform a drag would land on, and only while nothing else is under it', () => {
+    const withPlat = (): Scene => ({ ...two(), plats: [{ x: -1, y: -1, w: 6, d: 3, label: 'what it uses' }] });
+    const host = stage(withPlat, { edit: { move: () => {}, connect: () => {}, drop: () => {} } });
+    const plat = host.querySelector<SVGGElement>('[data-pi="0"]')!, [a] = [...host.querySelectorAll<SVGGElement>('.iso-n[data-key]')];
+    const realAll = document.elementsFromPoint; document.elementsFromPoint = () => [plat.querySelector('path, polygon')!];
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop'), 'a palette item over the platform').toBe(true);
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop')).toBe(false);
+    const ptr = (t: EventTarget, type: string, x: number, y: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); flushSync();
+    expect(plat.classList.contains('drop'), 'a box moved over the platform').toBe(true);
+    ptr(window, 'pointerup', 10, 60); flushSync(); document.elementsFromPoint = realAll;
+    expect(plat.classList.contains('drop')).toBe(false);
+  });
   it('is the only block renderer: the canvas route draws through IsoStage and no other file draws the models', () => {
     const src = import.meta.glob('../**/*.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
     const canvas = src['../views/arrives/ServiceBuilder.svelte'];
