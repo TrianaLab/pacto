@@ -378,7 +378,7 @@ test.describe('UC-FEED', () => {
 
 test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page (catalog-19)', async ({ page }) => {
-    await open(page, '#/build/golden-paths');
+    await open(page, '#/build/catalog');
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();

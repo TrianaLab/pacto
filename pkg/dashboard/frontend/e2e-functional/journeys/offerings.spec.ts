@@ -32,7 +32,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(choose).toHaveText('What you can choose');
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
     await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you \(\d+\)$/);
-    await open(page, '#/build/offer');
+    await open(page, '#/build/catalog');
     await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
   });
   // Request opens the service builder with the offering added (cold test 1, R3): one flow, one review, what the app receives
@@ -129,9 +129,24 @@ test.describe('UC-OFFER-ACCEPT', () => {
 });
 
 test.describe('UC-OFFER-AUTHOR', () => {
-  test('[UC-OFFER-AUTHOR] happy: start a new offering from Build and reach its choices', async ({ page }) => {
-    await open(page, '#/build/offer');
-    await ctl(page, '+ New offering').click();
+  // the three doors (maintainer, 2026-12-17): Offer to teams > Your own > No, build it here lists what the clusters can
+  // create, never a dead end; an old Offer something address keeps its import and lands on The catalog
+  test('[UC-OFFER-AUTHOR] edge: No, build it here lists what your clusters can create, and an old Offer something import lands on The catalog with its dialog open', async ({ page }) => {
+    await open(page, '#/build/new?goal=offer&step=1');
+    await expect(view(page).locator('.crumb')).toContainText('The catalog');
+    await view(page).locator('[data-cftab="own"]').click();
+    await view(page).locator('[data-cfownmode="build"]').click();
+    await expect(view(page).locator('[data-cfbuild] [data-cfpick]').first(), 'a kind the demo clusters can create').toBeVisible({ timeout: 10_000 });
+    await open(page, '#/build/offer?import=interface');
+    await expect(page).toHaveURL(/#\/build\/catalog\?import=interface/);
+    await expect(page.getByRole('dialog')).toContainText('Import an interface', { timeout: 8000 });
+  });
+  test('[UC-OFFER-AUTHOR] happy: start a new offering from Build > The catalog and reach its choices', async ({ page }) => {
+    await open(page, '#/build');
+    await view(page).locator('[data-bk-door="catalog"]').click();
+    await expect(page).toHaveURL(/#\/build\/catalog$/);
+    await expect(view(page).locator('[data-bk-level="2"]'), 'the catalog names its level').toContainText('Level 2 of 5: offering');
+    await ctl(page, 'Offer to teams').click();
     await expect(page).toHaveURL(/#\/build\/new/);
     await open(page, '#/build/new?goal=offer&step=2');
     await expect(view(page)).toContainText('What do you want to offer?');
@@ -226,13 +241,22 @@ test.describe('UC-GP-CREATE', () => {
 });
 
 test.describe('UC-GP-ACCEPT', () => {
-  test('[UC-GP-ACCEPT] happy: Build > Golden paths lists paths, offers a new one and the ones found in a catalog', async ({ page }) => {
+  test('[UC-GP-ACCEPT] edge: Your own says what a template is, with a starter, a portal and the docs as ways on', async ({ page }) => {
+    await open(page, '#/build/new?goal=golden-path&step=1');
+    await view(page).locator('[data-cftab="own"]').click();
+    await expect(view(page).locator('[data-cfgpown]')).toContainText('a template: a starter repository');
+    await expect(view(page).locator('[data-cfgpgo="portal"]')).toHaveAttribute('href', '#/sources/connect?step=1');
+    await view(page).locator('[data-cfgpgo="starter"]').click();
+    await expect(view(page).locator('[data-cftab="starter"]')).toHaveAttribute('aria-selected', 'true');
+  });
+  test('[UC-GP-ACCEPT] happy: Build > The catalog lists golden paths, saves a new one and the ones found in a catalog; the old Golden paths address lands there', async ({ page }) => {
     await open(page, '#/build/golden-paths');
-    await expect(ctl(page, '+ New golden path')).toBeVisible();
+    await expect(page).toHaveURL(/#\/build\/catalog\?open=golden/);
+    await expect(ctl(page, 'Save as a golden path')).toBeVisible();
     await expect(view(page).locator('[data-bk-gp-found] a.btn').first(), 'a golden path found in a catalog is offered from Build').toBeVisible();
   });
   test('[UC-GP-ACCEPT] happy: offering a found template asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
-    await open(page, '#/build/golden-paths');
+    await open(page, '#/build/catalog');
     await view(page).locator('[data-bk-gp-found] a.btn').first().click();
     const d = page.getByRole('dialog');
     // a golden path has nothing to fill in, so the dialog plans as it opens
@@ -272,7 +296,8 @@ test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
     await open(page, `#/offerings/${OFFER}`, { as: 'pat' });
     await view(page).locator(`[data-edit-build="${OFFER}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/build/offer/${OFFER}$`));
-    await expect(view(page).locator('.crumb')).toContainText('Offer something');
+    await expect(view(page).locator('.crumb')).toContainText('The catalog');
+    await expect(view(page).locator('[data-bk-level="2"]'), 'an offering is level 2').toBeVisible();
     await view(page).locator(`[data-see-teams="${OFFER}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/offerings/${OFFER}$`));
     await open(page, `#/golden-paths/${GP}`, { as: 'pat' });

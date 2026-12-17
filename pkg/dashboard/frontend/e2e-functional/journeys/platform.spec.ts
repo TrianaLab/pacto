@@ -19,7 +19,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     await open(page, '#/');
     await page.locator('.side a[data-route="build"]').click();
     await expect(page).toHaveURL(/#\/build$/);
-    await expect(view(page).locator('[data-bk-job="path"]'), 'the hub, after the first publish too').toBeVisible();
+    await expect(view(page).locator('[data-bk-door="platform"]'), 'the hub, after the first publish too').toBeVisible();
     await open(page, '#/build/path');
     const [leg, map] = [view(page).locator('.bk-leg'), view(page).locator('.mt-map').first()];
     await expect(leg).toBeInViewport();
@@ -61,7 +61,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     const c = counter(page);
     await c.click(page.locator('.side a[href="#/build"]').first());
     // Build opens on Path to production once the platform map is published, else on its home's job cards
-    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-door="platform"]'));
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await expect(view(page).locator('#envc-nh'), 'the name check offers the staging that exists').toContainText('staging already exists');
@@ -99,7 +99,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await open(page, '#/', { as: 'pat' });
     const c = counter(page);
     await c.click(page.locator('.side a[href="#/build"]').first());
-    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-door="platform"]'));
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await c.click(view(page).locator('[data-envc-use="staging"]'));

@@ -29,7 +29,7 @@ if (ENV.REAL) {
     // a found (inferred) offering is listed under Not available to you, muted, for review only: never a card, never a Request
     const na = p.locator('details[data-not-available]'); await na.locator('summary').click().catch(() => {});
     ok((await p.locator('.offcards article.muted').count()) === 0 && (await na.locator('li.muted').count()) >= 1 && (await na.locator('[data-request]').count()) === 0, 'inferred offerings are muted, for review only, never requestable');
-    ok((await p.getAttribute('.off-foot a', 'href')) === '#/build/offer', 'a new offering is made in Build (Manage offerings in Build)');
+    ok((await p.getAttribute('.off-foot a', 'href')) === '#/build/catalog', 'a new offering is made in Build (Manage offerings in Build)');
     ok(S.names.every((n) => cardNames.includes(n)), `the starter offerings arrive with ${S.story}: each of ${S.names.join(', ')} is shown`);
     // Offerings for a service opens these cards, each Request opening the service's builder with the offering to add
     await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards article', { timeout: 45000 });
