@@ -39,14 +39,30 @@ func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBack
 	}
 	// the restores and backups asked for and not done, from their operation records: the data page reads the record
 	// To decide and the Audit log read (cold test 7, blocker 1); an unread list leaves the runs as they are
+	// A restore is proposed on the service's Stage in the box's environment, whose namespace is often not the one the
+	// box runs in (Stage prod/payments-webhooks, box in payments), so the records are read on both.
 	if v.Namespace != "" && s.inScope(v.Namespace) == nil {
 		if api, err := s.deliveryFor(ctx); err == nil {
-			if ops, err := api.Operations(ctx, v.Namespace); err == nil {
-				v.Pending = pendingDataOps(ops, in.Configuration)
+			if stages, ops, _, err := s.lists(ctx, api, true); err == nil {
+				v.Pending = pendingDataOps(opsOfBox(stages, ops, v.Service, v.Environment, v.Namespace), in.Configuration)
 			}
 		}
 	}
 	return v, nil
+}
+
+// opsOfBox keeps the operations on service's Stages in env and those in
+// namespace ns, where the box runs.
+func opsOfBox(stages []delivery.StageObject, ops []delivery.OperationObject, service, env, ns string) []delivery.OperationObject {
+	on := map[string]bool{}
+	for _, st := range stages {
+		if st.Spec.Service.Name == service && st.Spec.Environment == env {
+			on[delivery.StageKey(st.Metadata, st.Metadata.Name)] = true
+		}
+	}
+	return filter(ops, func(o delivery.OperationObject) bool {
+		return o.Metadata.Namespace == ns || on[delivery.StageKey(o.Metadata, o.Spec.Stage)]
+	})
 }
 
 // pendingDataOps is the restores and backups of configuration in ops that

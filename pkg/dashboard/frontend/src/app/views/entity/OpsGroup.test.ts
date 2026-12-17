@@ -192,7 +192,7 @@ describe('the day-2 operations dialog', () => {
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
-    expect(ui.act?.msg).toMatch(/proposing in 10 s; then a person approves it in To decide$/);
+    expect(ui.act?.msg).toMatch(/proposing in 10 s; then someone else approves it$/);
     expect(ui.act?.msg, 'never the code (cold test 7 m1)').not.toContain('DestructiveNeedsPerson');
   });
   // cold test 7 B1: the record is written first, the toast links to it; no record, no success toast
@@ -211,7 +211,7 @@ describe('the day-2 operations dialog', () => {
         document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
         await settle();
         await vi.advanceTimersByTimeAsync(10_001);
-        if ('metadata' in op) { expect(ui.toast).toMatch(/waits for team billing to approve it in To decide/); expect(ui.tx.href).toBe('#/delivery/decisions/payments/restore-7'); }
+        if ('metadata' in op) { expect(ui.toast).toMatch(/waits for someone else in team billing to approve it/); expect(ui.tx.href).toBe('#/delivery/decisions/payments/restore-7'); }
         else { expect(ui.toast).toMatch(/^Not proposed/); expect(ui.tx.href).toBeUndefined(); }
       } finally { vi.useRealTimers(); }
     });
@@ -387,7 +387,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(d.querySelector('.actions .btn.primary')!.textContent).toBe('Restore');
     d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
-    expect(ui.act?.msg).toMatch(/a person approves it/);
+    expect(ui.act?.msg).toMatch(/someone else approves it/);
   });
 
   it('clears the prediction once the restore\'s inputs change (M9)', async () => {

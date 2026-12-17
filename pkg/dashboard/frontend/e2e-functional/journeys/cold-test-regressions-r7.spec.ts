@@ -5,10 +5,12 @@
 // r7 B2: src/app/kit/chunkLoad.test.ts (reload once silently, then "Pacto was updated", never the raw text)
 // maintainer: src/app/views/arrives/canvas.test.ts (a platform spans its side's places, never where a pointer holds a box)
 import { type Page } from '@playwright/test';
-import { test, expect, view, open, LIVE } from './lib';
+import { test, expect, view, open, settled, publishes, acceptGates, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 
 test.describe('cold test round 7', () => {
   test.skip(LIVE, 'the demo seeds the backed-up box and the payments-webhooks scene');
@@ -31,17 +33,71 @@ test.describe('cold test round 7', () => {
     // after the undo window the record is written; the toast links to it
     const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
     await expect(link, 'the toast links to the operation record').toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('#toast')).toContainText('waits for team billing to approve it in To decide');
+    // who asked never decides it (OwnChange): someone else in the team asked does
+    await expect(page.locator('#toast')).toContainText('waits for someone else in team billing to approve it');
     const href = await link.getAttribute('href');
     // the data page lists it at once, read from the same record, and links to it
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();
     await expect(asked, 'the data page reads the record').toContainText(/Restore asked for by alice/, { timeout: 30_000 });
-    await expect(asked).toContainText('waits for team billing to approve it in To decide');
+    await expect(asked).toContainText('waits for someone else in team billing to approve it');
     await expect(asked.locator('a')).toHaveAttribute('href', href!);
     // the record opens (To decide lists it for the team asked: src/app/data/attention.test.ts)
     await asked.locator('a').click();
     await expect(page).toHaveURL(/#\/delivery\/decisions\/subscriptions\/subscriptions-restore-/);
-    await expect(view(page)).toContainText(/restore/i, { timeout: 30_000 });
+    await expect(view(page).locator('h1')).toHaveText('Restore subscriptions in production', { timeout: 30_000 });
+  });
+
+  test('[UC-BACKUP] edge: r7 B1 as the tester did it: a restore of a database just published and delivered is read back on its data page, on the Stage of another namespace', async ({ page }) => {
+    test.setTimeout(420_000);
+    await page.addInitScript(() => sessionStorage.removeItem('pacto-canvas-draft'));
+    await open(page, '#/build/service/payments-webhooks?env=test');
+    await expect(named(page, 'payments-webhooks')).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('postgresql');
+    await view(page).locator('[data-cb-pal="off:postgresql"]').click();
+    await view(page).locator('[data-cb-pq]').fill('');
+    await named(page, 'postgresql').click();
+    await view(page).locator('[data-cb-addbackup]').click();
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    const ver = /follows/.test(await d.locator('[data-cf-version]').innerText()) ? / ([\d.]+) follows/.exec(await d.locator('[data-cf-version]').innerText())![1] : '';
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    // the box's Stage in prod asks a person: deliver the version to each environment that does not run it yet
+    for (const env of ['test', 'prod']) {
+      await go(page, '#/services/payments-webhooks');
+      if (await expect(view(page).locator(`[data-rung="${env}"]`)).toContainText(`v${ver}`, { timeout: 20_000 }).then(() => true, () => false)) continue;
+      await go(page, '#/delivery');
+      const more = view(page).getByText(/^Show \d+ more$/).first(); if (await more.count()) await more.click();
+      await view(page).locator('#todo-rail .mq-i', { hasText: `payments-webhooks ${ver} to ${env}` }).locator('[data-act^="approve:"]').click({ timeout: 60_000 });
+      await acceptGates(dialog(page));
+      await dialog(page).locator('.btn.primary').click();
+      const s = page.locator('#pacto-signin');
+      if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+      await go(page, '#/services/payments-webhooks');
+      await expect(view(page).locator(`[data-rung="${env}"]`)).toContainText(`v${ver}`, { timeout: 90_000 });
+    }
+    await go(page, '#/services/payments-webhooks/data/postgresql?env=prod');
+    const b = view(page).locator('[data-db-backups]');
+    await expect(b.locator('[data-db-restore]')).toBeEnabled({ timeout: 60_000 });
+    await b.locator('[data-db-restore]').click();
+    const dl = page.locator('[role=dialog]');
+    await expect(dl).toContainText('Restore payments-webhooks in prod', { timeout: 20_000 });
+    await dl.locator('input[data-opf=from][value=pitr]').check();
+    const t = new Date(Date.now() - 864e5); t.setMinutes(0, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    await dl.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
+    await dl.getByRole('button', { name: /^Restore$/ }).click();
+    const link = page.locator('#toast a[href^="#/delivery/decisions/prod/"]');
+    await expect(link, 'the record is written on the Stage, in namespace prod').toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#toast'), 'who asked never decides it').toContainText('waits for someone else in team payments to approve it');
+    const href = await link.getAttribute('href');
+    // the box runs in namespace payments; its data page still reads the record from the Stage's namespace
+    const asked = view(page).locator('[data-db-asked-op="restore"]').first();
+    await expect(asked, 'never "No run yet" with nothing else').toContainText(/Restore asked for by alice/, { timeout: 30_000 });
+    await expect(asked.locator('a')).toHaveAttribute('href', href!);
+    await asked.locator('a').click();
+    await expect(view(page).locator('h1')).toHaveText('Restore payments-webhooks in prod', { timeout: 30_000 });
   });
 
   test('[UC-SERVICE] edge: r7 B2 a chunk a redeploy replaced reloads once, then says Pacto was updated, never the raw text', async ({ page }) => {
