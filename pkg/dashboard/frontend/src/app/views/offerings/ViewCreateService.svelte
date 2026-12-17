@@ -7,6 +7,7 @@
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Refusal from '../../kit/Refusal.svelte';
+  import Act from '../../kit/Act.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Station from '../../kit/Station.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -155,6 +156,6 @@
     {#if error}<p class="callout warn" role="alert">{error}</p>{/if}
     {#if sensitive.length && !refusals.length}<p class="callout warn" role="alert" data-testid="create-sensitive-files">Sensitive files a person reviews before signing (CI, code owners, a Dockerfile or a secret reference): {#each sensitive as n, i (n)}{i ? ', ' : ''}<bdi class="mono">{n}</bdi>{/each}. Read them under Code, then Publish again.</p>{/if}
     {#if refusals.length}{#each refusals as r, i (i)}<Refusal {r} tone="warn" />{/each}{/if}
-    <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>
+    <div class="actions" style="margin-top:var(--sp-3)"><Act class="btn primary" data-gpub="1" {busy} why={field.message || tv.error || ''} onclick={publish}>Publish 0.1.0</Act><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>
   <details class="md"><summary>Start from your terminal instead</summary><pre class="code">{t.instantiate?.cli ?? ''}</pre></details>
 {/if}

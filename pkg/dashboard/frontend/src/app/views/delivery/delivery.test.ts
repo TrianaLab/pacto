@@ -9,7 +9,7 @@ import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
 import { att } from '../../data/attention.svelte.ts';
 import { api, type DeliveryOperation } from '../../../lib/api.ts';
-import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
+import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS } from './DlvHistoryView.svelte';
@@ -796,5 +796,12 @@ describe('undoWrite', () => {
     expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'rb', undoes: 'op-1', reason: 'undo op-1', intentDigest: 'sha256:a' });
     await undoWrite('prod', 'op-1');
     expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'pr', to: 'sha256:old', reason: 'undo op-1', intentDigest: 'sha256:b' });
+  });
+});
+
+describe('movesOn', () => {
+  it('labels the readiness link by what it does: it opens why the change waits (flow audit C7)', () => {
+    const r = movesOn({ key: 'blocked:x', why: 'waits: readiness 62 below 70', href: '#/stages/p/prod', svc: 'payments', drill: '' });
+    expect(r.act).toEqual(['Why waiting?', '#/services/payments']);
   });
 });

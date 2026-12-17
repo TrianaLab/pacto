@@ -14,6 +14,7 @@
   import SvcCard from './SvcCard.svelte';
   import Fold from '../../kit/Fold.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
   import FleetMap from '../../map/FleetMap.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
@@ -80,5 +81,5 @@
   <Fold title="Delivery" summary="{m.stages ? plural(m.stages.length, 'Stage') : 'Stages unknown'} · {pending.length} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
 </div>
 <Tv n={m.services.length}><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
-<AuditSection {...m.aud} ref="team/{m.name}" />
+<Metrics services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="team/{m.name}" />
 </div></details>

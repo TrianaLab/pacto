@@ -13,6 +13,16 @@ const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent('keyd
 afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '#/'); });
 
 describe('enhanceSelects', () => {
+  it('lets a link inside the select\'s label follow (connect "Not listed? Add a cluster", path coverage root cause 6)', () => {
+    document.body.innerHTML = '<label>Member cluster<select id="s"><option>a</option></select><small>Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>';
+    enhanceSelects();
+    const link = new MouseEvent('click', { bubbles: true, cancelable: true });
+    $('a').dispatchEvent(link);
+    expect(link.defaultPrevented).toBe(false);
+    const text = new MouseEvent('click', { bubbles: true, cancelable: true });
+    $('small').dispatchEvent(text);
+    expect(text.defaultPrevented, 'the label text still focuses the combobox').toBe(true);
+  });
   it('puts a themed combobox beside the native select, which keeps the value and fires change', () => {
     document.body.innerHTML = '<label for="s">Environment <small>hint</small><select id="s"><option value="a">Alpha</option><option value="b">B&lt;eta</option></select></label>';
     const sel = $<HTMLSelectElement>('#s'); let changed = 0; sel.addEventListener('change', () => changed++);

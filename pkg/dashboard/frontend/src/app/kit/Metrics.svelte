@@ -11,18 +11,22 @@
   import { latest } from './resource.svelte.ts';
   import { readObjFigure, type Metric } from '../data/api/ops.ts';
   import { frame } from '../data/frame.svelte.ts';
-  // service: the service the records name; env: one environment (a Stage page passes both); label: the object's name
-  let { service = '', env = '', label }: { service?: string; env?: string; label: string } = $props();
+  // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
+  // (a team, domain or cluster page counts its own, flow audit C11); label: the object's name
+  // ponytail: a group page passes the services it read (its first page); the figures of a larger group read that page only
+  let { service = '', env = '', services = null, label }: { service?: string; env?: string; services?: string[] | null; label: string } = $props();
+  const svcs = $derived(services?.join(',') ?? '');
   const SVC: [Metric, string][] = [['changes', 'changes checked'], ['blocked', 'stopped at the gate'], ['failed', 'promotions failed'], ['rolledBack', 'rolled back']];
   const ENV: [Metric, string][] = [['held', 'waited on a person'], ['failed', 'promotions failed'], ['rolledBack', 'rolled back']];
   const figs = $derived(env ? ENV : SVC);
-  const on = $derived(frame.caps?.stats !== false);
-  const read = latest(() => (on ? Promise.all(figs.map(([metric]) => readObjFigure(metric, service, env).catch(() => null))) : null), () => `${service}\n${env}`);
-  const href = (metric: Metric) => drill(`#/metrics/runs?${new URLSearchParams({ metric, window: '90', show: 'all', ...(service ? { svc: service } : {}), ...(env ? { env } : {}) })}`, { label });
-  const hid = $derived('metm-' + `${service}-${env}`.replace(/[^A-Za-z0-9_-]+/g, '-'));
+  // a group with no services has no records of its own: no strip, rather than the whole fleet's figures
+  const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));
+  const read = latest(() => (on ? Promise.all(figs.map(([metric]) => readObjFigure(metric, service, env, svcs).catch(() => null))) : null), () => `${service}\n${env}\n${svcs}`);
+  const href = (metric: Metric) => drill(`#/metrics/runs?${new URLSearchParams({ metric, window: '90', show: 'all', ...(service ? { svc: service } : {}), ...(svcs ? { svcs } : {}), ...(env ? { env } : {}) })}`, { label });
+  const hid = $derived('metm-' + `${service}-${env}-${label}`.replace(/[^A-Za-z0-9_-]+/g, '-'));
 </script>
 
-{#if on}<section class="sec met-mini" aria-labelledby={hid} aria-busy={read.value === undefined} data-metrics={service || env}>
+{#if on}<section class="sec met-mini" aria-labelledby={hid} aria-busy={read.value === undefined} data-metrics={service || env || label}>
   <h2 class="h4" id={hid}>Metrics <span class="more">last 90 days</span></h2>
   <ul class="met-strip">{#each figs as [metric, l], i (metric)}{@const n = read.value?.[i]}<li><a href={href(metric)} data-metric={metric}><b>{n == null ? (read.value === undefined ? '…' : 'Unknown') : fmt(n)}</b> <span>{l}</span></a></li>{/each}</ul>
 </section>{/if}

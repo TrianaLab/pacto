@@ -59,6 +59,17 @@ describe('kit Metrics', () => {
     expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
   });
 
+  it('counts a group\'s records over its own services, and draws nothing for a group with none (flow audit C11)', async () => {
+    location.hash = '#/teams/payments';
+    const spy = vi.spyOn(api, 'statsRecords').mockResolvedValue({ total: 2 } as never);
+    const d = put(Metrics as never, { services: ['orders', 'ledger'], label: 'payments' });
+    await settle();
+    expect(spy.mock.calls.every(([q]) => q.services === 'orders,ledger' && !q.service)).toBe(true);
+    const q = new URLSearchParams(d.querySelector('.met-strip a')!.getAttribute('href')!.split('?')[1]);
+    expect(q.get('svcs')).toBe('orders,ledger');
+    expect(put(Metrics as never, { services: [], label: 'empty' }).querySelector('.met-mini')).toBeNull();
+  });
+
   it('is not drawn without a run records repository', () => {
     frame.caps = { stats: false } as never;
     expect(put(Metrics as never, { service: 'pay', label: 'pay' }).querySelector('.met-mini')).toBeNull();

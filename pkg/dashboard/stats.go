@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -95,6 +96,7 @@ type statsRecordsInput struct {
 	Metric      string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,leadTime,coverage" required:"true" doc:"The number whose records to list"`
 	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
 	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
+	Services    string    `query:"services" maxLength:"16384" doc:"Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out"`
 	Offset      int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
 	Limit       int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
 	Since       time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
@@ -470,6 +472,10 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	}
 	if in.Service != "" {
 		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return rec.Service != in.Service })
+	}
+	if in.Services != "" {
+		keep := strings.Split(in.Services, ",")
+		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return !slices.Contains(keep, rec.Service) })
 	}
 	st := stats.Aggregate(r.set, q, r.scope, r.now)
 	out := &statsRecordsOutput{}

@@ -76,7 +76,7 @@ export function enhanceSelects(root: ParentNode = document) {
       else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(k); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); }
     });
-    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd')) { e.preventDefault(); cb.focus(); } });
+    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd, a[href], button, input, textarea')) { e.preventDefault(); cb.focus(); } });
     sync();
   }
   enhanceDatalists(root);

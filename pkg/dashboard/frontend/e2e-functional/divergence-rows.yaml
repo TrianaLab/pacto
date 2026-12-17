@@ -126,7 +126,7 @@ rows:
     action: Explain a problem
     places:
       - { at: '#/', find: '^Why\?$' }
-      - { at: '#/delivery', find: '^Fix readiness$' }
+      - { at: '#/delivery', find: '^Why waiting\?$' }
   - id: D20
     action: To-dos
     na: the counts come from one selector; the figures differ by scope (team, service) and the testers compare them

@@ -8,6 +8,7 @@
   import Focus from '../../kit/Focus.svelte';
   import St from '../../kit/St.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
   import MemberActs from '../ops/MemberActs.svelte';
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
@@ -38,4 +39,4 @@
 <div class="folds"><Fold title="Coverage by kind of evidence">{#snippet summary()}{m.srcs == null ? 'unknown' : m.srcs.length ? evidenceOf(m.srcs.map((x) => x.kind)).join(', ') : 'no source reports it'}{/snippet}<div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.label}</a></span><span class="s">{x.kind} · <St s={srcTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? `Pacto could not read which sources report ${m.name}: unknown, not none.` : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></Fold></div>
 <!-- the services the count names, listed here (flow audit B8: "12 services run here" once listed none) -->
 <section class="sec" id="cl-svcs" aria-labelledby="cl-svcs-h"><h2 class="h4" id="cl-svcs-h">Services that run here <span class="more">{m.services.length}</span></h2>{#if m.services.length}<ul class="rows" data-cl-services={m.services.length}>{#each m.services as v (v.name)}<li><a class="t1" href={detailHref('svc', v.name)}>{v.name}</a><span class="r"><St s={v.state} label={STL[v.state] ?? 'Unknown'} /></span></li>{/each}</ul>{#if m.servicesTotal > m.services.length}<p class="more">{plural(m.servicesTotal - m.services.length, 'more service')} run here that this answer does not list.</p>{/if}{:else}<p class="more">{m.servicesTotal ? `Pacto counts ${plural(m.servicesTotal, 'service')} here but could not list them.` : `Nothing Pacto knows of runs in ${m.name}.`}</p>{/if}</section>
-<AuditSection {...m.aud} ref="cluster/{m.name}" />
+<Metrics services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="cluster/{m.name}" />

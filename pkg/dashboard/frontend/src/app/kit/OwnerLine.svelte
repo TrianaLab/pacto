@@ -7,7 +7,7 @@
   import { actor, canChange } from '../../lib/session.svelte.ts';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
-  import { claimSaid } from './kit.ts';
+  import { claimHead, isTeamClaim } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
 
   // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
@@ -37,7 +37,7 @@
   }
 </script>
 
-{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimSaid(claims, what)}</span>{/if}
+{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.</span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
 {:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>Ask for this change</button>{:else if asks.length}<MenuButton label="Ask for this change" btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {a.label[0].toLowerCase() + a.label.slice(1)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

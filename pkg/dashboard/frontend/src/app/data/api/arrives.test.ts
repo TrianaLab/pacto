@@ -167,7 +167,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('#envc-nh')?.textContent).toContain('staging already exists');
     expect(document.body.querySelector('#envc-nh')?.textContent).not.toContain('NameTaken');
     expect(name.hasAttribute('aria-invalid')).toBe(false);
-    expect(document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!.disabled).toBe(true);
+    const add = document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!;
+    expect(add.disabled).toBe(true);
+    // a disabled Add to draft says why beside it (path coverage, root cause 5)
+    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent!.length).toBeGreaterThan(0);
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['dev', 'prod', 'staging']);
     unmount(ins); sessionStorage.clear();
@@ -259,6 +262,16 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cff="expDays"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/expires in|Role, read-only/);
     unmount(two);
+  });
+
+  it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
+    sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: 'reviewers', mode: 'read', ids: '', envs: [] }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Name at least one agent identity.');
+    expect(document.body.textContent).not.toContain('ParameterRequired');
+    unmount(app); document.body.innerHTML = ''; sessionStorage.clear();
   });
 
   // flow audit C1 and C2: a view-only person reads one sentence and gets no control that changes agent access; the agent
@@ -694,6 +707,10 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    // the use= link opens the picker on its card (path coverage G1, G6); its Declare opens from the card
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-cfpick')).toBe('found|xbucket'));
+    expect(ui.dialog).toBeNull();
+    (document.activeElement as HTMLButtonElement).click();
     await vi.waitFor(() => expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Declare xbucket' }));
     ui.dialog = null;
     // one path to review: nothing publishes with defaults past the version and owner steps
@@ -703,6 +720,33 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfErrs(d, false, true).map((e) => [e.step, e.code])).toEqual([[1, 'NameTaken']]);
     // a golden path published for the first time names its owner team too
     expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
+  });
+
+  it('marks a starter already in the catalog before the pick and opens its page instead (path coverage, root cause 3)', async () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), tab: 'starter', tried: { 1: true } }));
+    api.fleetEntities.mockImplementation(async (q: { text?: string; consumable?: boolean; declaration?: string }) => ({ entities: q.text === 'cache' && !q.consumable && !q.declaration ? [{ label: 'cache', key: 'offering:cache' }] : [], count: 0, total: 0, meta }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfheld="cache"]')).not.toBeNull());
+    const held = document.body.querySelector<HTMLAnchorElement>('[data-cfheld="cache"]')!;
+    expect(held.getAttribute('href')).toBe('#/offerings/cache');
+    expect(held.textContent).toContain('Already in your catalog');
+    expect(document.body.querySelector('[data-cfpick="starter|cache"]')).toBeNull();
+    // a starter not in the catalog still picks, and no later step's mistake (a first publish's owner) shows at the pick
+    document.body.querySelector<HTMLButtonElement>('[data-cfpick="starter|bucket"]')!.click(); flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfdeclared]')?.getAttribute('data-cfdeclared')).toBe('false'));
+    expect(document.body.textContent).not.toMatch(/OwnerRequired|name the team that owns it/);
+    unmount(app); sessionStorage.clear(); api.fleetEntities.mockReset();
+  });
+
+  it('says why Continue with this template waits on a golden path\'s Your own (path coverage, root cause 5)', () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('golden-path'), tab: 'own' }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfuseown]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Type where the template is first.');
+    unmount(app); sessionStorage.clear();
   });
 
   it('builds an offering from an interface: the interface pinned and the adapter each environment binds, as pacto block plan --implements --set (13b-2)', () => {
