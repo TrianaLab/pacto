@@ -33,6 +33,20 @@ func TestDemoViewOnlyPersona(t *testing.T) {
 	if d.WorkloadAccess(t.Context(), story.Prod, delivery.WorkloadRef{Kind: "Deployment", Name: orgShowcase}).Allowed {
 		t.Fatal("a viewer may update no workload")
 	}
+	viewerRefused(t, d)
+	// alice still may
+	if err := d.SetPersona(story.Alice.Name, false); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := d.Can(t.Context(), "create", "operations", story.Prod); !ok {
+		t.Fatal("alice may ask")
+	}
+}
+
+// viewerRefused: a propose, a decision, a cancel and a ladder confirm are
+// each refused NotAllowed.
+func viewerRefused(t *testing.T, d *demoDelivery) {
+	t.Helper()
 	var r *dashboard.DeliveryError
 	if _, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: orgShowcase, Type: delivery.TypeRestart}); !errors.As(err, &r) || r.Code != refusal.NotAllowed {
 		t.Fatalf("propose = %v, want NotAllowed", err)
@@ -47,13 +61,6 @@ func TestDemoViewOnlyPersona(t *testing.T) {
 	v, _, _, _ := d.Environments(t.Context())
 	if _, err := d.ConfirmLadder(t.Context(), v.ProposalDigest); !errors.As(err, &r) || r.Code != refusal.NotAllowed {
 		t.Fatalf("confirm ladder = %v, want NotAllowed", err)
-	}
-	// alice still may
-	if err := d.SetPersona(story.Alice.Name, false); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _ := d.Can(t.Context(), "create", "operations", story.Prod); !ok {
-		t.Fatal("alice may ask")
 	}
 }
 

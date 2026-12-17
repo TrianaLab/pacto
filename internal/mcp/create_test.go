@@ -2093,6 +2093,21 @@ func TestCheck_DomainSuggestion(t *testing.T) {
 	}
 }
 
+// offeringParametersWarning: a configuration schema with a parameter offers
+// something, so no warning; one with none warns (flow audit B15).
+func offeringParametersWarning(t *testing.T, dir string) {
+	t.Helper()
+	_ = os.WriteFile(filepath.Join(dir, "schema.json"), []byte(`{"type":"object","properties":{"size":{"type":"string","enum":["s","m"]}},"additionalProperties":false}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.4\"\nservice:\n  name: svc\n  version: 1.0.0\nconfigurations:\n  - name: default\n    schema: schema.json\n    required: true\n"), 0o644)
+	if result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Offering: strPtr("postgresql"), DryRun: true}); err != nil || len(result.Warnings) != 0 {
+		t.Fatalf("with parameters: %v %+v", err, result)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "schema.json"), []byte(`{"type":"object","properties":{},"additionalProperties":false}`), 0o644)
+	if result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Offering: strPtr("postgresql"), DryRun: true}); err != nil || len(result.Warnings) != 1 {
+		t.Fatalf("no parameters: %v %+v", err, result)
+	}
+}
+
 func TestEdit_OfferingAndSummary(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.3\"\nservice:\n  name: svc\n  version: 1.0.0\n"), 0o644)
@@ -2112,16 +2127,7 @@ func TestEdit_OfferingAndSummary(t *testing.T) {
 		!strings.Contains(result.Warnings[0], "add_configuration_refs") {
 		t.Errorf("warnings %q", result.Warnings)
 	}
-	// A configuration schema with a parameter offers something: no warning.
-	_ = os.WriteFile(filepath.Join(dir, "schema.json"), []byte(`{"type":"object","properties":{"size":{"type":"string","enum":["s","m"]}},"additionalProperties":false}`), 0o644)
-	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.4\"\nservice:\n  name: svc\n  version: 1.0.0\nconfigurations:\n  - name: default\n    schema: schema.json\n    required: true\n"), 0o644)
-	if result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Offering: strPtr("postgresql"), DryRun: true}); err != nil || len(result.Warnings) != 0 {
-		t.Fatalf("with parameters: %v %+v", err, result)
-	}
-	_ = os.WriteFile(filepath.Join(dir, "schema.json"), []byte(`{"type":"object","properties":{},"additionalProperties":false}`), 0o644)
-	if result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Offering: strPtr("postgresql"), DryRun: true}); err != nil || len(result.Warnings) != 1 {
-		t.Fatalf("no parameters: %v %+v", err, result)
-	}
+	offeringParametersWarning(t, dir)
 	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.4\"\nservice:\n  name: svc\n  version: 1.0.0\n  offering: postgresql\n"), 0o644)
 	// Already 2.4: a summary and a domain leave pactoVersion alone.
 	result, err = Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Summary: strPtr("Primary database"), Domain: strPtr("data")})

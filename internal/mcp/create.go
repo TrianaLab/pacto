@@ -666,11 +666,7 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if input.Owner != nil {
 		result.Warnings = ownerWarnings(*input.Owner)
 	}
-	if input.Offering != nil && *input.Offering != "" && !offersParameters(bundleFS, c) {
-		result.Warnings = append(result.Warnings, fmt.Sprintf("service.offering makes %s a provider of the %s offering: the fleet lists it beside the other providers "+
-			"and teams may request it, yet no configuration of it declares a parameter a team could set. To use an offering instead, add it with "+
-			"add_configuration_refs [{ref: <the offering's oci:// reference>}]", c.Service.Name, *input.Offering))
-	}
+	result.Warnings = append(result.Warnings, offeringWarnings(bundleFS, c, input.Offering)...)
 	if input.DryRun {
 		return result, nil
 	}
@@ -2072,6 +2068,17 @@ func refValuesSuggestions(c *contract.Contract, bundleFS fs.FS) []Suggestion {
 func providerShaped(c *contract.Contract) bool {
 	return c.Service.Offering == "" && len(c.Interfaces) == 0 && len(c.Dependencies) == 0 &&
 		(c.Workload != "" || len(c.Configurations) > 0 || len(c.Policies) > 0)
+}
+
+// offeringWarnings warns when offering makes c a provider of an offering
+// with no parameter a team could set (flow audit B15).
+func offeringWarnings(fsys fs.FS, c *contract.Contract, offering *string) []string {
+	if offering == nil || *offering == "" || offersParameters(fsys, c) {
+		return nil
+	}
+	return []string{fmt.Sprintf("service.offering makes %s a provider of the %s offering: the fleet lists it beside the other providers "+
+		"and teams may request it, yet no configuration of it declares a parameter a team could set. To use an offering instead, add it with "+
+		"add_configuration_refs [{ref: <the offering's oci:// reference>}]", c.Service.Name, *offering)}
 }
 
 // offersParameters reports whether a configuration of c declares, in its own
