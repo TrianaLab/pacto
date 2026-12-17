@@ -732,7 +732,10 @@ func TestBlockListTouchedRefusals(t *testing.T) {
 	}
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	viewed := ViewedBlocks(block.NewKernel(block.Options{Registry: &fakeBlocks{}}), &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
-	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed}))
+	// the delivery tools the refusal names are served beside it (a server
+	// without them drops the MCP step, TestRefusalNamesOnlyServedTools)
+	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed,
+		Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: (&stubReads{}).reads}}))
 	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio ||
 		r.MCP != `pacto_delivery_environments {"environment":"<environment>"}` {
 		t.Errorf("touched over HTTP: %+v", r)
@@ -1196,5 +1199,44 @@ func TestBlockGetInputSchemaReadsTheInstallation(t *testing.T) {
 	}
 	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, m)), "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/certificate:1.0.0@sha256:c", "detail": "input_schema"}); strings.Contains(contentText(res), "enum") {
 		t.Errorf("an unread detection: %s", contentText(res))
+	}
+}
+
+// TestRefusalNamesOnlyServedTools (cold test 8 B2): a refusal whose catalog
+// MCP step names a tool this server does not serve (NotPublished's
+// pacto_publish_plan, served by the publish server) drops it, so its next
+// step is never a tool missing from tools/list; one the handler set to a
+// served tool keeps it.
+func TestRefusalNamesOnlyServedTools(t *testing.T) {
+	for err, want := range map[error]string{
+		refusal.New(refusal.NotPublished, "name", "none"):                                       "",
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`): `pacto_block_list {"q":"x"}`,
+	} {
+		s := blockServer(t, true, &echoPlanner{err: err})
+		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
+		if r := structuredRefusal(t, res); r == nil || r.MCP != want {
+			t.Errorf("%v: %+v", err, r)
+		}
+	}
+}
+
+// TestCatalogToolsAreServed: every tool a catalog entry's MCP step names is
+// in the tools/list of a Pacto server.
+func TestCatalogToolsAreServed(t *testing.T) {
+	all := map[string]bool{}
+	servers := failingWorld(t)
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{}})
+	servers["blocks"] = mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}})
+	servers["export"] = mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return nil, errDown },
+		Opts: FleetOptions{Export: func(context.Context, ExportArgs) (any, error) { return nil, errDown }}}})
+	for _, s := range servers {
+		for n := range listTools(t, s) {
+			all[n] = true
+		}
+	}
+	for _, e := range refusal.Catalog() {
+		if tool := mcpTool.FindString(e.MCP); tool != "" && !all[tool] {
+			t.Errorf("%s: %s is served by no server", e.Code, tool)
+		}
 	}
 }

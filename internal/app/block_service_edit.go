@@ -300,10 +300,17 @@ func (d *revisionDraft) raise(newest string, set any) error {
 }
 
 // revisionUnread is why the newest published revision of repo was not
-// read: none published, or the registry unread.
+// read: none published, or the registry unread. An edit names a service the
+// person believes exists, so its next step, in the message, the CLI and the
+// MCP call alike, is to check the registry and the name with the person:
+// never to start a new service of that name (cold test 8 B2).
 func revisionUnread(repo string, err error) error {
 	if r, ok := refusal.As(err); ok && r.Code == refusal.NotPublished {
-		return refusal.New(refusal.NotPublished, "name", repo+" holds no published version to edit: plan a new service with start scratch")
+		reg, name := path.Dir(repo), path.Base(repo)
+		return refusal.New(refusal.NotPublished, "name", repo+" holds no published version to edit: check the registry and the name with the person, "+
+			"then list what "+reg+" holds").
+			WithCLI("pacto block list --registry " + reg + " --q " + name).
+			WithMCP(`pacto_block_list {"registry":"` + reg + `","q":"` + name + `"}`)
 	}
 	return refusal.New(refusal.RegistryUnreadable, repo, err.Error())
 }

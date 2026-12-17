@@ -49,7 +49,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // a person approves every change of payments-webhooks, so the version waits, and the page says so (cold test 3 B2)
     await expect(v.locator('.ph-verdict'), 'the header says the version is published, not delivered yet').toContainText(`${to} is published, not delivered yet`);
     await expect(v.locator('[data-svc-undelivered]'), 'Where it runs says it too').toContainText(`${to} is published, not delivered yet`);
-    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText('Review the decision');
+    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText(/^Approve .+ into \S+$/);
 
     await go(page, `#/audit?q=${SVC}`);
     await expect(view(page), 'the Audit log holds the publish').toContainText(to, { timeout: 15_000 });

@@ -64,12 +64,18 @@
 {:else if !conn.keys?.length}<p class="more" data-cb-conn-none title={conn.none || undefined}>{offering} passes nothing to the app: no address, user name or password arrives in its environment variables. Its owner has not said what it hands over, so the app has to find it on its own; ask the owner of {offering} how to reach it.</p>
 {:else}
   <p data-cb-conn-gets>Your app gets {gets.length} environment {gets.length > 1 ? 'variables' : 'variable'}:</p>
-  <ul class="rows" data-cb-conn-vars>{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li><code class="mono">{gets[i]}</code>{#if ex}<span class="more">, such as <code class="mono">{ex}</code></span>{/if}</li>{/each}</ul>
+  <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
+  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables the app reads">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li><code class="mono" title="Environment variable the app reads">${gets[i]}</code>{#if ex}<span class="more">such as</span><code class="mono cb-ex">{ex}</code>{/if}<span class="more">from the Secret key <code class="mono">{k.key}</code></span></li>{/each}</ul>
   <p class="more" data-cb-conn-how>Each arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span> in {env}. Every environment has its own Secret with its own values; the variable names stay the same in each.</p>
-  {#each tls as t (t!.id)}<div class="callout info" data-cb-conn-tls><p>{t!.name} protects this connection: once you publish, it is encrypted. What changes for the app:</p><ul>
-    <li>Connect to <code class="mono">{t!.values!.host}</code>, the host the certificate names; the variables keep their names.</li>
-    <li>Trust the CA file: the key <code class="mono">ca.crt</code> of the Secret <code class="mono">{t!.name}-tls</code>{t!.values!.issuer ? `, signed by ${t!.values!.issuer}` : ''}. Mount it into the app, for example at <code class="mono">/etc/tls/{t!.name}/ca.crt</code>.</li>
-    <li>Turn on the client setting that checks the server certificate{CLIENT[fam] ? ', ' : '.'}{#if CLIENT[fam]}<code class="mono">{CLIENT[fam]}</code>.{/if}</li></ul></div>{/each}
+  <!-- cold test 8 C6: what the certificate changes, from this connection's own values, split into what Pacto does and what
+       the person changes in the workload, each with its snippet -->
+  {#each tls as t (t!.id)}{@const host = t!.values!.host}{@const mount = `/etc/tls/${t!.name}/ca.crt`}<div class="callout info" data-cb-conn-tls><p>{t!.name} protects this connection for <code class="mono">{host}</code>. Once you publish, the connection is encrypted.</p>
+    <p class="h4" data-cb-tls-pacto>Pacto does this</p><ul>
+      <li>Issues the certificate for <code class="mono">{host}</code>{t!.values!.issuer ? `, signed by ${t!.values!.issuer}` : ''}, into the Secret <code class="mono">{t!.name}-tls</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li>
+      <li>Keeps the variables above as they are: <code class="mono">${gets[(conn.keys ?? []).findIndex((k) => /^(host|hostname|address)$/i.test(k.key))] ?? 'host'}</code> still reads <code class="mono">{cfgName || offering}</code>.</li></ul>
+    <p class="h4" data-cb-tls-you>You change your workload</p><ul>
+      <li>Mount the key <code class="mono">ca.crt</code> of the Secret <code class="mono">{t!.name}-tls</code> at <code class="mono">{mount}</code>.</li>
+      <li>Connect to <code class="mono">{host}</code> with the client setting that checks the server certificate{CLIENT[fam] ? ':' : '.'}{#if CLIENT[fam]} <code class="mono cb-ex" data-cb-tls-snippet>{fam === 'relational' ? `${offering}://app:…@${host}${port ? ':' + port : ''}/${db}?${CLIENT[fam]}&sslrootcert=${mount}` : `${host}${port ? ':' + port : ''} ${CLIENT[fam]}`}</code>{/if}</li></ul></div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>
     <p class="more" data-cb-rename-why>{disabled ? 'Only a person who may change this service renames them.' : 'Only when your app reads a key under a different variable; leave a field empty to keep its name.'}</p>
     {#if todo.length && !disabled}<p><button type="button" class="btn sm" data-cb-envsuggest="1" onclick={useAll}>Use {prefix}* names</button></p>{:else if prefix && !todo.length && (conn.keys ?? []).some(sugg)}<p class="more" data-cb-envsuggest-done>Every key already has its own name.</p>{/if}

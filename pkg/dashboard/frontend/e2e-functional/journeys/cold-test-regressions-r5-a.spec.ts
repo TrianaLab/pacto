@@ -128,7 +128,8 @@ test.describe('cold test round 5, lane A', () => {
     await tryIt(page);
     await expect(msg, 'ready, and the old hint is gone').toContainText('is ready');
     await expect(view(page).locator('[data-cb-pvruns]'), 'what it runs').toContainText('cache');
-    await expect(view(page).locator('[data-cb-pv] .cli code').first()).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
+    // r8 M14: the status and logs command shows under its sentence, never folded away
+    await expect(view(page).locator('[data-cb-pvcli]')).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
     await expect(view(page).locator('[data-cb-pvstale]'), 'it runs the draft').toHaveCount(0);
     // Undo takes the change out of the draft: the preview says it no longer runs what the drawing shows
     await view(page).locator('[data-cb-mode="draft"]').click();
@@ -139,8 +140,10 @@ test.describe('cold test round 5, lane A', () => {
     await addCache(page);
     await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     await expect(view(page).locator('[data-cb-pvupdate]')).toBeVisible({ timeout: 20_000 });
+    // r8 C13: the button names what it does; r8 M13: the result names the environment that replaced the old one
+    await expect(view(page).locator('[data-cb-pvupdate]')).toHaveText('Update the temporary environment to my draft');
     await view(page).locator('[data-cb-pvupdate]').click();
-    await expect(view(page).locator('[data-cb-pvsaid]')).toContainText('Updated: it now runs', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-pvsaid]')).toHaveText(/^Updated: \S+ replaces \S+ and runs /, { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-pvruns]')).toContainText('postgresql');
     await expect(view(page).locator('[data-cb-pvstale]')).toHaveCount(0);
   });

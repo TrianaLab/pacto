@@ -304,7 +304,7 @@ test.describe('UC-APPROVE rebuilt', () => {
       await dialog(page).locator('[data-dclose]').last().click();
     }
   });
-  // J1: Home -> node -> Open payments-service -> Review the decision -> Approve -> confirm -> See in Audit log, 6 clicks or
+  // J1: Home -> node -> Open payments-service -> Approve <version> into <environment> -> Approve -> confirm -> See in Audit log, 6 clicks or
   // fewer; then the service reads Rolling out to prod and no longer asks, Home reads one fewer, To decide one fewer and the
   // Stage's history names it
   test('[UC-APPROVE] happy: J1, approving payments-service 2.2.0 into prod from Home takes 6 clicks and reads everywhere', async ({ page }) => {
@@ -318,7 +318,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     expect(at, 'the drawing draws payments-service').not.toBeNull();
     await page.mouse.click(at!.x, at!.y); // 1
     await view(page).getByRole('link', { name: 'Open payments-service' }).first().click(); // 2
-    await view(page).getByRole('link', { name: 'Review the decision' }).click(); // 3
+    await view(page).getByRole('link', { name: /^Approve .+ into \S+$/ }).click(); // 3
     await expect(title(page)).toHaveText('payments-service 2.2.0 to prod');
     await expect(view(page)).toContainText('Waiting for you because prod needs a person from team payments-leads to approve.');
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
@@ -337,7 +337,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await go('#/services/payments-service');
     // on a loaded runner the promoter starts the rollout late: the header reads it once it starts (it lasts the verify window)
     await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 45_000 });
-    await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
+    await expect(view(page).getByRole('link', { name: /^Approve .+ into \S+$/ })).toHaveCount(0);
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
     await go('#/delivery');

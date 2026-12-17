@@ -476,7 +476,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
     await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables:$/);
-    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^[A-Za-z_]+$/);
+    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^\$[A-Za-z_]+$/);
     await view(page).locator('[data-cb-rename] > summary').click();
     await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
     await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);
@@ -729,7 +729,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const top = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 4, r.top + r.height / 2)?.closest('[data-cf-drawer]'); });
     expect(top, 'the title is not covered by the top bar').toBe(true);
     await expect(d.locator('[data-cf-verdict]'), 'the verdict is the worst finding: ready, or ready with warnings').toHaveAttribute('data-cf-verdict', /^(ok|warn)$/, { timeout: 20_000 });
-    await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change/);
+    await expect(d.locator('[data-cf-impact]')).toContainText(/affect|needs a change|needs no change/);
     await expect(d, 'no jargon').not.toContainText(/refusal|is reached:/);
     await d.locator('header [aria-label="Close"]').click();
     await expect(d).toHaveCount(0);

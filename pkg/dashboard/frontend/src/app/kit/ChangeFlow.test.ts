@@ -161,7 +161,7 @@ describe('ChangeFlow', () => {
     expect(warn[0].textContent).toContain('does not read the cache connection Secret');
     expect(warn[0].textContent).toContain('Deliver 1.2.0 after you publish.');
     expect(warn[0].textContent, 'no raw code').not.toContain('PROVISIONING');
-    expect(dr.querySelector('[data-cf-impact]')!.textContent).toContain('router calls pay');
+    expect(dr.querySelector('[data-cf-impact]')!.textContent, 'cold test 8 M7: one caller is it, never none of them').toContain('router calls pay; it needs no change.');
     expect(dr.querySelector('[data-cf-from]')!.textContent, 'says whether the two differ').toContain('They differ');
     const opts = [...dr.querySelectorAll<HTMLInputElement>('[data-cf-from] input[type=radio]')];
     opts[1].click(); flushSync();

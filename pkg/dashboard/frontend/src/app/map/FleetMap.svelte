@@ -260,9 +260,10 @@
     if (g) { tip = null; hoverGroup = null; flyToGroup(g); }
   }
   // the wheel step (a pinch, a wheel with ctrlKey, steps harder); line and page deltas read as pixels
+  // cold test 8 B1: the wheel is the page's until the person clicks or tabs into the map (Ctrl or Cmd always zooms)
   function wheel(e: WheelEvent) {
+    if (!cv || (!e.ctrlKey && !e.metaKey && document.activeElement !== cv)) return;
     e.preventDefault();
-    if (!cv) return;
     const r = cv.getBoundingClientRect();
     const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.h : 1);
     zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX - r.left, e.clientY - r.top, false);

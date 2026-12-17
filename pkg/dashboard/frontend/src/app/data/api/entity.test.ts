@@ -227,7 +227,7 @@ describe('the entity pages', () => {
   });
   it('service: Where it runs says its order and its checks in words, never ladder jargon or bare symbols (cold test minor 6)', async () => {
     const { default: SvcLadder } = await import('../../views/entity/SvcLadder.svelte');
-    const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '6 +1', said: '6 platform checks + 1 added by services' }, tone: 'ok' } }];
+    const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '7', said: '6 platform checks + 1 added by services' }, tone: 'ok' } }];
     const scenes = await import('../../iso/scenes.ts');
     const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });

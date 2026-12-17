@@ -7,9 +7,12 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"weak"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -37,7 +40,44 @@ func addTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A,
 	if use := toolUse[t.Name]; use != "" && !strings.HasSuffix(t.Description, use) {
 		t.Description += " " + use
 	}
-	mcpsdk.AddTool(s, t, audited(t, h))
+	key := weak.Make(s)
+	names, loaded := servedTools.LoadOrStore(key, &sync.Map{})
+	if !loaded {
+		// a server built per request leaves no entry behind
+		runtime.AddCleanup[mcpsdk.Server, any](s, servedTools.Delete, key)
+	}
+	names.(*sync.Map).Store(t.Name, true)
+	h = audited(t, h)
+	mcpsdk.AddTool(s, t, func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
+		res, out, err := h(ctx, req, a)
+		servedNext(res, func(n string) bool { _, ok := names.(*sync.Map).Load(n); return ok })
+		return res, out, err
+	})
+}
+
+// servedTools are the Pacto tools each server registers, by a weak
+// pointer to the server.
+var servedTools sync.Map
+
+// mcpTool is the tool an MCP next step calls.
+var mcpTool = regexp.MustCompile(`^pacto_[a-z_]+`)
+
+// servedNext drops the MCP next step of res's refusal when it names a tool
+// this server does not serve, so a refusal never sends an agent to a tool
+// missing from its tools/list; the CLI step still says what to do (cold test
+// 8 B2).
+func servedNext(res *mcpsdk.CallToolResult, served func(string) bool) {
+	if res == nil || !hasRefusal(res) {
+		return
+	}
+	m := res.StructuredContent.(map[string]any) // hasRefusal held
+	if r, ok := m["refusal"].(*refusal.Refusal); ok {
+		if tool := mcpTool.FindString(r.MCP); tool != "" && !served(tool) {
+			c := *r
+			c.MCP = ""
+			m["refusal"] = &c
+		}
+	}
 }
 
 // addAlias registers t's handler a second time under old, the name t had

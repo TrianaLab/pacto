@@ -1,6 +1,6 @@
 // The isometric scenes draw the recorded drawing for the same input (iso.fixtures.json), the nested delivery ladder keeps its order, and the scenes on
 // real data never invent a model and never call an unknown fine.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
@@ -309,6 +309,20 @@ describe('IsoStage', () => {
     leg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); flushSync();
     expect(host.querySelector('.iso-leg')).toBeNull();
   });
+  it('cold test 8 B1: leaves the wheel to the page until the person is in the drawing, and zooming out never climbs', () => {
+    const onUp = vi.fn();
+    const host = stage(sc, { crumb: 'x', up: 'Home', onUp });
+    const vp = () => host.querySelector('.vp')!.getAttribute('transform');
+    const st = host.querySelector<HTMLElement>('.iso-stage')!, before = vp();
+    const w = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync();
+    expect(w.defaultPrevented, 'the page scrolls').toBe(false);
+    expect(vp()).toBe(before);
+    st.focus();
+    for (let i = 0; i < 40; i++) host.querySelector<HTMLButtonElement>('[data-z="0.8"]')!.click();
+    const w2 = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w2); flushSync();
+    expect(w2.defaultPrevented, 'in the drawing the wheel zooms').toBe(true);
+    expect(onUp, 'zooming out stops at the floor').not.toHaveBeenCalled();
+  });
   it('zooms with the buttons and opens a model page on Enter', () => {
     const host = stage(sc);
     host.querySelector<HTMLButtonElement>('[data-z="1.25"]')!.click(); flushSync();
@@ -439,6 +453,21 @@ describe('the edit mode of the shared scene', () => {
     expect(ro.querySelector('.iso-e[data-key]')?.getAttribute('tabindex')).toBe('0');
   });
 
+  it('cold test 8: lights the platform a drag would land on, and only while nothing else is under it', () => {
+    const withPlat = (): Scene => ({ ...two(), plats: [{ x: -1, y: -1, w: 6, d: 3, label: 'what it uses' }] });
+    const host = stage(withPlat, { edit: { move: () => {}, connect: () => {}, drop: () => {} } });
+    const plat = host.querySelector<SVGGElement>('[data-pi="0"]')!, [a] = [...host.querySelectorAll<SVGGElement>('.iso-n[data-key]')];
+    const realAll = document.elementsFromPoint; document.elementsFromPoint = () => [plat.querySelector('path, polygon')!];
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop'), 'a palette item over the platform').toBe(true);
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop')).toBe(false);
+    const ptr = (t: EventTarget, type: string, x: number, y: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); flushSync();
+    expect(plat.classList.contains('drop'), 'a box moved over the platform').toBe(true);
+    ptr(window, 'pointerup', 10, 60); flushSync(); document.elementsFromPoint = realAll;
+    expect(plat.classList.contains('drop')).toBe(false);
+  });
   it('is the only block renderer: the canvas route draws through IsoStage and no other file draws the models', () => {
     const src = import.meta.glob('../**/*.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
     const canvas = src['../views/arrives/ServiceBuilder.svelte'];

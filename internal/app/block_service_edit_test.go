@@ -328,6 +328,14 @@ func TestRevisionEditRefusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// cold test 8 B2: an edit of a name no registry holds checks the registry
+	// and the name in every next step, never starts a new service of it
+	_, err := pl.Plan(e.ctx(t, nil), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "x"}}})
+	r, _ := refusal.As(err)
+	if r == nil || !strings.Contains(r.Message, "check the registry and the name with the person") || strings.Contains(r.Message, "scratch") ||
+		r.CLI != "pacto block list --registry "+e.registry+" --q orders" || r.MCP != `pacto_block_list {"registry":"`+e.registry+`","q":"orders"}` {
+		t.Fatalf("%+v", r)
+	}
 	// An oci:// name is its own repository, whatever the registry.
 	byRef := summarize("x")
 	byRef.Name = "oci://" + e.registry + "/invoices"

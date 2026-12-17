@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { decLabel } from '../../kit/words.ts';
   import Sw from '../../kit/Sw.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import Fold from '../../kit/Fold.svelte';
@@ -71,7 +72,7 @@
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>
   {#snippet actions()}{#if S.found}<button type="button" class="btn" data-op-open="rollback" onclick={() => ops?.openOp('rollback')}>Roll back</button>{/if}{/snippet}
-  {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>Review the decision</a>{/if}{/snippet}
+  {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
   {#snippet more()}{#if S.found}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>

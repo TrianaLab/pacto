@@ -59,7 +59,8 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
 // One release check as a checklist row: the gate, its result and the threshold that applies at this exact Stage.
 export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number } };
 // wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
-export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean };
+// why: the check's own reason, what the confirm step's accept line says (acceptLine)
+export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; why?: string };
 const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
 // a gate's id in words: pacto.provisionTarget is the "provision target" gate
@@ -69,8 +70,9 @@ export const gateWords = (g: string) => g.replace(/^pacto\./, '').replace(/^erro
 export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact')
   .replace(new RegExp(GATE_ID, 'g'), (_, g: string, at: number) => { const w = gateWords(g); return at === 0 || /[.?!]\s*$/.test(q.slice(0, at)) ? w[0].toUpperCase() + w.slice(1) : w; });
 const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
-// a check Pacto cannot tell holds the change until a person accepts it: every Can't tell says so (cold test 6, C1)
-const HOLDS = '. A person accepts it before the change moves';
+// a check Pacto cannot tell holds the change until a person accepts it: every Can't tell says where (cold test 6 C1,
+// cold test 8 C2: in the Approve dialog, never a step of its own)
+const HOLDS = '. You accept it in the Approve dialog';
 // the check's own words: a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
   const tri = checkTri(v.result);
@@ -78,7 +80,7 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
   const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `Readiness ${c.score} of ${c.minScore}` : label;
   const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
-  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}` };
+  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(v.message) } : {}) };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
 export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));
@@ -130,7 +132,8 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
   // types a change reads as one gate (waves and an error budget, both Progressive rollout) count once, the platform's first
   const names = new Set(sp.platform.map((g) => gateName(g.type ?? '')));
   const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
-  return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,
+  // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
+  return { platform, services, text: `${platform + services}`,
     said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
 }
 
@@ -160,7 +163,7 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
     const rule = ruleForChange(g.rule ?? '');
-    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}) };
+    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}), ...(rule ? { why: lower(rule) } : {}) };
   });
   const drawn = new Set(pre.map((g) => g.type));
   // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive

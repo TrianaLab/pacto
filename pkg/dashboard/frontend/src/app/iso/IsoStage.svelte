@@ -121,8 +121,7 @@
   function zoomAt(f: number, cx?: number, cy?: number) {
     const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
     const k2 = Math.min(8, Math.max(0.4, k * f)); touch(); framedSay = '';
-    // semantic zoom: past the threshold out, the scene moves one level up
-    if (f < 1 && k2 <= 0.55 && onUp) { onUp(); return; }
+    // cold test 8 B1: zooming out stops at the floor; only the crumb and Escape leave the scene (a zoom never changes the page)
     tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; apply();
   }
   const go = (h: string) => navTo(h);
@@ -173,7 +172,8 @@
   $effect(() => {
     const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
     let wheelT = 0;
-    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (ctrlZoom && !e.ctrlKey && !e.metaKey)) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
+    // cold test 8 B1: the wheel is the page's until the person clicks or tabs into the drawing (Ctrl or Cmd always zooms)
+    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (!e.ctrlKey && !e.metaKey && (ctrlZoom || !host.contains(document.activeElement)))) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
     let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
     // edit mode: a model's port starts a connection, a model's body moves it on the ground (snapped to whole cells)
     let mv: { n: INode; x: number; y: number; nx: number; ny: number; lx: number; ly: number; moved: boolean } | null = null;
@@ -193,10 +193,10 @@
       if (!mv) return; const { s } = unit(); const dsx = (e.clientX - mv.x) / (s * k), dsy = (e.clientY - mv.y) / (s * k);
       if (!mv.moved && Math.hypot(dsx, dsy) * s * k < 4) return; mv.moved = true; touch(); tip = null; const [dx, dy] = Pinv(dsx, dsy);
       mv.lx = Math.round(mv.nx + dx); mv.ly = Math.round(mv.ny + dy); edit?.move(mv.n, mv.lx, mv.ly, false);
-      over = edit?.connect ? under(e, mv.n) : null;
+      over = edit?.connect ? under(e, mv.n) : null; overPlat = over == null ? platAt(e) : null;
     });
     on(window, 'pointerup', (e: PointerEvent) => {
-      over = null;
+      over = null; overPlat = null;
       if (link) { const to = under(e, link.n), from = link.n; link = null; if (to != null) edit?.connect?.(from, sc.nodes[to]); noclick = true; setTimeout(() => (noclick = false)); return; }
       // dropping a block onto another block connects them and puts it back (cold test 4, B5): moving is for open ground
       const onto = mv?.moved && edit?.connect ? under(e, mv.n) : null;
@@ -204,7 +204,7 @@
       else if (mv?.moved) { edit?.move(mv.n, mv.lx, mv.ly, true); noclick = true; setTimeout(() => (noclick = false)); }
       mv = null;
     });
-    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; over = under(e); }); on(host, 'dragleave', (e: DragEvent) => { if (!host.contains(e.relatedTarget as Node | null)) over = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); over = null; const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
+    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; over = under(e); overPlat = over == null ? platAt(e) : null; }); on(host, 'dragleave', (e: DragEvent) => { if (!host.contains(e.relatedTarget as Node | null)) over = overPlat = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); over = overPlat = null; const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
     on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || mv || link || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
     on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; touch(); } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
@@ -240,6 +240,9 @@
   // a connection being drawn from a model's port, and the ground point under the pointer
   let link = $state<{ n: INode; x: number; y: number; at: [number, number] } | null>(null);
   let over = $state<number | null>(null);
+  // cold test 8: the platform under a drag that would land on open ground lights as the drop target, as a block does
+  let overPlat = $state<number | null>(null);
+  const platAt = (e: MouseEvent) => { const g = (document.elementsFromPoint?.(e.clientX, e.clientY) ?? []).map((x) => x.closest<SVGElement>('[data-pi]')).find(Boolean); return g ? +g.dataset.pi! : null; };
   const uid = $props.id(), clip = `iso-cut-${uid}`;
   const toWorld = (e: MouseEvent): [number, number] => { const { r, s, ox, oy } = unit(); const ux = (e.clientX - r.left - ox) / s + vb[0], uy = (e.clientY - r.top - oy) / s + vb[1]; return Pinv((ux - tx) / k, (uy - ty) / k); };
   const sp = (x: number, y: number) => P(x, y).map(f1).join(',');
@@ -253,9 +256,9 @@
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}
-        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
-        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
-        {:else}<g class={p.cls}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
+        {#if p.href}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
+        {:else if p.drill}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>
+        {:else}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined}><title>{p.title}</title><Shapes list={p.faces} />{#if p.name}<text class={p.name.cls} transform={p.name.m}>{p.name.text}</text>{/if}</g>{/if}
       {/each}
       {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="4.5"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- conduit labels after every conduit, so no conduit that shares a lane draws over a label -->

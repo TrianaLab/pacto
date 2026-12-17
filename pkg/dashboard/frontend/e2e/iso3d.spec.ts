@@ -78,6 +78,19 @@ for (const vp of WIDTHS) {
       await expect(st.locator('[data-iso-leg]')).toBeFocused();
     });
 
+    test('cold test 8 B1: the wheel over a service page drawing scrolls the page and never leaves it', async ({ page }) => {
+      await appReady(page, '/index.html?live=0#/services/payments-reconciler');
+      const st = await drawn(page, 'the service page');
+      const box = (await st.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
+      const vpT = () => st.locator('svg.iso-svg > .vp').getAttribute('transform');
+      const before = await vpT();
+      for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+      for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(60); }
+      expect(page.url(), 'the page stays').toContain('#/services/payments-reconciler');
+      expect(await vpT(), 'the drawing did not zoom').toBe(before);
+    });
+
     test('Home draws the fleet in 2D, the context bar\'s service opens its 3D and Whole fleet returns', async ({ page }) => {
       test.setTimeout(120_000);
       await appReady(page, '/index.html?live=0#/');

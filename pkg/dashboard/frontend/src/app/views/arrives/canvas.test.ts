@@ -736,6 +736,10 @@ describe('a block\'s own code (cold test 3 C12)', () => {
     expect(k.files[0]).toEqual({ name: 'orders-db.yaml', kind: 'draft block', text: 'name: orders-db\noffering: postgresql\nusedBy: a\nvalues:\n  size: m' });
     expect(k.files.slice(1).map((f) => f.name)).toEqual(['01-service-a.yaml']);
     expect(blockCodeOf(c, a, []).files[0].text).toBe('name: a\nuses:\n  - name: orders-db\n    offering: postgresql\ninterfaces: []');
+    // cold test 8 C22: a published block the draft changes reads as the draft; one it leaves alone as published
+    expect(blockCodeOf(c, a, changesOf(c, OFFS, {}).now).files[0].kind).toBe('draft: differs from the published block');
+    expect(blockCodeOf(c, a, []).files[0].kind).toBe('published block');
+    expect(blockCodeOf(c, db, changesOf(c, OFFS, {}).now).mcp).toMatch(/^pacto_block_plan \{\n {2}"kind": "service"/);
   });
   it('r5 M8: a service\'s code names its owner and the blocks it uses, beside its interfaces', () => {
     const c = empty(); const a = svc(c, 'a', { pub: true }); const db = offering(c, 'orders-db', 'postgresql');
@@ -776,7 +780,7 @@ describe('a service edits its own fields', () => {
     n.owner = 'billing'; n.domain = 'finance'; n.ports = [{ name: 'api', port: 8081, protocol: 'http' }, { name: 'rpc', port: 9090, protocol: 'grpc' }];
     const [ch] = changesOf(c, OFFS, {}).now;
     expect(ch).toMatchObject({ kind: 'service', name: 'fees', edit: { owner: 'billing', domain: 'finance', remove_interfaces: ['api'], add_interfaces: [{ name: 'api', type: 'openapi', port: 8081 }, { name: 'rpc', type: 'grpc', port: 9090 }] } });
-    expect(changeItemsOf(c).map((x) => x.text)).toEqual(['fees is owned by billing', 'fees is in the domain finance', 'fees offers api (HTTP on port 8081) and rpc (gRPC on port 9090)']);
+    expect(changeItemsOf(c).map((x) => x.text)).toEqual(['fees is owned by billing', 'fees is in the domain finance', 'fees offers api (HTTP on port 8081, was port 8080) and rpc (gRPC on port 9090)']); // cold test 8 M7: the old value beside the new
     n.ports = [];
     expect(changeItemsOf(c).map((x) => x.text)).toContain('fees stops offering api');
   });

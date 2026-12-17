@@ -862,7 +862,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .navh { margin: var(--sp-5) var(--sp-2) var(--sp-2); font: 600 var(--text-sm)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .upd-bar { display: flex; gap: 8px; align-items: center; white-space: nowrap; font-size: var(--text-sm); color: var(--c-text-2); }
 .has-pending { box-shadow: var(--shadow-inset-3px-0-0-var-c-accent); } .changed { margin: 0 0 6px; font-size: var(--text-xs); color: var(--c-accent); font-weight: var(--weight-semibold); }
-#dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: 76vh; overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
+#dlg-root .dlg { position: fixed; z-index: var(--z-dialog); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(560px, calc(100vw - 24px)); max-block-size: calc(88vh - 12px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
 #dlg-root .dlg h2 { margin: 0; font: 700 1.3rem var(--font-display); } #dlg-root .drawer-bg { z-index: var(--z-dialog-bg); }
 #toast { display: flex; gap: 10px; align-items: center; max-inline-size: min(560px, calc(100vw - var(--toast-l, 16px) - var(--toast-r, 16px))); overflow-wrap: break-word; } /* a long reason wraps at words, never runs off the screen */
 #toast > .btn { flex: none; white-space: nowrap; } /* the reason wraps, Undo stays one word on one line */
@@ -968,6 +968,8 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 /* ── My work queue (variant d) ── */
 .mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-block-size: clamp(420px, calc(100dvh - 230px), 1200px); overflow: auto; padding: var(--sp-3); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); }
 @media (max-width: 1180px) { .mq { max-block-size: none; overflow: visible; } }
+/* cold test 8: Delivery's To decide is the page's own list: it grows with the page, never an inner scroll box */
+.mq[data-todo-rail="decide"] { max-block-size: none; overflow: visible; }
 .mq-oh { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-1); margin: 0; font: italic 600 var(--text-md)/1.3 var(--font-display); } /* a narrow rail wraps its count and prompt to the left edge, never mid-line */
 .mq-g h3 { margin: 0 0 4px; font: 600 var(--text-base)/1.4 var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .mq-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -2126,6 +2128,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .cb-f { display: flex; flex-direction: column; gap: var(--sp-1); }
 .cb-ports { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .cb-ports li { display: grid; grid-template-columns: minmax(0, 1fr) 76px max-content auto; gap: var(--sp-1); } /* the protocol picker as wide as its value, never truncated (cold test 4 M4, r4 M13) */
+.cb-ports li.cb-ports-h { font-size: var(--text-xs); } /* cold test 8 C21: the interface rows' column names */
 .cb-new { position: relative; }
 .cb-starts { position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + var(--sp-1)); z-index: var(--z-dropdown); inline-size: min(340px, 90vw); list-style: none; margin: 0; padding: var(--sp-1); display: flex; flex-direction: column; gap: var(--sp-1); box-shadow: var(--shadow-md); }
 .cb-starts button { inline-size: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: var(--sp-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--c-text); text-align: start; cursor: pointer; }
@@ -2186,6 +2189,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .iso-e[data-key] { cursor: pointer; outline: none; }
 .iso-e .hit, .iso-hits .hit { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; pointer-events: stroke; } /* a thin line is selected anywhere near it */ .iso-hits .hit { cursor: pointer; }
 .iso-n.drop use { filter: drop-shadow(0 0 4px var(--c-accent)) drop-shadow(0 0 10px var(--c-accent)); } .iso-n.drop .pl rect { stroke: var(--c-accent); stroke-width: 2; } /* cold test 5 M11: the block a drag would land on */
+.iso-p.drop path, .iso-p.drop polygon { stroke: var(--c-accent); stroke-width: 2; } /* cold test 8: the platform a drag would land on */
 .cb-iso .iso-svg.lod-far :is(.pl, .eng) { display: inline; } /* cold test 5 C15: the builder's names stay drawn at any zoom */
 .cb-iso .zoom.iso-ui.br { inset-block: var(--iso-ctl-top) auto; } /* cold test 4 M3: the zoom stack keeps its place under the controls, whatever the bar below says */
 .cb-iso .iso-svg { inline-size: calc(100% - 48px); } /* cold test 5 M12: the drawing leaves the zoom stack its own column, so it covers no name */
@@ -2222,3 +2226,6 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-parts ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-3); }
 /* a page's own actions at the top of the rail beside its model (TodoRail acts) */
 .mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }
+/* cold test 8 C5: a variable row keeps its name, example and key together; a long example wraps inside itself */
+.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); }
+.cb-ex { overflow-wrap: anywhere; }
