@@ -35,7 +35,9 @@
   let { map, attention, extra: extraIn, route }: Props = $props();
   const UNREAD: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
   let read = $state<HomeExtra | null>(null);
-  $effect(() => { const e = extraIn; read = null; if (e instanceof Promise) void e.then((x) => { if (extraIn === e) read = x; }, () => {}); });
+  // a live tick hands a new promise for the same reads: what was read stays drawn until the new answer replaces it, so an
+  // open fold never empties and remounts on an unchanged tick
+  $effect(() => { const e = extraIn; if (e instanceof Promise) void e.then((x) => { if (extraIn === e) read = x; }, () => {}); });
   const extra = $derived(extraIn instanceof Promise ? read ?? UNREAD : extraIn);
 
   const fs = $derived(route.query.get('full') === '1');
