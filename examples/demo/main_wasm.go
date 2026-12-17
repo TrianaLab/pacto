@@ -221,7 +221,7 @@ func main() {
 	// overview) before the page is told the engine is ready: wasm answers one read at a time, so building them on the
 	// first reads holds the first paint behind them. The story's fleet builds them in milliseconds on first read.
 	if len(scale) > 0 {
-		for _, p := range []string{"/api/me", "/api/delivery/inflight", "/api/fleet/map?groupBy=domain", "/api/fleet/overview"} {
+		for _, p := range []string{"/api/me", "/api/delivery/inflight", "/api/fleet/map?groupBy=domain", "/api/fleet/overview", "/api/fleet/entities?kinds=offering"} {
 			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
 		}
 	}

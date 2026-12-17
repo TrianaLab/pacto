@@ -749,7 +749,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(gateEdit({ type: 'impact', rule: 'No consumer breaks' })?.rule.t).toBe('impact');
     for (const t of ['check', 'verify', 'soak', 'vuln', 'waves']) expect(gateEdit({ type: t, rule: '' })).toBeNull();
     // a progressive gate block: its waves, wait and budget from the rule the server writes
-    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains' }))
+    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains' }))
       .toEqual({ name: 'rollout', rule: { t: 'progressive', waves: '10,50,100', wait: '10m', budget: 20 } });
     expect(gateEdit({ type: 'waves', block: 'r', rule: 'Moves in 4 waves' })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
   });

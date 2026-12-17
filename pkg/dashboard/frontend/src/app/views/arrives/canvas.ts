@@ -49,7 +49,8 @@ export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; fr
 // (an offering the service depends on, with no configuration of it, leaves as a dependency: kind dep)
 export type Gone = { kind: CEdge['kind']; from: string; name: string };
 // id: the draft's own key in the tab (loadCanvas gives every draft one)
-export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[] };
+// undo: the draft's undo steps, kept with it in this browser (cold test 6, C4); the builder holds them apart from the drawing
+export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -494,13 +495,14 @@ export function loadCanvas(env: string, scope = ''): Canvas {
   const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
   return d ? { ...d, env, id: d.id ?? newId() } : { id: newId(), env, scope, nodes: [], edges: [] };
 }
-// saveCanvas files c under its id, as the newest draft; a draft with nothing left in it is removed
-export const saveCanvas = (c: Canvas | null) => {
+// saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing left in it is removed
+// ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
+export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []) => {
   if (!c) return;
   try {
     const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
     delete all[id];
-    if (c.nodes.length || c.edges.length) all[id] = { ...c, id };
+    if (c.nodes.length || c.edges.length) all[id] = { ...c, id, ...(undo.length ? { undo: undo.slice(-20) } : {}) };
     if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
   } catch { /* storage off: the draft lives in the page */ }
 };

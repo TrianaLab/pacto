@@ -26,7 +26,7 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
   await p.click('#toast [data-undo]'); await p.waitForTimeout(600);
   const s2 = await state(); ok(s2.nu === N0 && s2.st === 'tk-waiting' && !/You approved/.test(s2.hist) && s2.card, `${w} undo restored count, chip at the gate, history`);
   await approve(); await p.waitForTimeout(10600);
-  ok(new RegExp('Signed as ' + X.user).test(await p.textContent('#toast')), `${w} signed after the undo window`);
+  /* the toast names the signer as the page names a person (actorWord: alice@example.com reads Alice) */ ok(new RegExp(`Signed as (${X.user}|${X.user[0].toUpperCase()}${X.user.slice(1).split('@')[0]})`).test(await p.textContent('#toast')), `${w} signed after the undo window`);
   // on the real build the signed change goes on through the promoter (moving, verifying, then off the map once concluded), never back to the gate
   const s3 = await state(); ok(s3.nu === N0 - 1 && (s3.st === 'tk-running' || ENV.REAL && ['tk-moving', ''].includes(s3.st)), `${w} no undo: change stays (${s3.nu} need you, chip ${s3.st || 'gone'})`);
   // the chip's panel shows autonomy and the next step up

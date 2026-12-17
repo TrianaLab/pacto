@@ -115,9 +115,12 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			if err := checkMCPTransport(s.transport); err != nil {
 				return err
 			}
+			publishMode, _ := cmd.Flags().GetBool("publish")
+			if err := impliedFleet(cmd, publishMode); err != nil {
+				return err
+			}
 			fleetMode, _ := cmd.Flags().GetBool("fleet")
 			deliveryMode, _ := cmd.Flags().GetBool("delivery")
-			publishMode, _ := cmd.Flags().GetBool("publish")
 			// The mode is selected by --root being present, not by the values surviving:
 			// pflag round-trips a repeated flag through CSV, so a lone `--root ""` comes
 			// back as no roots at all. That has to fail, not turn into a different server.
@@ -585,13 +588,28 @@ var errStatsRegistryNeedsFleet = errors.New("--stats-read-registry needs --fleet
 // errReviewNeedsFleet: only the fleet tools review a caller's namespaces.
 var errReviewNeedsFleet = errors.New("--review needs --fleet: only the fleet tools review which namespaces a caller may read")
 
-// errDetectedNeedsFleet: only the fleet mode reads the detection, so the
-// installation answer would otherwise blame a missing --detected.
-var errDetectedNeedsFleet = errors.New("--detected needs --fleet: only the fleet mode reads the detection")
-
 // checkFleetOnlyFlags refuses a flag only the fleet tools read when the
 // server has none, so it is never silently ignored, and checks --review
 // before any source is built.
+// fleetSourceFlags are the flags that name where a fleet is read from: any of
+// them, or --registry, serves the fleet reads without --fleet.
+var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci", "cache", "k8s", "context", "detected", "target-snapshot", "discover", "index"}
+
+// impliedFleet turns on --fleet when the server is told where a fleet is
+// (cold test 6, B5): a registry or a fleet source means the agent's flow reads
+// it, so a server given one never answers that pacto_fleet_get is not served.
+// The catalog (--root) and the publish server keep their own tool sets.
+func impliedFleet(cmd *cobra.Command, publishMode bool) error {
+	f := cmd.Flags()
+	if publishMode || f.Changed("root") || f.Changed("fleet") {
+		return nil
+	}
+	if r, _ := f.GetString("registry"); r != "" || slices.ContainsFunc(fleetSourceFlags, f.Changed) {
+		return f.Set("fleet", "true")
+	}
+	return nil
+}
+
 func checkFleetOnlyFlags(cmd *cobra.Command, fleetMode bool) error {
 	switch {
 	case fleetMode:
@@ -603,8 +621,6 @@ func checkFleetOnlyFlags(cmd *cobra.Command, fleetMode bool) error {
 		return errDashboardURLNeedsFleet
 	case cmd.Flags().Changed("stats-read-registry"):
 		return errStatsRegistryNeedsFleet
-	case cmd.Flags().Changed("detected"):
-		return errDetectedNeedsFleet
 	}
 	return nil
 }

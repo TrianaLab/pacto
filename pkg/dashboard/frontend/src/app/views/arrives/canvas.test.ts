@@ -202,6 +202,17 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(connect(c, 'gone', b.id, PAIRS)).toMatchObject({ why: 'Pick two different blocks.' });
   });
 
+  it('keeps a draft with its newest 20 undo steps, so a reload undoes what came before it (cold test 6, C4)', () => {
+    const c = empty(); svc(c, 'a');
+    const steps = Array.from({ length: 25 }, (_, i) => `step-${i}`);
+    saveCanvas(c, steps);
+    const d = loadCanvas('dev');
+    expect(d.undo).toEqual(steps.slice(-20));
+    saveCanvas({ ...d, undo: undefined });
+    expect(loadCanvas('dev').undo, 'a save with no steps keeps none').toBeUndefined();
+    saveCanvas({ ...empty(), id: d.id });
+  });
+
   it('keeps one draft per service in this browser, whatever environment shows it; a draft that does not parse starts over (cold test 5 B1)', () => {
     const c = empty(); svc(c, 'a');
     saveCanvas(c);

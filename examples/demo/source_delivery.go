@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -87,6 +88,10 @@ type demoDelivery struct {
 	// locked are the narrative bundles' revisions a Stage runs, by artifact
 	// digest (flagship, source_delivery_org.go); written before the tab serves.
 	locked map[string]delivery.Revision
+	// refs resolves the configuration refs of a revision the promoter locks, so a
+	// published one's offerings are read as a seeded one's are (cold test 6, B2);
+	// nil resolves none
+	refs validation.BundleResolver
 	// released are the services a person published a version of in the
 	// tab: the promoter carries it (release), the organization's tick
 	// leaves them alone. delivers are what a person's approval of a held

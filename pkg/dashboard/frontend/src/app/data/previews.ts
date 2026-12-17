@@ -56,3 +56,15 @@ export async function previewsOf(service: string, now = Date.now()): Promise<(Ke
     return [{ ...p, ready: null }];
   }
 }
+
+// discardPreview ends the preview of environment by its id alone (cold test 6, B4): the refs a page holds, else the ones
+// kept when it started, else the ones the fleet reads now; never the draft that started it, which a publish empties.
+// The one discard path the builder, the service page and Delivery > Temporary take.
+export async function discardPreview(environment: string, refs: string[] = [], changeSet = ''): Promise<void> {
+  const kept = read().find((p) => p.environment === environment);
+  let rs = refs.length ? refs : kept?.refs ?? [];
+  if (!rs.length) rs = (await api.blockPreviewState(environment).catch(() => null))?.refs ?? [];
+  if (!rs.length) throw Object.assign(new Error(`Pacto reads no revision that runs ${environment} now: it has ended or was discarded.`), { code: 'NotFound' });
+  await api.blockPreviewDiscard(rs, changeSet || kept?.changeSet || undefined);
+  dropPreview(environment);
+}

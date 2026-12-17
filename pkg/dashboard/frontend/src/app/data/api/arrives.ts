@@ -712,7 +712,7 @@ export function gateEdit(g: { type: string; rule: string; block?: string }, v?: 
     case 'progressive': {
       if (v && typeof v.waves === 'number') { const n = v.waves; const sizes = Array.isArray(v.sizes) ? (v.sizes as string[]).map((x) => x.replace('%', '')) : Array.from({ length: n - 1 }, (_, i) => String(Math.round(((i + 1) * 100) / n)));
         return { name, rule: { t, waves: [...sizes, '100'].join(','), wait: typeof v.wait === 'string' ? v.wait : '', budget: typeof v.budget === 'number' ? v.budget : null } }; }
-      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., holding while less than 20% ..."
+      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., waiting while less than 20% ..."
       const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
       const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
       return { name, rule: { t, waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };

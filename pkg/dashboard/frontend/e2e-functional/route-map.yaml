@@ -962,8 +962,8 @@ routes:
       - id: flows-into-production
         heading: h2:What flows into prod, and where does it go?
         aboveFold: true
-      - id: platform-gates
-        heading: h2:Platform gates team platform, view only
+      - id: gates-into
+        heading: h2:Gates on the way into prod…
         optional: true
       - id: audit-log
         heading: h2:Audit log …

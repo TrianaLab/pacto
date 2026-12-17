@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // The organization's delivery (source_org.go): the generated services that
@@ -271,7 +273,7 @@ func (d *demoDelivery) release(r fleet.RawRevision, who string) {
 	defer d.mu.Unlock()
 	defer d.changed()
 	svc, v := r.Bundle.Contract.Service.Name, r.Bundle.Contract.Service.Version
-	next := finished(delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle})
+	next := finished(delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle, ConfigRefs: d.configRefs(r.Bundle)})
 	if d.locked == nil {
 		d.locked = map[string]delivery.Revision{}
 	}
@@ -649,4 +651,15 @@ func (d *demoDelivery) orgLadderRungs() []delivery.LadderRung {
 		}
 	}
 	return out
+}
+
+// configRefs is what b's configuration refs resolve to: a revision a person
+// published names its offerings to a backup or a restore exactly as a seeded
+// one does (cold test 6, B2).
+func (d *demoDelivery) configRefs(b *contract.Bundle) validation.ConfigRefs {
+	if d.refs == nil {
+		return nil
+	}
+	refs, _ := validation.ResolveConfigRefs(context.Background(), b.Contract, b.FS, validation.ConfigRefOptions{Resolver: d.refs})
+	return refs
 }

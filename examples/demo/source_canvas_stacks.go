@@ -214,8 +214,9 @@ func (d *demoDelivery) dataStages(src *EmbedSource, byRef map[string]*contract.B
 	if d.locked == nil {
 		d.locked = map[string]delivery.Revision{}
 	}
+	d.refs = refResolver{src, byRef}
 	run := func(st *delivery.StageObject, r fleet.RawRevision) {
-		refs, _ := validation.ResolveConfigRefs(context.Background(), r.Bundle.Contract, r.Bundle.FS, validation.ConfigRefOptions{Resolver: refResolver{src, byRef}})
+		refs, _ := validation.ResolveConfigRefs(context.Background(), r.Bundle.Contract, r.Bundle.FS, validation.ConfigRefOptions{Resolver: d.refs})
 		d.locked[r.Digest] = delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle, ConfigRefs: refs}
 		st.Status.Pointer, st.Status.Verified, st.Status.Offered, st.Status.Published = r.Digest, []string{r.Digest}, []string{r.Digest}, []string{r.Digest}
 		d.judge(st, stamp(d.clock()))

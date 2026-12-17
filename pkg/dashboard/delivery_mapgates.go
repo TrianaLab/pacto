@@ -170,7 +170,7 @@ func wavesRule(v map[string]any) string {
 		rule += ", waiting " + w + " between waves"
 	}
 	if b, ok := v["budget"]; ok {
-		rule += fmt.Sprintf(", holding while less than %v%% of the error budget remains", b)
+		rule += fmt.Sprintf(", waiting while less than %v%% of the error budget remains", b)
 	}
 	return rule
 }
