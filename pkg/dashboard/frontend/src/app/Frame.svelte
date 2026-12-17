@@ -3,7 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget

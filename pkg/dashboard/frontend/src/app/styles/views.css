@@ -1425,12 +1425,11 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 /* ── The canvas of Build (#452 Lane M): palette, room and details beside the metro strip of environments ── */
 .cb-pal .h4, .cb-side .h4 { margin: var(--sp-2) 0 0; }
 .cb-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-.cb-pi { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-block-size: 32px; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); color: var(--c-text); text-align: start; cursor: grab; }
-.cb-pi:hover { border-color: var(--c-accent-border); }
+.cb-pi, .cb-pc { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); } /* a picker row and a card share one frame (cold test 6, C3) */
+.cb-pi { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-block-size: 32px; padding: var(--sp-1) var(--sp-2); color: var(--c-text); text-align: start; cursor: grab; }
+.cb-pi:hover, .cb-pc:hover { border-color: var(--c-accent-border); }
 .cb-pi[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
 /* cold test 6, C3: a card is its title row (the one click target) with its description under it at the card's full width */
-.cb-pc { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); }
-.cb-pc:hover { border-color: var(--c-accent-border); }
 .cb-pc > .cb-pi { border: 0; background: none; }
 .cb-pc > .cb-ps { padding: 0 var(--sp-2) var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .cb-pl { min-inline-size: 0; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3) */
