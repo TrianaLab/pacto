@@ -189,3 +189,11 @@ describe('asksOf', () => {
     expect(asks.every((a) => !/\b(\S+) \1\b/.test(a.label))).toBe(true);
   });
 });
+
+describe('delTitle', () => {
+  it('names the item once: a heading that names it stands alone (flow audit M7)', async () => {
+    const { delTitle } = await import('./del.ts');
+    expect(delTitle({ label: 'Remove from the fleet', heading: 'Remove ap-dev from the fleet', name: 'ap-dev' })).toBe('Remove ap-dev from the fleet');
+    expect(delTitle({ label: 'Delete offering', name: 'dns-record' })).toBe('Delete offering dns-record');
+  });
+});

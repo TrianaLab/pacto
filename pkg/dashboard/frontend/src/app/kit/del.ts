@@ -90,3 +90,6 @@ export function tempEnvItems(svc: string, env: string, now = new Date(), days = 
 // The same change as pacto block plan takes it (--action, --version, --set path=value with null dropping a path and a
 // list or an object read as JSON).
 export const cliOf = (c: BlockChangeBody) => c.values ? `pacto block plan ${c.kind} --values ${c.kind}.yaml` : `pacto block plan ${c.kind}/${c.name}${c.action && c.action !== 'edit' ? ` --action ${c.action}` : ''}${c.version ? ` --version ${c.version}` : ''}${Object.entries(c.edit ?? {}).map(([k, v]) => ` --set ${k}=${v === null ? 'null' : typeof v === 'object' ? `'${JSON.stringify(v)}'` : String(v)}`).join('')}`;
+// delTitle is the dialog's title: its heading, which names the item, or the label and the name; never the name twice
+// (flow audit M7)
+export const delTitle = (x: Pick<DelItem, 'heading' | 'label' | 'name'>) => x.heading ?? `${x.label} ${x.name}`;
