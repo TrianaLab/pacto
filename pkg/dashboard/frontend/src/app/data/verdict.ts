@@ -82,13 +82,6 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
   return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(v.message) } : {}) };
 }
-// cold test 8 C2: the line a person ticks to accept a gate Pacto cannot tell or that fails, which never reads as if the
-// threshold were known to hold: "Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk."
-export function acceptLine(c: Check): string {
-  const why = c.why?.replace(/\.$/, '');
-  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
-  return `${said}. Tick to accept the risk.`;
-}
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
 export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));
 

@@ -6,8 +6,7 @@
   import Checklist from './Checklist.svelte';
   import Deltas from './Deltas.svelte';
   import { confirmAct } from './acting.ts';
-  import { promptCtx, type ActionPlan } from './prompts.ts';
-  import { acceptLine } from '../data/verdict.ts';
+  import { promptCtx, acceptLine, type ActionPlan } from './prompts.ts';
   let { id, plan: sp }: { id: string; plan: ActionPlan } = $props();
   // cold test 7 C1: a gate Pacto cannot tell or that fails is listed under the gates, and the person ticks each before
   // the change moves; cold test 8 C2: in the dialog's own flow, never in the sticky foot's small scroll (a person's approval the change waits for is this decision itself)

@@ -231,3 +231,10 @@ export const agentTools: Record<string, AgentTool[]> = {
   settings: [['pacto_block_get', 'every installation setting, its value, provenance and drift (detail live)', 'read-only'], ['pacto_block_plan', 'a settings change as a diff with its impact (kind settings)', 'authoring'], ['pacto_block_publish', 'publish the signed settings declaration; sensitive settings wait for a person', 'authoring']],
 };
 export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', teams: 'owners', people: 'owners' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];
+// cold test 8 C2: the line a person ticks to accept a gate Pacto cannot tell or that fails, which never reads as if the
+// threshold were known to hold: "Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk."
+export function acceptLine(c: Check): string {
+  const why = c.why?.replace(/\.$/, '');
+  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
+  return `${said}. Tick to accept the risk.`;
+}
