@@ -68,7 +68,7 @@ templates:
           - {email: obs@example.com, username: obs, userID: obs, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH, groups: [observability]}
         staticClients:
           - {id: pacto-dashboard, name: Pacto dashboard, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [http://localhost:3000/auth/callback]}
-          - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://${HOST}/oauth2/callback]}
+          - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://${HOST}/oauth2/callback, https://grafana.obs.${DOMAIN}/oauth2/callback]}
     dashboard:
       auth:
         oidc:
