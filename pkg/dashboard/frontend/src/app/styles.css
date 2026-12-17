@@ -355,7 +355,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* Drawer */
 .drawer-bg { position: fixed; inset: 0; background: var(--c-raw-rgba-0-0-0-45); z-index: var(--z-overlay); }
 .drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inline-size: min(620px, 100vw); z-index: var(--z-overlay-panel); background: var(--c-surface); border-left: 1px solid var(--c-border-strong); box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
-html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } /* a running demo's coach strip holds the foot of the screen: a drawer ends above it, so its Publish shows */
+html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } html[data-story] #dlg-root .dlg { max-block-size: calc(88vh - 12px - var(--story-dock, 0px)); } /* a running demo's coach strip holds the foot of the screen: a drawer and a dialog end above it, so their Publish and Approve show */
 .drawer header { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--c-border); }
 .drawer header h2 { margin: 0; font: 700 1.35rem/1.3 var(--font-display); overflow-wrap: anywhere; min-width: 0; }
 .drawer header .icon-btn { margin-left: auto; }

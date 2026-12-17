@@ -75,6 +75,7 @@ export const DELIVERY: Story = {
         await goto(decision, () => q('[data-confirm]') || approve());
         if (!q('[data-confirm]')) { click(approve()); await until(() => q('[data-confirm]')); }
         document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
+        await until(() => !q<HTMLButtonElement>('[data-confirm]')?.disabled); // Approve enables a render after the ticks
         click(q('[data-confirm]'));
         await until(approved);
       },
