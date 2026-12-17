@@ -112,6 +112,8 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
   const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);
   if (rq) return requestHref(decodeURIComponent(rq[1]), q.get('for') ?? q.get('svc') ?? '');
+  // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
+  if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });

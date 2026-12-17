@@ -50,13 +50,21 @@
   let play: (() => void) | null = null;
   let at = '';
   $effect.pre(() => { void M; const here = route.path + '?' + route.query; play = here === at ? lmTick() : null; at = here; });
-  $effect(() => { void M; play?.(); play = null; moveFocus(); });
+  $effect(() => { void M; play?.(); play = null; if (want && document.activeElement !== document.body) want = null; moveFocus(); });
   // after a decision the moved chip takes focus; on phones, where the map is a list, its environment
-  function moveFocus() {
-    const k = takeFocus(); const t = k && M.toks.find((x) => x.key === k); if (!t) return;
+  // a decision made on its own page (flow audit C2) lands here as the map lays out: the target is looked for over a few
+  // frames, and kept while a live update that redraws the map drops the focus to the page
+  let want: string | null = null;
+  function moveFocus(tries = 20) {
+    want = takeFocus() ?? want;
+    const k = want, t = k && M.toks.find((x) => x.key === k); if (!t) { want = null; return; }
     const chip = [...document.querySelectorAll<HTMLElement>('#lm-host [data-tok]')].find((e) => e.dataset.tok === t.id && e.checkVisibility?.());
     const env = M.rungs[t.k]?.id; const st = env ? [...document.querySelectorAll<HTMLElement>('#lm-host [data-mst]')].find((e) => e.dataset.mst === env && e.checkVisibility?.()) : undefined;
-    (chip ?? st)?.focus({ preventScroll: false });
+    const to = chip ?? st;
+    // focus goes there unless the person moved it on; over the next frames a redraw that drops it to the page puts it back
+    const free = document.activeElement === document.body || document.activeElement?.id === 'main' || !!document.activeElement?.closest('#lm-host');
+    if (to && free && document.activeElement !== to) to.focus({ preventScroll: false });
+    if (tries && free) requestAnimationFrame(() => moveFocus(tries - 1)); else want = null;
   }
 
   // the open panel: the dialog's body reads it, so a live update refreshes an open panel in place

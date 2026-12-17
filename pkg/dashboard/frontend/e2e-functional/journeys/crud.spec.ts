@@ -111,7 +111,7 @@ test.describe('CRUD: offerings and golden paths', () => {
 test.describe('CRUD: interfaces and adapters', () => {
   const imports = async (page: Page, hash: string, kind: 'interface' | 'adapter') => {
     // Build's Create holds the one Import of each kind (#600 M15l D3); the catalog tab and the interface page link to it
-    await open(page, hash);
+    await open(page, hash, { as: 'pat' }); // team platform imports (flow audit C1)
     await view(page).locator(`[data-cat-import="${kind}"], [data-icopen="${kind}"]`).first().click();
     // the link lands on Build > Offer something with ?import=<kind>, which opens the Import dialog itself (#600 M16 phase 9)
     const d = dlg(page);
@@ -302,7 +302,7 @@ test.describe('CRUD: gates', () => {
 
 test.describe('CRUD: settings rows', () => {
   test('[UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version', async ({ page }) => {
-    await open(page, '#/settings/agents');
+    await open(page, '#/settings/agents', { as: 'pat' }); // team platform changes agent access (flow audit C1)
     await view(page).locator('[data-agedit="read-only"]').click();
     await expect(page).toHaveURL(/goal=agent/);
     await expect(view(page), 'the form edits the published agent access').toContainText('Editing');
@@ -333,7 +333,7 @@ test.describe('CRUD: settings rows', () => {
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {
-    await open(page, '#/settings?open=owners');
+    await open(page, '#/settings?open=owners', { as: 'pat' });
     const f = view(page).locator('#set-dashboard-badges');
     await f.fill(v); await f.blur();
     await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
@@ -507,7 +507,7 @@ test.describe('CRUD: clusters and members', () => {
   for (const at of ['#/clusters/eu-prod', '#/sources?focus=src:cl:eu-prod']) {
     // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s)
     test(`[UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again (${at})`, async ({ page }) => {
-      await open(page, at);
+      await open(page, at, { as: 'pat' }); // team platform approves members (flow audit C1)
       const re = view(page).locator('[data-clact="approve"]');
       await expect(re).toHaveText('Re-approve');
       await expect(re, 'nothing to sign while its key is the approved one').toBeDisabled();
@@ -687,11 +687,8 @@ test.describe('CRUD: Stages and autonomy', () => {
     await closes(page);
   });
   test('[UC-AUTONOMY] edge: a Stage page raises or lowers its autonomy through a planned decision', async ({ page }) => {
-    await open(page, '#/delivery');
-    const e = await api(page, 'GET', '/api/delivery/environments');
-    const s = (e.body?.environments ?? []).find((x: { service?: string; environment?: string }) => x.service && x.environment);
-    expect(s, 'the demo has a Stage').toBeTruthy();
-    await open(page, `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`);
+    // a Stage of a service the person's team owns: Who approves is read-only to anyone else (flow audit C1)
+    await open(page, '#/stages/payments-service/prod');
     const b = view(page).locator('#st-auto button:not([disabled])').first();
     await expect(b, 'a Stage offers Who approves as three choices').toHaveText(/^(A person approves every change|Safe changes go on their own|Everything goes on its own)$/);
     await b.click();

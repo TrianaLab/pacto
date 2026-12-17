@@ -24,7 +24,9 @@ const prompt = () => p.locator('.cf-rail [data-ap-prev]').first().getAttribute('
 await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
-ok(menu.length >= 12 && sep >= 1 && menu.slice(0, 12).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect|Install|Import) /.test(l)) && menu.some(([l]) => l === 'Add an environment') && menu.some(([l]) => l === 'Add a ladder'), `oneMenuOfGoals: the Create menu lists the verb goals, a service, an environment and a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);
+// only what Build builds, under Build's names (flow audit C2): nothing that leaves Build (agent access, a data source, a
+// producer, the settings)
+ok(menu.length >= 8 && menu.every(([l]) => /^(Build|Offer|Add|Import) /.test(l)) && menu.some(([l]) => l === 'Build a service') && menu.some(([l]) => l === 'Add an environment') && menu.some(([l]) => l === 'Add a ladder') && !menu.some(([l]) => /^(Let agents act|Connect a data source|Install a producer|Change settings)$/.test(l)) && sep === 0, `oneMenuOfGoals: the Create menu lists what Build builds, a service, an environment and a ladder among them (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person
@@ -79,8 +81,8 @@ await fresh('#/build/new?goal=golden-path&step=3'); await p.waitForSelector('.cf
 // refusalSentenceFirst
 await fresh('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]').catch(() => {}); await p.locator('[data-cfpick$="|postgresql"]').first().click(); await p.waitForTimeout(150);
 await p.fill('[data-cff="name"]', 'Bad Name'); await p.click('[data-cfnext="1"]'); await p.waitForTimeout(250);
-const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && e.lastElementChild?.classList.contains('cf-code'); });
-ok(rf, 'refusalSentenceFirst: a plain sentence, then the code, at the field');
+const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && !!e.dataset.code && !e.textContent.includes(e.dataset.code); });
+ok(rf, 'refusalSentenceFirst: a plain sentence at the field, the code kept off the label (flow audit B6)');
 
 // an unknown goal, or one whose kind is edited on its own page now, opens Build (#600 M16 phase 9)
 await p.go('#/build/new?goal=nope'); ok(/^#\/build(\/path)?$/.test(await p.hash()), `unknownKindNotFallback: an unknown goal opens Build (${await p.hash()})`);

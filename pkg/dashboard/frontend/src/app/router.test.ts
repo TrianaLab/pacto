@@ -37,6 +37,9 @@ describe('the port router', () => {
     expect(route('#/?scope=other').kind).not.toBe('redirect');
   });
 
+  it('opens Connect a data source from the old ?connect=1 address (flow audit C2)', () => {
+    expect(route('#/sources?connect=1')).toEqual({ kind: 'redirect', to: '#/sources/connect?step=1' });
+  });
   it('says nothing is at an address no area serves', () => {
     const r = route('#/nowhere/acme?tab=x');
     expect(r.kind).toBe('missing');

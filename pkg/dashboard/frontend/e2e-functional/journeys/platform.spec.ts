@@ -234,7 +234,7 @@ test.describe('UC-AUDIT', () => {
 
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
-    await open(page, '#/settings/advanced');
+    await open(page, '#/settings/advanced', { as: 'pat' }); // team platform edits settings (flow audit C1)
     await expect(view(page)).toContainText('Pacto governs itself');
     const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
     await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
@@ -311,7 +311,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await open(page, '#/settings/safety');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
-  await open(page, '#/settings/advanced');
+  await open(page, '#/settings/advanced', { as: 'pat' });
   await expect(page.locator('.ph .selfm > summary')).toContainText(/Version 3/);
   await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
@@ -327,7 +327,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await page.keyboard.press('Escape');
   // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
-  await open(page, '#/settings/connections');
+  await open(page, '#/settings/connections', { as: 'pat' });
   await view(page).locator('details[data-sg="integrations"] summary').click();
   await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();
   await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);

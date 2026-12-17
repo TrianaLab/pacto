@@ -287,7 +287,7 @@ test.describe('cold test round 5, lane F', () => {
   test('r4 C15: Create a service and Build > Build a service open the same chooser, From scratch included', async ({ page }) => {
     await open(page, '#/build');
     await view(page).locator('[data-createm]').click();
-    await page.getByRole('menuitem', { name: /Create a service/ }).click();
+    await page.getByRole('menuitem', { name: /Build a service/ }).click();
     await expect(page).toHaveURL(/#\/build\/service$/);
     await expect(view(page).locator('h2').filter({ hasText: 'Which service?' })).toBeVisible();
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();

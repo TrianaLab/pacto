@@ -26,6 +26,7 @@
   const users = $derived([...new Set((page?.d?.offering?.consumers.items ?? []).map((c) => c.consumer.label))]);
   const envs = $derived(page?.d?.offering?.availability.byEnvironment ?? []);
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
+  const may = $derived(!!o && canChange(o.owner || PLATFORM));
 </script>
 
 {#snippet primary()}{#if o && inferred}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/snippet}
@@ -36,4 +37,5 @@
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(envs.length, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
-<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(o.owner || PLATFORM) ? todo : undefined }} />
+<!-- view only (flow audit C1): who may not change the offering sees its page with no editor, from the one canChange check -->
+<ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, impl, avail, todo } : { dels, drafts }} />

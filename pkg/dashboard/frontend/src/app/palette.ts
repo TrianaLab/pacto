@@ -17,7 +17,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its one place in Build (#600 M16 phase 9)
   A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
-  A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
+  A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Share a catalog', '#/build/registry?share=1', 'share export starter catalog give another installation'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)

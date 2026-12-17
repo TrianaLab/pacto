@@ -1,4 +1,5 @@
 import { CI_STEP } from '../../kit/vocab.ts';
+import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -232,7 +233,7 @@ describe('the arrives-with routes (M10)', () => {
   it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
     sessionStorage.clear();
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
     expect(JSON.parse(sessionStorage.getItem('pacto-cf-agent')!)).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
     // the address names what is edited and where it returns (#600 M15l P8)
@@ -256,6 +257,27 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cff="expDays"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/expires in|Role, read-only/);
     unmount(two);
+  });
+
+  // flow audit C1 and C2: a view-only person reads one sentence and gets no control that changes agent access; the agent
+  // access flow reads as a page of Settings > Agents, the one agent-access path
+  it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
+    const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
+    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
+      session.data = who as never;
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
+      expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
+      expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
+      expect(document.body.textContent!.match(/view only/gi) ?? [], 'one permission sentence').toHaveLength(1);
+      unmount(app); document.body.innerHTML = '';
+    }
+    session.data = null;
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    expect(document.body.querySelector('[data-add-agent]')!.getAttribute('href')).toContain('back=%23%2Fsettings%2Fagents');
+    unmount(app); document.body.innerHTML = '';
+    const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);
+    unmount(flow);
   });
 
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
@@ -452,6 +474,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');
     expect(document.body.querySelector('[data-bk-starter="cache"] a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
+    // a found XRD is accepted one way only (flow audit C2, D16): its Build offering page, with the accept preselected
+    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
     unmount(app);
     sessionStorage.clear();
     const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
@@ -465,7 +489,8 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;
     ref.value = 'bitnami/redis'; ref.dispatchEvent(new Event('input')); flushSync();
-    expect(document.body.querySelector('#cf-own-r')?.textContent).toContain('ProducerVersionMissing');
+    expect(document.body.querySelector('#cf-own-r [data-code]')?.getAttribute('data-code')).toBe('ProducerVersionMissing');
+    expect(document.body.querySelector('#cf-own-r')?.textContent, 'the code stays off the words (flow audit B6)').not.toContain('ProducerVersionMissing');
     ref.value = 'bitnami/redis:19.0.1'; ref.dispatchEvent(new Event('input')); flushSync();
     (document.body.querySelector('[data-cfuseown]') as HTMLButtonElement).click();
     flushSync();
@@ -655,7 +680,8 @@ describe('the arrives-with routes (M10)', () => {
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, {}, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[1] }));
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
-    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
+    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk [data-code]')?.getAttribute('data-code')).toBe('VersionConflict'));
+    expect(document.body.querySelector('#cf-blk')?.textContent).toContain('xbucket 0.1.0 is not above the newest');
     expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
     unmount(app);
   });

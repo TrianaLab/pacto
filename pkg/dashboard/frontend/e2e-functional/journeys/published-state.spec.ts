@@ -108,13 +108,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     const [, to] = await publishOffering(page, 'cache');
     await go(page, `#/stages/${S}/prod`);
     await expect(view(page).locator('[data-st-waits]'), 'the Stage says it waits for a person').toContainText(`${to} waits here for a person`, { timeout: 45_000 });
-    await expect(view(page).locator('[data-op-open="rollback"]'), 'Roll back is never the primary button').not.toHaveClass(/primary/);
+    await expect(view(page).locator('.ops [data-op^="rollback|"].primary, [data-op-open="rollback"]'), 'Roll back is never the primary button, and lives once').toHaveCount(0);
     await view(page).locator('[data-st-decide]').click();
     await expect(view(page), 'the decision says why it waits').toContainText('a person approves every change', { timeout: 15_000 });
     await go(page, '#/delivery');
     const row = view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` });
     await expect(row, 'To decide lists it').toBeVisible({ timeout: 15_000 });
-    await row.locator('[data-act^="approve:"]').click();
+    await row.locator('[data-mq-review]').click(); // the decision is made on its page (flow audit C2)
+    await view(page).locator('.ph [data-act^="approve:"]').click();
     await dialog(page).locator('.btn.primary').click();
     const s = page.locator('#pacto-signin');
     if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();

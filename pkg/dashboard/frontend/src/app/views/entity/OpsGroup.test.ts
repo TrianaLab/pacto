@@ -20,13 +20,15 @@ const frame = () => { const f = document.createElement('div'), g = document.crea
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments' } }));
   flushSync(); return g; };
+// the row draws once the Stage is read (flow audit B5): only the operations that fit its state
+const ready = async () => { const g = frame(); await settle(); return g; };
 const envs = (rows: { environment: string; stage: string; offers?: unknown[] }[], tiers: Record<string, string> = {}) =>
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: tiers, environments: [...rows.map((r) => ({ service: 'payments', namespace: 'payments', offers: [], ...r })), { service: 'other', environment: 'production', namespace: 'o', stage: 'o-prod' }] } as never);
 
 describe('the day-2 operations dialog', () => {
   it('acts in the service\'s one Stage when it has none in production, and asks for an approval there', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
-    frame().querySelector<HTMLButtonElement>('[data-op^="break-glass|"]')!.click();
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="break-glass|"]')!.click();
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('h2')!.textContent).toBe('Emergency access payments in prod');
@@ -86,14 +88,14 @@ describe('the day-2 operations dialog', () => {
 
   it('picks the prod-tier Stage among several and offers the rest only when none fits', async () => {
     envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod', test: 'test' });
-    frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
     await settle();
     expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
   });
 
   it('offers the Stages to pick from when several fit no environment it can tell', async () => {
     envs([{ environment: 'dev', stage: 'payments-dev' }, { environment: 'qa', stage: 'payments-qa' }]);
-    frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
     const sel = dlg.querySelector<HTMLSelectElement>('select[data-opf=stage]')!;
@@ -108,7 +110,7 @@ describe('the day-2 operations dialog', () => {
     vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'pay-agent', class: 'agent', requireOwnerTeam: true, teamNarrowing: true } as never);
     const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ type: 'delivery.pacto.trianalab.io/promote', intentDigest: 'sha256:i', predicted: 'Hold' } as never);
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { status: { phase: 'Held' } } } as never);
-    frame().querySelector<HTMLButtonElement>('[data-op^="promote|"]')!.click();
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="promote|"]')!.click();
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('.promote-to')!.textContent).toContain('3.0.0');
@@ -131,7 +133,7 @@ describe('the day-2 operations dialog', () => {
     envs([{ environment: 'prod', stage: 'payments-prod', offers: [{ action: 'undo', available: true, operation: 'op-7', reason: '' }] }], { prod: 'prod' });
     const undo = vi.spyOn(api, 'deliveryUndo').mockResolvedValue({ kind: 'rollback', note: '', operation: 'payments/op-7', plan: { type: 'delivery.pacto.trianalab.io/rollback', intentDigest: 'sha256:i', predicted: 'Approve' } } as never);
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
-    frame().querySelector<HTMLButtonElement>('[data-op^="rollback|"]')!.click();
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="rollback|"]')!.click();
     await settle();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
@@ -145,7 +147,7 @@ describe('the day-2 operations dialog', () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:x', predicted: 'Rejected', verdicts: [{ gate: 'policy', result: 'Fail', message: 'no' }] } as never);
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
-    frame().querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    (await ready()).querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
@@ -190,7 +192,8 @@ describe('the day-2 operations dialog', () => {
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
-    expect(ui.act?.msg).toMatch(/proposing in 10 s; a person approves it \(DestructiveNeedsPerson\)/);
+    expect(ui.act?.msg).toMatch(/proposing in 10 s; a person approves it$/);
+    expect(ui.act?.msg, 'the refusal code stays off the words (flow audit B6)').not.toContain('DestructiveNeedsPerson');
   });
   for (const [row, code, tns, predicted] of [['restore over a non-empty namespace', 'DestructiveNeedsPerson', '', 'Held'], ['restore into another namespace', 'RestoreNotAllowed', 'team-b', 'Rejected']] as const) {
     it(`shows the plan's ${code} on a ${row}`, async () => {
@@ -209,7 +212,8 @@ describe('the day-2 operations dialog', () => {
       dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
       await settle();
       expect(plan.mock.calls[0][0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
-      expect([...document.querySelectorAll('[role=dialog] .kv b.mono')].map((b) => b.textContent)).toContain(code);
+      expect([...document.querySelectorAll('[role=dialog] .kv [data-code]')].map((b) => b.getAttribute('data-code'))).toContain(code);
+      expect(document.querySelector('[role=dialog] .kv')!.textContent, 'the code is kept off the label (flow audit B6)').not.toContain(code);
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });
   }
@@ -233,6 +237,67 @@ describe('the day-2 operations dialog', () => {
       restore(); await settle(); // an unread box falls back to the service's claims
       expect(pitr().disabled).toBe(true);
     } finally { location.hash = ''; }
+  });
+});
+
+// Flow audit B5: the row renders from the Stage's state and offers only the operation that fits it; a view-only person and a
+// service with no Stage get one sentence and no button; a proposal's toast opens its record.
+describe('the Operations row follows the Stage', () => {
+  const row = async (rows: Record<string, unknown>[], props: Record<string, unknown> = {}) => {
+    forget(); vi.restoreAllMocks();
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: rows.map((r) => ({ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [], ...r })) } as never);
+    const g = document.createElement('div'); document.body.append(g);
+    apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', ...props } }));
+    flushSync();
+    expect(g.querySelector('[data-op]'), 'nothing is offered before the Stage is read').toBeNull();
+    await settle();
+    return { g, ops: () => [...g.querySelectorAll<HTMLButtonElement>('[data-op]')].map((b) => b.dataset.op!.split('|')[0]) };
+  };
+  afterEach(() => { session.data = null; });
+
+  it('offers Unfreeze alone on a frozen Stage and Freeze alone on one that is not, never Restore or Back up', async () => {
+    const frozen = await row([{ frozen: true }]);
+    expect(frozen.ops()).toContain('resume');
+    expect(frozen.ops()).not.toContain('pause');
+    for (const id of ['restore', 'backup', 'rollback', 'promote']) expect(frozen.ops(), id).not.toContain(id);
+    const open = await row([{ frozen: false }]);
+    expect(open.ops()).toContain('pause');
+    expect(open.ops()).not.toContain('resume');
+  });
+
+  it('offers Roll back and Promote only when the Stage offers an undo or a candidate', async () => {
+    const r = await row([{ candidate: 'sha256:c', offers: [{ action: 'undo', available: true, operation: 'op-1', reason: '' }, { action: 'promote', available: true, reason: '' }] }]);
+    expect(r.ops()).toEqual(expect.arrayContaining(['rollback', 'promote']));
+    expect(r.ops().filter((x) => x === 'rollback'), 'Roll back appears once').toHaveLength(1);
+  });
+
+  it('says there is nothing to operate on a service with no Stage, and offers nothing', async () => {
+    const r = await row([{ service: 'other' }]);
+    expect(r.ops()).toEqual([]);
+    expect(r.g.querySelector('[data-ops-none]')!.textContent).toContain('Pacto sees no Stage of payments');
+  });
+
+  it('shows a view-only person one sentence and no operation', async () => {
+    session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
+    const r = await row([{ frozen: false }], { owner: 'payments' });
+    expect(r.ops()).toEqual([]);
+    expect(r.g.querySelector('[data-ops-ro]')!.textContent).toBe('View only: team payments operates payments.');
+  });
+
+  it('links the proposal\'s toast to the operation record it wrote', async () => {
+    const f = document.createElement('div'); document.body.append(f);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const r = await row([{ frozen: false }]);
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:i', predicted: 'Approve' } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { metadata: { name: 'op-9', namespace: 'payments' }, status: { phase: 'Held' } } } as never);
+    r.g.querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
+    await settle();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    await windowEnds(propose);
+    expect(ui.toast).toMatch(/^Restart of payments in prod waits for an approval on Stage payments-prod/);
+    expect(ui.tx.href).toBe('#/delivery/decisions/payments/op-9');
   });
 });
 

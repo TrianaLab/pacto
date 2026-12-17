@@ -36,7 +36,7 @@ export const SETG: SetGroup[] = [
     { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' },
     { key: 'delivery.breakGlass.enabled', label: 'Emergency access', help: 'Makes emergency access available on a Stage (More > Emergency access). It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },
     { key: 'delivery.breakGlass.windowMinutes', label: 'Emergency access window', help: 'How long one emergency access grant lasts.', unit: 'min' }] },
-  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '#/build/new?goal=agent&step=1', link: 'Add agent' }, items: [
+  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '', link: '' }, items: [
     { key: 'dashboard.mcp.enabled', label: 'MCP server', help: 'The dashboard serves MCP at /mcp with the same sign-in.' },
     { key: 'delivery.identities.agentGroups', label: 'Agent groups', help: 'The groups whose members Pacto treats as agents: they write drafts and a person signs.' }] },
   // Connecting a system (its endpoint and its credentials) is a data source; these switches only turn Pacto's own reads on

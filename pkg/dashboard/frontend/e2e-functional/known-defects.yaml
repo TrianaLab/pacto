@@ -19,6 +19,9 @@ crawler:
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering@(1440|390) button:Change owner > .+$', got: 'missing' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path@(1440|390) button:Change owner > .+$', got: 'missing' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path@(1440|390) button:Fit$' }
+  # flow audit C1: the settings are read-only to a person outside team platform (the crawler signs in as alice of team
+  # payments); team platform edits them (platform.spec.ts walks it as pat)
+  - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass)@(1440|390) (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$', got: 'missing' }
   # ---- #600 M15l (the product DRY audit): an environment's zoom borrows no moving change's service for Operations; each
   # Stage holds its own (delivery.spec.ts walks it) ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env@(1440|390) button:(\*|Restore|Rotate secret|Scale) > (select|text|toggle):.+$', got: 'missing' }

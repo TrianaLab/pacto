@@ -7,7 +7,10 @@
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import CreateMenu from './CreateMenu.svelte';
   import MapReview from './MapReview.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
+  import AuditSection from '../../kit/AuditSection.svelte';
   import { plural } from '../../kit/kit.ts';
+  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import { serviceNames } from '../../data/api/entity.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -33,7 +36,9 @@
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
 
-<PageHeader title="Build">{#snippet actions()}<CreateMenu />{/snippet}</PageHeader>
+<PageHeader title="Build">{#snippet actions()}{#if !actor().agent}<CreateMenu />{/if}{/snippet}</PageHeader>
+<!-- one permission sentence (flow audit C1), said before any edit: what a person outside team platform changes here is a request -->
+{#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform publishes the path to production, offerings and golden paths: what you change there becomes a request they review. Your team's services you build and publish yourself.</p>{/if}
 <p class="purpose">Shape the platform your teams use. Edits stay drafts until you publish.</p>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to do?">
@@ -44,5 +49,9 @@
   {#if !published && !hidden}<li class="card bk-start" aria-labelledby="bk-st-h"><h2 class="h4" id="bk-st-h">Getting started <button type="button" class="linkb more" data-bk-hide="1" onclick={hide}>hide</button></h2>
     <ol class="bk-steps">{#each steps as [t, ok, h] (t)}<li data-bk-step={t} data-done={ok ? '1' : undefined}><span class="g {ok ? 'g-ok' : 'g-wait'}" aria-hidden="true">{ok ? '✓' : ok === null ? '?' : '○'}</span> <a href={h}>{t}</a>{#if ok === null}<span class="more"> unknown</span>{/if}</li>{/each}</ol><p class="more">Shown until the first publish.</p></li>{/if}
 </ul>
-<p class="more bk-adv"><a href="#/build/advanced" data-bk-adv="1">Advanced: all blocks, code</a></p>
+<p class="more bk-adv"><a href="#/build/advanced" data-bk-adv="1">Advanced: all blocks, code</a> · <a href="#/build/registry?share=1" data-bk-share="1">Share a catalog</a></p>
+<!-- the page's quiet Metrics and Audit log (flow audit C11, M11): what the platform's gates did to changes, and the events
+     about what Build publishes, each one step from its full list -->
+<Metrics label="the platform" />
+<AuditSection read objs={['platform-map', ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
 <MapReview {map} />
