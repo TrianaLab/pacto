@@ -308,6 +308,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     // C7: one ship action: the review offers what the temporary environment runs, never a second button
     await expect(view(page).locator('[data-cb-pvpublish]')).toHaveCount(0);
+    // the draft moves on past what the preview runs, so the review offers both (cold test 6, M11)
+    await view(page).locator('[data-cb-mode="draft"]').click().catch(() => undefined);
+    await pal(page, 'cache');
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
@@ -665,7 +668,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     const pg = view(page).locator('[data-cb-pal="off:postgresql"]');
     await pg.scrollIntoViewIfNeeded().catch(() => undefined);
     if (!(await pg.isVisible())) await view(page).locator('.cb-grp summary', { hasText: 'Data' }).click();
-    await expect(pg.locator('[data-cb-sum]'), 'a one-line summary under its name').not.toBeEmpty();
+    await expect(pg.locator('xpath=..').locator('[data-cb-sum]'), 'a one-line summary under its name').not.toBeEmpty();
+    // cold test 6 C3: the summary sits under the title, outside the one click target, and never breaks a word
+    await expect(pg.locator('[data-cb-sum]'), 'the summary is no part of the click target').toHaveCount(0);
     const tag = view(page).locator('[data-cb-attachtag]').first();
     if (!(await tag.isVisible())) await view(page).locator('.cb-grp summary', { hasText: 'Security' }).click();
     await expect(tag).toHaveAttribute('title', /^It attaches: drag it onto .+, and the platform sets it up there\. No service calls it\.$/);
@@ -817,7 +822,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('backup');
     const card = view(page).locator('[data-cb-pal="off:backup"]');
-    await expect(card.locator('[data-cb-sum]')).not.toHaveText(/Velero|CSI|snapshot/i);
+    await expect(card.locator('xpath=..').locator('[data-cb-sum]')).not.toHaveText(/Velero|CSI|snapshot/i);
     const clip = await card.evaluate((b) => { const t = b.querySelector('[data-cb-attachtag]')!.getBoundingClientRect(), l = b.querySelector('.cb-pl')!.getBoundingClientRect(); return t.width > 0 && t.left >= l.left - 1 && t.right <= l.right + 1; });
     expect(clip, 'the attaches tag shows whole inside the card').toBe(true);
     const mini = await card.locator('.iso-mini').evaluate((m) => getComputedStyle(m).getPropertyValue('--iso-sw').trim());

@@ -473,7 +473,10 @@ function errorCandidates(error: unknown): { key: string; label: string }[] {
 
 function errorMessage(error: unknown, response: Response): string {
   if (error && typeof error === 'object') {
-    const e = error as { detail?: string; title?: string };
+    const e = error as { detail?: string; title?: string; errors?: { location?: string; message?: string }[] };
+    // a request the server's schema refused names the field it failed on, never a bare "validation failed" (cold test 6, B4)
+    const f = e.detail === 'validation failed' ? e.errors?.find((x) => x?.location && x.location !== 'candidates') : undefined;
+    if (f) return `Pacto refused the request at ${f.location!.replace(/^body\./, '')}: ${f.message ?? 'the value is not valid'}`;
     if (e.detail) return e.detail;
     if (e.title) return e.title;
   }

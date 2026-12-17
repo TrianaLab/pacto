@@ -1428,10 +1428,15 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .cb-pi { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-block-size: 32px; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); color: var(--c-text); text-align: start; cursor: grab; }
 .cb-pi:hover { border-color: var(--c-accent-border); }
 .cb-pi[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
-.cb-pl { min-inline-size: 0; overflow-wrap: break-word; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2) */
+/* cold test 6, C3: a card is its title row (the one click target) with its description under it at the card's full width */
+.cb-pc { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface-raised); }
+.cb-pc:hover { border-color: var(--c-accent-border); }
+.cb-pc > .cb-pi { border: 0; background: none; }
+.cb-pc > .cb-ps { padding: 0 var(--sp-2) var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.cb-pl { min-inline-size: 0; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3) */
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
-.cb-pi .cb-pl .cb-tag { display: block; margin-inline-start: 0; white-space: normal; } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
+.cb-pi .cb-pl .cb-tag { display: block; margin-inline-start: 0; white-space: normal; max-inline-size: none; overflow: visible; } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
 .cb-pi .iso-mini { --iso-edge: var(--c-text-2); --iso-sw: 2.4; } /* the Add list's models read on both themes (M3) */
 .cb-svcmore { margin: 0 0 var(--sp-1); }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
@@ -1451,9 +1456,9 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 
 /* the canvas route is an app layout: the page never scrolls, the room takes every pixel below one header row */
 /* (both doors: Build a service and the service page's Change, cold test 3 C1) */
-main:has(.cb-root) { padding-block: var(--sp-2) 0; }
+main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .page:has(.cb-root) { gap: 0; }
-.cb-root { display: flex; flex-direction: column; gap: var(--sp-2); block-size: calc(100dvh - var(--cb-top) - var(--sp-2)); min-block-size: 0; }
+.cb-root { display: flex; flex-direction: column; gap: var(--sp-1); block-size: calc(100dvh - var(--cb-top) - var(--sp-1)); min-block-size: 0; }
 /* the builder's start list (Build a service with no service yet) and the service page's Edit link */
 .cb-startl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .cb-startl .cb-pi { flex-direction: column; align-items: flex-start; gap: 0; text-align: start; }
@@ -1479,7 +1484,7 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 .cb-plist { flex: 1 1 auto; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
 .cb-hint { margin: 0; }
-.cb-room { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden; }
+.cb-room { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1); min-inline-size: 0; min-block-size: 0; overflow: hidden auto; } /* the drawing keeps its height; what runs under it (a preview's row) scrolls into view (cold test 6, C12) */
 /* the panel toggles say their state with a check, never the accent: one highlighted item in the toolbar (cold test 3 M19) */
 .cb-tools .cb-tg[aria-pressed="true"] { color: var(--c-text); border-color: var(--c-border-strong); background: none; }
 .cb-tools .cb-tg[aria-pressed="true"]::before { content: "✓ "; }
@@ -1491,7 +1496,8 @@ main:has(.cb-root) { padding-block: var(--sp-2) 0; }
 .cb-iso .iso-ui.tl { inset-inline-end: var(--sp-3); max-inline-size: none; flex-wrap: wrap; } /* cold test 5 C18: a control that does not fit goes to a second row, never cut off */
 /* a model's port shows on hover, focus, selection and as a target */
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
-.cb-stage { position: relative; flex: 1 1 auto; min-block-size: 0; overflow: hidden; border-radius: var(--radius-sm); }
+.cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */
+.cb-room > * { flex-shrink: 0; } .cb-room > .cb-stage { flex-shrink: 1; }
 .cb-stage > .iso-stage { position: absolute; inset: 0; }
 /* the canvas's edit mode of the shared scene: a connection not near the selection waits for hover, its stubs stay faint */
 .iso-e.far { opacity: 0; } .iso-e.far.hot { opacity: 1; }

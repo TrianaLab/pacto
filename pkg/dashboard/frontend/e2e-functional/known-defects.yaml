@@ -13,6 +13,12 @@
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
 crawler:
+  # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
+  # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
+  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-conn', match: '^(service-edit|build-service-one)@(1440|390) button:Connection: .+$', got: 'covered by' }
+  # ---- builder cold test round 6: a Stage's ladder rung has one link, to its Stage (r5 M4), so no environment panel opens
+  # from it and its find box is gone (cold-test-regressions-r6.spec.ts walks it) ----
+  - { spec: UC-PROMOTE, asserts: 'each rung has one link, to its Stage', match: '^(stage|service|x-service-2)@(1440|390) button:Environment \* > text:Find a target or environment in \*$', got: 'missing' }
   - { defect: D-301, finding: delivery-301, match: '^(delivery|delivery-stages|delivery-autonomy)@(1440|390) link-target:#/delivery/decisions/.+$', got: 'not-found' }
   # Offerings' How it is built is read-only since Build builds (13b-2): its adapter fields live on the Build page
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built@(1440|390) button:.+$', got: 'missing' }
@@ -48,6 +54,15 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
+  # ---- builder cold test round 6 (cold-test-regressions-r6.spec.ts) ----
+  # the promoter's question reads as what Pacto asks, never under an Approvals heading (r4 M12)
+  - { spec: UC-APPROVE, asserts: 'Pacto asks', match: '^[a-z0-9-]+ missing button:Approve > opens-heading:Approvals$' }
+  # an environment row's link is named by its environment, and its title runs past the label's cut
+  - { spec: UC-HOME, asserts: 'on the Delivery map: its panel', match: '^home-env missing link:Open <env> on the Delivery map: its panel,.*$' }
+  # the service page opens the builder in place with Edit, and names what the drawing shows
+  - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-', match: '^(service|x-service-2) (copy link:See the drawing => link:See them in the drawing|extra button:(Add a \*, a backup or a route, connect it to othe|Open the builder: make a change and <env> it in a te)|missing link:Open the builder: make a change and <env> it in a te)$' }
+  # a Stage's rung links to its Stage only (r5 M4), and its gates list each result with the platform's edited in Path to production
+  - { spec: UC-PROMOTE, asserts: 'each rung has one link, to its Stage', match: '^stage (missing button:Environment \* > .+|copy link:Edit in Path to production => link:Edit the platform.s gates in Path to production)$' }
   # the service builder (#452 Lane M, item 15) is a set of routes the baseline predates: its controls are asserted by the
   # UC-SERVICE-BUILD journeys
   - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-', match: '^(build-service|build-service-one|service-edit) extra ' }

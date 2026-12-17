@@ -69,13 +69,16 @@ export const gateWords = (g: string) => g.replace(/^pacto\./, '').replace(/^erro
 export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact')
   .replace(new RegExp(GATE_ID, 'g'), (_, g: string, at: number) => { const w = gateWords(g); return at === 0 || /[.?!]\s*$/.test(q.slice(0, at)) ? w[0].toUpperCase() + w.slice(1) : w; });
 const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
+// a check Pacto cannot tell holds the change until a person accepts it: every Can't tell says so (cold test 6, C1)
+const HOLDS = '. A person accepts it before the change moves';
 // the check's own words: a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
   const tri = checkTri(v.result);
   const c = v.citation;
-  const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `${label} ${c.score} of ${c.minScore}` : label;
+  // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
+  const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `Readiness ${c.score} of ${c.minScore}` : label;
   const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
-  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}` };
+  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}` };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
 export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));
@@ -140,6 +143,9 @@ const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto
   'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
 const verdictType = (g: string) => VERDICT_TYPE[g] ?? (g.startsWith('pacto.') ? '' : 'verify');
 const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
+// A step's gate rule is the fleet's ("(on 4 of 28 Stages)", "unknown on the 10 whose contract declares no readiness"): a
+// change is one service at one Stage, so its gate reads the rule alone (cold test 6, C1)
+export const ruleForChange = (rule: string) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '');
 export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
@@ -150,10 +156,16 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     const label = gateName(g.type), v = own(g.type);
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
-    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${g.rule ? ', ' + lower(g.rule) : ''}`, ...(wait ? { wait } : {}) };
+    const rule = ruleForChange(g.rule ?? '');
+    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}) };
   });
   const drawn = new Set(pre.map((g) => g.type));
-  return [...rows, ...(vs ?? []).filter((v) => v.result !== 'Pass' && !drawn.has(verdictType(v.gate))).map((v) => checkOf(v, q, prose))];
+  // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive
+  // rollout) draw once, at the worse result (cold test 6, C1)
+  const worse = (c: Check) => (c.tri === 'Problem' ? 0 : c.tri === "Can't tell" ? 1 : 2);
+  const one = new Map<string, Check>();
+  for (const c of rows) { const had = one.get(c.label); if (!had || worse(c) < worse(had)) one.set(c.label, c); }
+  return [...one.values(), ...(vs ?? []).filter((v) => v.result !== 'Pass' && !drawn.has(verdictType(v.gate))).map((v) => checkOf(v, q, prose))];
 }
 // the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
 // cannot tell, else every gate passes

@@ -689,7 +689,10 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate[] = []): Check[] {
   const op = A?.operation; if (!op) return [];
   const plan = op.status.plan; const ver = plan?.toVersion || '';
-  return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver));
+  // one approver for the header, the gate and the dialog (cold test 6, C1): the teams the plan's floor names decide
+  const who = plan?.floor?.owners ?? [];
+  return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
+    .map((c) => (c.gate === 'person' && who.length ? { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` } : c));
 }
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const p = parse(id); const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);

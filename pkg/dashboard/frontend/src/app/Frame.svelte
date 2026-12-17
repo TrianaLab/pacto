@@ -73,8 +73,11 @@
   }
 
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
-  const saved = localStorage.getItem('pacto-nav');
-  let navC = $state(saved ? saved === 'c' : innerWidth < 1180);
+  const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
+  let navC = $state(navPref());
+  // the builder is the whole page: below 1600px it folds the sidebar to icons so the drawing keeps its width (cold test 6,
+  // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
+  $effect(() => { navC = /^#\/(services\/[^?]+\?(.*&)?edit=1(&|$)|build\/service(\/|\?|$))/.test(nav.hash) && innerWidth < 1600 ? true : navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
@@ -309,5 +312,5 @@
   {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.draft}></div><p class="sp-empty" role="status">Loading search…</p></div>{:then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button>{/if}{/if}</div></div>
+<div role="region" aria-label="Notifications"><div id="toast" hidden={!toastOn} data-below={(toastOn && below) || undefined} style={toastOn ? band : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

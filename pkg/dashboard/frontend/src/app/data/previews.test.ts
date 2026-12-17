@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const state = vi.fn();
-vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e) }, ApiError: class extends Error {} }));
-const { keepPreview, keptPreview, dropPreview, previewsOf } = await import('./previews.ts');
+const state = vi.fn(), discard = vi.fn();
+vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string) => discard(r, c) }, ApiError: class extends Error {} }));
+const { keepPreview, keptPreview, dropPreview, previewsOf, discardPreview } = await import('./previews.ts');
 
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
 const NOW = +new Date('2026-12-14T16:00:00Z');
@@ -45,5 +45,18 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     expect(await previewsOf('nobody', NOW)).toEqual([]);
     localStorage.setItem('pacto-previews', '{nope');
     expect(keptPreview('payments', NOW)).toBeNull();
+  });
+
+  it('discards a preview by its id alone: the refs given, else the kept ones, else the fleet\'s (cold test 6, B4)', async () => {
+    discard.mockReset(); discard.mockResolvedValue({});
+    keepPreview(pv('payments', 'preview-a'));
+    await discardPreview('preview-a');
+    expect(discard).toHaveBeenLastCalledWith(['oci://r/payments:1.9.0-preview.x@sha256:a'], 'cs-1');
+    expect(keptPreview('payments', NOW), 'and forgets it').toBeNull();
+    state.mockResolvedValue({ refs: ['oci://r/x:1.0.0-preview.y@sha256:b'] });
+    await discardPreview('preview-y');
+    expect(discard).toHaveBeenLastCalledWith(['oci://r/x:1.0.0-preview.y@sha256:b'], undefined);
+    state.mockResolvedValue({ refs: [] });
+    await expect(discardPreview('preview-z')).rejects.toThrow('has ended or was discarded');
   });
 });

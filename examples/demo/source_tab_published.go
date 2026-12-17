@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -92,7 +93,13 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 // fold folds rev, a revision who published, into the fleet the tab reads,
 // and records it in the Audit log unless a preview published it: the one
 // path every published revision takes.
+// A version that was published once is never published again (cold test 6,
+// B3): its history is append-only, so a second revision under the same
+// version is refused with VersionConflict and plans again on the next.
 func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
+	if c := rev.Bundle.Contract; slices.Contains(t.takenBy(c.Service.Name), c.Service.Version) {
+		return refusal.New(refusal.VersionConflict, "service.version", c.Service.Name+" "+c.Service.Version+" is published already: plan again for the next version")
+	}
 	if err := t.onRevision(rev); err != nil {
 		return err
 	}

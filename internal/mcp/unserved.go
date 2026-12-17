@@ -57,7 +57,7 @@ func restartLine(s served) string {
 }
 
 // unservedHints marks in every tool description and the instructions the
-// tools the caller is not served (markUnserved), and closes the
+// tools the caller is not served (markUnserved), and opens the
 // instructions with the one restart line (cold test r2 B6, r3 C14): what a
 // caller lists is what it is served, after every narrowing (a grant
 // included).
@@ -83,8 +83,9 @@ func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		if lr, lerr := next(ctx, "tools/list", &mcpsdk.ListToolsRequest{Session: ss, Params: &mcpsdk.ListToolsParams{}}); lerr == nil {
 			l := listed(lr.(*mcpsdk.ListToolsResult))
 			*instr = markUnserved(*instr, l)
+			// the restart line opens the instructions (cold test 6, B5): the agent reads it before it calls any tool
 			if line := restartLine(l); line != "" {
-				*instr += "\n\n" + line
+				*instr = line + "\n\n" + *instr
 			}
 		}
 		return res, err

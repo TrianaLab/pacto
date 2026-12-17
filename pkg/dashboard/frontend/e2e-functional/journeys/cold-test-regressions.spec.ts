@@ -117,6 +117,9 @@ test.describe('cold-test regressions', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
+    // the draft moves on past what the preview runs, so the review offers both (cold test 6, M11)
+    await view(page).locator('[data-cb-mode="draft"]').click().catch(() => undefined);
+    await pal(page, 'cache');
     await view(page).locator('[data-cf-review]').click();
     await drawer(page).locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
     await publishes(page, drawer(page).locator('[data-cf-publish]'));

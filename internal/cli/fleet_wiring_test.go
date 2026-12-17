@@ -962,15 +962,35 @@ func TestMCPStatsRegistryNeedsFleet(t *testing.T) {
 	}
 }
 
-// TestMCPDetectedNeedsFleet: only the fleet mode reads --detected, so it is
-// refused without --fleet instead of answering "no --detected".
-func TestMCPDetectedNeedsFleet(t *testing.T) {
-	root := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
-	root.SetArgs([]string{"mcp", "--delivery", "--detected", "k8s:pacto/pacto-detected"})
-	root.SetOut(io.Discard)
-	root.SetErr(io.Discard)
-	if err := root.Execute(); !errors.Is(err, errDetectedNeedsFleet) {
-		t.Errorf("--detected without --fleet: %v", err)
+// TestMCPFleetSourceServesTheFleet (cold test 6, B5): a fleet source or a
+// registry turns the fleet reads on without --fleet, so the server an agent
+// is given with one never answers that pacto_fleet_get is not served.
+func TestMCPFleetSourceServesTheFleet(t *testing.T) {
+	for _, args := range [][]string{{"--detected", "k8s:pacto/pacto-detected"}, {"--registry", "ghcr.io/acme"}, {"--target-state", "x.yaml"}} {
+		cmd := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
+		mcp, _, err := cmd.Find([]string{"mcp"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := mcp.ParseFlags(args); err != nil {
+			t.Fatal(err)
+		}
+		impliedFleet(mcp, false)
+		if on, _ := mcp.Flags().GetBool("fleet"); !on {
+			t.Errorf("%v: --fleet stays off", args)
+		}
+	}
+	cmd := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
+	mcp, _, _ := cmd.Find([]string{"mcp"})
+	_ = mcp.ParseFlags([]string{"--registry", "ghcr.io/acme"})
+	impliedFleet(mcp, true)
+	if on, _ := mcp.Flags().GetBool("fleet"); on {
+		t.Error("the publish server keeps its own tools")
+	}
+	mcp2, _, _ := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}).Find([]string{"mcp"})
+	impliedFleet(mcp2, false)
+	if on, _ := mcp2.Flags().GetBool("fleet"); on {
+		t.Error("no source: --fleet stays off")
 	}
 }
 

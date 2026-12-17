@@ -156,8 +156,10 @@ const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|h
 async function endState(p) {
   // the sign-in may open after a plan the confirm waits on, so it is answered whenever it shows during the wait
   const s = p.locator('#pacto-signin button.primary');
+  // a removal asks to confirm first (DelMenu's Confirm step): its Yes is the write, answered like the sign-in
+  const y = p.locator('#dlg-root [data-del-confirm]:not([disabled])');
   let last = '';
-  for (let i = 0; i < 24; i++) { if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
+  for (let i = 0; i < 24; i++) { if (await y.isVisible().catch(() => false)) await y.click().catch(() => {}); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
   // a write a dialog ends in place (a draft withdrawn) says so in its status line, with no toast

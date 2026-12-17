@@ -285,3 +285,27 @@ func TestPreviewStateExtended(t *testing.T) {
 		t.Fatalf("%v %+v", err, st)
 	}
 }
+
+// TestPreviewStateOutlivesTheNextPublish (cold test 6, B4 and C10): a
+// version the service publishes after its preview never ends the preview: it
+// keeps its end and its refs, so Discard and Extend still name it, until a
+// discard revision supersedes it.
+func TestPreviewStateOutlivesTheNextPublish(t *testing.T) {
+	first := pvRev("solo", time.Hour, func(*contract.Contract) {})
+	next := ociRev(acme, svc24("solo", "1.1.0", ""), nil)
+	build := func(revs ...RawRevision) (*PreviewState, error) {
+		snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("oci", "oci", &Collection{Revisions: append([]RawRevision{vclusterRev()}, revs...)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return NewQuery(snap).PreviewState(pvEnv, fixedNow())
+	}
+	st, err := build(first, next)
+	if err != nil || len(st.Refs) != 1 || st.TTLLeft != 3600 {
+		t.Fatalf("after 1.1.0: %v %+v", err, st)
+	}
+	gone := pvRev("solo", time.Hour, func(c *contract.Contract) { c.Service.Version = "1.0.0-preview.ab12.discarded"; c.Environments = nil })
+	if st, err := build(first, next, gone); err == nil && len(st.Refs) != 0 {
+		t.Fatalf("discarded: %+v", st)
+	}
+}
