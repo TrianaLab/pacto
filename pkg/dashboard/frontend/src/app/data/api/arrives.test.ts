@@ -718,6 +718,33 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
   });
 
+  it('marks a starter already in the catalog before the pick and opens its page instead (path coverage, root cause 3)', async () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), tab: 'starter', tried: { 1: true } }));
+    api.fleetEntities.mockImplementation(async (q: { text?: string; consumable?: boolean; declaration?: string }) => ({ entities: q.text === 'cache' && !q.consumable && !q.declaration ? [{ label: 'cache', key: 'offering:cache' }] : [], count: 0, total: 0, meta }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfheld="cache"]')).not.toBeNull());
+    const held = document.body.querySelector<HTMLAnchorElement>('[data-cfheld="cache"]')!;
+    expect(held.getAttribute('href')).toBe('#/offerings/cache');
+    expect(held.textContent).toContain('Already in your catalog');
+    expect(document.body.querySelector('[data-cfpick="starter|cache"]')).toBeNull();
+    // a starter not in the catalog still picks, and no later step's mistake (a first publish's owner) shows at the pick
+    document.body.querySelector<HTMLButtonElement>('[data-cfpick="starter|bucket"]')!.click(); flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfdeclared]')?.getAttribute('data-cfdeclared')).toBe('false'));
+    expect(document.body.textContent).not.toMatch(/OwnerRequired|name the team that owns it/);
+    unmount(app); sessionStorage.clear(); api.fleetEntities.mockReset();
+  });
+
+  it('says why Continue with this template waits on a golden path\'s Your own (path coverage, root cause 5)', () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('golden-path'), tab: 'own' }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfuseown]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Type where the template is first.');
+    unmount(app); sessionStorage.clear();
+  });
+
   it('builds an offering from an interface: the interface pinned and the adapter each environment binds, as pacto block plan --implements --set (13b-2)', () => {
     const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
     expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
