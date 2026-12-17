@@ -23,8 +23,6 @@ interface:
   conditions: [Ready]
   creates:
     - {group: opentelemetry.io}
-    # The ServiceAccount a workload-identity collector sends as.
-    - {group: "", kind: ServiceAccount}
 state:
   type: stateless
   persistence:

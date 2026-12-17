@@ -6,7 +6,7 @@
 #
 # With auth.mode workloadIdentity the collector runs as the ServiceAccount
 # auth.serviceAccount names, which Pacto writes and the stack trusts from
-# its allow list and which the Composition creates, mounts a projected token of it whose audience is the
+# its allow list, mounts a projected token of it whose audience is the
 # endpoint's host and sends it as a bearer token on every OTLP export over
 # gRPC, through the bearertokenauth extension. No secret is copied. The
 # collector always sends to the endpoint, the stack's ingest route, even
@@ -50,18 +50,6 @@ spec:
             {{- with index $observed "collector" }}
             {{- $pods := splitList "/" (toString (dig "resource" "status" "scale" "statusReplicas" "" .)) }}
             {{- if and (eq (len $pods) 2) (gt (atoi (index $pods 0)) 0) (eq (index $pods 0) (index $pods 1)) }}{{ $_ := set $ready "collector" "True" }}{{ end }}
-            {{- end }}
-            {{- if $identity }}
-            ---
-            {{- /* the ServiceAccount the allow entry admits: the operator runs a named one only once it exists */}}
-            apiVersion: v1
-            kind: ServiceAccount
-            metadata:
-              name: {{ $auth.serviceAccount }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: serviceaccount
-                gotemplating.fn.crossplane.io/ready: "True"
             {{- end }}
             ---
             apiVersion: opentelemetry.io/v1beta1

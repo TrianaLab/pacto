@@ -9,4 +9,3 @@ classes:
 creates:
   - {group: opentelemetry.io, kind: OpenTelemetryCollector}
   - {group: opentelemetry.io, kind: Instrumentation}
-  - {group: "", kind: ServiceAccount}

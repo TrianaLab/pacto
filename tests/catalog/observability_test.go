@@ -79,8 +79,7 @@ func TestObservabilityEndpointStillWorks(t *testing.T) {
 }
 
 // TestOtelCollectorMountsProjectedToken: with workload identity the
-// collector runs as the ServiceAccount Pacto names, which the Composition
-// creates, mounts a projected
+// collector runs as the ServiceAccount Pacto names, mounts a projected
 // token whose audience is the endpoint's host and sends it as a bearer
 // token on its gRPC export.
 func TestOtelCollectorMountsProjectedToken(t *testing.T) {
@@ -97,8 +96,6 @@ func TestOtelCollectorMountsProjectedToken(t *testing.T) {
 		`bearertokenauth: {filename: /var/run/secrets/pacto/ingest/token}`,
 		`auth: {authenticator: bearertokenauth}`,
 		`extensions: [bearertokenauth]`,
-		// The operator runs a named ServiceAccount only once it exists.
-		"kind: ServiceAccount\n            metadata:\n              name: {{ $auth.serviceAccount }}",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the Composition lacks %s", want)
