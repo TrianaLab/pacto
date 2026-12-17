@@ -643,6 +643,10 @@ steps:
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.1.0}"}
       - use: collector
         with: {ver: 1.0.1, backend: "backend: obs-platform,"}
+      # team-b owns the ServiceAccount its collector sends as, as it owns a
+      # workload's: no offering creates access.
+      - run: [kubectl, -n, "${OTHER_NS}", create, serviceaccount, checkout-otlp-staging]
+        because: team-b creates the ServiceAccount checkout-otlp-staging
       - use: deliver
         with: {svc: checkout, ver: 1.0.1, ns: "${OTHER_NS}", env: staging}
       - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.0.1}"}
