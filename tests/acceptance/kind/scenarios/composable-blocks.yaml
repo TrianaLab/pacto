@@ -467,6 +467,12 @@ setup:
       - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
         save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
         because: helm pushes the operator chart and prints its digest
+      # payments declares the vcluster environment; its CI publishes it from
+      # this repository with this key.
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
       - keys:
           dir: ${KEYS}
           trust:
