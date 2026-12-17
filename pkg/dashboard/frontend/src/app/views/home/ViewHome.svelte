@@ -1,6 +1,7 @@
 <script lang="ts">
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import Legend from '../../kit/Legend.svelte';
   // The Home and full-screen map (#v-overview .page: header and headline, the to do list beside the drawing and its
   // controls, the folds and one closing line; the whole fleet adds its installations and coverage). The figures are the server's:
   // the match tally and totals of fleet-map, the attention list of fleet-attention, the asOf and sources of the poll. A
@@ -60,7 +61,6 @@
   const ovGo = (o: Record<string, string>) => (location.hash = withQ('#/', o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
-    document.title = (fs ? 'Fleet map, full screen' : 'Home') + ' - Pacto';
     return () => document.body.classList.remove('fs');
   });
 
@@ -135,7 +135,7 @@
     <div class="kf-r">
       <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v">{M?.percent != null ? `${M.percent}%` : 'Unknown'}</b> <span class="kf-l">{M?.percent != null ? 'of what Pacto can observe matches its contract' : 'match: Pacto observes nothing it can match yet'}</span></button>{#if mPts}<a class="kf-spark" href={drill('#/metrics', HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
-      <span class="keys" id="kpi-keys">{#each KSEG as [k, c, l] (k)}<span>{#if c}<i style="--bg:{c}"></i>{:else}<i class="h"></i>{/if}{l} <b>{fmt(f[k])}</b></span>{/each}</span>
+      <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <span class="kf-sub" id="kpi-sub">{M?.coverage ?? 0}% observed coverage · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">

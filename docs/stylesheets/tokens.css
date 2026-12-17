@@ -409,7 +409,7 @@
 /* shared: pill (src/app/styles/kit.css) */
 /* One pill shape (visual direction A, section 1): neutral states a fact; ok, warn, err and info carry a state; acc is the
    editing badge. .tag is the older name of the same pill. A tone sets colours only, never the shape. */
-.pill, .tag { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); background: var(--c-neutral-bg); color: var(--c-text); font: var(--weight-regular) var(--text-xs)/var(--lh-ui) var(--font-ui); white-space: nowrap; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pill, .tag { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 22px; padding: 0 var(--sp-2); border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); background: var(--c-neutral-bg); color: var(--c-text); font: var(--weight-regular) var(--text-xs)/var(--lh-ui) var(--font-ui); white-space: nowrap; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 :is(.pill, .tag).ok { color: var(--c-ok); border-color: var(--c-ok-border); background: var(--c-ok-bg); }
 :is(.pill, .tag):is(.warn, .w) { color: var(--c-warn); border-color: var(--c-warn-border); background: var(--c-warn-bg); }
 :is(.pill, .tag):is(.err, .e) { color: var(--c-err); border-color: var(--c-err-border); background: var(--c-err-bg); }

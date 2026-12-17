@@ -465,8 +465,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
-    expect(document.querySelector('.lm-key [data-key="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
-    expect(document.querySelector('.lm-key [data-key="checks"]')!.textContent).toBe('6 +1checks on a step: 6 the platform sets, 1 a service adds');
+    expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗ 33 changes wait at a step');
+    expect(document.querySelector('.lm-key [data-leg="checks"]')!.textContent).toBe('6 +1checks on a step: 6 the platform sets, 1 a service adds');
     expect(document.querySelector('#todo-rail .apb')!.getAttribute('title')).toMatch(/^A prompt for your coding agent: /);
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
     expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);

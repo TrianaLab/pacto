@@ -137,6 +137,13 @@ export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/'
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
 addEventListener('hashchange', () => (nav.hash = location.hash));
+// The tab title (maintainer 2026-12-17 12:45): the page's visible h1 followed by " - Pacto" (Home: "Home - Pacto"), never
+// the product name twice. PageHeader sets it from its own h1; the shell calls titleFromPage for a page drawn without one.
+export const tabTitle = (h1: string | null | undefined) => { const t = (h1 ?? '').replace(/\s+/g, ' ').trim(); return !t || t === 'Pacto' ? 'Pacto' : `${t} - Pacto`; };
+export function titleFromPage() {
+  const h = [...document.querySelectorAll<HTMLElement>('#app h1, body > h1')].find((e) => e.checkVisibility?.() ?? true);
+  if (h) document.title = tabTitle(h.innerText ?? h.textContent);
+}
 
 // Which sidebar entry a route belongs to: a detail page lights its section (a service, team or person is under Home, a
 // Stage under Delivery, a golden path under Offerings, a cluster or repository under Data sources).

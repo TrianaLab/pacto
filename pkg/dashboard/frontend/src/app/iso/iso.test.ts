@@ -299,7 +299,7 @@ describe('IsoStage', () => {
     btn.click(); flushSync();
     const leg = host.querySelector('.iso-leg')!;
     expect(btn.getAttribute('aria-expanded')).toBe('true');
-    expect(leg.querySelectorAll('li[data-kind]').length).toBeGreaterThan(25);
+    expect(leg.querySelectorAll('ul.kinds > li[data-leg]').length).toBeGreaterThan(25);
     // cold test 3 M19: it is the Legend, and each relation draws the line the scene draws for it
     expect(btn.textContent).toBe('Legend');
     expect(leg.querySelector('h2')!.textContent).toBe('Legend');
