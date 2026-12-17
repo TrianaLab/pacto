@@ -429,3 +429,4 @@ a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCA
 .legend > li { display: inline-flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; }
 .legend-l { min-inline-size: 0; }
+.learn { font-size: var(--text-xs); } /* "Learn more" in the header status row (kit/LearnMore) */

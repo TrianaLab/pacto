@@ -46,7 +46,7 @@ describe('Timeline', () => {
     // a refusal's code is a machine string: it sits under Details, never in the sentence
     const refused = [...d.querySelectorAll('.aud-e')].find((r) => r.querySelector('.aud-code'))!;
     expect(refused.querySelector('.aud-l1')!.textContent).not.toContain('ReadinessBelowMinimum');
-    expect(refused.querySelector('details .aud-code')!.textContent).toBe('ReadinessBelowMinimum');
+    expect(refused.querySelector<HTMLElement>('details .aud-code')!.dataset.code).toBe('ReadinessBelowMinimum');
   });
 
   it('an embedded Timeline equals the Audit log for the same filter', async () => {
