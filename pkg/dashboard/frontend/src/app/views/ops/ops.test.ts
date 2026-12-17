@@ -172,6 +172,16 @@ describe('Audit log', async () => {
     expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
     expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
   });
+
+  it('never calls a referrer whose subject a filter hides Dangling: only the real-break check is (flow audit B13)', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:cc', subject: 'sha256:hidden', action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain&env=prod') } });
+    flushSync();
+    expect(document.querySelector('.ch-dangling'), 'no dangling row').toBeNull();
+    expect(document.body.textContent).not.toContain('Dangling');
+    expect(document.querySelector('.ch-unseen .ch-cont')?.textContent).toBe('Subject not shown');
+    expect(document.querySelector('.ch-unseen .ch-prob'), 'not counted as a problem').toBeNull();
+  });
 });
 
 describe('Data sources model', () => {

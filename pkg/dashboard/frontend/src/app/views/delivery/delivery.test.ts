@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { forget } from '../../data/core.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf } from '../../data/api/decision.ts';
@@ -457,7 +458,9 @@ describe('Delivery pages', () => {
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
     expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide 1/);
-    expect([...document.querySelectorAll('#todo-rail [data-act]')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
+    // each row links to its decision page, where Approve and Reject are (flow audit C2, D7)
+    expect(document.querySelector('#todo-rail [data-act]')).toBeNull();
+    expect([...document.querySelectorAll('#todo-rail [data-mq-review]')].map((b) => b.textContent)).toEqual(['Review']);
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
@@ -475,7 +478,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
     expect(document.querySelector('#mq-n')!.textContent).toBe('1');
-    expect(document.querySelector('#todo-rail [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
+    expect(document.querySelector('#todo-rail [data-mq-review="pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
     // read-only: no field, select or removal anywhere on the page
@@ -574,6 +577,27 @@ describe('Delivery pages', () => {
     expect(document.querySelector<HTMLAnchorElement>('[data-dec-next]')!.getAttribute('href')).toBe('#/delivery/decisions/x');
   });
 
+  // flow audit C13: inside the Undo window the page says the decision as made, and Reject records the reason given
+  it('says where the change is now once approved inside the Undo window, never the read from before the click', async () => {
+    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+    app = mount(DlvDecision, { target: document.body, props: { D: { ...D, st: 'moving', status: 'Approved by Alice, starting once the Undo window closes.', acts: [] }, id: 'payments-promote-2' } });
+    await settle();
+    expect(document.body.textContent).toContain('payments-service 1.5.0 is approved: it moves into prod once the Undo window closes.');
+    expect(document.body.textContent).not.toContain('waits for you');
+  });
+  it('records the reason given for rejecting with the decision', async () => {
+    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
+    await settle();
+    const note = document.querySelector<HTMLInputElement>('[data-reject-note]')!;
+    note.value = 'readiness must reach 80 first'; note.dispatchEvent(new Event('input', { bubbles: true }));
+    const decide = vi.spyOn(api, 'deliveryDecide').mockResolvedValue({} as never);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try { confirmOf('hold:pay/payments-promote-2'); vi.advanceTimersByTime(10000); } finally { vi.useRealTimers(); }
+    expect(decide).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject', 'readiness must reach 80 first');
+    decide.mockRestore();
+  });
+
   it('draws the decision page with the facts right above its actions', async () => {
     app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null), id: 'payments-promote-2' } });
     await settle();
@@ -611,15 +635,31 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fq')!.textContent).toBe('What flows into prod, and where does it go?');
     expect(document.querySelector('#st-hist .more')!.textContent).toBe('0 changes · 0 failed or refused');
-    // M13 (cold test 3): Roll back is a risky action, never the page's primary filled button
-    const rb = document.querySelector('[data-op-open="rollback"]');
-    expect(rb, 'Roll back is offered').not.toBeNull();
-    expect(rb!.classList.contains('primary'), 'never primary').toBe(false);
+    // M13 (cold test 3) and flow audit B5: Roll back lives once, in the Operations row, and only when the Stage offers an
+    // undo; it is never the page's primary filled button
+    expect(document.querySelector('[data-op-open="rollback"]'), 'no second Roll back in the header').toBeNull();
+    expect(document.querySelector('.ops .btn.primary'), 'no operation is primary').toBeNull();
+  });
+
+  // flow audit B4: one evaluator; a change waiting here for a person never reads "waits for nothing"
+  it('says the next promotion waits for a person while a change waits here for one, reading that change\'s own checks', async () => {
+    const d = { key: 'pay/stage-wait-1', svc: 'payments-service', ver: '1.5.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'payments-service 1.5.0', why: 'Waiting for a person.', href: '#/delivery/decisions/pay/stage-wait-1', acts: [] as [string, string][] };
+    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d], drafts: [], ciGap: null, mine: new Set<string>() };
+    forget();
+    const op = vi.spyOn(api, 'deliveryOperation').mockResolvedValue(OP as never);
+    try {
+      app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), route: route('/stages/payments-service/prod') } });
+      await settle();
+      expect(op).toHaveBeenCalledWith('pay', 'stage-wait-1');
+      expect(document.querySelector('[data-next]')!.textContent).not.toMatch(/wait for: nothing/);
+      expect(document.querySelector('[data-next]')!.textContent).toMatch(/person/);
+    } finally { att.input = null; op.mockRestore(); }
   });
 
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
     const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true } : r)) };
     const S = stageOf('payments-service', 'prod', env as never, null);
+    forget(); vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
     app = mount(ViewStage, { target: document.body, props: { S, route: route('/stages/payments-service/prod') } });
     await settle();
     const seg = [...document.querySelectorAll<HTMLButtonElement>('#st-auto [data-wa="pay-prod"] .segb')];
@@ -627,7 +667,8 @@ describe('Delivery pages', () => {
     expect(seg.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
     expect(seg[2].dataset.act).toMatch(/^raise:[^/]+\/[^:]+:autonomous$/);
     const op = (id: string) => document.querySelector<HTMLButtonElement>(`[data-op^="${id}|"]`)!;
-    expect([op('pause').disabled, op('resume').disabled]).toEqual([true, false]);
+    // only the operation that fits the Stage's state (flow audit B5): a frozen Stage offers Unfreeze, never Freeze
+    expect([!!op('pause'), !!op('resume')]).toEqual([false, true]);
     expect(document.querySelector('[data-op^="break-glass|"]')).toBeNull();
     expect(document.querySelector('[data-op-open="break-glass"]')!.textContent).toBe('Emergency access');
   });

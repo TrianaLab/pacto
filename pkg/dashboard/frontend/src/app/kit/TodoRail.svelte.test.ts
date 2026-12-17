@@ -78,7 +78,10 @@ describe('TodoRail', () => {
     // no text lives only in a tooltip
     for (const el of document.querySelectorAll('#me-queue [title]')) expect(document.querySelector('#me-queue')!.textContent).toContain(el.getAttribute('title'));
     const dec = document.querySelector('#mq-decide ~ ol .mq-i')!;
-    expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Approve']);
+    // a decision is made on its own page (flow audit C2, D7): the rail's button is Review, a link to it, never Approve
+    expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Review']);
+    expect(dec.querySelector('[data-mq-review]')!.getAttribute('href')).toBe('#/delivery/decisions/op');
+    expect(dec.querySelector('[data-act]'), 'no Approve dialog opens over the rail').toBeNull();
     expect(dec.querySelector('.mq-acts .btn')!.classList.contains('primary'), 'the first row\'s button is the primary').toBe(true);
     expect(dec.querySelector('a.mq-main')!.getAttribute('href'), 'the row opens the decision a Why? would have opened').toBe('#/delivery/decisions/op');
     (document.querySelector('#mq-fix ~ .mq-more button') as HTMLButtonElement).click();

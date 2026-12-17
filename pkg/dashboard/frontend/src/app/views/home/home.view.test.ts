@@ -120,7 +120,8 @@ describe('Home', () => {
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
     for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
     expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();
-    expect(document.querySelector('#me-queue .mq-acts [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
+    // the rail links to the decision page, where Approve is (flow audit C2, D7)
+    expect(document.querySelector('#me-queue .mq-acts [data-mq-review]')?.getAttribute('href')).toBe('#/delivery/decisions/pacto-delivery/payments-promote-2');
     expect(document.querySelector('.home-grid > #tiles + #mapwrap > #me-queue'), 'the key figures beside the to do list, the drawing below both').not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
     expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: 2 breaking changes stopped before prod. Open Delivery');

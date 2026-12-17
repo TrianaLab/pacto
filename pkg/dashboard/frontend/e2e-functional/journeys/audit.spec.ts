@@ -129,7 +129,7 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
     // the one Declare dialog (M15l services P3): the proposed fields, the server's plan, then sign
-    await open(page, '#/build/offer/s3-bucket?accept=1');
+    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform accepts a found offering (flow audit C1)
     const d = page.getByRole('dialog');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await d.locator('[data-declare-plan]').click({ timeout: 3000 });
@@ -172,7 +172,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4');
+    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
     // Approve opens the member in Data sources, where its one lifecycle signs the approval (#600 M15l)
     await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
     await settled(page);
@@ -220,7 +220,8 @@ test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: the approve dialog names the change, its impact, consumers and signer (home-03, delivery-12)', async ({ page }) => {
     // the first change in To decide that a person approves
     await open(page, '#/delivery');
-    await view(page).getByRole('button', { name: /^Approve/ }).first().click({ timeout: 8000 });
+    await view(page).locator('#todo-rail [data-mq-review]').first().click({ timeout: 8000 }); // its decision page (flow audit C2)
+    await view(page).locator('.ph [data-act^="approve:"]').click({ timeout: 8000 });
     const d = dialog(page);
     await expect(d).toBeVisible();
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
@@ -292,7 +293,7 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/teams/payments');
     const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
     await expect(rail).toBeVisible({ timeout: 20_000 });
-    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-act]').first(), 'a decision has its act').toBeVisible();
+    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-mq-review]').first(), 'a decision opens its page (flow audit C2)').toBeVisible();
     // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
     await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();

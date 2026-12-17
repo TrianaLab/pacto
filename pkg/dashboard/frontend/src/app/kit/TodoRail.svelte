@@ -1,7 +1,6 @@
 <script lang="ts">
   import FoldBtn from './FoldBtn.svelte';
   import Calm from './Calm.svelte';
-  import Acts from './Acts.svelte';
   import WhyLink from './WhyLink.svelte';
   import AgentPrompt from '../AgentPrompt.svelte';
   import type { PromptSpec } from '../ui.svelte.ts';
@@ -15,8 +14,9 @@
   // to it and offers its page.
   // On an entity page the rail is that entity's slice of the same answer, counted as Home counts it ('3 of the payments
   // team's 28'); with a drawing it lays the two out side by side on wide screens and the rail above on narrow ones.
-  // Delivery's To decide is the Decide part alone (decide): its items in the page's order, every act on each (Reject and
-  // Approve, the first item's Approve the one primary) and one Ask an agent for the whole list in its header.
+  // Delivery's To decide is the Decide part alone (decide): its items in the page's order and one Ask an agent for the whole
+  // list in its header. A decision is made on its own page only (flow audit C2, D7): a Decide row's button is Review, which
+  // opens that page, never an Approve dialog over the rail.
   import type { Snippet } from 'svelte';
   import ApAll from './ApAll.svelte';
   import ModelRail from './ModelRail.svelte';
@@ -93,7 +93,7 @@
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !of || M}
   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more">{dec.length}</span>{/if}</h3>
-    {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.newer}<span class="mq-why" data-newer>Replaced by {d.newer}, a newer version</span>{/if}</a>{#if d.acts[0]}<div class="mq-acts"><Acts acts={decide ? d.acts : d.acts.slice(0, 1)} primary={i === 0} sm /></div>{/if}</li>{/each}</ol>
+    {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.newer}<span class="mq-why" data-newer>Replaced by {d.newer}, a newer version</span>{/if}</a>{#if d.acts[0]}<div class="mq-acts"><a class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</a></div>{/if}</li>{/each}</ol>
       {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {dec.length - SHOWN} more" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}<Calm>Nothing to decide.</Calm>{/if}</section>
   {#if !decide}

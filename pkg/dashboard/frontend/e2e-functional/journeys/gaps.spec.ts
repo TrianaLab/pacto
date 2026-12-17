@@ -347,8 +347,13 @@ test.describe('UC-SETTINGS', () => {
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
     await open(page, '#/settings/agents', { as: 'pat' });
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
-    await open(page, '#/settings/agents');
+    // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
+    await open(page, '#/settings/agents', { as: 'alice' });
+    await expect(view(page).getByRole('link', { name: /Add agent/ })).toHaveCount(0);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only/gi) ?? []).length, 'one permission sentence').toBe(1);
+    await open(page, '#/settings/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');
     const bg = view(page).locator('#breakglass');
@@ -545,10 +550,11 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: the Create menu names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+  test('[UC-CONNECT-SOURCE] edge: Build\'s Create menu lists only what Build builds, under Build\'s names; a data source connects from Data sources (flow audit C2)', async ({ page }) => {
     await open(page, '#/build');
     await view(page).locator('[data-createm]').click({ timeout: 3000 });
-    await expect(page.getByRole('menuitem', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
+    await expect(page.getByRole('menuitem', { name: /^Build a service/ })).toBeVisible({ timeout: 3000 });
+    for (const away of [/^Connect a data source/, /^Install a producer/, /^Let agents act/, /^Change settings/]) await expect(page.getByRole('menuitem', { name: away })).toHaveCount(0);
     await expect(page.locator('.create-l')).not.toContainText('four short steps');
   });
 });

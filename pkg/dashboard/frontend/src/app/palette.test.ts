@@ -156,7 +156,7 @@ describe('flow audit C10 and M5', () => {
     expect(first('add environment')).toBe('#/build/path?focus=new:env');
     expect(first('break glass')).toBe('#/settings');
     expect(first('restart')).toBe('#/delivery');
-    expect(first('share')).toBe('#/sources');
+    expect(first('share')).toBe('#/build/registry?share=1'); // flow audit B12: sharing the catalog has its own path
     expect(asksRestore('data box'), 'a data box search lists the backed-up boxes').toBe(true);
   });
   it('names every kind in the right column in the lexicon\'s words', () => {

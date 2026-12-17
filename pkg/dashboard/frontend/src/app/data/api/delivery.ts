@@ -728,7 +728,9 @@ export async function undoWrite(ns: string, name: string) {
   const how = u.kind === 'rollback' ? { undoes: name } : { to: u.plan.to };
   return api.deliveryPropose({ namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, ...how, reason: `undo ${name}`, intentDigest: u.plan.intentDigest } as never);
 }
-const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite };
+// the reason a person gives on the decision page for rejecting a change (flow audit C13), recorded with the decision
+export const rejectNotes = new Map<string, string>();
+const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d, d === 'reject' ? rejectNotes.get(opKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {
