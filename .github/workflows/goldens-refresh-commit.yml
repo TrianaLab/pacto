@@ -1,0 +1,82 @@
+name: Render UI goldens (commit)
+
+# Privileged half of the UI goldens refresh (redesign spec 6.5). Triggered when
+# "Render UI goldens" finishes, it downloads the rendered PNGs and commits them
+# to the branch that run rendered, as github-actions[bot]: the only author the
+# ui-goldens provenance check accepts under e2e-goldens/__goldens__.
+#
+# Security: this never runs branch code. It only handles the artifact (a tar of
+# PNG files under __goldens__/) and uses plain git to fetch the branch tip,
+# replace the goldens and push. The branch and commit come from the triggering
+# run's event, never from the artifact: the run must come from this repository,
+# never the default branch, and the branch tip must still be the commit that run
+# rendered.
+
+on:
+  workflow_run:
+    workflows: ["Render UI goldens"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  commit:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # actions: read downloads the triggering run's artifact; contents: write
+      # pushes the goldens commit to the branch that run rendered.
+      actions: read
+      contents: write
+    steps:
+      - name: Download the rendered goldens
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ui-goldens-refreshed
+          path: _goldens_artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit the goldens to the branch
+        env:
+          # GITHUB_TOKEN commits but its push does NOT re-trigger CI: re-run the
+          # checks once, or set UI_REBUILD_TOKEN (contents:write) for full automation.
+          GH_TOKEN: ${{ secrets.UI_REBUILD_TOKEN || secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # The tar holds __goldens__/ only, as regular PNG files and the directory.
+          t=_goldens_artifact/goldens.tar
+          if tar -tvf "$t" | grep -qvE '^[-d]' || tar -tf "$t" | grep -qvE '^__goldens__/([A-Za-z0-9_-]+\.png)?$'; then
+            echo "::error::the goldens artifact holds a link, a non-PNG file or a path outside __goldens__/"
+            exit 1
+          fi
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # Fetch only the branch tip as data; we run none of its code.
+          git init -q repo
+          cd repo
+          git remote add origin "$remote"
+          git -c protocol.version=2 fetch -q --depth=1 origin "$HEAD_REF"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$HEAD_SHA" ]; then
+            echo "$HEAD_REF moved past the commit the render used ($HEAD_SHA); skipping."
+            exit 0
+          fi
+          git checkout -q FETCH_HEAD
+          d=pkg/dashboard/frontend/e2e-goldens
+          rm -rf "$d/__goldens__"
+          tar -C "$d" --no-same-owner -xf "../$t" __goldens__
+          if [ -z "$(git status --porcelain "$d/__goldens__")" ]; then
+            echo "The branch already has these goldens; nothing to push."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$d/__goldens__"
+          git commit -q -m "test(dashboard): refresh the UI goldens"
+          git push -q origin "HEAD:${HEAD_REF}"
+          echo "Pushed the UI goldens to ${HEAD_REF}."

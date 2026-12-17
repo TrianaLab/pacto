@@ -578,6 +578,61 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The UI goldens (redesign spec 6.5): pixel snapshots of the shared components (pills, buttons, fields, a drawer, a
+  # toast, an empty state, a code block and every drawing kind in every state) in both themes at 1440, compared with
+  # e2e-goldens/__goldens__ with no pixel of slack. It renders in the pinned Playwright container, so fonts and
+  # antialiasing match the goldens-refresh workflow that writes them; the provenance check fails a golden that any
+  # author but that workflow's bot committed. Until the first refresh lands there is no golden to compare: the job then
+  # renders the set as an artifact and says so. The `required` aggregate needs it.
+  ui-goldens:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    defaults:
+      run:
+        working-directory: pkg/dashboard/frontend
+    steps:
+      - name: Git for the checkout and the provenance check
+        working-directory: /
+        timeout-minutes: 3
+        run: command -v git || (apt-get update -q && apt-get install -yq --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the provenance check reads every commit since the base
+      - name: Goldens come only from the goldens-refresh workflow
+        timeout-minutes: 2
+        env:
+          BASE: origin/${{ github.base_ref || 'main' }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          node e2e-goldens/check-provenance.mjs
+      - name: Install the frontend
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts
+      - name: Compare every state with its golden
+        timeout-minutes: 10
+        run: |
+          if ls e2e-goldens/__goldens__/*.png >/dev/null 2>&1; then
+            npx playwright test -c playwright.goldens.config.ts
+          else
+            echo "::warning::no UI golden is committed yet: the set is rendered as the ui-goldens artifact; label the pull request refresh-goldens to commit it"
+            npx playwright test -c playwright.goldens.config.ts --update-snapshots=all
+          fi
+      - name: Upload the rendered goldens and their diffs
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ui-goldens
+          path: |
+            pkg/dashboard/frontend/e2e-goldens/__goldens__
+            pkg/dashboard/frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect crawler
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
   # compared with controls-baseline.json) on 96 shards, each a slice of the routes and widths, about two route widths each
@@ -1367,6 +1422,8 @@ jobs:
       # The functional checks of every dashboard feature (#600): the use-case gate, the crawler, the journeys and
       # the detector suite.
       - dashboard-functional
+      # The UI goldens and their provenance (redesign spec 6.5): a gate of this aggregate, never a new required context.
+      - ui-goldens
       # Runs only on the Version PR (see the job), so it gates the release and
       # nothing else.
       - layout-full

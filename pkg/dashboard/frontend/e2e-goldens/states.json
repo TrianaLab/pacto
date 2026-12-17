@@ -1,0 +1,4 @@
+{
+  "comment": "The UI golden states (redesign spec 6.5), each rendered in light and dark at 1440. A ratchet: check-provenance.mjs fails a pull request that removes a state without adding a replacement.",
+  "states": ["pills", "buttons", "fields", "drawer", "toast", "empty", "code", "iso"]
+}
