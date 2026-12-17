@@ -1,6 +1,7 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf, personLine } from '../../data/errors.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   import Act from '../../kit/Act.svelte';
   // viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
   // the snapshot's (srcModel), what Pacto found are the detected providers no connected source reads yet. Each kind fills
@@ -126,9 +127,9 @@
 {:else if k}
   <section class="card"><h2 class="h4">What changes</h2><ul class="rows"><li><span class="t1">Pacto starts reading {k.g}</span></li><li><span class="t1">Answers get more complete; no service changes state until Pacto reads it</span></li><li><span class="t1">Read only: Pacto never writes to {k.t}</span></li></ul></section>
   <section class="card" aria-busy={busy && !plan}><h2 class="h4">Publish the connection</h2>
-    {#if bad}<div class="callout err" role="alert"><b class="mono">{bad.code}</b> {bad.msg} <a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></div>
+    {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
     {:else if busy && !plan}<p class="more" role="status">Pacto is checking the connection…</p>
-    {:else if refusals.length}<div class="callout err" role="alert"><b>Pacto refused the connection.</b><ul class="rows">{#each refusals as r, i (i)}<li><span class="t1"><b class="mono">{r.code}</b> {r.message}</span></li>{/each}</ul><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></div>
+    {:else if refusals.length}{#each refusals as r, i (i)}<Refusal {r} />{/each}<p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
     {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a></div>{/if}
   </section>{@render nav(null)}
 {/if}

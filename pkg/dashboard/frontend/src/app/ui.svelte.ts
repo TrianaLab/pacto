@@ -8,7 +8,8 @@ export type CodeFile = { name: string; kind: string; text: string; diff?: [strin
 export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string };
+// state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)

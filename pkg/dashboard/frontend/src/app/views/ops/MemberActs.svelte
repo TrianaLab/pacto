@@ -14,6 +14,7 @@
   import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { memberDel } from './ops.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[] };
   let { name, uid, keyID, repo, pending, canApprove: hub = true, envs = [] }: Props = $props();
   // who may approve (flow audit C1): the hub's review and the one canChange check every page reads (team platform)
@@ -33,7 +34,7 @@
   const ask = () => { err = null; openDialog({ kind: 'custom', label: `${verb} ${name}`, body: confirm }); };
 </script>
 
-{#snippet confirm()}<h2 tabindex="-1">{verb} {name}</h2><p>{pending ? 'Approving signs a record as you.' : 'Approving again signs a record as you, for a member whose key rotated or whose group mapping changed.'} Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>{#if err}<p class="callout err" role="alert"><b class="mono">{err.code}</b> {err.message}</p>{/if}
+{#snippet confirm()}<h2 tabindex="-1">{verb} {name}</h2><p>{pending ? 'Approving signs a record as you.' : 'Approving again signs a record as you, for a member whose key rotated or whose group mapping changed.'} Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>{#if err}<Refusal r={err} />{/if}
   <details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={approveCommand(uid, name, keyID, repo)} /></dd>{#if !pending}<dt>Group mapping</dt><dd><Copyable full="pacto cluster map-groups {uid}" /></dd>{/if}</dl></details>
   <p class="more">A person signs it; agents never approve.</p><div class="actions"><button type="button" class="btn primary" data-clsign="1" data-confirm="1" disabled={busy} onclick={approve}>{verb} and sign</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
 <span class="mem-acts"><button type="button" class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" disabled={!canApprove || !pending} aria-describedby={canApprove && pending ? undefined : `mem-no-${uid}`} onclick={ask}>{verb}</button>{#if !canApprove}<span class="more" id="mem-no-{uid}" data-clnoapprove>{hub ? 'View only: a person on team platform approves members.' : "The hub's review does not let you approve members: a person it allows signs it."}</span>{:else if !pending}<span class="more" id="mem-no-{uid}" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.</span>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} /></span>{/if}</span>

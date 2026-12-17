@@ -25,6 +25,7 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^READINESS_BELOW_MINIMUM$|^ReadinessBelowMinimum$/, 'The service is less ready than this step asks for.', (r) => ({ text: 'See what lowers its readiness', href: svcHref(r) || '#/' })],
   [/^SUCCESSOR_OUT_OF_RANGE$|^SuccessorOutOfRange$/, 'The new version is outside the range its callers accept.', (r) => ({ text: 'See who it breaks', href: svcHref(r, '/changes') || '#/' })],
   [/^INTERFACE_|^Interface[A-Z]/, 'The interface changed in a way its callers do not accept.', (r) => ({ text: 'See who it breaks', href: svcHref(r, '/changes') || '#/' })],
+  [/^BlockPublisherNotTrusted$/, 'Pacto does not trust the publisher of this block yet.', () => ({ text: 'Add a trusted publisher in Settings (a person approves it), then plan again', href: '#/settings?q=publishers' })],
   [/^ScanTooOld$/, 'The last vulnerability scan is too old to rely on.', () => ({ text: 'Scan again from CI', cli: 'pacto ci scan' })],
   [/^Vulnerab|^Cve|^Advisory/, 'A known vulnerability stops this version.', () => SECURITY],
   [/^ErrorBudgetLow$/, 'The error budget is below the minimum this step asks for.', () => ({ text: 'A person may still approve it: open the decisions', href: '#/delivery' })],

@@ -8,6 +8,7 @@
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
+  import RefusalNote from '../../kit/Refusal.svelte';
   import { api, type BlockChangeBody } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -73,6 +74,6 @@
     {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
     {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: plural(sentences.length, 'unsaved change'), change }]} primary onasked={asked} /></p>{/if}
     {#if said && sentences.length}<p class="more" role="status">{said}</p>{/if}
-    {#if unErr}<p class="callout err" role="alert"><b class="mono">{unErr.code}</b> {unErr.message}</p>{/if}
+    {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>
 {/if}

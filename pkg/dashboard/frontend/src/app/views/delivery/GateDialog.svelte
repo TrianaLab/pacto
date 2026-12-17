@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   // One gate, and the gates on one step, seen and edited in one place (#600 M15i, M15l, M16 phase 9). A gate on Delivery's
   // map, on a ladder's step, on an environment and Build's diamond all open it. With a step (r, from) and no gate it is that
   // step: each ladder's platform checks with their effective value and Remove, the checks services added as read-only
@@ -108,7 +109,7 @@
 
 {#snippet head()}{#if G}<Gico k={G.type} /> {from && G.type !== 'readiness' ? gateName(G.type) : G.label === G.type ? gateName(G.type) : G.label} <span class="more">{r ? `${from ? `${nm(from)} → ` : 'into '}${r.name}` : `gate · ${gateName(G.type)}`}</span>{:else}Gates on the way into {r?.name ?? ''} <span class="more">from {nm(from)}</span>{/if}{/snippet}
 {#snippet roLine()}A gate is a check a change must pass on this step. {G && !G.block ? `Set by ${ownerOf(G)}` : 'Owned by team platform'}. Waiting here now: {waitHere.map((t) => `${t.svc} ${t.ver}`).join(', ') || 'nothing'}. <a href={PATH_HREF} data-gpath="1" onclick={() => closeDialog()}>Edit in Path to production</a>{/snippet}
-{#snippet review()}{#if err}<p class="mp-ref" role="alert"><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{err[0]}</b> {err[1]}</p>{/if}<p class="more" role="status">{said}{#if said && pending} The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
+{#snippet review()}{#if err}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<p class="more" role="status">{said}{#if said && pending} The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
 {#snippet ruleEd(id: string)}{#if editing}<div class="gr-ed" data-gr-ed={id}><GateRule bind:r={editing.rule} {id} /><div class="actions"><button type="button" class="btn primary" data-gr-save={id} onclick={save}>Add to draft</button><button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}

@@ -119,7 +119,9 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     const ta = document.body.querySelector<HTMLTextAreaElement>('#cv-src')!;
     ta.value = ta.value + '\n'; ta.dispatchEvent(new Event('input', { bubbles: true }));
-    await vi.waitFor(() => expect(document.body.textContent).toContain('KindNotPlanned'), { timeout: 3000 });
+    // the code stays on data-code for tools and never reads as text (flow audit B6)
+    await vi.waitFor(() => expect(document.body.querySelector('#cv-errs [data-code="KindNotPlanned"]')).not.toBeNull(), { timeout: 3000 });
+    expect(document.body.querySelector('#cv-errs')?.textContent).not.toContain('KindNotPlanned');
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
     // the typed YAML is the shared draft's own text: the unsaved changes bar plans it
     expect(sessionStorage.getItem('pacto-ladder-code')).toBe(ta.value);
@@ -613,7 +615,7 @@ describe('the arrives-with routes (M10)', () => {
     input()!.value = 'reg.io/offerings/vcluster:1';
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
-    expect(document.body.textContent).toContain('BlockRefNotPinned');
+    expect(document.body.querySelector('[data-refusal][data-code="BlockRefNotPinned"]')).not.toBeNull();
     input()!.value = next;
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
@@ -839,7 +841,7 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
     // Delete ladder on a ladder services follow is refused at its panel with LadderInUse, and the ladder stays
-    expect(document.body.querySelector('.ladp .ed-bad')?.textContent).toContain('LadderInUse');
+    expect(document.body.querySelector('.ladp .ed-bad [data-refusal]')?.getAttribute('data-code')).toBe('LadderInUse');
     expect(edDeleteEnv(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!), 'staging')?.[0]).toBe('EnvironmentInUse');
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['staging', 'dev', 'prod']);
     document.body.querySelector<HTMLButtonElement>('[data-bk-bar] [data-cf-review]')!.click();

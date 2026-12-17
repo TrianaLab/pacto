@@ -150,7 +150,7 @@ test.describe('UC-CONTRACT', () => {
     await open(page, '#/services/payments-service');
     await act(page, /^Retire version/);
     // the plan is read after the dialog opens: wait for its refusal
-    await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
+    await expect(dialog(page).locator('[data-refusal]').first(), 'Retire refuses with VersionInUse').toHaveAttribute('data-code', 'VersionInUse');
     const t = await dialog(page).innerText();
     const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
     // uses Pacto could not read, and none it could, are unknown: the dialog then claims no count; the consumers it did
@@ -251,7 +251,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
     await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
-    await expect(view(page).locator('#cf-e-owner'), 'refused at its field with its code').toContainText('OwnerRequired');
+    await expect(view(page).locator('#cf-e-owner'), 'refused at its field in words, its code kept for tools (flow audit B6)').toHaveAttribute('data-code', 'OwnerRequired');
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     await open(page, '#/build/new?goal=offer&step=1');
     await view(page).locator('[data-cfpick="found|s3-bucket"]').click();

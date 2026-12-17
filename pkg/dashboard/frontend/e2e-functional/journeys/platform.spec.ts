@@ -218,7 +218,7 @@ test.describe('UC-AUDIT', () => {
     expect(v.status >= 400 || /fail|not found|unverified|refus|mismatch|false/i.test(JSON.stringify(v.body)), JSON.stringify(v.body).slice(0, 200)).toBe(true);
     // an action filter hides the subjects: each referrer hangs off a ghost that says its subject exists; the chains page
     await open(page, '#/audit?act=approved&view=chain');
-    const ghost = view(page).locator('.ch-ghost').first();
+    const ghost = view(page).locator('.ch-unseen .ch-ghost').first(); // a hidden subject is never Dangling (flow audit B13)
     await expect(ghost).toContainText('subject hidden by the filters');
     await expect(ghost).toContainText('it exists; clear a filter to see it');
     await pages(page);
@@ -341,7 +341,7 @@ test.describe('M16 phase 11', () => {
     await open(page, '#/');
     await page.locator('#top-search').click(); // 1
     await page.locator('#sq').fill('who changed prod yesterday');
-    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, Where prod, yesterday' }).first().click(); // 2
+    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, in prod, yesterday' }).first().click(); // 2
     await settled(page);
     expect(page.url()).toMatch(/#\/audit\?env=prod&range=yesterday/);
     await expect(view(page).locator('[data-lbx="af-env"]')).toContainText('prod');

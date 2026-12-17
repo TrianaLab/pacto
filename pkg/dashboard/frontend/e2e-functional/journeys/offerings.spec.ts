@@ -112,7 +112,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    await open(page, `#/build/offer/${INFERRED}?accept=1`);
+    await open(page, `#/build/offer/${INFERRED}?accept=1`, { as: 'pat' }); // team platform offers it (flow audit C1)
     await expect(title(page)).toContainText(INFERRED);
     // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
     const d = page.getByRole('dialog');

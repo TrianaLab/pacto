@@ -20,7 +20,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('#off-impl [data-bind-edit], #off-impl [data-canon]'), 'teams read how it is built; Build changes it').toHaveCount(0);
     await view(page).locator('[data-edit-build="postgresql"]').click();
     await expect(page).toHaveURL(/#\/build\/offer\/postgresql/);
-    await open(page, '#/build/offer/postgresql?tab=built');
+    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' }); // team platform changes a binding (flow audit C1)
     const impl = view(page).locator('#off-impl');
     await expect(impl).toContainText('How it is built');
     const b = impl.locator('[data-impl-adapters]');
