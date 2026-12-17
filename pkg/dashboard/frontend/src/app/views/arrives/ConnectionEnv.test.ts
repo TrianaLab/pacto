@@ -55,8 +55,10 @@ it('C4: a certificate on the database says the connection is encrypted, the host
 it('r4 C4: names each variable in code with one example value', async () => {
   await draw(canvas());
   const li = [...document.querySelectorAll('[data-cb-conn-vars] li')].map((x) => x.textContent);
-  expect(li).toEqual(['uri, such as postgresql://app:…@postgresql:5432/postgresql', 'host, such as postgresql', 'port, such as 5432', 'dbname, such as postgresql', 'user, such as app', 'password, such as a generated password']);
-  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri');
+  // cold test 8 C5: the variable as the process reads it, its full example and the Secret key it comes from
+  expect(li).toEqual(['$urisuch aspostgresql://app:…@postgresql:5432/postgresqlfrom the Secret key uri', '$hostsuch aspostgresqlfrom the Secret key host', '$portsuch as5432from the Secret key port',
+    '$dbnamesuch aspostgresqlfrom the Secret key dbname', '$usersuch asappfrom the Secret key user', '$passwordsuch asa generated passwordfrom the Secret key password']);
+  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('$uri');
 });
 
 it('r4 C4: a certificate lists what changes for the app: the host, the CA file and the client setting', async () => {
@@ -65,4 +67,13 @@ it('r4 C4: a certificate lists what changes for the app: the host, the CA file a
   expect(t).toContain('ca.crt');
   expect(t).toContain('certificate-tls');
   expect(t).toContain('sslmode=verify-full');
+});
+
+it('cold test 8 C6: a certificate splits what Pacto does from what you change in the workload, from this connection\'s values', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls]')!;
+  expect(t.querySelector('[data-cb-tls-pacto]')?.textContent).toBe('Pacto does this');
+  expect(t.querySelector('[data-cb-tls-you]')?.textContent).toBe('You change your workload');
+  expect(t.textContent).toContain('$host still reads postgresql');
+  expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toBe('postgresql://app:…@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
 });

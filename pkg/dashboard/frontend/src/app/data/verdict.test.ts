@@ -6,7 +6,7 @@ import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
-import { decisionPlan, modelOf, setHeld } from './api/delivery.ts';
+import { decisionPlan, decisionChecklist, modelOf, setHeld } from './api/delivery.ts';
 import { decisionOf } from './api/decision.ts';
 import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
 
@@ -158,6 +158,23 @@ describe('the gates that apply to a change', () => {
     expect(sp!.checks).toEqual(D.checks);
     const svc = { name: 'pay', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: M.ladders[0].gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages' as const, why: '' } };
     expect(ladderRows(svc as never)!.rows[1].gate!.checks.map((c) => c.label)).toEqual(D.checks!.map((c) => c.label));
+  });
+});
+
+describe('cold test 8 C1: a decided change reads its gates from its operation record', () => {
+  const STEP = [{ type: 'person', state: 'holding', rule: 'A person from team payments approves' }, { type: 'waves', state: 'unknown', rule: 'Waves and an error budget' }];
+  const op = (status: object) => ({ operation: { metadata: { namespace: 'prod', name: 'pay-1' }, spec: { type: 'promote', stage: 'pay', actor: { user: 'promoter' } }, status: { plan: { toVersion: '1.9.0', floor: { owners: ['payments'] } }, ...status } } }) as never;
+  it('names who approved and when, and who accepted a gate Pacto could not tell, once it moved', () => {
+    const done = decisionChecklist(op({ outcome: 'Succeeded', approvals: [{ by: 'alice@acme.io', decision: 'approve', name: 'a', authTime: '2026-12-17T15:04:00Z' }] }), STEP);
+    expect(done.map((c) => c.tri)).toEqual(['OK', 'OK']);
+    expect(done[0].text).toMatch(/^Approval: approved by .+ at 2026-12-17 \d\d:04$/);
+    expect(done[0].wait).toBeUndefined();
+    expect(done[1].text).toMatch(/^Progressive rollout.*: Pacto could not tell, accepted by .+ at /);
+  });
+  it('still waits before anyone decided', () => {
+    const held = decisionChecklist(op({ phase: 'Held' }), STEP);
+    expect(held[0].text).toBe('Approval: waits for a person from team payments');
+    expect(held[1].tri).toBe("Can't tell");
   });
 });
 

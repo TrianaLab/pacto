@@ -16,6 +16,7 @@ import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
+import { actorWord } from '../../../lib/format.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds } from './drafts.ts';
@@ -691,8 +692,18 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   const plan = op.status.plan; const ver = plan?.toVersion || '';
   // one approver for the header, the gate and the dialog (cold test 6, C1): the teams the plan's floor names decide
   const who = plan?.floor?.owners ?? [];
+  // cold test 8 C1: the operation's own record answers once a person decided it: the approval reads who approved and when,
+  // and a gate they accepted reads accepted by them, never the step's hourglass or Can't tell after it moved
+  const said = (d: string) => (op.status.approvals ?? []).filter((a) => a.decision === d);
+  const whoWhen = (as: { by: string; authTime?: string }[]) => `${as.map((a) => actorWord(a.by)).join(', ')}${as[0].authTime ? ' at ' + localStamp(as[0].authTime) : ''}`;
+  const approved = said('approve'), accepted = said('accept-unknown'), moved = op.status.outcome === 'Succeeded';
   return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
-    .map((c) => (c.gate === 'person' && who.length ? { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` } : c));
+    .map((c): Check => {
+      if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', text: `${c.label}: approved by ${whoWhen(approved)}` };
+      if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
+      if (c.tri === "Can't tell" && !c.wait && moved && (accepted.length || approved.length)) return { gate: c.gate, label: c.label, tri: 'OK', text: `${c.label}: Pacto could not tell, accepted by ${whoWhen(accepted.length ? accepted : approved)}` };
+      return c;
+    });
 }
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const p = parse(id); const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);

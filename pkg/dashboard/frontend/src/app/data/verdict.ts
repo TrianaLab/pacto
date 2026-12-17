@@ -139,7 +139,8 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
   // types a change reads as one gate (waves and an error budget, both Progressive rollout) count once, the platform's first
   const names = new Set(sp.platform.map((g) => gateName(g.type ?? '')));
   const platform = names.size, services = new Set(sp.services.map((g) => gateName(g.type ?? '')).filter((n) => !names.has(n))).size;
-  return { platform, services, text: services ? `${platform} +${services}` : `${platform}`,
+  // cold test 8: the step's mark is the one number of checks, never "6 +1"; said names the split
+  return { platform, services, text: `${platform + services}`,
     said: `${platform} platform ${platform === 1 ? 'check' : 'checks'}${services ? ` + ${services} added by services` : ''}` };
 }
 
