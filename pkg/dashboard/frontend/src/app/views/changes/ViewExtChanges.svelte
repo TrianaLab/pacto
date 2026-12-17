@@ -41,4 +41,3 @@
 {:else}
   <div class="empty"><b>No external system named {name}</b>Open the external systems on Home and pick one.</div>
 {/if}
-

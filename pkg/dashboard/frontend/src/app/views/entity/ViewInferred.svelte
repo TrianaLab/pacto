@@ -79,4 +79,3 @@
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
 <AuditSection {...m.aud} ref="service/{m.name}" />
-

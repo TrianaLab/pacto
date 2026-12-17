@@ -123,4 +123,3 @@
 {:else}
   {#if mode === 'regressed'}<div class="empty"><b>Name the revision that regressed</b>Type its artifact digest (sha256:…) to read what delivery recorded against it, or its version.</div>{:else}{#if revs.length > 1}<div class="empty"><b>No unpublished change yet</b>{svc.version || revs[0].v} is the newest version. Compare two versions above, or choose If it becomes unavailable to see who depends on it.</div>{:else}<div class="empty"><b>{svc.name} has one revision</b>Nothing to compare yet. Choose If it becomes unavailable to see who depends on it.</div>{/if}{/if}
 {/if}
-
