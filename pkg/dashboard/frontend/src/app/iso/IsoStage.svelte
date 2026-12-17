@@ -121,8 +121,7 @@
   function zoomAt(f: number, cx?: number, cy?: number) {
     const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
     const k2 = Math.min(8, Math.max(0.4, k * f)); touch(); framedSay = '';
-    // semantic zoom: past the threshold out, the scene moves one level up
-    if (f < 1 && k2 <= 0.55 && onUp) { onUp(); return; }
+    // cold test 8 B1: zooming out stops at the floor; only the crumb and Escape leave the scene (a zoom never changes the page)
     tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; apply();
   }
   const go = (h: string) => navTo(h);
@@ -173,7 +172,8 @@
   $effect(() => {
     const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
     let wheelT = 0;
-    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (ctrlZoom && !e.ctrlKey && !e.metaKey)) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
+    // cold test 8 B1: the wheel is the page's until the person clicks or tabs into the drawing (Ctrl or Cmd always zooms)
+    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (!e.ctrlKey && !e.metaKey && (ctrlZoom || !host.contains(document.activeElement)))) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
     let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
     // edit mode: a model's port starts a connection, a model's body moves it on the ground (snapped to whole cells)
     let mv: { n: INode; x: number; y: number; nx: number; ny: number; lx: number; ly: number; moved: boolean } | null = null;

@@ -169,6 +169,10 @@ describe('the fleet view', () => {
   it('zooms by every event of a wheel burst at once, without reloading the map', async () => {
     const { cv, map } = await mountView();
     ctx.reset(); await tick();
+    // cold test 8 B1: before the person is in the map, the wheel is the page's
+    const pass = new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }); cv!.dispatchEvent(pass); await tick();
+    expect(pass.defaultPrevented, 'the wheel scrolls the page').toBe(false);
+    cv!.focus();
     cv!.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }));
     await tick();
     const k0 = k();

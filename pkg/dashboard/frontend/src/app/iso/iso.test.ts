@@ -1,6 +1,6 @@
 // The isometric scenes draw the recorded drawing for the same input (iso.fixtures.json), the nested delivery ladder keeps its order, and the scenes on
 // real data never invent a model and never call an unknown fine.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
@@ -308,6 +308,20 @@ describe('IsoStage', () => {
     expect(host.querySelector('.vp')!.getAttribute('transform')).toBe(before);
     leg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); flushSync();
     expect(host.querySelector('.iso-leg')).toBeNull();
+  });
+  it('cold test 8 B1: leaves the wheel to the page until the person is in the drawing, and zooming out never climbs', () => {
+    const onUp = vi.fn();
+    const host = stage(sc, { crumb: 'x', up: 'Home', onUp });
+    const vp = () => host.querySelector('.vp')!.getAttribute('transform');
+    const st = host.querySelector<HTMLElement>('.iso-stage')!, before = vp();
+    const w = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync();
+    expect(w.defaultPrevented, 'the page scrolls').toBe(false);
+    expect(vp()).toBe(before);
+    st.focus();
+    for (let i = 0; i < 40; i++) host.querySelector<HTMLButtonElement>('[data-z="0.8"]')!.click();
+    const w2 = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w2); flushSync();
+    expect(w2.defaultPrevented, 'in the drawing the wheel zooms').toBe(true);
+    expect(onUp, 'zooming out stops at the floor').not.toHaveBeenCalled();
   });
   it('zooms with the buttons and opens a model page on Enter', () => {
     const host = stage(sc);

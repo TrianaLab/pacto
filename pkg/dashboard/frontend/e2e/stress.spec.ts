@@ -352,6 +352,8 @@ for (const n of MAP_SIZES) {
     await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
     const box = (await wrap.locator('canvas#cv').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // the wheel zooms the map once the person is in it (cold test 8 B1)
+    await wrap.locator('canvas#cv').focus();
     for (let i = 0; i < 24; i++) {
       await page.mouse.wheel(0, -120);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
