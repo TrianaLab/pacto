@@ -832,6 +832,10 @@ diagnostics:
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", get, pods, -o, wide]
     expect: {exit: any}
+  - run: [kubectl, get, releases.helm.m.crossplane.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, events, --sort-by=.lastTimestamp]
+    expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=opentelemetry-collector, --tail=100]
     expect: {exit: any}
 
