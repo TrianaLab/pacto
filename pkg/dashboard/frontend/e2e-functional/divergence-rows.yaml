@@ -107,8 +107,7 @@ rows:
     home: '^#/sources/add-cluster'
     places:
       - { at: '#/sources', find: 'more clusters? found' }
-      - { at: '#/clusters' }
-      - { at: '#/build?goal=producer' }
+      - { at: '#/clusters', find: '^Add a cluster$' } # the Clusters list offers it; a Crossplane producer (?goal=producer) is no cluster
   - id: D16
     action: Accept a found offering or catalog
     home: '^#/build/offer/[^/?]+\?(.*&)?accept=1'
