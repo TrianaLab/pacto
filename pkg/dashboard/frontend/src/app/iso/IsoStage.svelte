@@ -7,6 +7,7 @@
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
+  import Legend from '../kit/Legend.svelte';
   import Shapes from './Shapes.svelte';
   import { navTo } from '../kit/kit.ts';
   import { isoEnts } from '../kit/post.ts';
@@ -62,6 +63,7 @@
   let legBtn = $state<HTMLButtonElement>();
   let legEl = $state<HTMLElement>();
   const f1 = (n: number) => Math.round(n * 10) / 10;
+  const ISO_EDGES = [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved'], ['calls draft', 'not published yet']] as const;
   const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
   // panTo(g): g's box outside what the drawing shows (the host clipped by the window) moves to its middle, as a drag would
@@ -280,7 +282,7 @@
   <div class="iso-tip" class:sm={!!edit} hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{n.stw ?? ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
   {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
   {#if leg}<section class="iso-leg" aria-label="Legend of the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the legend">✕</button><h2>Legend</h2><p>One model for each product kind. The lamp, the outline and the plate stripe carry the state.</p>
-    <h3>States</h3><ul class="states">{#each ['ok', 'attention', 'unknown', 'breaking'] as const as s (s)}<li><IsoMini kind="service" st={s} />{ST_WORD[s]}</li>{/each}</ul>
-    <h3>Relations</h3><div class="edges">{#each [['calls', 'calls (depends on)'], ['called', 'calls this service (depended on by)'], ['calls inferred', 'inferred: a source observed the call and no contract declares it'], ['consumes', 'consumes an offering'], ['provisions', 'provisions'], ['delivers', 'delivers to, runs on, promotes'], ['other', 'owns, created from, gated by, prepares'], ['breaking', 'breaking, held or unresolved'], ['calls draft', 'not published yet']] as [c, l] (c)}<span class="iso-e {c}"><svg width="34" height="8" aria-hidden="true"><path class="flw" d="M2 4H32" /></svg>{l}</span>{/each}</div>
-    {#each fam as [f, ks] (f)}<h3>{f}</h3><ul>{#each ks as [kk, m] (kk)}<li data-kind={kk}><IsoMini kind={kk} /><b>{m[0]}</b><small>{m[1]}</small></li>{/each}</ul>{/each}</section>{/if}
+    <h3>States</h3><Legend cls="states" items={['ok', 'attention', 'unknown', 'breaking'] as const} key={(x) => x}>{#snippet sample(x)}<IsoMini kind="service" st={x} />{/snippet}{#snippet label(x)}{ST_WORD[x]}{/snippet}</Legend>
+    <h3>Relations</h3><Legend cls="edges" items={ISO_EDGES} key={(x) => x[0]}>{#snippet sample(x)}<svg class="iso-e {x[0]}" width="34" height="8"><path class="flw" d="M2 4H32" /></svg>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>
+    {#each fam as [f, ks] (f)}<h3>{f}</h3><Legend cls="kinds" items={ks} key={(x) => x[0]}>{#snippet sample(x)}<IsoMini kind={x[0]} />{/snippet}{#snippet label(x)}<b>{x[1][0]}</b> <small>{x[1][1]}</small>{/snippet}</Legend>{/each}</section>{/if}
 </div>

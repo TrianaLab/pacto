@@ -60,7 +60,6 @@
   const ovGo = (o: Record<string, string>) => (location.hash = withQ('#/', o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
-    document.title = (fs ? 'Fleet map, full screen' : 'Home') + ' - Pacto';
     return () => document.body.classList.remove('fs');
   });
 

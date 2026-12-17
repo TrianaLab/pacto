@@ -417,3 +417,9 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .zoom > button.iso-fit { font-size: var(--text-xs); white-space: nowrap; }
 .fold-b { align-content: center; }
 a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCAG 2.5.8) */
+/* The one legend (kit/Legend, maintainer feedback 10): a wrapping grid of pairs, the sample left in a box of one width,
+   the label right on one line, every pair on one baseline, with the token gaps between columns and rows */
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--c-text-2); }
+.legend > li { display: inline-flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
+.legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; }
+.legend-l { min-inline-size: 0; }

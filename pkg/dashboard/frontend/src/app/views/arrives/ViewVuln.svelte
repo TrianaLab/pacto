@@ -13,6 +13,7 @@
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import VRing, { type RingHit } from './VRing.svelte';
   import Tv from '../../kit/Tv.svelte';
+  import Legend from '../../kit/Legend.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Drawer from '../../kit/Drawer.svelte';
@@ -119,7 +120,7 @@
     <VRing {id} {line} {pkg} {fix} {sev} sevTone={TONE[sev] ?? 'unknown'} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus {spec} /></div>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
-  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><span class="vl-key">{#if c?.prod == null}<span><i class="vl-s vl-stg"></i>{c?.run} running, environment unknown</span>{:else}<span><i class="vl-s vl-prod"></i>{c.prod} in production</span>{/if}<span><i class="vl-s vl-none"></i>{c?.none} not running</span><span><i class="vl-s vl-vex"></i>{c?.vex} not affected (VEX)</span><span><i class="vl-s vl-unk"></i>{c?.unk} Unknown</span><span><b>{cons.length}</b> consumers</span></span></div>
+  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.n / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><Legend cls="vl-key" items={[c?.prod == null ? ['stg', `${c?.run} running, environment unknown`] : ['prod', `${c.prod} in production`], ['none', `${c?.none} not running`], ['vex', `${c?.vex} not affected (VEX)`], ['unk', `${c?.unk} Unknown`]]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend><span class="vl-n"><b>{cons.length}</b> consumers</span></div>
   {/snippet}</TodoRail>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Affected revisions <span class="more">{plural(S.length, 'service')}{unk.length ? ` · ${plural(adv.summary.unknown, 'revision')} Unknown` : ''}</span></h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->

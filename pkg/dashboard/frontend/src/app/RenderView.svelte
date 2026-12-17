@@ -8,6 +8,7 @@
   import type { Component } from 'svelte';
   import type { Resolved } from './router.ts';
   import NotYet from './NotYet.svelte';
+  import { titleFromPage } from './ui.svelte.ts';
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
@@ -89,7 +90,7 @@
     if (!k) return;
     if (k !== top) { scrollTo(0, 0); queueMicrotask(toPage); }
     top = k;
-    queueMicrotask(() => (document.title = (document.querySelector('#app h1')?.textContent || 'Pacto') + ' - Pacto'));
+    queueMicrotask(titleFromPage);
   });
 </script>
 

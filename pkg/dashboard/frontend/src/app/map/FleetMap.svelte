@@ -10,6 +10,7 @@
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
   import TodoRail from '../kit/TodoRail.svelte';
+  import Legend from '../kit/Legend.svelte';
   import { camKey, keptCam, keepCam } from '../kit/keep.ts';
   import FleetTable from './FleetTable.svelte';
   import { neighbourhood } from '../iso/scenes.ts';
@@ -366,7 +367,9 @@
   const tableV = $derived(p.get('table') === '1');
   const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...S.consumers, ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
   // the legend draws each line in the dash the map draws it with (render.ts EDGE_DASH), so it cannot drift from the map
+  const LEG_MARKS = [['err', 'A problem: a double ring'], ['warn', 'A warning: a single ring'], ['unknown', "Can't tell"], ['inferred', 'Inferred: a dashed ring, muted'], ['external', 'External system']] as const;
   const LEG: [keyof typeof EDGE_DASH, string][] = [['matched', 'Declared and found running'], ['expectedOnly', 'Declared, not found running'], ['observedOnly', 'Found running, not declared'], ['insufficient', "Can't tell: not enough evidence"], ['crossEnvironment', 'Calls across environments']];
+  const LEGEND: { k: string; l: string; g?: (typeof LEG_MARKS)[number][0] }[] = [...LEG_MARKS.map(([g, l]) => ({ k: g, l, g })), ...LEG.map(([k, l]) => ({ k, l }))];
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -380,9 +383,7 @@
     </span></span>
   <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="List the open advisories and the exceptions in force; the map does not colour services by vulnerability" onclick={() => go({ lens: sec ? '' : 'security', only: '' })}>Security</button>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
-  <details class="map-leg" id="map-leg"><summary>Legend</summary><ul class="rows" aria-label="What the drawing's marks mean">
-    <li><span class="g g-err" aria-hidden="true">{G.err}</span> A problem: a double ring</li><li><span class="g g-warn" aria-hidden="true">{G.warn}</span> A warning: a single ring</li><li><span class="g g-unknown" aria-hidden="true">{G.unknown}</span> Can't tell</li><li><span class="g g-inferred" aria-hidden="true">{G.inferred}</span> Inferred: a dashed ring, muted</li><li><span class="g g-external" aria-hidden="true">{G.external}</span> External system</li>
-    {#each LEG as [k, l] (k)}<li data-leg={k}><svg width="28" height="8" aria-hidden="true"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[k].join(' ') || undefined} /></svg> {l}</li>{/each}</ul></details>
+  <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
 </div>{/snippet}
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->
