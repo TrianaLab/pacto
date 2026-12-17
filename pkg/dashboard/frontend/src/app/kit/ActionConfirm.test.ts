@@ -8,7 +8,7 @@ import { ui } from '../ui.svelte.ts';
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const checks = [
-  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. A person accepts it before the change moves" },
+  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. You accept it in the Approve dialog", why: 'at least 25% of the error budget remains' },
   { gate: 'check', label: 'Contract', tri: 'OK', text: 'Contract: OK' },
   { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
 ];
@@ -17,9 +17,11 @@ const put = (id: string) => { ui.dialog = { kind: 'x' } as never; const d = docu
 describe('the confirm step accepts each gate it cannot tell', () => {
   it('pins one I accept box per unknown gate next to Approve and enables Approve once all are ticked', () => {
     const d = put('approve:payments/op-1');
-    const boxes = [...d.querySelectorAll<HTMLInputElement>('.dlg-foot [data-accept-gate]')];
+    // cold test 8 C2: in the dialog's own flow, never in the sticky foot, and worded so 25% never reads as known
+    expect(d.querySelector('.dlg-foot [data-accept-gate]')).toBeNull();
+    const boxes = [...d.querySelectorAll<HTMLInputElement>('[data-accept-gate]')];
     expect(boxes.map((b) => b.dataset.acceptGate)).toEqual(['waves']);
-    expect(d.querySelector('[data-accept]')!.textContent).toContain("I accept: Progressive rollout: Can't tell, at least 25% of the error budget remains");
+    expect(d.querySelector('[data-accept] label')!.textContent!.trim()).toBe("Progressive rollout. Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
     const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
     expect(btn.disabled).toBe(true);
     boxes[0].click(); flushSync();

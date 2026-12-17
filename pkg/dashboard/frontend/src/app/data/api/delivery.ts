@@ -663,7 +663,7 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
   const cw = consumerWords(isRaise(h.type), h.consumers?.length || callers === undefined ? h.consumers ?? [] : callers);
-  const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
+  const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
   if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
