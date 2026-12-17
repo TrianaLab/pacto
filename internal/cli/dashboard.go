@@ -53,9 +53,9 @@ func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d dep
 operational graph the CLI's ` + "`pacto fleet`" + ` commands query, served as a web UI.
 
 The dashboard is the exploration and observability layer of the Pacto system.
-It visualizes the same contracts the CLI manages and the operator verifies,
-organised around four workflows: an operational Overview, the Services
-inventory, the Operational Graph and Change analysis.
+It shows the same contracts the CLI manages and the operator verifies: Home
+(what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
+Metrics, Data sources, the Audit log and Settings.
 
 Each positional argument is a contract source reference:
   - oci://registry/repo  → OCI registry source (can be repeated)

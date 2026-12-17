@@ -30,7 +30,13 @@ func (s *Service) Init(ctx context.Context, opts InitOptions) (*InitResult, erro
 	if abs, err := s.env().absPath(cmp.Or(opts.Dir, opts.Name, ".")); err == nil {
 		opts.Commit = gitRevision(abs)
 	}
-	return pactify.Init(ctx, opts, s.env().writeFile)
+	r, err := pactify.Init(ctx, opts, s.env().writeFile)
+	if err == nil && r.Mode != "template" {
+		// A golden path's steps end in pacto publish --plan; every other init
+		// ends with the command that checks what it wrote (flow audit M13).
+		r.Next = append(r.Next, "check it: pacto validate "+r.Dir)
+	}
+	return r, err
 }
 
 // InitCatalog sets the catalog opts classifies external systems with: the

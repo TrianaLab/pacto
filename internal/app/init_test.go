@@ -54,6 +54,10 @@ func TestInit_Success(t *testing.T) {
 	if result.Dir != "my-svc" {
 		t.Errorf("expected Dir=my-svc, got %s", result.Dir)
 	}
+	// init ends with the command that checks what it wrote (flow audit M13).
+	if n := len(result.Next); n == 0 || result.Next[n-1] != "check it: pacto validate my-svc" {
+		t.Errorf("next: %q", result.Next)
+	}
 	if result.Path != filepath.Join("my-svc", "pacto.yaml") {
 		t.Errorf("expected Path=%s, got %s", filepath.Join("my-svc", "pacto.yaml"), result.Path)
 	}
