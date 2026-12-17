@@ -400,14 +400,13 @@ spec:
             spec:
               podSelector: {matchExpressions: [{key: app.kubernetes.io/instance, operator: In, values: {{ toJson $p.pods }}}]}
               policyTypes: [Ingress]
-              {{- if $p.from }}
+              {{- /* no ingress rule denies every inbound connection; the API server drops an empty list, which would otherwise differ on every reconcile */}}
+              {{- with $p.from }}
               ingress:
-                - from: {{ toJson $p.from }}
+                - from: {{ toJson . }}
                   {{- with $p.port }}
                   ports: [{port: {{ . }}, protocol: TCP}]
                   {{- end }}
-              {{- else }}
-              ingress: []
               {{- end }}
             {{- end }}
             ---

@@ -514,7 +514,6 @@ metadata:
           name: fixture
           uid: 18143634-2844-5349-97e3-268fb7f23b4d
 spec:
-    ingress: []
     podSelector:
         matchExpressions:
             - key: app.kubernetes.io/instance

@@ -371,8 +371,10 @@ func TestLGTMNetworkPolicyIsDefaultDeny(t *testing.T) {
 		`(dict "name" "ingest" "pods" (list (printf "%s-ingest" $base)) "from" (list $gateway) "port" 4317)`,
 		`(dict "name" "ui" "pods" (list (printf "%s-grafana" $base)) "from" (list $gateway) "port" 3000)`,
 		`"from" (list (dict "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/instance" "operator" "In" "values" $stack))))))`,
-		"policyTypes: [Ingress]",
-		"ingress: []")
+		"policyTypes: [Ingress]")
+	if strings.Contains(lgtmText(t), "ingress: []") {
+		t.Error("the deny policy writes an empty ingress list, which the API server drops, so every reconcile rewrites it")
+	}
 	iface := treeContract(t, "interfaces/lgtm").Interface
 	if !slices.ContainsFunc(iface.Creates, func(r contract.InterfaceResource) bool { return r.Kind == "NetworkPolicy" }) {
 		t.Error("the interface's creates lists no NetworkPolicy")
