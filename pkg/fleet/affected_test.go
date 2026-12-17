@@ -132,7 +132,8 @@ func TestAffectedVulnerabilityQuery(t *testing.T) {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	}
-	wantSummary := AffectedSummary{Affected: 1, NotFound: 2, Unknown: 3, UnknownByReason: map[string]int{vuln.ReasonNoSbom: 3}, Services: 1, Owners: 1, Consumers: 2}
+	wantSummary := AffectedSummary{Affected: 1, NotFound: 2, Unknown: 3, UnknownByReason: map[string]int{vuln.ReasonNoSbom: 3}, Services: 1, Owners: 1, Consumers: 2,
+		Dependents: []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend"}}}
 	if !reflect.DeepEqual(a.Summary, wantSummary) {
 		t.Errorf("summary = %+v", a.Summary)
 	}
@@ -353,6 +354,10 @@ func TestAffectedUnderInvestigationAndRunsInBound(t *testing.T) {
 	pay := secItem(t, a, "payments", "1.0.0")
 	if pay.Status != vuln.StatusUnderInvestigation || a.Summary.UnderInvestigation != 1 || a.Summary.Services != 1 || a.Summary.Consumers != 2 {
 		t.Errorf("payments = %s, summary %+v", secLine(pay), a.Summary)
+	}
+	// the dependents are the very services Summary.Consumers counts, each once, with its owner
+	if d := a.Summary.Dependents; len(d) != a.Summary.Consumers || d[0].Service >= d[1].Service || d[0].Owner == "" {
+		t.Errorf("dependents = %+v, want the %d consumers the summary counts", d, a.Summary.Consumers)
 	}
 	if pay.RunsInTotal != MaxAffectedRunsIn+2 || len(pay.RunsIn) != MaxAffectedRunsIn || pay.RunsIn[0].Target != "dev/kubernetes/pay-00" {
 		t.Errorf("runsIn = %d of %d, first %+v", len(pay.RunsIn), pay.RunsInTotal, pay.RunsIn[0])
