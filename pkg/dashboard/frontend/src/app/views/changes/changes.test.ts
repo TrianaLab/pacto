@@ -405,5 +405,8 @@ describe('pathWords', () => {
     expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
     expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
     expect(pathWords('service.version')).toBe('service.version');
+    // flow audit B6: a contract key never reads as a label
+    expect(pathWords('pactoVersion')).toBe('contract format');
+    expect(pathWords('configurations.db.values.backupBucket')).toBe('configurations.db.values.backup bucket');
   });
 });

@@ -10,6 +10,8 @@
   import { detailHref, plural } from '../../kit/kit.ts';
   import { confOf, providedBy, type Implementation, type Provided } from '../../data/api/canonical.ts';
   import Station from '../../kit/Station.svelte';
+  // an adapter's name reads in words, as a schema key does (flow audit B6: awsRds once read as a label)
+  import { labelOf } from '../../kit/SchemaForm.svelte';
 
   let { impl, name, asks = '', act, foot, none }: { impl: Implementation; name: string; asks?: string; act?: Snippet<[Provided]>; foot?: Snippet; none?: Snippet } = $props();
   const nodes = $derived(providedBy(impl));
@@ -18,7 +20,7 @@
 
 <section class="sec" id="off-impl" data-impl="1" aria-labelledby="impl-h"><h2 class="h4" id="impl-h">How it is built <span class="more">1 interface · {plural(nodes.length, 'adapter')} · everyone reads this; {act ? 'only the owner changes it' : 'its owner changes it in Build'}</span></h2>
   {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
-  <ul class="rows" data-impl-adapters="1">{#each nodes as a (a.key)}{@const c = confOf(a.conf.state)}<li><div class="flow"><Station name="{impl.interface.name}{impl.interface.version ? ` ${impl.interface.version}` : ''}" sub="What teams ask for{asks ? `: ${asks}` : ''}" state={impl.interface.read ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name={a.adapter || a.ref} sub="How it is provided: {a.where}" state={c[0]} /><span class="arrow"></span><Station name={a.target || 'unknown'} sub="Writes" state={a.target ? 'ok' : 'unknown'} /></div>
+  <ul class="rows" data-impl-adapters="1">{#each nodes as a (a.key)}{@const c = confOf(a.conf.state)}<li><div class="flow"><Station name="{impl.interface.name}{impl.interface.version ? ` ${impl.interface.version}` : ''}" sub="What teams ask for{asks ? `: ${asks}` : ''}" state={impl.interface.read ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name={/[a-z][A-Z]/.test(a.adapter) ? labelOf(a.adapter) : a.adapter || a.ref} sub="How it is provided: {a.where}" state={c[0]} /><span class="arrow"></span><Station name={a.target || 'unknown'} sub="Writes" state={a.target ? 'ok' : 'unknown'} /></div>
     <span class="s" data-bind-at={a.key}>{#if a.conf.reason}<span title="The conformance kit's own words">{a.conf.reason}</span>{/if}{#if act}{a.conf.reason ? ' · ' : ''}{@render act(a)}{/if}</span></li>{:else}<li class="more">{impl.unread ? 'The adapters are unknown.' : 'No adapter is bound yet.'} {@render none?.()}</li>{/each}</ul>
   <p class="more">Services that ask for <b>{impl.interface.name}</b> get the same thing on every platform; an adapter provides it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'} {@render foot?.()}</p>
   <div class="folds"><Fold title="Which users could move to another adapter">{#snippet summary()}{P.portable} portable, {P.nonPortable} not portable{/snippet}

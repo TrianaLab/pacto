@@ -116,3 +116,10 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
     expect(document.querySelector('[role=dialog] [data-bind-pub]')).toBeNull();
   });
 }
+
+// flow audit B6: an adapter's camelCase name reads in words; a lowercase name stays as it is
+it('names a camelCase adapter in words and keeps a plain name', () => {
+  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], adapter: 'awsRds' }, impl.adapters[1]] }, name: 'postgresql' });
+  const names = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.querySelectorAll('.stn b')[1]?.textContent);
+  expect(names).toEqual(['Aws rds', 'aws-rds']);
+});
