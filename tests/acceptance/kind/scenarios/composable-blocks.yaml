@@ -990,10 +990,12 @@ steps:
       - use: stack-refused
         with: {ver: 2.0.0, code: BlockInUse}
       # Step 8: the revision without lgtm serves no otlp, and impact follows
-      # checkout's use to it (checkout's published revision names the
-      # consumers: no Pacto resource watches it in the cluster).
+      # checkout's use to it. The published revisions name the fleet:
+      # checkout, the stack it uses and the offering and interface whose
+      # slots and serves make the use (no Pacto resource watches them here).
       - platformJQ:
-          pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "", --k8s, --root, "${C_checkout_1.0.1}"]
+          pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "", --k8s,
+            --root, "${C_checkout_1.0.1}", --root, "${C_obs-platform_1.2.0}", --root, "${ref:observability}", --root, "${ref:lgtm}"]
           anyExit: true
           filter: 'any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))'
         dir: ${WORK}
@@ -1064,7 +1066,8 @@ steps:
       - pass: removing lgtm while checkout uses it is BlockInUse; once checkout drops backend lgtm goes and grafana-db stays, restores and its data goes only on a person's approval
 
 diagnostics:
-  - pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "", --k8s, --root, "${C_checkout_1.0.1}"]
+  - pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "", --k8s,
+      --root, "${C_checkout_1.0.1}", --root, "${C_obs-platform_1.2.0}", --root, "${ref:observability}", --root, "${ref:lgtm}"]
     dir: ${WORK}
     expect: {exit: any}
   - run: [kubectl, -n, metallb-system, get, pods, -o, wide]
