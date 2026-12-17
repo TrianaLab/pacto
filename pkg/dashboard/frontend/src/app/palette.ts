@@ -12,7 +12,7 @@ export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: '
 export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
-  A('Go to Build', '#/build', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  A('Go to Build', '#/build', 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
   A('Start a new service', G.service[1], 'new service golden path template start build a service data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production environments ladders gates data sources agent permissions'),
   A('Create an environment', G.environment[1], 'new environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
