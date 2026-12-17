@@ -975,9 +975,7 @@ func TestMCPFleetSourceServesTheFleet(t *testing.T) {
 		if err := mcp.ParseFlags(args); err != nil {
 			t.Fatal(err)
 		}
-		if err := impliedFleet(mcp, false); err != nil {
-			t.Fatal(err)
-		}
+		impliedFleet(mcp, false)
 		if on, _ := mcp.Flags().GetBool("fleet"); !on {
 			t.Errorf("%v: --fleet stays off", args)
 		}
@@ -985,19 +983,12 @@ func TestMCPFleetSourceServesTheFleet(t *testing.T) {
 	cmd := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
 	mcp, _, _ := cmd.Find([]string{"mcp"})
 	_ = mcp.ParseFlags([]string{"--registry", "ghcr.io/acme"})
-	if err := impliedFleet(mcp, true); err != nil {
-		t.Fatal(err)
-	}
+	impliedFleet(mcp, true)
 	if on, _ := mcp.Flags().GetBool("fleet"); on {
 		t.Error("the publish server keeps its own tools")
 	}
-	if err := impliedFleet(mcp, false); err != nil {
-		t.Fatal(err)
-	}
 	mcp2, _, _ := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}).Find([]string{"mcp"})
-	if err := impliedFleet(mcp2, false); err != nil {
-		t.Fatal(err)
-	}
+	impliedFleet(mcp2, false)
 	if on, _ := mcp2.Flags().GetBool("fleet"); on {
 		t.Error("no source: --fleet stays off")
 	}

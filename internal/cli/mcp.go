@@ -116,9 +116,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 				return err
 			}
 			publishMode, _ := cmd.Flags().GetBool("publish")
-			if err := impliedFleet(cmd, publishMode); err != nil {
-				return err
-			}
+			impliedFleet(cmd, publishMode)
 			fleetMode, _ := cmd.Flags().GetBool("fleet")
 			deliveryMode, _ := cmd.Flags().GetBool("delivery")
 			// The mode is selected by --root being present, not by the values surviving:
@@ -599,15 +597,14 @@ var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "mir
 // (cold test 6, B5): a registry or a fleet source means the agent's flow reads
 // it, so a server given one never answers that pacto_fleet_get is not served.
 // The catalog (--root) and the publish server keep their own tool sets.
-func impliedFleet(cmd *cobra.Command, publishMode bool) error {
+func impliedFleet(cmd *cobra.Command, publishMode bool) {
 	f := cmd.Flags()
 	if publishMode || f.Changed("root") || f.Changed("fleet") {
-		return nil
+		return
 	}
 	if r, _ := f.GetString("registry"); r != "" || slices.ContainsFunc(fleetSourceFlags, f.Changed) {
-		return f.Set("fleet", "true")
+		_ = f.Set("fleet", "true") // a bool flag always takes "true"
 	}
-	return nil
 }
 
 func checkFleetOnlyFlags(cmd *cobra.Command, fleetMode bool) error {
