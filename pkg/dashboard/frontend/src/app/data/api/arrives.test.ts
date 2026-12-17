@@ -167,7 +167,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('#envc-nh')?.textContent).toContain('staging already exists');
     expect(document.body.querySelector('#envc-nh')?.textContent).not.toContain('NameTaken');
     expect(name.hasAttribute('aria-invalid')).toBe(false);
-    expect(document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!.disabled).toBe(true);
+    const add = document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!;
+    expect(add.disabled).toBe(true);
+    // a disabled Add to draft says why beside it (path coverage, root cause 5)
+    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent!.length).toBeGreaterThan(0);
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['dev', 'prod', 'staging']);
     unmount(ins); sessionStorage.clear();

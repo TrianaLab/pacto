@@ -15,7 +15,7 @@
   import { readClusterNames, edAddEnvFrom, edSave, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { envNameCheck, edInsertStep } from '../../data/api/build.ts';
   import { mFHref } from './delivery.ts';
-  import { plural } from '../../kit/kit.ts';
+  import Act from '../../kit/Act.svelte';
   import { untrack } from 'svelte';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
@@ -91,6 +91,6 @@
   <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {name.trim() || 'the new environment'}</label></div>{/if}
   {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
-  <div class="actions"><button type="button" class="btn primary" data-envc-add="1" disabled={problems.length > 0} onclick={add}>Add to draft</button>{#if problems.length && name.trim()}<span class="more">{plural(problems.length, 'problem')} to fix</span>{/if}</div>
+  <div class="actions"><Act class="btn primary" data-envc-add="1" why={problems[0]?.[1] ?? ''} onclick={add}>Add to draft</Act></div>
   {/if}
 </div>{/if}
