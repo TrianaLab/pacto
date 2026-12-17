@@ -880,8 +880,8 @@ steps:
           filter: >-
             (.data.environments | contains($$e) and contains("qa"))
             and (.data.issuers | contains($$vc) and contains($$m))
-            and ([.data["ca.crt"] | scan("BEGIN CERTIFICATE")] | length >= 3)
-          args: {e: "${ENV}", vc: "${VC_ISSUER}", m: "${MEMBER_ISSUER}"}
+            and (.data.issuerCAs | contains($$vcuid) and contains($$muid))
+          args: {e: "${ENV}", vc: "${VC_ISSUER}", m: "${MEMBER_ISSUER}", vcuid: "${M_UID}", muid: "${MEMBER_UID}"}
           wait: 300s
         because: the operator lists the issuers of ${ENV} and qa, and the CA each serves with, in pacto-operator-idp-members
       - run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, "jsonpath={.data.issuers}"]
