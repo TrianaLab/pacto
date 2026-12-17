@@ -25,12 +25,12 @@ spec:
           properties:
             spec:
               type: object
-              required: [uid, oidcIssuer, issuerCAData, memberKeyID]
+              required: [uid, oidcIssuer, issuerCAData, memberSigner]
               properties:
                 uid: {type: string}
                 oidcIssuer: {type: string}
                 issuerCAData: {type: string}
-                memberKeyID: {type: string}
+                memberSigner: {type: string}
             status:
               type: object
               properties:
@@ -75,5 +75,5 @@ spec:
               cluster:
                 uid: {{ $xr.spec.uid | quote }}
                 oidcIssuer: {{ $xr.spec.oidcIssuer | quote }}
-                memberKeyID: {{ $xr.spec.memberKeyID | quote }}
+                memberKeyID: {{ $xr.spec.memberSigner | quote }}
                 issuerCA: {{ b64dec $xr.spec.issuerCAData | quote }}

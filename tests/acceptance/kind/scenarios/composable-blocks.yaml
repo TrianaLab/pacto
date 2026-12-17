@@ -854,7 +854,7 @@ steps:
             environments:
               - {name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}
               - {name: qa, lifetime: temporary, expiresIn: 180m, offering: "oci://${REG_HOST}/acme/environment-existing:1.0.0@${EXISTING}",
-                 values: "{class: existing-cluster, uid: \"${MEMBER_UID}\", oidcIssuer: \"${MEMBER_ISSUER}\", issuerCAData: \"${MEMBER_CA_DATA}\", memberKeyID: none}"}
+                 values: "{class: existing-cluster, uid: \"${MEMBER_UID}\", oidcIssuer: \"${MEMBER_ISSUER}\", issuerCAData: \"${MEMBER_CA_DATA}\", memberSigner: none}"}
         save: DEPLOY_090
       - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0], refs: ["acme/environment-existing@${EXISTING}"]}}
       - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust]}}

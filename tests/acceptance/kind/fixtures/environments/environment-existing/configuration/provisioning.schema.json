@@ -3,7 +3,7 @@
   "title": "Existing cluster environment",
   "type": "object",
   "additionalProperties": false,
-  "required": ["uid", "oidcIssuer", "issuerCAData", "memberKeyID"],
+  "required": ["uid", "oidcIssuer", "issuerCAData", "memberSigner"],
   "properties": {
     "class": {
       "type": "string",
@@ -14,6 +14,6 @@
     "uid": {"type": "string", "description": "The uid of the cluster's kube-system namespace.", "x-pacto-tier": "contract"},
     "oidcIssuer": {"type": "string", "description": "The issuer of the cluster's ServiceAccount tokens.", "x-pacto-tier": "contract"},
     "issuerCAData": {"type": "string", "description": "The base64 PEM certificate authority the issuer serves with.", "x-pacto-tier": "contract"},
-    "memberKeyID": {"type": "string", "description": "The key id the cluster's member Pacto signs with.", "x-pacto-tier": "contract"}
+    "memberSigner": {"type": "string", "description": "The id the cluster's member Pacto signs with (its memberKeyID).", "x-pacto-tier": "contract"}
   }
 }
