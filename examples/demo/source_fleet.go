@@ -83,6 +83,11 @@ func writeNow() time.Time {
 	return time.Now()
 }
 
+// writeName is the name the operation a replayed write proposes got the first time (boot.js keeps it with the write):
+// the engine's counter stands elsewhere in a new engine, and a link to the record, its decision and the address a
+// person reloads all name it (a submitted restore was "not found" after a reload, cold test 7 B1). Empty between writes.
+var writeName string
+
 // atWrite runs fn as the write made at ms, Unix milliseconds (0 or less: now). The engine serves one request at a time.
 func atWrite(ms int64, fn func()) {
 	if ms > 0 {

@@ -50,11 +50,13 @@ var personas = map[string]story.Persona{
 	story.Alice.Name:    story.Alice,
 	story.Carol.Name:    story.Carol,
 	story.Pat.Name:      story.Pat,
+	story.Sam.Name:      story.Sam,
+	story.Lena.Name:     story.Lena,
 	storyAlice.Name:     storyAlice,
 }
 
 // displayNames are the names the simulated identity provider gives.
-var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", storyAlice.Name: "Alice"}
+var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", story.Sam.Name: "Sam", story.Lena.Name: "Lena", storyAlice.Name: "Alice"}
 
 type stream struct {
 	recs       []delivery.StoredRecord
@@ -161,7 +163,7 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 		streams: map[string]*stream{}, released: map[string]bool{}, delivers: map[string]func(){}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.shift = story.Now.Sub(t)
-	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), story.Pat.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
+	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), story.Pat.Name: t.Add(-30 * time.Minute), story.Sam.Name: t.Add(-30 * time.Minute), story.Lena.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
 	// The replay steps its clock 7 minutes per event, about 12 hours in all:
 	// starting 13 hours back keeps every replayed event in the past, so the
 	// newest is the newest in History.
@@ -1140,8 +1142,12 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	}
 	d.n++
 	t := d.clock()
+	name := fmt.Sprintf("%s-%s-%d", req.Stage, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n)
+	if writeName != "" && d.op(req.Namespace, writeName) == nil {
+		name = writeName
+	}
 	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: req.Namespace, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", req.Stage, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n), CreationTimestamp: stamp(t)}, Spec: spec}
+		Name: name, CreationTimestamp: stamp(t)}, Spec: spec}
 	// Classified as the promoter's admission does, so the record says how.
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: actor.User, Groups: actor.Groups})
 	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted = &p, p.Verdicts, stamp(t)
@@ -1406,7 +1412,7 @@ func (d *demoDelivery) replanHeld() {
 }
 
 func personaOf(user string) story.Persona {
-	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Pat, story.Promoter, storyAlice} {
+	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Pat, story.Sam, story.Lena, story.Promoter, storyAlice} {
 		if p.User == user {
 			return p
 		}

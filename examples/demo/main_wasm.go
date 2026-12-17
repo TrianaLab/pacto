@@ -201,7 +201,7 @@ func main() {
 	}
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())
 	// __pactoPersona(name, fresh) switches who the tab acts as: pay-agent,
-	// alice, carol or the story's alice; fresh is a simulated sign-in made now.
+	// alice, sam, lena, carol, pat or the story's alice; fresh is a simulated sign-in made now.
 	// __pactoReplaying(on) tells the promoter boot.js replays the browser's writes: it steps at once meanwhile.
 	js.Global().Set("__pactoReplaying", js.FuncOf(replayingFunc(d)))
 	js.Global().Set("__pactoPersona", js.FuncOf(func(_ js.Value, args []js.Value) any {
@@ -328,8 +328,9 @@ func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
 
 // serve answers a single API request in memory. JS calls it as
 // __pactoServe(method, path, body?, headers?) and receives { status, body,
-// contentType }. Of the headers only x-pacto-at is read, the time the write
-// was made (atWrite): the simulated sign-in is the tab's current persona.
+// contentType }. Of the headers only x-pacto-at, the time the write was made
+// (atWrite), and x-pacto-name, the name its operation got first (writeName),
+// are read: the simulated sign-in is the tab's current persona.
 func serve(_ js.Value, args []js.Value) any {
 	method := args[0].String()
 	path := args[1].String()
@@ -348,6 +349,11 @@ func serve(_ js.Value, args []js.Value) any {
 	var at int64
 	if len(args) > 3 && args[3].Type() == js.TypeObject {
 		at, _ = strconv.ParseInt(args[3].Get("x-pacto-at").String(), 10, 64)
+		// x-pacto-name: on a replay, the name the operation this write proposed got the first time
+		if n := args[3].Get("x-pacto-name"); n.Type() == js.TypeString {
+			writeName = n.String()
+			defer func() { writeName = "" }()
+		}
 	}
 	atWrite(at, func() { handler.ServeHTTP(rec, req) })
 
