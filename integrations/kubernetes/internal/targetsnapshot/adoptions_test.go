@@ -228,6 +228,9 @@ func (e *targetsEnv) pushedAdoptions(t *testing.T) (core.TargetAdoptions, string
 	if _, err := (signing.Policy{Key: e.key.Public()}).Verify(bundle, nil); err != nil {
 		t.Fatalf("signature: %v", err)
 	}
+	if _, _, err := core.OpenTargetAdoptions(bundle, nil, signing.OpenKey); err != nil {
+		t.Fatalf("the statement does not open: %v", err)
+	}
 	var env struct {
 		DSSEEnvelope struct {
 			Payload []byte `json:"payload"`
@@ -242,6 +245,44 @@ func (e *targetsEnv) pushedAdoptions(t *testing.T) (core.TargetAdoptions, string
 		t.Fatalf("statement %+v", st)
 	}
 	return st.Predicate, string(env.DSSEEnvelope.Payload)
+}
+
+// TestEveryWrittenGateReasonOpens: every gate reason the operator writes,
+// the gate's removal included, opens in a signed adoptions statement
+// through OpenTargetAdoptions.
+func TestEveryWrittenGateReasonOpens(t *testing.T) {
+	helm := gatedApp("", "2026-11-17T09:45:00Z")
+	_ = unstructured.SetNestedMap(helm.Object, map[string]any{"valueFiles": []any{"v.yaml"}}, "spec", "source", "helm")
+	removed := gatedApp(pactoPlugin, "2026-11-17T09:45:00Z")
+	removed.SetAnnotations(map[string]string{core.AnnotationGateRefreshed: "impact:clear"})
+	ks := *declared(core.KindKustomization, "payments", "payments", map[string]string{core.AnnotationGate: "impact"}, nil)
+	cases := map[string]struct {
+		kind string
+		u    unstructured.Unstructured
+	}{
+		"blocked: GateFailed":          {core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z", comparisonError("pacto impact: BLOCKED (reason), exit 1"))},
+		"unverified":                   {core.KindKustomization, ks},
+		"unverified: GateNotReachable": {core.KindApplication, helm},
+		"clear":                        {core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z")},
+		"unverified: GateRemoved":      {core.KindApplication, removed},
+	}
+	e := verdictEnv(t, core.GateVerdictClear)
+	asOf := "2026-11-17T10:00:00Z"
+	for want, c := range cases {
+		a, ok := e.p.adoption(context.Background(), c.kind, c.u, nil, asOf)
+		if !ok || a.GateReason != want {
+			t.Fatalf("want %q: %+v", want, a)
+		}
+		st := core.NewTargetAdoptionsStatement(core.TargetAdoptions{Cluster: snapCluster, AsOf: asOf, Adoptions: []core.Adoption{a},
+			Sources: []core.SnapshotSource{{Kind: core.SourceKindKubernetesAdoptions, AsOf: asOf, Completeness: fleet.CompletenessComplete}}})
+		bundle, err := core.SignTargetAdoptions(context.Background(), e.p.Signer, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := core.OpenTargetAdoptions(bundle, nil, signing.OpenKey); err != nil {
+			t.Errorf("%q does not open: %v", want, err)
+		}
+	}
 }
 
 func TestSnapshotAdoptionsCarryNoConditionText(t *testing.T) {
@@ -487,7 +528,7 @@ func wantGateRemovedOnce(t *testing.T, p *TargetPublisher, cycle func()) {
 	t.Helper()
 	removed := p.adoptions(context.Background(), at("10:00")).Adoptions
 	if !slices.ContainsFunc(removed, func(a core.Adoption) bool {
-		return a.Object.Name == "payments" && a.Step == core.AdoptionObserve && strings.HasPrefix(a.GateReason, "GateRemoved:")
+		return a.Object.Name == "payments" && a.Step == core.AdoptionObserve && a.GateReason == "unverified: GateRemoved" && a.Refusal.Code == refusal.GateRemoved
 	}) {
 		t.Fatalf("the gate's removal is not recorded: %+v", removed)
 	}
