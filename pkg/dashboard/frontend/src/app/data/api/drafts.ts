@@ -9,6 +9,7 @@ import type { ActionPlan } from '../../kit/prompts.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { toast } from '../../ui.svelte.ts';
 import { forget } from '../core.ts';
+import { actorWord } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
@@ -42,7 +43,7 @@ export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
   const ds = l?.drafts ?? [];
   return ds.map((d, i) => ({
     key: `draft:${d.id}`, title: `${what(d)}: an agent's draft to review`, held: false, href: hrefOf(d),
-    ev: `${d.id}, planned by ${d.author} through Pacto and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
+    ev: `${d.id}, planned by ${actorWord(d.author)} through Pacto and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
       (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
   }));

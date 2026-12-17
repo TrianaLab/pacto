@@ -88,7 +88,8 @@ it('lists the rebinds over live resources and the consumer lines of a change', (
   const t = at(PortLines as never, { p: { offering: 'postgresql', rebinds: [{ at: 'adapters.prod.ref', from: 'aws-rds', to: 'cloudnativepg', live: [{}] }], lines: [{ code: 'EXTENSION_NOT_APPLIED', consumer: 'billing', configuration: 'db', message: 'instances is not applied', breaking: false }] } });
   expect(t.querySelector('details')!.open).toBe(true);
   expect(t.querySelector('[data-rebinds] li')!.textContent).toContain('1 live resource keep the old adapter');
-  expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning EXTENSION_NOT_APPLIED');
+  expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning');
+  expect(t.querySelector('[data-port-lines] li')!.getAttribute('data-code'), 'the code stays for tools, never as text (flow audit B6)').toBe('EXTENSION_NOT_APPLIED');
 });
 
 it('opens the one binding editor from a binding row elsewhere, with the interface\'s adapters to pick from (#600 M15l D6)', async () => {
@@ -112,7 +113,7 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
     const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
     ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
-    expect(document.querySelector('[role=dialog] .callout.err b.mono')!.textContent).toBe(code);
+    expect(document.querySelector('[role=dialog] [data-refusal]')!.getAttribute('data-code')).toBe(code);
     expect(document.querySelector('[role=dialog] [data-bind-pub]')).toBeNull();
   });
 }

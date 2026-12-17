@@ -21,6 +21,6 @@ it('shows the plan\'s ApplierOverlap refusal on Review and publish', async () =>
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
   await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'source' }));
-  expect(g.querySelector('[role=alert] b.mono')!.textContent).toBe('ApplierOverlap');
+  expect(g.querySelector('[data-refusal]')!.getAttribute('data-code')).toBe('ApplierOverlap');
   expect(g.querySelector('[data-srcpub]')).toBeNull();
 });

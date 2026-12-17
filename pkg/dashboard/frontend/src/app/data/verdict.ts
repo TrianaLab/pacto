@@ -77,7 +77,7 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   const c = v.citation;
   // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
   const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `Readiness ${c.score} of ${c.minScore}` : label;
-  const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
+  const why = v.message && v.message !== q ? prose(keyWords(v.message)) : tri === "Can't tell" ? (v.message ? prose(keyWords(v.message)) : 'the check gave no reason') : '';
   return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}` };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
@@ -146,6 +146,8 @@ const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 // A step's gate rule is the fleet's ("(on 4 of 28 Stages)", "unknown on the 10 whose contract declares no readiness"): a
 // change is one service at one Stage, so its gate reads the rule alone (cold test 6, C1)
 export const ruleForChange = (rule: string) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '');
+// a camelCase key in a server's message reads in words (flow audit B6): "meets minScore 90" reads "meets min score 90"
+export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
 export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);

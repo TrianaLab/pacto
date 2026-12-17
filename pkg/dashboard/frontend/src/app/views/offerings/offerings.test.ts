@@ -296,7 +296,7 @@ describe('the catalog pages', () => {
     flushSync();
     document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
     await settle();
-    expect(document.querySelector('.callout.warn b.mono')?.textContent).toBe('ServiceExists');
+    expect(document.querySelector('[data-refusal]')?.getAttribute('data-code')).toBe('ServiceExists');
     expect(accept).not.toHaveBeenCalled();
   });
 

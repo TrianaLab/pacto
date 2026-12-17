@@ -38,7 +38,7 @@
 
 <PageHeader title="Build">{#snippet actions()}{#if !actor().agent}<CreateMenu />{/if}{/snippet}</PageHeader>
 <!-- one permission sentence (flow audit C1), said before any edit: what a person outside team platform changes here is a request -->
-{#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform publishes the path to production, offerings and golden paths: what you change there becomes a request they review. Your team's services you build and publish yourself.</p>{/if}
+{#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <p class="purpose">Shape the platform your teams use. Edits stay drafts until you publish.</p>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to do?">

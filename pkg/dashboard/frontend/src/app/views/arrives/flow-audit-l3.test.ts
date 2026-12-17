@@ -26,7 +26,7 @@ describe('Build home', () => {
   it('C1: a person outside team platform reads, before any edit, that a platform change becomes a request', async () => {
     pat();
     await build();
-    expect(document.querySelector('[data-build-asks]')!.textContent).toMatch(/^Team platform publishes the path to production/);
+    expect(document.querySelector('[data-build-asks]')!.textContent).toMatch(/^Team platform reviews what you change/);
   });
 
   it('C11, M11 and B12: a quiet Audit log about what Build publishes, and the way to share a catalog', async () => {

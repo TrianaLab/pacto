@@ -177,3 +177,11 @@ describe('a change\'s gate lines (cold test 6, C1)', () => {
     for (const c of cs.filter((x) => x.tri === "Can't tell" && !x.wait)) expect(c.text).toContain('A person accepts it before the change moves');
   });
 });
+
+describe('a server message reads in words (flow audit B6)', () => {
+  it('turns a camelCase key into words in the gate line', () => {
+    const [c] = changeGates([], [{ gate: 'pacto.readiness', result: 'Pass', message: 'declared readiness 100 meets minScore 90' }]);
+    expect(c.text).toContain('meets min score 90');
+    expect(c.text).not.toMatch(/minScore/);
+  });
+});
