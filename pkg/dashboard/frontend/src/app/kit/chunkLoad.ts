@@ -1,6 +1,8 @@
 // One rule for a code chunk that no longer exists (cold test round 7, blocker 2): after a redeploy the old page asks for
 // assets the server replaced. The first failure reloads the page once without asking; a second one in the same tab says
 // "Pacto was updated. Reload". The raw browser text ("Failed to fetch dynamically imported module …") is never shown.
+import { assetReachable } from '../../lib/transport.ts';
+
 export const UPDATED = 'Pacto was updated. Reload';
 const KEY = 'pacto-chunk-reload';
 
@@ -29,8 +31,7 @@ export const DROPPED = 'the connection to Pacto dropped';
 // dropped connection throws, so the chunk is not gone and the person retries instead of losing the page to a reload
 async function reachable(): Promise<boolean> {
   const src = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
-  if (!src) return true;
-  try { await fetch(src, { method: 'HEAD', cache: 'no-store' }); return true; } catch { return false; }
+  return !src || assetReachable(src);
 }
 
 // pageError: the one text a page shows for a failed load: chunk errors become UPDATED (after the one silent reload), or

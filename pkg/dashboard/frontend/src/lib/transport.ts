@@ -181,6 +181,13 @@ function sharedGet(input: Request): Promise<Response> {
   });
 }
 
+/** assetReachable: whether the server still answers for one of the page's own assets (any status, a redeploy's 404
+ * too); false only when the connection itself fails. The chunk-load rule asks it before it reloads the page. */
+export async function assetReachable(url: string): Promise<boolean> {
+  if (staticExport()) return true;
+  try { await fetch(url, { method: 'HEAD', cache: 'no-store' }); return true; } catch { return false; }
+}
+
 /** dashboardFetch is the single transport seam (see file header). */
 export async function dashboardFetch(input: Request): Promise<Response> {
   const data = staticExport();
