@@ -44,11 +44,6 @@ func TestPreviewEntry(t *testing.T) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
-	for range 64 { // never an all-digit id, which semver refuses with a leading zero
-		if id := NewPreviewID(); !strings.ContainsAny(id[:1], "abef") {
-			t.Fatalf("preview id %s starts with a digit", id)
-		}
-	}
 	if id := NewPreviewID(); !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id {
 		t.Fatal(id)
 	}

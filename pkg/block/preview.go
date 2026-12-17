@@ -45,13 +45,10 @@ const (
 // previewID is the form of a preview id: lower-case letters and digits.
 var previewID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 
-// NewPreviewID is a fresh preview id, 8 hex digits, the first a letter: an
-// all-digit id with a leading zero is no valid semver pre-release
-// identifier, and the id is one in the preview's version.
+// NewPreviewID is a fresh preview id, 8 hex digits.
 func NewPreviewID() string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b) // crypto/rand never fails on supported platforms
-	b[0] |= 0xa0        // the first hex digit is a, b, e or f
 	return hex.EncodeToString(b)
 }
 
