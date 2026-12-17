@@ -159,14 +159,13 @@ func withCA(r fleet.RawProvisioning, ca string) fleet.RawProvisioning {
 	return r
 }
 
-// TestMembersBundlesEachListedIssuerCA: the CA bundle holds this cluster's
-// own CA, then each listed cluster's issuer CA once, so the ingest verifies
+// TestMembersListsEachClusterIssuerCA: the operator lists the issuer CA
+// of this cluster and of each listed cluster by uid, so the ingest verifies
 // a vcluster's or a member cluster's issuer as it verifies the host's.
-func TestMembersBundlesEachListedIssuerCA(t *testing.T) {
+func TestMembersListsEachClusterIssuerCA(t *testing.T) {
 	applies := 0
-	m, c := members([]fleet.RawProvisioning{withCA(envReport("dev", "vc-uid", "https://vc.example.io"), "VC\n"),
-		withCA(envReport("qa", "member-uid", "https://member.example.io"), "MEMBER"), withCA(envReport("own", "host-uid", "https://kubernetes.default.svc"), "PEM\n")}, &applies)
-	m.OwnCA = []byte("PEM")
+	m, c := members([]fleet.RawProvisioning{withCA(envReport("dev", "vc-uid", "https://vc.example.io"), "VC"),
+		withCA(envReport("qa", "member-uid", "https://member.example.io"), "MEMBER")}, &applies)
 	ctx := context.Background()
 	if err := m.sync(ctx); err != nil {
 		t.Fatal(err)
@@ -175,7 +174,7 @@ func TestMembersBundlesEachListedIssuerCA(t *testing.T) {
 	if err := c.Get(ctx, client.ObjectKey{Namespace: "pacto-operator-system", Name: "pacto-operator-idp-members"}, cm); err != nil {
 		t.Fatal(err)
 	}
-	if got := cm.Data[CAKey]; got != "PEM\nMEMBER\nVC\n" {
-		t.Fatalf("CA bundle %q", got)
+	if got := cm.Data[IssuerCAsKey]; got != "host-uid: |\n  PEM\nmember-uid: MEMBER\nvc-uid: VC\n" {
+		t.Fatalf("issuer CAs %q", got)
 	}
 }

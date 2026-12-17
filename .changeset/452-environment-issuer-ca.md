@@ -5,4 +5,4 @@
 "@pacto/dashboard-image": patch
 ---
 
-An environment offering may report `status.cluster.issuerCA`, the certificate authority its cluster's issuer serves with. The vcluster offering reports its API server's, and the operator lists each environment's issuer CA in `pacto-operator-idp-members` beside its issuer, so a stack's ingest verifies collector tokens from a vcluster or a member cluster environment as it verifies the hub's.
+An environment offering may report `status.cluster.issuerCA`, the certificate authority its cluster's issuer serves with. The vcluster offering reports its API server's, and the operator lists each cluster's issuer CA by uid in `pacto-operator-idp-members` (key `issuerCAs`). The lgtm stack's ingest verifies each issuer with its own cluster's CA, so collector tokens from a vcluster or a member cluster environment are verified as the hub's are.

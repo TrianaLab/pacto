@@ -11,8 +11,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"slices"
-	"strings"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -35,13 +33,17 @@ import (
 // issuer and EnvironmentsKey each environment that produced a cluster to
 // its uid, both YAML maps, sorted. Key CAKey holds the PEM bundle of the
 // certificate authorities the listed issuers serve their discovery
-// documents with, as far as this cluster knows them: its own API server's,
-// then the issuer CA each listed cluster's report names.
+// documents with, as far as this cluster knows them: its own API server's.
+// Key IssuerCAsKey maps each cluster uid to the PEM certificate authority
+// its issuer serves with, a YAML map: this cluster's own, and the issuer CA
+// each listed cluster's report names. The ingest verifies each issuer with
+// its own entry, since a verifier reads one certificate per issuer.
 const (
 	MembersSuffix   = "-idp-members"
 	IssuersKey      = "issuers"
 	EnvironmentsKey = "environments"
 	CAKey           = "ca.crt"
+	IssuerCAsKey    = "issuerCAs"
 	membersPart     = "idp-members"
 )
 
@@ -136,18 +138,11 @@ func (m *Members) sync(ctx context.Context) error {
 	if m.OwnUID != "" && own != "" {
 		issuers[m.OwnUID] = own
 	}
-	bundle := string(m.OwnCA)
-	for _, uid := range slices.Sorted(maps.Keys(cas)) {
-		ca := strings.TrimSuffix(cas[uid], "\n")
-		if strings.Contains(bundle, ca) {
-			continue
-		}
-		if bundle != "" && !strings.HasSuffix(bundle, "\n") {
-			bundle += "\n"
-		}
-		bundle += ca + "\n"
+	if m.OwnUID != "" && len(m.OwnCA) > 0 {
+		cas[m.OwnUID] = string(m.OwnCA)
 	}
-	data := map[string]string{IssuersKey: sortedYAML(issuers), EnvironmentsKey: sortedYAML(environments), CAKey: bundle}
+	data := map[string]string{IssuersKey: sortedYAML(issuers), EnvironmentsKey: sortedYAML(environments), CAKey: string(m.OwnCA),
+		IssuerCAsKey: sortedYAML(cas)}
 	name := m.Fullname + MembersSuffix
 	cur := &corev1.ConfigMap{}
 	switch err := m.Reader.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: name}, cur); {
