@@ -6,7 +6,8 @@ import { test, expect, open, view, title, api, known, draws, pagesIfLong, settle
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 // feedback 6: one read of the rail (key figures over the to do list) and the drawing, so a line that fills in above them
 // between two reads never skews the comparison
-const railBoxes = (page: Page) => page.evaluate(() => ['#mapwrap > .fv-rail', '#tiles', '#me-queue', '#mapwrap .graph', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+// (the skeleton Home draws first has no key figures: wait for them)
+const railBoxes = async (page: Page) => (await page.locator('#tiles').waitFor(), page).evaluate(() => ['#mapwrap > .fv-rail', '#tiles', '#me-queue', '#mapwrap .graph', '#mapwrap .fv-main'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 
 test.describe('UC-HOME', () => {
@@ -50,9 +51,9 @@ test.describe('UC-HOME', () => {
       await expect(cv, `${h} draws the fleet in 2D`).toBeVisible();
       await expect(st, `${h} draws no 3D of the whole fleet`).toHaveCount(0);
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
-      expect(q && g && q.y + q.height <= g.y + 1, `${h} the list sits above the map`).toBe(true);
+      expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits in the rail beside the map (feedback 6)`).toBe(true);
       const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
-      // the drawing sits under the list and the key figures (direction A): bring it into view before clicking a node
+      // bring the drawing into view before clicking a node
       await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded();
       const at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt(n), name);
       expect(at, `${h} draws ${name}`).not.toBeNull();
