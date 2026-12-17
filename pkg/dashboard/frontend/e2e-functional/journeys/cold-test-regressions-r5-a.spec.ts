@@ -139,8 +139,10 @@ test.describe('cold test round 5, lane A', () => {
     await addCache(page);
     await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     await expect(view(page).locator('[data-cb-pvupdate]')).toBeVisible({ timeout: 20_000 });
+    // r8 C13: the button names what it does; r8 M13: the result names the environment that replaced the old one
+    await expect(view(page).locator('[data-cb-pvupdate]')).toHaveText('Update the temporary environment to my draft');
     await view(page).locator('[data-cb-pvupdate]').click();
-    await expect(view(page).locator('[data-cb-pvsaid]')).toContainText('Updated: it now runs', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-pvsaid]')).toHaveText(/^Updated: \S+ replaces \S+ and runs /, { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-pvruns]')).toContainText('postgresql');
     await expect(view(page).locator('[data-cb-pvstale]')).toHaveCount(0);
   });

@@ -50,7 +50,8 @@ export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; fr
 export type Gone = { kind: CEdge['kind']; from: string; name: string };
 // id: the draft's own key in the tab (loadCanvas gives every draft one)
 // undo: the draft's undo steps, kept with it in this browser (cold test 6, C4); the builder holds them apart from the drawing
-export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
+// by and at: who started the draft and when (cold test 8 C3: a draft found in a shared browser names who made it)
+export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[]; by?: string; at?: string };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 

@@ -129,7 +129,7 @@ test.describe('the demo story', () => {
     await held(page, 'publish', 'prod');
     // 3: the service names approving 2.2.1 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
     await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.2.1 into prod.', { timeout: T });
-    await app(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
+    await app(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
     await expect(app(page).locator('h1')).toHaveText(`${SERVICE} 2.2.1 to prod`, { timeout: T });
     await expect(app(page).locator('.ph-verdict')).toHaveText('Waiting for you because prod needs a person from team payments-leads to approve.');
     await held(page, 'prod', 'approve');

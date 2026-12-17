@@ -178,7 +178,8 @@
     if (was && sel !== was.id) sel = was.id;
   }
   // the draft is kept with its undo steps, so a reload undoes what the person did before it (cold test 6, C4)
-  const keep = () => saveCanvas($state.snapshot(c) as Canvas, undo);
+  // cold test 8 C3: the first change files who started the draft and when, so work found in this browser names its author
+  const keep = () => { if (!c.by && (c.nodes.length || c.edges.length)) { c.by = actor().name || 'you'; c.at = new Date().toISOString(); } saveCanvas($state.snapshot(c) as Canvas, undo); };
   // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
   const edit = (f: () => void) => { undo.push(JSON.stringify($state.snapshot(c))); if (undo.length > 100) undo.shift(); edits++; say(''); f(); keep(); flow.reset(); queuePlan(); };
   // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
@@ -759,14 +760,15 @@
       pvSaid = `Extended: it now ends at ${clock(pv.expires)}, ${leftWords(Math.max(0, Math.round((+new Date(pv.expires ?? 0) - now) / 1000)))}.`;
     } catch (e) { pvErr = refusalOf(e); } finally { extBusy = false; }
   }
-  // Try again (r4 M19): once the draft no longer matches what runs, the draft as it is now starts in a temporary
+  // Update the temporary environment to my draft (r4 M19, cold test 8 C13): once the draft no longer matches what runs, the draft as it is now starts in a temporary
   // environment of its own, then the old one is discarded; one that does not start leaves the old one running
   async function tryAgain() {
     const old = pv;
     if (!old) return;
     await preview();
     if (pvErr || pv === old) return;
-    pvSaid = `Updated: it now runs ${pvRuns.join('; ')}.`;
+    // cold test 8 M13: the result names the environment that replaced the old one
+    pvSaid = `Updated: ${pv!.environment} replaces ${old.environment} and runs ${pvRuns.join('; ')}.`;
     await discardPreview(old.environment, (old.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), old.changeSet).catch(() => { /* the old one still ends at its expires */ });
   }
   // Publish from the preview: the plans the preview ran, with the same intent digests, never planned again
@@ -973,7 +975,7 @@
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
     <!-- the preview has its own row: its status, the time left and every control always fit -->
     {#if pv}<div class="cb-pvrow" role="region" aria-label="Preview" data-cb-pv={pvState}>
-      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvRuns.length}<p class="more" data-cb-pvruns>It runs {plural(pvRuns.length, 'change')}: {pvRuns.join('; ')}.</p>{/if}{#if pvChanges.length && !sameAsPv && !pvBusy}<p class="callout warn" data-cb-pvstale>{#if draftNow.length}Your draft changed after it started, so it no longer runs what you see. <button type="button" class="btn sm" data-cb-pvupdate="1" onclick={tryAgain}>Try again</button> runs your draft as it is now.{:else if published.ver}Published as {published.ver}. This temporary environment is no longer needed: <button type="button" class="btn sm" data-cb-pvdone="1" onclick={discard}>Discard</button>{:else}Your draft has none of these changes now, so it no longer runs what you see. Discard it when you are done.{/if}</p>{/if}{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Check it through its status and logs below, or add an HTTP route to open it in a browser.</p>{/if}<p class="more" data-cb-pvlogs>Its status and logs, from a terminal:</p><Cli s={pvCli} mcp="pacto_fleet_get" />{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
+      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvRuns.length}<p class="more" data-cb-pvruns>It runs {plural(pvRuns.length, 'change')}: {pvRuns.join('; ')}.</p>{/if}{#if pvChanges.length && !sameAsPv && !pvBusy}<p class="callout warn" data-cb-pvstale>{#if draftNow.length}Your draft changed after it started, so it no longer runs what you see. <button type="button" class="btn sm" data-cb-pvupdate="1" onclick={tryAgain}>Update the temporary environment to my draft</button>{:else if published.ver}Published as {published.ver}. This temporary environment is no longer needed: <button type="button" class="btn sm" data-cb-pvdone="1" onclick={discard}>Discard</button>{:else}Your draft has none of these changes now, so it no longer runs what you see. Discard it when you are done.{/if}</p>{/if}{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Check it through its status and logs below, or add an HTTP route to open it in a browser.</p>{/if}<p class="more" data-cb-pvlogs>Its status and logs, from a terminal:</p><Cli s={pvCli} mcp="pacto_fleet_get" />{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
       <span class="cb-pvacts">{#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}<button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" disabled={extBusy} aria-busy={extBusy ? 'true' : undefined} onclick={extend}>{extBusy ? 'Extending…' : 'Extend 2 h'}</button><button type="button" class="btn sm" data-cb-discard="1" title="Retire the preview's environment" onclick={discard}>Discard</button></span>
     </div>{/if}
   </section>
@@ -1058,6 +1060,7 @@
       <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{/if}</p>
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
+      {#if items.length}<p class="more" data-cb-author>{c.by ? `Started by ${c.by}${c.at ? ' at ' + localStamp(c.at) : ''}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if 'parts' in s && s.parts}<details class="cb-parts"><summary class="t1">{s.text} <span class="more">{s.parts.length} parts</span></summary><ul>{#each s.parts as p (p)}<li class="more">{p}</li>{/each}</ul></details>{:else}<span class="t1">{s.text}</span>{/if}</li>{/each}</ol>{#if can}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if me}{@const cs = connectionsOf(c, me.id)}{#if cs.length}<h3 class="h4">Connections <span class="more">{cs.length}</span></h3>
         <ul class="rows" data-cb-conns>{#each cs as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}

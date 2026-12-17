@@ -37,6 +37,8 @@ test.describe('cold test round 8', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await go(page, `#/services/${SVC}?edit=1`); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    // r8 C3: the draft names who started it and when
+    await expect(view(page).locator('[data-cb-author]')).toHaveText(/^Started by .+ at \d{4}-\d\d-\d\d \d\d:\d\d, kept in this browser\.$/);
     await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
     await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
     await expect.poll(async () => (await laidOut(page)).out, { message: 'nothing is cut off after the undo' }).toBe(0);
