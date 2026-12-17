@@ -17,10 +17,10 @@ export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n 
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-// an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
+// an ownership conflict in plain words: 'Two teams say they own this offering:', then each team as a link to its page (OwnerLine, flow audit M10). A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
-export const claimSaid = (claims: string[], what = 'it') =>
-  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.`;
+export const isTeamClaim = (c: string) => !c.includes(':') && !c.includes('@');
+export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every(isTeamClaim) ? 'teams' : 'owners'} say they own ${what}:`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');
