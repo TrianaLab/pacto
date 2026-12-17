@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -398,7 +399,7 @@ func TestFieldTimeReadsOnlyTheNamedKeys(t *testing.T) {
 
 // TestAdoptionsRefreshArgoOncePerGateValue: when an Application's gate
 // annotation changes, the operator patches one hard refresh on the live
-// object, keyed on the gate value, and never again for the same value: not
+// object, keyed on its gate mark, and never again for the same mark: not
 // after Argo CD drops the refresh, nor when a parent that self-heals applies
 // the Git manifest again. Removing the gate refreshes once more and drops
 // the mark; an Application that never declared the gate is never patched,
@@ -439,7 +440,11 @@ func TestAdoptionsRefreshArgoOncePerGateValue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cycle := func() { e.p.adoptions(context.Background(), at("10:00")) }
+	cycle := func() {
+		if err := e.p.publishAdoptions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fail = true
 	cycle()
 	if len(patches) != 0 || !strings.Contains(e.logged(), "could not ask Argo CD to refresh") {
@@ -494,5 +499,143 @@ func wantGateRemovedOnce(t *testing.T, p *TargetPublisher, cycle func()) {
 	cycle()
 	if again := p.adoptions(context.Background(), at("10:00")).Adoptions; slices.ContainsFunc(again, func(a core.Adoption) bool { return a.Object.Name == "payments" }) {
 		t.Fatalf("the removal is recorded once: %+v", again)
+	}
+}
+
+// TestAdoptionsRefreshArgoWhenTheGateChangesWithoutTheAnnotation: whatever
+// changes whether the plugin gates an Application asks Argo CD to drop its
+// cached render, not only the gate annotation: the namespace selector
+// starting to match, the operator's verdict changing and the selector no
+// longer matching each patch one hard refresh, while an annotation added and
+// removed under a namespace that still gates it changes nothing. The refresh
+// follows the push of the statement that lists the change, so the render it
+// triggers never reads the earlier statement; a push that fails asks nothing.
+func TestAdoptionsRefreshArgoWhenTheGateChangesWithoutTheAnnotation(t *testing.T) {
+	nsObj := &unstructured.Unstructured{}
+	nsObj.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"})
+	nsObj.SetName(payApp.Namespace)
+	app := declared(core.KindApplication, payApp.Namespace, payApp.Name, nil, nil)
+	c := adoptionReader(nsObj, app)
+	scope, err := declscope.Parse("", "gated=true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newTargetsEnv(t, c)
+	verdict := core.GateVerdictClear
+	e.p.Scope = scope
+	e.p.Verdict = func(context.Context, core.DeclaredObject) core.GateVerdict { return verdict }
+	var patches []string
+	e.p.Refresher = interceptor.NewClient(c, refreshAfterPush(t, e, &patches))
+	update := func(obj *unstructured.Unstructured, f func(*unstructured.Unstructured)) {
+		t.Helper()
+		if err := c.Get(context.Background(), client.ObjectKeyFromObject(obj), obj); err != nil {
+			t.Fatal(err)
+		}
+		f(obj)
+		if err := c.Update(context.Background(), obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	annotate := func(set bool) {
+		update(app, func(u *unstructured.Unstructured) {
+			anns := u.GetAnnotations()
+			if anns == nil {
+				anns = map[string]string{}
+			}
+			delete(anns, core.AnnotationArgoRefresh) // Argo CD consumed the refresh
+			if set {
+				anns[core.AnnotationGate] = core.DeclaredGateImpact
+			} else {
+				delete(anns, core.AnnotationGate)
+			}
+			u.SetAnnotations(anns)
+		})
+	}
+	label := func(on bool) {
+		update(nsObj, func(u *unstructured.Unstructured) {
+			if on {
+				u.SetLabels(map[string]string{"gated": "true"})
+			} else {
+				u.SetLabels(nil)
+			}
+		})
+	}
+	cycle := func() {
+		t.Helper()
+		if err := e.p.publishAdoptions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(n int, last string) {
+		t.Helper()
+		if len(patches) != n || last != "" && patches[n-1] != last {
+			t.Fatalf("want %d patches, the last %s: %v", n, last, patches)
+		}
+	}
+	refresh := func(mark string) string {
+		return `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard","pacto.trianalab.io/gate-refreshed":` + mark + `}}}`
+	}
+
+	cycle()
+	want(0, "")
+	label(true)
+	e.reg.fault = func(*http.Request) int { return http.StatusServiceUnavailable }
+	if err := e.p.publishAdoptions(context.Background()); err == nil {
+		t.Fatal("published to a registry that is down")
+	}
+	want(0, "")
+	e.reg.fault = nil
+	cycle()
+	want(1, refresh(`"impact:clear"`))
+	// The annotation comes and goes while the namespace still gates payments:
+	// the plugin gates it all along, so its render stands.
+	annotate(true)
+	cycle()
+	annotate(false)
+	cycle()
+	want(1, "")
+	verdict = core.GateVerdictBlocked
+	cycle()
+	cycle()
+	want(2, refresh(`"impact:blocked"`))
+	label(false)
+	annotate(false)
+	wantGateRemovedOnce(t, e.p, cycle)
+	want(3, refresh("null"))
+}
+
+// refreshAfterPush records each refresh patch in patches and fails t when a
+// refresh for a gate comes before the pushed statement lists the gate: the
+// statement is out before Argo CD is asked to render again.
+func refreshAfterPush(t *testing.T, e *targetsEnv, patches *[]string) interceptor.Funcs {
+	return interceptor.Funcs{Patch: func(ctx context.Context, w client.WithWatch, obj client.Object, p client.Patch, opts ...client.PatchOption) error {
+		body, _ := p.Data(obj)
+		var doc map[string]map[string]map[string]any
+		_ = json.Unmarshal(body, &doc)
+		if mark, _ := doc["metadata"]["annotations"][core.AnnotationGateRefreshed].(string); mark != "" {
+			a, _ := e.pushedAdoptions(t)
+			if !slices.ContainsFunc(a.Adoptions, func(ad core.Adoption) bool { return ad.Object == payApp && ad.Step == core.AdoptionGate }) {
+				t.Errorf("refresh for mark %q before the statement listed the gate: %+v", mark, a.Adoptions)
+			}
+		}
+		*patches = append(*patches, string(body))
+		return w.Patch(ctx, obj, p, opts...)
+	}}
+}
+
+func TestGateMark(t *testing.T) {
+	for _, c := range []struct {
+		step    core.AdoptionStep
+		verdict core.GateVerdict
+		want    string
+	}{
+		{core.AdoptionObserve, core.GateVerdictClear, ""},
+		{core.AdoptionGate, "", "impact"},
+		{core.AdoptionGate, core.GateVerdictUnverified, "impact:unverified"},
+		{core.AdoptionOCI, core.GateVerdictBlocked, "oci:blocked"},
+	} {
+		if got := gateMark(c.step, c.verdict); got != c.want {
+			t.Errorf("gateMark(%s, %s) = %q, want %q", c.step, c.verdict, got, c.want)
+		}
 	}
 }
