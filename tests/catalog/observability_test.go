@@ -96,6 +96,10 @@ func TestOtelCollectorMountsProjectedToken(t *testing.T) {
 		`bearertokenauth: {filename: /var/run/secrets/pacto/ingest/token}`,
 		`auth: {authenticator: bearertokenauth}`,
 		`extensions: [bearertokenauth]`,
+		// A backend behind a private CA: the exporter trusts the ca.crt of extensions.otelCollector.caConfigMap.
+		`$ca := dig "extensions" "otelCollector" "caConfigMap" "" $spec`,
+		`- {name: backend-ca, configMap: {name: {{ . }}, items: [{key: ca.crt, path: ca.crt}]}}`,
+		`tls: {ca_file: /etc/pacto/backend-ca/ca.crt}`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the Composition lacks %s", want)

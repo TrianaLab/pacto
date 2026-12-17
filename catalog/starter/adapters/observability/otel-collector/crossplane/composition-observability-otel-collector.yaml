@@ -8,7 +8,9 @@
 # auth.serviceAccount names, which Pacto writes and the stack trusts from
 # its allow list, mounts a projected token of it whose audience is the
 # endpoint's host and sends it as a bearer token on every OTLP export over
-# gRPC, through the bearertokenauth extension. No secret is copied. The
+# gRPC, through the bearertokenauth extension. With
+# extensions.otelCollector.caConfigMap the exporter trusts the ca.crt of
+# that ConfigMap in the XR's namespace: a backend behind a private CA. No secret is copied. The
 # collector always sends to the endpoint, the stack's ingest route, even
 # from the stack's own cluster: there is no in-cluster address.
 apiVersion: apiextensions.crossplane.io/v1
@@ -38,6 +40,8 @@ spec:
             {{- $identity := and (eq (toString $auth.mode) "workloadIdentity") $auth.serviceAccount }}
             {{- /* the audience of the token: the endpoint's host, without its port */}}
             {{- $audience := first (splitList ":" (urlParse (toString $spec.endpoint)).host) }}
+            {{- /* a backend behind a private CA: the ConfigMap in this namespace whose ca.crt the exporter trusts */}}
+            {{- $ca := dig "extensions" "otelCollector" "caConfigMap" "" $spec }}
             {{- $ready := dict }}
             {{- range $k, $r := $observed }}
             {{- $ok := "False" }}
@@ -64,13 +68,25 @@ spec:
               mode: deployment
               {{- if $identity }}
               serviceAccount: {{ $auth.serviceAccount }}
+              {{- end }}
+              {{- if or $identity $ca }}
               volumes:
+                {{- if $identity }}
                 - name: ingest-token
                   projected:
                     sources:
                       - serviceAccountToken: {path: token, audience: {{ $audience | quote }}, expirationSeconds: 3600}
+                {{- end }}
+                {{- with $ca }}
+                - {name: backend-ca, configMap: {name: {{ . }}, items: [{key: ca.crt, path: ca.crt}]}}
+                {{- end }}
               volumeMounts:
+                {{- if $identity }}
                 - {name: ingest-token, mountPath: /var/run/secrets/pacto/ingest, readOnly: true}
+                {{- end }}
+                {{- if $ca }}
+                - {name: backend-ca, mountPath: /etc/pacto/backend-ca, readOnly: true}
+                {{- end }}
               {{- end }}
               config:
                 {{- if $identity }}
@@ -93,6 +109,9 @@ spec:
                   otlp:
                     endpoint: {{ $spec.endpoint | quote }}
                     auth: {authenticator: bearertokenauth}
+                    {{- if $ca }}
+                    tls: {ca_file: /etc/pacto/backend-ca/ca.crt}
+                    {{- end }}
                   {{- else if eq $spec.exporter "prometheusRemoteWrite" }}
                   prometheusremotewrite:
                   {{- else }}
@@ -102,6 +121,9 @@ spec:
                     endpoint: {{ $spec.endpoint | quote }}
                     {{- if $spec.headersRef }}
                     headers: {authorization: "${env:EXPORTER_AUTHORIZATION}"}
+                    {{- end }}
+                    {{- if $ca }}
+                    tls: {ca_file: /etc/pacto/backend-ca/ca.crt}
                     {{- end }}
                   {{- end }}
                 service:

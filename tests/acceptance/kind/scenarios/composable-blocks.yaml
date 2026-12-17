@@ -282,7 +282,7 @@ templates:
         ref: "${ref:observability}"
         configuration: provisioning
         required: true
-        values: {${backend} auth: {mode: workloadIdentity}, samplingRatio: 1}
+        values: {${backend} auth: {mode: workloadIdentity}, samplingRatio: 1, extensions: {otelCollector: {caConfigMap: e2e-ca}}}
   # The Stage of svc in env in namespace ns, applied by Flux from the
   # registry (the pointer, the deployer account and the Kustomization), with
   # no workload: the provision is the whole delivery.
@@ -553,6 +553,20 @@ steps:
         because: the shared gateway's public Service has an address
       - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
         save: {var: PUBLIC_SVC, path: "{.items[0].metadata.name}"}
+      # The hub's pods resolve the stack's hosts to the shared gateway, as a
+      # DNS zone would: the member setup's hosts block takes them too.
+      - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, "jsonpath={.data.Corefile}"]
+        save: COREFILE
+      - platformJQ:
+          input: ${COREFILE}
+          rawInput: true
+          filter: '{data: {Corefile: sub("hosts {\n"; "hosts {\n       \($$ip) \($$ui)\n       \($$ip) \($$ingest)\n")}}'
+          args: {ip: "${GW_IP}", ui: "${UI_HOST}", ingest: "${INGEST_HOST}"}
+        save: COREFILE_PATCH
+      - write: {path: "${WORK}/coredns.json", content: "${COREFILE_PATCH}"}
+      - run: [kubectl, -n, kube-system, patch, configmap, coredns, --type=merge, --patch-file, "${WORK}/coredns.json"]
+      - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=120s]
       - pass: shared-gateway runs in staging at ${GW_IP}
 
   - name: stack
@@ -652,6 +666,9 @@ steps:
       # workload's: no offering creates access.
       - run: [kubectl, -n, "${OTHER_NS}", create, serviceaccount, checkout-otlp-staging]
         because: team-b creates the ServiceAccount checkout-otlp-staging
+      # The ingest's certificate comes from the run's private CA.
+      - run: [kubectl, -n, "${OTHER_NS}", create, configmap, e2e-ca, "--from-file=ca.crt=${KEYS}/e2e-ca.crt"]
+        because: team-b keeps the run's CA as ConfigMap e2e-ca
       - use: deliver
         with: {svc: checkout, ver: 1.0.1, ns: "${OTHER_NS}", env: staging}
       - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.0.1}"}
