@@ -76,6 +76,14 @@ vars:
   T_NS: payments.checkout
   T_VC: payments.checkout.${ENV}
   T_MEMBER: payments.checkout.qa
+  # The ServiceAccount checkout sends as in environment E is
+  # checkout-otlp-E-<the first 8 hex of sha256("payments/checkout")>
+  # (delivery.IngestServiceAccount): both sides compute it from the allow
+  # entry alone.
+  CHECKOUT_HASH: 78e94ec4
+  # The delivery policy's repository: the publisher policy at the tag
+  # policy, the placement policy beside it at the tag placement.
+  POLICY_REPO: acme/delivery-policy
   STACK_XR_KINDS: lgtms.${GROUP},postgresqls.${GROUP},buckets.${GROUP},routes.${GROUP},grpcroutes.${GROUP},tlscertificates.${GROUP},dnsrecords.${GROUP},oidcauths.${GROUP}
 clusters:
   member: ${VC_KUBECONFIG}
@@ -315,7 +323,7 @@ templates:
     kind: Stage
     metadata: {name: ${svc}-${env}, namespace: ${ns}}
     spec:
-      service: {name: ${svc}}
+      service: {name: ${svc}, domain: "${domain:-}"}
       environment: ${env}
       applyRef: {kind: OCIRepository, name: ${svc}}
       candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}"}}
@@ -448,6 +456,46 @@ setup:
           trust:
             path: ${WORK}/paths-trust.yaml
             keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      # The delivery policy a security owner signs with a role: policy key:
+      # the publisher policy and the placement policy beside it.
+      - keys:
+          dir: ${KEYS}
+          ed25519: [policy]
+          trust:
+            path: ${WORK}/policy-trust.yaml
+            keys: [{name: security, role: policy, key: policy}]
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: HUB_UID
+        because: the hub's kube-system namespace has a uid
+      # The publisher policy: the organization's CI on main, the rule the
+      # chart derives from ghcr.io/acme, which a delivery policy replaces.
+      - signedPolicy:
+          ref: ${LREG}/${POLICY_REPO}:policy
+          key: ${KEYS}/policy.key
+          predicateType: delivery.pacto.trianalab.io/policy/v1
+          predicate: |
+            publishers:
+              - name: acme CI on main
+                issuer: https://token.actions.githubusercontent.com
+                subject: '^https://github\.com/(?i:acme)/[^/]+/\.github/workflows/[^@]+@refs/heads/main$'
+                repository: '^https://github\.com/(?i:acme)/[^/]+$'
+                ref: refs/heads/main
+      # The placement policy: checkout runs in team-b in each of its
+      # environments, staging on the hub. The ingest trusts an allow entry
+      # only where a rule places its service.
+      - signedPolicy:
+          ref: ${LREG}/${POLICY_REPO}:placement
+          key: ${KEYS}/policy.key
+          predicateType: delivery.pacto.trianalab.io/placement/v1
+          predicate: |
+            rules:
+              - {name: checkout-staging, services: [checkout], environments: [staging], namespace: team-b, clusters: ["${HUB_UID}"]}
+              - {name: checkout-elsewhere, services: [checkout], environments: ["${ENV}", qa], namespace: team-b}
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "delivery.publishers.policy=${REG_HOST}/${POLICY_REPO}:policy",
+          --set-file, "delivery.publishers.policySigners=${WORK}/policy-trust.yaml", --wait, --timeout, 300s]
+        because: helm upgrade with the signed delivery policy rolls out
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter is Ready with the delivery policy
       - apply: {template: issuer-discovery}
       - apply: {template: approver}
       - wait:
@@ -653,19 +701,25 @@ steps:
         expect: {exit: failure, contains: [UseNotAllowed]}
         because: pushing checkout 1.0.0, whose backend obs-platform does not admit it, is refused UseNotAllowed
       - apply: {template: stage}
-        with: {svc: checkout, env: staging, ns: "${OTHER_NS}"}
+        with: {svc: checkout, env: staging, ns: "${OTHER_NS}", domain: payments}
         as: break-glass
       - use: stack
         with: {ver: 1.1.0, allow: '[payments/checkout, "payments/checkout@${ENV}", payments/checkout@qa]', ui_host: "${UI_HOST}"}
       - use: deliver
         with: {svc: "${STACK}", ver: 1.1.0, ns: "${APP_NS}", env: staging}
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.1.0}"}
+      # The placement policy places checkout in team-b in staging, so the
+      # stack trusts its ServiceAccount there under its tenant.
+      - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o,
+          'jsonpath={range .items[0].spec.ingest.trust[*]}{.subject}={.tenant}{"\n"}{end}']
+        expect: {contains: ["system:serviceaccount:${OTHER_NS}:checkout-otlp-staging-${CHECKOUT_HASH}=${T_NS}"]}
+        because: obs-platform trusts checkout's ServiceAccount in ${OTHER_NS} as tenant ${T_NS}
       - use: collector
         with: {ver: 1.0.1, backend: "backend: obs-platform,"}
       # team-b owns the ServiceAccount its collector sends as, as it owns a
       # workload's: no offering creates access.
-      - run: [kubectl, -n, "${OTHER_NS}", create, serviceaccount, checkout-otlp-staging]
-        because: team-b creates the ServiceAccount checkout-otlp-staging
+      - run: [kubectl, -n, "${OTHER_NS}", create, serviceaccount, "checkout-otlp-staging-${CHECKOUT_HASH}"]
+        because: team-b creates the ServiceAccount checkout-otlp-staging-${CHECKOUT_HASH}
       # The ingest's certificate comes from the run's private CA.
       - run: [kubectl, -n, "${OTHER_NS}", create, configmap, e2e-ca, "--from-file=ca.crt=${KEYS}/e2e-ca.crt"]
         because: team-b keeps the run's CA as ConfigMap e2e-ca
@@ -680,7 +734,7 @@ steps:
       - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].metadata.name}-collector"]
         save: COLLECTOR
       - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.auth.serviceAccount}"]
-        expect: {matches: ['^checkout-otlp-staging(-[0-9a-f]{8})?$']}
+        expect: {equals: "checkout-otlp-staging-${CHECKOUT_HASH}"}
         save: COLLECTOR_SA
         because: Pacto names checkout's ServiceAccount from obs-platform's allow entry
       - pass: checkout's use was refused UseNotAllowed until obs-platform 1.1.0 admitted it; its endpoint is ${OTLP}
