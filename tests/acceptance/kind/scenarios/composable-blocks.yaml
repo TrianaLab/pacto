@@ -710,10 +710,15 @@ steps:
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.1.0}"}
       # The placement policy places checkout in team-b in staging, so the
       # stack trusts its ServiceAccount there under its tenant.
-      - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o,
-          'jsonpath={range .items[0].spec.ingest.trust[*]}{.subject}={.tenant}{"\n"}{end}']
-        expect: {contains: ["system:serviceaccount:${OTHER_NS}:checkout-otlp-staging-${CHECKOUT_HASH}=${T_NS}"]}
-        because: obs-platform trusts checkout's ServiceAccount in ${OTHER_NS} as tenant ${T_NS}
+      # The concluded provision has applied the claim; the stack's resource
+      # follows within a reconcile.
+      - wait:
+          timeout: 300s
+          check:
+            run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o,
+              'jsonpath={range .items[0].spec.ingest.trust[*]}{.subject}={.tenant}{"\n"}{end}']
+            expect: {contains: ["system:serviceaccount:${OTHER_NS}:checkout-otlp-staging-${CHECKOUT_HASH}=${T_NS}"]}
+            because: obs-platform trusts checkout's ServiceAccount in ${OTHER_NS} as tenant ${T_NS}
       - use: collector
         with: {ver: 1.0.1, backend: "backend: obs-platform,"}
       # team-b owns the ServiceAccount its collector sends as, as it owns a
