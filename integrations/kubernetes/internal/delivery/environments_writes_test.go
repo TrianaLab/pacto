@@ -12,9 +12,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -125,11 +127,105 @@ func assertEnvWrites() int {
 		}
 	}
 	want, err := os.ReadFile(envWritesGolden)
-	if err != nil || string(want) != string(got) {
-		fmt.Fprintf(os.Stderr, "%s drifted from the environment fixtures' writes (PACTO_UPDATE_GOLDEN=1 rewrites it): %v\n",
-			envWritesGolden, err)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if string(want) != string(got) {
+		fmt.Fprint(os.Stderr, envWritesDrift(want, envWrites.byTest))
 		_ = os.WriteFile(envWritesGolden+".got", got, 0o600)
 		return 1
 	}
 	return 0
+}
+
+// envWritesDriftLines caps the diff lines shown per test, so a wide drift still names every test.
+const envWritesDriftLines = 10
+
+// envWritesDrift names each test whose writes differ from the golden want, with the writes it lost (-) and gained (+).
+// CI shows only stderr, never the .got file, so the message is the whole diagnosis.
+func envWritesDrift(want []byte, got map[string][]string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s drifted from the environment fixtures' writes (PACTO_UPDATE_GOLDEN=1 rewrites it)\n", envWritesGolden)
+	var golden map[string][]string
+	if err := json.Unmarshal(want, &golden); err != nil {
+		fmt.Fprintf(&b, "  the golden does not parse: %v\n", err)
+		return b.String()
+	}
+	keys := map[string]bool{}
+	for k := range golden {
+		keys[k] = true
+	}
+	for k := range got {
+		keys[k] = true
+	}
+	drifted := 0
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
+		diff := diffSorted(slices.Sorted(slices.Values(golden[k])), slices.Sorted(slices.Values(got[k])))
+		if len(diff) == 0 {
+			continue
+		}
+		drifted++
+		fmt.Fprintf(&b, "  %s:\n", k)
+		for _, line := range diff[:min(len(diff), envWritesDriftLines)] {
+			fmt.Fprintf(&b, "    %s\n", line)
+		}
+		if len(diff) > envWritesDriftLines {
+			fmt.Fprintf(&b, "    ... %d more\n", len(diff)-envWritesDriftLines)
+		}
+	}
+	if drifted == 0 {
+		b.WriteString("  every test wrote the same; only the file's bytes differ\n")
+	}
+	return b.String()
+}
+
+// diffSorted lists the lines of the sorted want missing from the sorted got ("- ") and the extra ones ("+ ").
+func diffSorted(want, got []string) []string {
+	var diff []string
+	for i, j := 0, 0; i < len(want) || j < len(got); {
+		switch {
+		case j == len(got) || (i < len(want) && want[i] < got[j]):
+			diff = append(diff, "- "+want[i])
+			i++
+		case i == len(want) || got[j] < want[i]:
+			diff = append(diff, "+ "+got[j])
+			j++
+		default:
+			i, j = i+1, j+1
+		}
+	}
+	return diff
+}
+
+func TestEnvWritesDriftNamesTheDriftedTest(t *testing.T) {
+	want := []byte(`{"TestA": ["create Stage ns/a", "patch:merge Stage ns/a"], "TestB": ["create Stage ns/b"], "TestGone": ["delete X ns/x"]}`)
+	got := map[string][]string{
+		"TestA":   {"patch:merge Stage ns/a", "create Stage ns/a"},
+		"TestB":   {"create Stage ns/b", "update status Stage ns/b"},
+		"TestNew": {"create Y ns/y"},
+	}
+	msg := envWritesDrift(want, got)
+	wantMsg := envWritesGolden + " drifted from the environment fixtures' writes (PACTO_UPDATE_GOLDEN=1 rewrites it)\n" +
+		"  TestB:\n    + update status Stage ns/b\n" +
+		"  TestGone:\n    - delete X ns/x\n" +
+		"  TestNew:\n    + create Y ns/y\n"
+	if msg != wantMsg {
+		t.Fatalf("got:\n%s\nwant:\n%s", msg, wantMsg)
+	}
+
+	many := make([]string, 0, envWritesDriftLines+2)
+	for i := range envWritesDriftLines + 2 {
+		many = append(many, fmt.Sprintf("create Stage ns/s%02d", i))
+	}
+	if msg := envWritesDrift([]byte(`{}`), map[string][]string{"TestWide": many}); !strings.Contains(msg, "    ... 2 more\n") ||
+		strings.Count(msg, "    + ") != envWritesDriftLines {
+		t.Fatalf("a wide drift is not capped:\n%s", msg)
+	}
+	if msg := envWritesDrift([]byte(`{"TestA": ["a"]}`), map[string][]string{"TestA": {"a"}}); !strings.Contains(msg, "only the file's bytes differ") {
+		t.Fatalf("a byte-only drift is not said:\n%s", msg)
+	}
+	if msg := envWritesDrift([]byte(`{`), nil); !strings.Contains(msg, "the golden does not parse") {
+		t.Fatalf("an unparsable golden is not said:\n%s", msg)
+	}
 }
