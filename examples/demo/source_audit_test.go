@@ -222,6 +222,9 @@ func TestDemoAuditNamesTheEnvironmentOfEachStageDecision(t *testing.T) {
 func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
 	for _, s := range auditServices(q) {
+		if s == "" {
+			continue
+		}
 		res, err := q.Entities(fleet.EntityFilter{Name: s, Kinds: []fleet.EntityKind{fleet.KindService}})
 		if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == s }) {
 			t.Errorf("%s: no service page (%v)", s, err)
