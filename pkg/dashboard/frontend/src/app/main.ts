@@ -21,8 +21,9 @@ import { takeSignInLink } from '../lib/signInLink.ts';
 takeSignInLink();
 // a bare address is Home; replaceState fires no hashchange, so the address state the router reads is told too
 if (!location.hash) { history.replaceState(null, '', '#/'); nav.hash = location.hash; }
-// a chunk a redeploy replaced reloads the page once, then says Pacto was updated (never the browser's raw text)
-installChunkLoad(() => toast(UPDATED.replace(/\. Reload$/, '.'), { act: ['Reload', () => location.reload()] }));
+// a chunk a redeploy replaced reloads the page once, then says Pacto was updated (never the browser's raw text); a
+// dropped connection says so and keeps the page
+installChunkLoad(() => toast(UPDATED.replace(/\. Reload$/, '.'), { act: ['Reload', () => location.reload()] }), () => toast('Part of this page could not load: the connection to Pacto dropped. Try again.', 6000));
 // the frame's figures first: the session's teams decide what a scoped page shows (scopeReady)
 void loadFrame();
 mount(Root, { target: document.body });

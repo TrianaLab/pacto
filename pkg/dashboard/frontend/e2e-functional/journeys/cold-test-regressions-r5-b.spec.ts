@@ -203,9 +203,11 @@ test.describe('cold test round 5, lane C', () => {
     expect(cache, 'cache and redis read different').not.toBe(redis);
   });
 
-  test('r5 M3 M16 / r4 M17: the environment picker says view only, the connections list reads evenly and the tooltip covers no other block', async ({ page }) => {
+  test('r5 M3 M16 / r4 M17: the environment picker says it only picks what is shown, the connections list reads evenly and the tooltip covers no other block', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    await expect(view(page).locator('.cb-envp')).toContainText('view only');
+    // round 7 reworded "view only": the picker shows what runs in an environment and says where a publish reaches
+    await expect(view(page).locator('.cb-envp')).toContainText('Showing what runs in');
+    await expect(view(page).locator('[data-cb-envwhy]')).toContainText('A change you publish reaches');
     await pal(page, 'postgresql');
     const rows = await view(page).locator('[data-cb-conns] > li').evaluateAll((ls) => ls.map((l) => (l as HTMLElement).children.length + ':' + [...l.children].map((c) => getComputedStyle(c).display).join(',')));
     expect(new Set(rows).size, 'every row is laid out the same way').toBe(1);

@@ -23,11 +23,30 @@ export function chunkFailed(): boolean {
 // would clear the mark before the second failure and reload forever)
 export function chunkOk() { try { sessionStorage.removeItem(KEY); } catch { /* storage off */ } }
 
-// pageError: the one text a page shows for a failed load: chunk errors become UPDATED (after the one silent reload)
-export const pageError = (e: unknown): string => (isChunkError(e) ? (chunkFailed() ? '' : UPDATED) : (e as Error)?.message || 'Pacto did not answer');
+// DROPPED: a chunk failed because the connection did; a reload would only trade the page for the browser's error page
+export const DROPPED = 'the connection to Pacto dropped';
+// reachable: the server still hands out the page's own entry script. A redeploy answers (even 404 for the old file); a
+// dropped connection throws, so the chunk is not gone and the person retries instead of losing the page to a reload
+async function reachable(): Promise<boolean> {
+  const src = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+  if (!src) return true;
+  try { await fetch(src, { method: 'HEAD', cache: 'no-store' }); return true; } catch { return false; }
+}
+
+// pageError: the one text a page shows for a failed load: chunk errors become UPDATED (after the one silent reload), or
+// DROPPED when the server does not answer at all
+export async function pageError(e: unknown): Promise<string> {
+  if (!isChunkError(e)) return (e as Error)?.message || 'Pacto did not answer';
+  if (!(await reachable())) return DROPPED;
+  return chunkFailed() ? '' : UPDATED;
+}
 
 // installChunkLoad: a chunk rejection no page caught (a lazy dialog, a preload) takes the same rule; Vite's preload error
 // rejects the import, so it lands here or in the page's own catch, never in both
-export function installChunkLoad(updated: () => void) {
-  addEventListener('unhandledrejection', (e) => { if (isChunkError(e.reason)) { e.preventDefault(); if (!chunkFailed()) updated(); } });
+export function installChunkLoad(updated: () => void, dropped: () => void) {
+  addEventListener('unhandledrejection', (e) => {
+    if (!isChunkError(e.reason)) return;
+    e.preventDefault();
+    void reachable().then((up) => { if (!up) dropped(); else if (!chunkFailed()) updated(); });
+  });
 }

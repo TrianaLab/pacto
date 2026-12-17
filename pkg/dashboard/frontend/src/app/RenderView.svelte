@@ -51,7 +51,9 @@
       chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      error = pageError(e);
+      const said = await pageError(e);
+      if (my !== seq) return;
+      error = said;
       if (!error) return; // the page reloads
       shown = r.key;
     } finally {
