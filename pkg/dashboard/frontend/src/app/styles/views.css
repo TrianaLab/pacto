@@ -227,7 +227,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .offcards .dcard h3 a, .gpcards .dcard h3 a { color: var(--c-text); text-decoration: none; } .offcards > .dcard > .actions, .gpcards > .dcard > .actions { margin-top: auto; align-content: flex-start; align-items: flex-start; } /* side-by-side cards: action rows line up at the bottom */
 .pipe { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: flex; flex-wrap: wrap; gap: 0; counter-reset: p; }
 .pipe li { flex: 1 1 8rem; position: relative; }
-.pipe li a { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--c-text-3); font-size: var(--text-xs); text-align: center; padding: 0 4px; min-height: 44px; }
+.pipe li > a, .pipe li > span { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--c-text-3); font-size: var(--text-xs); text-align: center; padding: 0 4px; min-height: 44px; }
 .pipe li::before { content: ''; position: absolute; top: 14px; left: 0; right: 0; border-top: 2px solid var(--c-border-strong); z-index: 0; }
 .pipe li:first-child::before { left: 50%; } .pipe li:last-child::before { right: 50%; }
 .pipe li.done::before { border-color: var(--c-ok); }

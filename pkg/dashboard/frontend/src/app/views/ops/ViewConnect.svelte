@@ -33,7 +33,10 @@
   const k = $derived(KINDS.find((x) => x.id === p.get('kind')));
   const doc = $derived(k ? SRC_DOC[k.id] : null);
   const done = $derived(p.get('step') === 'done' && !!k);
-  const step = $derived(done ? 4 : !k ? 1 : Math.max(1, Math.min(3, +(p.get('step') || 1) || 1)));
+  // a step opens only once the steps before it pass (path coverage, root cause 2): Review and publish with a choice that
+  // does not pass stays on Choices, where the field says what to fix beside the disabled primary
+  const asked = $derived(done ? 4 : !k ? 1 : Math.max(1, Math.min(3, +(p.get('step') || 1) || 1)));
+  const step = $derived(asked === 3 && bad ? 2 : asked);
   const ep = $derived(p.get('ep') ?? '');
   const CL = $derived(src.clusters);
   const hubName = $derived(CL?.hub.name || 'hub');
@@ -107,7 +110,7 @@
 {#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="Pacto reads it, never writes to it; the connection is a signed declaration." />
-<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}><a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a></li>{/each}</ol>
+<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : `Fix this before you continue: ${bad?.msg}`}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
 {#if done && k}
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {p.get('draft') ? `${k.t} waits for a person to accept it` : `${k.t} is connected`}</h2><p>{#if p.get('draft')}{draftSaid(p.get('ref') || 'the source block')} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published as <span class="mono aud-dig">{p.get('ref') || 'a signed source block'}</span>. Pacto reads it on its next snapshot.{/if}</p><div class="actions"><a class="btn primary" href="#/sources">Back to Data sources</a></div></section>
 {:else if step === 1 || !k}
