@@ -20404,6 +20404,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */
                 service?: string;
+                /** @description Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out */
+                services?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */
