@@ -231,6 +231,21 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas(null);
   });
 
+  it('keeps each person\'s draft apart: another person in this browser opens their own, never the first one\'s changes (cold test 8 C3)', () => {
+    localStorage.removeItem('pacto-canvas-draft');
+    const a = loadCanvas('dev', 'svc', 'alice@example.com'); svc(a, 'cache'); saveCanvas(a);
+    expect(loadCanvas('dev', 'svc', 'alice@example.com')).toMatchObject({ id: a.id, by: 'alice@example.com' });
+    const p = loadCanvas('dev', 'svc', 'pat@example.com');
+    expect(p, 'pat finds nothing he did not add').toMatchObject({ by: 'pat@example.com', nodes: [], edges: [] });
+    expect(p.id).not.toBe(a.id);
+    svc(p, 'redis'); saveCanvas(p);
+    expect(loadCanvas('dev', 'svc', 'alice@example.com').nodes.map((n) => n.name), 'and his never lands in hers').toEqual(['cache']);
+    // a draft kept before drafts named their person is taken by whoever opens it
+    localStorage.setItem('pacto-canvas-draft', JSON.stringify({ old: { id: 'old', env: 'dev', scope: 'svc', nodes: a.nodes, edges: [] } }));
+    expect(loadCanvas('dev', 'svc', 'carol@example.com')).toMatchObject({ id: 'old', by: 'carol@example.com' });
+    localStorage.removeItem('pacto-canvas-draft');
+  });
+
   it('keeps each draft apart, so a refresh, an environment switch or a rename never writes over another (cold test 1 B7)', () => {
     localStorage.removeItem('pacto-canvas-draft');
     // a new service started at Build a service: its draft is filed under its own id

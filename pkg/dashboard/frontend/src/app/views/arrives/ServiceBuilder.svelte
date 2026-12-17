@@ -12,7 +12,7 @@
   import { toast } from '../../ui.svelte.ts';
   import { untrack } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
-  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { actor, canChange, PLATFORM, session } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
   import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -120,7 +120,8 @@
   // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
-  $effect.pre(() => { const e = env, s = scope; untrack(() => { if (!c.id || (c.scope ?? '') !== s) { const d = loadCanvas(e, s); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
+  // each person opens their own: a switch of person opens theirs (cold test 8 C3)
+  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
