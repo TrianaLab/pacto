@@ -64,7 +64,9 @@ export type DlvModel = {
   proposed: { name: string; source: string }[];
   // while no platform map is published: the platform map the installation settings' ladder seeds, the first one to publish
   seed: Record<string, unknown> | null;
-  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
+  movingTotal: number; needs: NeedsYou[];
+  // what the person asked for that somebody else decides (who asked never decides it): Waiting lists it
+  asked: AskedRow[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
@@ -256,6 +258,17 @@ export function needTitle(h: Pick<Held, 'type' | 'service' | 'toVersion' | 'deci
 // In this order: a placement to confirm, then an autonomy raise, then every other decision. A raise only asks
 // Approve: leaving it unanswered keeps the Stage as it is.
 const needRank = (h: Held) => (isPromote(h.type) ? 0 : isRaise(h.type) ? 1 : 2);
+// A change the person asked for that waits for somebody else, as Waiting reads it: "Restore of subscriptions in
+// production", waiting for someone else in team billing to approve it.
+export type AskedRow = { key: string; title: string; why: string; href: string };
+export function askedOf(asked: Held[]): AskedRow[] {
+  return asked.map((h) => {
+    const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map((o) => o.replace(/^team-/, ''));
+    return { key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
+      title: isPromote(h.type) ? needTitle(h, env) : `${op.charAt(0).toUpperCase()}${op.slice(1)} of ${h.service || h.stage} in ${env}`,
+      why: `Waits for someone else${teams.length ? ` in team ${teams.join(' or ')}` : ''} to approve it` };
+  });
+}
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
     key: opKey(h.namespace, h.name),
@@ -392,7 +405,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     seed: env.ladderSeed ?? null,
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...pausedToks(more.all ?? env.environments ?? [], rungs, ladders, proposals), ...frozenToks((inbox?.frozen ?? []).filter((r) => !r.paused && !(more.all ?? env.environments)?.some((x) => x.paused && x.namespace === r.namespace && x.stage === r.stage)), rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
-    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
+    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',
   };
 }

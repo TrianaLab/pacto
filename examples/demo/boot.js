@@ -178,6 +178,8 @@
           // The people of the demo: each is already signed in, so Switch person picks one instead of leaving for a login.
           var PEOPLE = [
             ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
+            ["sam", "Sam", "team payments; approves a restore or a backup alice asked for"],
+            ["lena", "Lena", "team billing; approves a restore of subscriptions somebody else asked for"],
             ["carol", "Carol", "team orders; asked when a change breaks orders"],
             ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters"],
             ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"]
@@ -255,6 +257,11 @@
         var b = body && body.length ? body : null;
         return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
           if (method !== "GET" && method !== "HEAD" && res && res.status >= 200 && res.status < 300) {
+            // x-pacto-name: the operation it proposed, so its replay names it the same (cold test 7 B1: a link to it, its
+            // decision and the address a person reloads keep working)
+            var op = null;
+            try { op = /^\/api\/delivery\/operations$/.test(u.pathname) && JSON.parse(res.body).operation.metadata.name; } catch (e) { /* no operation in the answer */ }
+            if (op) { headers["x-pacto-name"] = op; }
             keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
           }
           return res;

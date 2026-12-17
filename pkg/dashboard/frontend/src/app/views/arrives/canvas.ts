@@ -50,8 +50,9 @@ export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; fr
 export type Gone = { kind: CEdge['kind']; from: string; name: string };
 // id: the draft's own key in the tab (loadCanvas gives every draft one)
 // undo: the draft's undo steps, kept with it in this browser (cold test 6, C4); the builder holds them apart from the drawing
-// by and at: who started the draft and when (cold test 8 C3: a draft found in a shared browser names who made it)
-export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[]; by?: string; at?: string };
+// by: the person whose draft it is (their user), so another person signed in to this browser never finds it as theirs
+// at: when the draft started (cold test 8 C3)
+export type Canvas = { id?: string; env: string; scope?: string; by?: string; at?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
 // one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
@@ -488,7 +489,9 @@ export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c,
 // brings the draft back (a tab's sessionStorage lost it while the publishes stayed). The environment picker only scopes
 // what the drawing shows, so the environment is no part of the key: a draft opened before the service's environments
 // are read is the same draft after. A draft ends only when the person removes everything in it; a new service started at
-// Build a service, not yet published, opens again there. A store that does not parse starts over.
+// Build a service, not yet published, opens again there. A store that does not parse starts over. Each draft is one
+// person's (cold test 4's blocks that appear without a click, cold test 8 C3): another person signed in to this browser
+// opens their own, so nothing lands in their Your changes that they did not add.
 const KEY = 'pacto-canvas-draft';
 type Drafts = Record<string, Canvas>;
 const drafts = (): Drafts => { try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
@@ -496,10 +499,11 @@ const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes)
 const newId = () => id('cv');
 // loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
 // is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
-export function loadCanvas(env: string, scope = ''): Canvas {
-  const all = Object.values(drafts()).filter(ok).reverse();
+// by: the person opening it; a draft kept before drafts named their person is taken by whoever opens it first
+export function loadCanvas(env: string, scope = '', by = ''): Canvas {
+  const all = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse();
   const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
-  return d ? { ...d, env, id: d.id ?? newId() } : { id: newId(), env, scope, nodes: [], edges: [] };
+  return d ? { ...d, env, by, id: d.id ?? newId() } : { id: newId(), env, scope, by, nodes: [], edges: [] };
 }
 // saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing left in it is removed
 // ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage

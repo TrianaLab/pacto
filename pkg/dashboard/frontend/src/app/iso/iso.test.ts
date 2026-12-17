@@ -360,6 +360,17 @@ describe('IsoStage', () => {
     expect(up).toBe(2);
     expect(host.querySelector('[data-iso-lv="3"]')!.getAttribute('aria-current')).toBe('step');
   });
+  it('never leaves the scene on a wheel, and an embedded one leaves the wheel to the page until clicked into (cold test 8 B1)', () => {
+    let up = 0; const host = stage(sc, { crumb: 'checkout', level: 3, onUp: () => up++, ctrlZoom: true });
+    const st = host.querySelector<HTMLElement>('.iso-stage')!;
+    const wheel = () => { const w = new WheelEvent('wheel', { deltaY: 600, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync(); return w; };
+    expect(wheel().defaultPrevented, 'the page scrolls').toBe(false);
+    st.focus();
+    vi.useFakeTimers();
+    for (let i = 0; i < 40; i++) { expect(wheel().defaultPrevented, 'clicked into, it zooms').toBe(true); vi.advanceTimersByTime(50); }
+    vi.useRealTimers();
+    expect(up, 'zooming out stops at the top level').toBe(0);
+  });
 });
 
 // a platform's engraved name never sits where a platform in front of it draws over it (cold test 3, M12: "prod" over

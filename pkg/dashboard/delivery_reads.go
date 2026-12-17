@@ -264,6 +264,7 @@ type inboxOutput struct {
 		Showing
 		Held        []InboxItem      `json:"held" doc:"Held operations whose decision by the caller the promoter would count: the caller is a person who may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names; for break-glass also those that name no team. A change whose update rights could not be checked is left out and marks the answer partial"`
 		HeldPage    Page             `json:"heldPage"`
+		Asked       []InboxItem      `json:"asked" doc:"Held operations the caller asked for, which somebody else decides (who asked never decides it, OwnChange): what the caller waits for"`
 		HeldShared  int              `json:"heldShared" doc:"How many held changes, over every page, more than one team may answer"`
 		Frozen      []EnvironmentRow `json:"frozen" doc:"Frozen Stages of the caller's services; when owner teams do not narrow who may answer, every frozen Stage the caller can read"`
 		FrozenPage  Page             `json:"frozenPage"`
@@ -325,6 +326,12 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	f.readOnlyItems(errored)
 	out := &inboxOutput{}
 	b := &out.Body
+	b.Asked = []InboxItem{}
+	for _, o := range ops {
+		if it := inboxItem(o); it.Phase == delivery.PhaseHeld && delivery.AskedBy(o.Spec, caller.User) && matches(in.Q, it.Namespace, it.Stage, it.Name) {
+			b.Asked = append(b.Asked, it)
+		}
+	}
 	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
 	b.Ladder = inboxLadder(ctx, api, caller, &b.Listing)
 	b.ByEnvironment = inboxByEnvironment(stages, held, errored, frozenStages)

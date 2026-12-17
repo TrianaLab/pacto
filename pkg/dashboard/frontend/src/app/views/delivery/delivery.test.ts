@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf } from '../../data/api/decision.ts';
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
@@ -755,5 +755,21 @@ describe('undoWrite', () => {
     expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'rb', undoes: 'op-1', reason: 'undo op-1', intentDigest: 'sha256:a' });
     await undoWrite('prod', 'op-1');
     expect(propose).toHaveBeenLastCalledWith({ namespace: 'prod', stage: 'payments', type: 'pr', to: 'sha256:old', reason: 'undo op-1', intentDigest: 'sha256:b' });
+  });
+});
+
+describe('askedOf (demo people: who asked sees it waiting)', () => {
+  it('names each change the person asked for and who decides it', () => {
+    const rows = askedOf([
+      { namespace: 'subscriptions', name: 'subscriptions-restore-4', stage: 'subscriptions', service: 'subscriptions', type: 'delivery.pacto.trianalab.io/restore', phase: 'Held', owners: ['billing'] },
+      { namespace: 'prod', name: 'p-1', stage: 'payments', service: 'payments', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.2.0', phase: 'Held', owners: ['team-payments', 'team-leads'] },
+      { namespace: 'prod', name: 'p-2', stage: 'payments', type: 'delivery.pacto.trianalab.io/backup', phase: 'Held' },
+    ] as never);
+    expect(rows.map((r) => [r.title, r.why])).toEqual([
+      ['Restore of subscriptions in subscriptions', 'Waits for someone else in team billing to approve it'],
+      ['payments 1.2.0 → prod', 'Waits for someone else in team payments or leads to approve it'],
+      ['Backup of payments in prod', 'Waits for someone else to approve it'],
+    ]);
+    expect(rows[0].href).toBe('#/delivery/decisions/subscriptions/subscriptions-restore-4');
   });
 });

@@ -11771,6 +11771,8 @@ export interface components {
         };
         InboxOutputBody: {
             asOf: string;
+            /** @description Held operations the caller asked for, which somebody else decides (who asked never decides it, OwnChange): what the caller waits for */
+            asked: components["schemas"]["InboxItem"][] | null;
             /** @description What waits to enter each environment, over every page after q, service and domain (environment and except do not narrow it), in the promotion order the Stages declare (candidates.upstreamStage), then by name; only environments where something waits */
             byEnvironment: components["schemas"]["InboxEnvironment"][] | null;
             /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
