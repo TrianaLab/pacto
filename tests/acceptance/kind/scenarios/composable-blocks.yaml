@@ -395,6 +395,9 @@ macros:
   # sends a trace, a log line and a metric tagged RUN-kind, and Tempo, Loki
   # and Mimir hold them under tenant and under no other.
   signals:
+    - run: [kubectl, -n, "${ns}", rollout, status, "deploy/${COLLECTOR}", --timeout=300s]
+      cluster: ${cluster}
+      because: checkout's collector ${COLLECTOR} rolls out in ${ns}
     - otlpSend: {cluster: "${cluster}", namespace: "${ns}", endpoint: "http://${COLLECTOR}:4317", traceID: "${RUN}-${kind}", log: true, metric: true,
         image: "${TELEMETRYGEN_IMG}"}
     - wait:
@@ -851,6 +854,10 @@ diagnostics:
   - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", get, pods, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OTHER_NS}", get, "pods,opentelemetrycollectors,svc", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OTHER_NS}", logs, -l, app.kubernetes.io/component=opentelemetry-collector, --all-containers, --prefix, --tail=40]
     expect: {exit: any}
   - run: [kubectl, get, releases.helm.m.crossplane.io, -A, -o, yaml]
     expect: {exit: any}
