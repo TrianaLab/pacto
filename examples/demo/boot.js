@@ -130,7 +130,8 @@
           // The person a reader picked stays picked across reloads (pacto.as); ?as= and the story pick their own.
           var kept = null;
           try { kept = window.localStorage.getItem("pacto.as"); } catch (e) { /* private mode: alice */ }
-          var as = storyMode ? "alice" : new URLSearchParams(window.location.search).get("as") || kept || "alice";
+          var asked = new URLSearchParams(window.location.search).get("as");
+          var as = storyMode ? "alice" : asked || kept || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
           window.__pactoAs = as;
@@ -161,9 +162,9 @@
           window.__pactoSignIn = function (hash, fresh) {
             window.dispatchEvent(new CustomEvent("pacto:signin", { detail: { hash: hash || "", fresh: !!fresh } }));
           };
-          // A kept person the engine no longer knows falls back to alice.
+          // A kept person the engine no longer knows falls back to alice; a ?as= the reader typed stays as typed.
           call("persona", [as, false]).then(function (err) {
-            if (err && as !== "alice") { window.__pactoAs = "alice"; return call("persona", ["alice", false]); }
+            if (err && as === kept && !asked && !storyMode && as !== "alice") { window.__pactoAs = "alice"; return call("persona", ["alice", false]); }
           }).then(resolveReady, resolveReady);
         } else {
           resolveReady();
