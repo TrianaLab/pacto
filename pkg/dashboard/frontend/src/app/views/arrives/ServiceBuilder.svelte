@@ -179,8 +179,10 @@
   }
   // the draft is kept with its undo steps, so a reload undoes what the person did before it (cold test 6, C4)
   const keep = () => saveCanvas($state.snapshot(c) as Canvas, undo);
-  const edit = (f: () => void) => { undo.push(JSON.stringify($state.snapshot(c))); if (undo.length > 100) undo.shift(); edits++; f(); keep(); flow.reset(); queuePlan(); };
-  function back() { const s = undo.pop(); if (!s) return; c = JSON.parse(s); keep(); flow.reset(); queuePlan(); say('Undone.'); }
+  // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
+  const edit = (f: () => void) => { undo.push(JSON.stringify($state.snapshot(c))); if (undo.length > 100) undo.shift(); edits++; say(''); f(); keep(); flow.reset(); queuePlan(); };
+  // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
+  function back() { const s = undo.pop(); if (!s) return; c = JSON.parse(s); edits++; keep(); flow.reset(); queuePlan(); say('Undone.'); }
   // Discard draft: the drawing goes back to what is published, in one step Undo takes back (cold test 6, C4)
   function discardDraft() {
     undo.push(JSON.stringify($state.snapshot(c))); edits++;
@@ -405,7 +407,10 @@
   const tidyAt = $derived(scopeLayout(c, me?.id ?? ''));
   // cold test 5 C15: where each block was drawn, kept across edits (view state): until the first edit every block stands
   // at Tidy up's place; from then on a block stays where it was drawn and only a new one is placed. Tidy up starts again.
-  let kept = new Map<string, Pt>(), tidied = $state(0);
+  // cold test 8 C18: a kept place holds only while the block stays on the same side (platform); a connection removed or
+  // undone moves a block to another side, and it goes to its place there, never left floating off every platform
+  let kept = new Map<string, Pt>(), keptSide = new Map<string, string>(), tidied = $state(0);
+  const sideOf = (t: Pt) => `${Math.sign(t.x)},${Math.sign(t.y)}`;
   const laid = $derived.by(() => {
     void tidied;
     const at = new Map<string, Pt>();
@@ -414,9 +419,11 @@
     // a block placed never stands on one a person put there or one already drawn (cold test 3 C11)
     for (const n of c.nodes) {
       const t = tidyAt[n.id] ?? { x: 0, y: 0 }, taken = [...put, ...[...at].filter(([id]) => id !== dragging).map(([, q]) => q)];
-      at.set(n.id, pos[n.id] ?? (edits ? kept.get(n.id) : undefined) ?? (taken.some((p) => Math.abs(p.x - t.x) < 3 && Math.abs(p.y - t.y) < 3) ? freeCell(t, taken) : t));
+      const k = edits && keptSide.get(n.id) === sideOf(t) ? kept.get(n.id) : undefined;
+      at.set(n.id, pos[n.id] ?? k ?? (taken.some((p) => Math.abs(p.x - t.x) < 3 && Math.abs(p.y - t.y) < 3) ? freeCell(t, taken) : t));
     }
     kept = new Map([...at].filter(([id]) => !pos[id]));
+    keptSide = new Map([...kept.keys()].map((id) => [id, sideOf(tidyAt[id] ?? { x: 0, y: 0 })]));
     return at;
   });
   // whether any block stands off Tidy up's place (a person moved it, or an edit kept it where it was)
@@ -458,7 +465,7 @@
     // each side stands on its platform, drawn from Tidy up's places: a drag never hides it
     return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
       // until a person changes something, every new scene (the service and its neighbours as they are read) is framed whole
-      fresh: !edits, keep: true, gen: edits, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
+      fresh: !edits, keep: true, gen: edits + tidied, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
 
   // ── selection, connecting and dragging ──
@@ -960,7 +967,7 @@
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
-        {:else}{#if !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
+        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
       </div>
     </div>
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
