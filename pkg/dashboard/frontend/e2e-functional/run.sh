@@ -53,6 +53,11 @@ for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-t
 # batch (known-defects.yaml jobs:)
 for k in 0 1 2 3 4 5 6 7; do J+=("path-graph-$k|SHARD=$k/8 t 'path-graph $k/8' node path-graph.mjs"); done # eight parts: each walks its seeds in both modes within a CI shard's budget
 for t in goal-divergence raw-code dead-end; do J+=("$t|t $t node $t.mjs"); done
+# the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule): the
+# space between neighbours, the rhythm of a list's siblings, focus rings, labels a drawing covers and the tab title;
+# expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+for c in too-close list-rhythm focus-ring-overlap; do for k in 0 1; do J+=("$c-$k|SHARD=$k/2 CAT=$c t '$c $k/2' node layout-cats.mjs"); done; done # two parts each: 95 routes at three widths ran 13 minutes in one
+for t in label-occlusion tab-title; do J+=("$t|t $t node $t.mjs"); done
 for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
 for k in 0 1 2 3; do J+=("no-remount-on-live-tick-$k|SHARD=$k/4 t 'no-remount-on-live-tick $k/4' node no-remount-on-live-tick.mjs"); done # a live tick never remounts an open zoom, panel or popover; the self-check runs in the first part

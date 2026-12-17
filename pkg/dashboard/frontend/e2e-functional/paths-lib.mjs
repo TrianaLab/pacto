@@ -78,15 +78,20 @@ export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number)
 
 // scanRoutes(cat): open every route (route map and extra routes) at 1440 in ?live=0 once its data settled, read the
 // findings of one owned category, open every fold and read again. Returns finding strings "<route id> <hash>: <el> <msg>".
-export async function scanRoutes(cat) {
+// layout: true reads the layout categories (window.__vqaLayoutCats) at 1280x800, 1440x900 and 390x844 instead, opens
+// every fold of the page (the fleet map's Legend sits outside #app) and keys a finding without its pixel counts, so one
+// defect seen at three widths is one line.
+export async function scanRoutes(cat, { layout = false } = {}) {
   const [SH, SN] = shardOf(); const R = routes().filter((_, i) => i % SN === SH);
   const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4)); const out = new Map(); const errs = [];
-  await Promise.all(R.map((r) => slot(async () => { const p = await B.page();
+  const sizes = layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]];
+  await Promise.all(R.flatMap((r) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h });
     try { await p.open(r.hash);
-      const read = async () => { for (const f of await p.findings()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; if (!out.has(k)) out.set(k, `${r.id} ${r.hash}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
-      await read(); const n = await p.evaluate(() => { let k = 0; for (const d of document.querySelectorAll('#app details:not([open])')) { d.setAttribute('open', ''); k++; } return k; }); if (n) { await p.settle(); await read(); }
+      const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : p.findings());
+      const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
+      await read(); const n = await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }
       for (const e of p.errs) errs.push(`${r.id}: page error ${e}`);
-    } catch (e) { errs.push(`${r.id}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); })));
+    } catch (e) { errs.push(`${r.id}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); }))));
   await B.close();
-  return { findings: [...out.values()].sort(), errs, routes: R.length };
+  return { findings: [...out.values()].sort(), errs: [...new Set(errs)], routes: R.length };
 }

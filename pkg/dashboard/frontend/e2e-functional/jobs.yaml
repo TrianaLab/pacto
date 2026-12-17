@@ -503,6 +503,71 @@ jobs:
       reader forward, on every route of the route map and the extra flow routes (vqa-detect.js dead-end). Expected red
       until the fix batch
     routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: too-close-0
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      any two visible siblings of a flex, grid or inline list keep 8px between what they paint, on both axes, and 12px
+      below a form control; a form field keeps 12px before the block after it; joined controls and divided lists are
+      exempt (vqa-detect.js too-close, CAT=too-close), every fold open, at 1280, 1440 and 390. Part 1 of 2 (SHARD=0/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: too-close-1
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      any two visible siblings of a flex, grid or inline list keep 8px between what they paint, on both axes, and 12px
+      below a form control; a form field keeps 12px before the block after it; joined controls and divided lists are
+      exempt (vqa-detect.js too-close, CAT=too-close), every fold open, at 1280, 1440 and 390. Part 2 of 2 (SHARD=1/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: list-rhythm-0
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      siblings of one list (same parent, tag, role and classes) share their layout: the same top, baseline or bottom in
+      a row, the same order and arrangement of sample and label, the same gaps; the odd sibling fails, and a list split
+      evenly between two arrangements fails once (vqa-detect.js list-rhythm, CAT=list-rhythm), every fold open, at 1280,
+      1440 and 390. Part 1 of 2 (SHARD=0/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: list-rhythm-1
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      siblings of one list (same parent, tag, role and classes) share their layout: the same top, baseline or bottom in
+      a row, the same order and arrangement of sample and label, the same gaps; the odd sibling fails, and a list split
+      evenly between two arrangements fails once (vqa-detect.js list-rhythm, CAT=list-rhythm), every fold open, at 1280,
+      1440 and 390. Part 2 of 2 (SHARD=1/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: focus-ring-overlap-0
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      each control focused in turn: its outline box (outline-width plus outline-offset) never runs over a neighbouring
+      block; a control touching it (a joined control) is exempt (vqa-detect.js focus-ring-overlap, CAT=focus-ring-overlap),
+      every fold open, at 1280, 1440 and 390. Part 1 of 2 (SHARD=0/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: focus-ring-overlap-1
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      each control focused in turn: its outline box (outline-width plus outline-offset) never runs over a neighbouring
+      block; a control touching it (a joined control) is exempt (vqa-detect.js focus-ring-overlap, CAT=focus-ring-overlap),
+      every fold open, at 1280, 1440 and 390. Part 2 of 2 (SHARD=1/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: label-occlusion
+    file: label-occlusion.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing (Home fleet drawing and its full screen: a canvas whose labels a fillText recorder
+      reads; service scene, offering models, builder scene: an svg) at 1280, 1440 and 390, nothing painted later covers a
+      visible label (elementsFromPoint over a grid of its box); it first checks that a box laid over a label fails
+    routes: route-map.yaml and extra-routes.yaml (every route with a drawing)
+  - job: tab-title
+    file: tab-title.mjs
+    class: generic
+    checks: >-
+      the tab title is the visible h1 followed by " - Pacto", never "Pacto - Pacto". Expected red until the preview-1
+      fix batch
+    routes: route-map.yaml and extra-routes.yaml (every route)
   - job: deadclick-test
     file: deadclick-test.mjs
     class: generic
