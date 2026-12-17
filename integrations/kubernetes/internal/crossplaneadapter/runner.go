@@ -59,6 +59,11 @@ const (
 	DefaultInterval   = 30 * time.Second
 	DefaultReadyBound = 10 * time.Minute
 	defaultReadyPoll  = 5 * time.Second
+	// failedSettle is how long a change keeps reading Failed before the
+	// adapter takes it as failed: Crossplane writes Synced False for any
+	// reconcile error, a write conflict with another controller included,
+	// and clears it on the next reconcile.
+	failedSettle = 30 * time.Second
 )
 
 // StateKey is the key of the state ConfigMap that holds the seq of the last
@@ -925,16 +930,24 @@ func (a *adapterSchema) bind() *producer.Binding {
 	return &a.binding
 }
 
-// waitReady reads the object until it is Ready or Failed, or ReadyBound
-// passed.
+// waitReady reads the object until it is Ready, has read Failed for
+// failedSettle, or ReadyBound passed.
 func (r *Runner) waitReady(ctx context.Context, ri dynamic.ResourceInterface, name string) (*unstructured.Unstructured, error) {
 	deadline := r.now().Add(cmp.Or(r.ReadyBound, DefaultReadyBound))
+	var failedSince time.Time
 	for {
 		obj, err := ri.Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
 			return nil, err
 		}
-		if p := Phase(obj); p == evidence.PhaseReady || p == evidence.PhaseFailed || !r.now().Before(deadline) {
+		now, p := r.now(), Phase(obj)
+		switch {
+		case p != evidence.PhaseFailed:
+			failedSince = time.Time{}
+		case failedSince.IsZero():
+			failedSince = now
+		}
+		if p == evidence.PhaseReady || (p == evidence.PhaseFailed && now.Sub(failedSince) >= failedSettle) || !now.Before(deadline) {
 			return obj, nil
 		}
 		select {
