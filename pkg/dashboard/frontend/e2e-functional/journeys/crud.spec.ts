@@ -38,7 +38,10 @@ const GP = 'http-service';
 
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
+    // flow audit C1: Change owner is for who may change the owner (the platform team here); alice, view only, never sees it
     await open(page, `#/build/offer/${OFFER}`);
+    await expect(page.locator(`[data-owedit="offering:${OFFER}"]`), 'no Change owner for a view-only person').toHaveCount(0);
+    await open(page, `#/build/offer/${OFFER}`, { as: 'pat' });
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${OFFER}`);
@@ -55,7 +58,7 @@ test.describe('CRUD: offerings and golden paths', () => {
   // cold test 2, M10 (maintainer decision): a block publish asks for a fresh sign-in the way declare and golden-path
   // create do; Cancel brings the review back and sends nothing, Sign in again publishes
   test('[UC-OFFER-AUTHOR] edge: Publish asks you to sign in again first, and cancelling it publishes nothing (M10)', async ({ page }) => {
-    await open(page, `#/build/offer/${OFFER}`);
+    await open(page, `#/build/offer/${OFFER}`, { as: 'pat' });
     await page.evaluate(() => { const w = window as unknown as { __pubs: number; fetch: typeof fetch }; const f = w.fetch; w.__pubs = 0; w.fetch = (i, o) => { if (/\/api\/block\/publish/.test(typeof i === 'string' ? i : (i as Request).url)) w.__pubs++; return f(i, o); }; });
     const pubs = () => page.evaluate(() => (window as unknown as { __pubs: number }).__pubs);
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
@@ -77,7 +80,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     expect(await pubs(), 'one publish, after the sign-in').toBe(1);
   });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
-    await open(page, `#/build/golden-paths/${GP}`);
+    await open(page, `#/build/golden-paths/${GP}`, { as: 'pat' });
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
@@ -131,7 +134,7 @@ test.describe('CRUD: interfaces and adapters', () => {
   // (#600 M16 phases 9 and 13b-2)
   for (const [kind, hash] of [['interface', '#/build/offer/postgresql?tab=built'], ['adapter', '#/build/offer/postgresql?tab=built']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
-      await open(page, hash);
+      await open(page, hash, { as: 'pat' });
       await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
       const d = dlg(page);
       await expect(d).toContainText('Change owner');

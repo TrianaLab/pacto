@@ -1,5 +1,8 @@
 <script lang="ts">
   import Refusal from '../../kit/Refusal.svelte';
+  import { words } from '../../data/refusal.ts';
+  // a server sentence names its keys in words outside Details (flow audit B6: "before asOf")
+  const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, words);
   import Prose from '../../kit/Prose.svelte';
   import PortLines from './PortLines.svelte';
   // viewChanges() for a service: who a change would break, before it ships, in every cluster. Two revisions
@@ -114,7 +117,7 @@
   </Fig>
   {#if held.length}<section class="sec" aria-labelledby="chg-res-h"><h2 id="chg-res-h" class="h4">What they hold <span class="more">resources each consumer asked {svc.name} for</span></h2><ul class="rows">{#each held as c (c.service.key)}<li><a class="t1" href={detailHref('svc', c.service.label)}>{c.service.label}</a><span class="s">{#each named(c) as x, i (i)}{#if i}{' · '}{/if}{x.entry || x.externalRef}{x.environment ? ` in ${x.environment}` : ''}: {x.phase}{/each}{#if (c.resourcesTotal ?? 0) > named(c).length}{' · '}{(c.resourcesTotal ?? 0) - named(c).length} more Pacto cannot name{/if}</span></li>{/each}</ul></section>{/if}
   {#if mode === 'regressed'}<section class="sec" aria-labelledby="chg-ev-h"><h2 id="chg-ev-h" class="h4">Delivery evidence <span class="more">what delivery recorded against {rev}</span></h2>{#if evidence.length}<ul class="rows">{#each evidence as x, i (i)}<li><span class="t1">{x.kind === 'failed' ? 'listed as failed' : x.kind === 'rollback' ? 'rolled back' : 'failed a re-check'}{x.namespace || x.stage ? ` in ${x.namespace || ''}${x.stage ? '/' + x.stage : ''}` : ''}</span><span class="s">{x.message || x.result || ''}{x.operation ? ` · ${x.operation}` : ''}{x.record ? ` · record ${short(x.record)}` : ''}</span></li>{/each}</ul>{:else}<p class="more">Delivery recorded nothing Pacto can cite against {rev}; Incomplete evidence says why.</p>{/if}</section>{/if}
-  {#if limits.length}<section class="callout warn" role="note" aria-labelledby="chg-lim-h"><b id="chg-lim-h">Incomplete evidence</b>{#snippet lim(l: (typeof limits)[number])}<li><span class="t1">{limitWords(l.code)}:</span> <span class="s"><Prose s={shortHashes(l.message)} /></span><details class="md"><summary>Details</summary><code class="mono">{l.code}</code> <span class="s">{l.message}</span></details></li>{/snippet}<ul class="rows">{#each limits.slice(0, 2) as l, i (i)}{@render lim(l)}{/each}</ul>{#if limits.length > 2}<details class="md"><summary>More details ({limits.length - 2})</summary><ul class="rows">{#each limits.slice(2) as l, i (i)}{@render lim(l)}{/each}</ul></details>{/if}</section>{/if}
+  {#if limits.length}<section class="callout warn" role="note" aria-labelledby="chg-lim-h"><b id="chg-lim-h">Incomplete evidence</b>{#snippet lim(l: (typeof limits)[number])}<li><span class="t1">{limitWords(l.code)}:</span> <span class="s"><Prose s={keyWords(shortHashes(l.message))} /></span><details class="md"><summary>Details</summary><code class="mono">{l.code}</code> <span class="s">{l.message}</span></details></li>{/snippet}<ul class="rows">{#each limits.slice(0, 2) as l, i (i)}{@render lim(l)}{/each}</ul>{#if limits.length > 2}<details class="md"><summary>More details ({limits.length - 2})</summary><ul class="rows">{#each limits.slice(2) as l, i (i)}{@render lim(l)}{/each}</ul></details>{/if}</section>{/if}
   {#if imp.portability}<PortLines p={imp.portability} />{/if}
   <Tv n={total}><Table {cols} rows={items} {page} total={imp.consumers.matching ?? total} label="Affected consumers" /></Tv>
 {:else}

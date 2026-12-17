@@ -165,6 +165,14 @@ describe('a service\'s Changes', () => {
     expect(box.querySelector(':scope > details > summary')!.textContent).toBe('More details (2)');
   });
 
+  it('flow audit B6: a limitation names its keys in words outside its Details fold', () => {
+    const items = [{ code: 'EVIDENCE_STALE', message: 'evidence older than 24h before asOf' }];
+    const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 1, count: 1, truncated: false, items } }) });
+    const s = body.querySelector('[aria-labelledby="chg-lim-h"] li > .s')!;
+    expect(s.textContent).toContain('before as of');
+    expect(s.textContent).not.toContain('asOf');
+  });
+
   it('asks an offering\'s question of every provider and offers no compare', () => {
     const body = draw(ViewChanges, { ...props, revs: [], pair: null, mode: 'unavailable', offering: true, imp: impact({ event: { kind: 'unavailable', service: '', offering: 'postgresql' } }) });
     expect([...body.querySelectorAll('[data-chg="event"] option')].map((o) => o.getAttribute('value'))).toEqual(['unavailable', 'removed']);

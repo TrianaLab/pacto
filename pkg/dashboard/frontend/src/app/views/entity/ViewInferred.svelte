@@ -59,7 +59,7 @@
   async function acceptDraft(d: DraftRef) { loaded = d; editing = null; await tick(); dlg?.open(); }
   function editDraft(d: DraftRef) { editing = editing?.tag === d.tag ? null : d; loaded = null; }
   // Describe it in a contract lands on the form itself (flow audit C2): the fold opens and its first field takes the focus
-  $effect(() => { if (q().get('declare') === '1') queueMicrotask(() => { const f = document.querySelector<HTMLElement>('[data-declare-fold]'); f?.scrollIntoView({ block: 'start' }); f?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true }); }); });
+  $effect(() => { if (q().get('declare') === '1') queueMicrotask(() => { const f = document.querySelector<HTMLElement>('[data-declare-fold]'); f?.scrollIntoView?.({ block: 'start' }); f?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true }); }); });
 </script>
 
 <Crumb parts={[[m.name]]} />

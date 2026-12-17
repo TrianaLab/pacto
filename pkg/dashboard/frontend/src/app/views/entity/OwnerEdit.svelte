@@ -12,7 +12,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
-  import { canChange } from '../../../lib/session.svelte.ts';
+  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
   // contacts: the routes the contract declares; none passed (a page that does not read them) leaves them unchanged here
@@ -72,4 +72,4 @@
 
 <!-- one permission check (flow audit C1): who may not change the owner never sees Change owner; the page's owner line
      says view only and offers Ask for this change instead -->
-{#if canChange(team)}<button type="button" class={menu ? 'ovm-i' : sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>{/if}
+{#if canChange(team || PLATFORM)}<button type="button" class={menu ? 'ovm-i' : sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>{/if}
