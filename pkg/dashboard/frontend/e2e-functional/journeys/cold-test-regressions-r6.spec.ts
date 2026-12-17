@@ -1,5 +1,10 @@
 // Cold test round 6 (docs/superpowers/plans/2026-12-17-builder-cold-test-6.md): each test reproduces what a tester hit
 // and passes now. The [UC-…] titles also carry the literals known-defects.yaml cites for the crawler and asym entries.
+// r6 B1, B3, B4: the journeys below. Pinned in Go, as they need no browser:
+// r6 B2: examples/demo TestDemoPublishedRevisionNamesItsOfferings (a published revision names its offerings to Restore)
+//        and TestDemoTabNeverFoldsAPublishedVersionTwice (B3's version guard)
+// r6 B4: pkg/fleet TestPreviewStateOutlivesTheNextPublish (a preview keeps its refs after the next publish)
+// r6 B5: internal/cli TestMCPFleetSourceServesTheFleet; internal/mcp TestUnservedToolsNamedOnceWithOneRestartLine
 import { type Page } from '@playwright/test';
 import { test, expect, view, open, settled, publishes, LIVE } from './lib';
 
@@ -117,6 +122,8 @@ test.describe('cold test round 6', () => {
     await expect(pv.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 30_000 });
     test.skip(!(await pv.count()), 'the host refused the preview');
     await view(page).locator('[data-cb-mode="draft"]').click().catch(() => undefined);
+    // the draft moves on past what the preview runs, and is published as planned now
+    await pal(page, 'postgresql');
     await publish(page, SVC);
     // publishing never touches the preview: it keeps running with its end, and Discard ends it by its id alone
     await expect(view(page).locator('[data-cb-pv]')).toBeVisible();

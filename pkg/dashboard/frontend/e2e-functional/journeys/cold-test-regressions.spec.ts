@@ -118,7 +118,9 @@ test.describe('cold-test regressions', () => {
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
-    await drawer(page).locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
+    // the same change in both: no choice is offered, and what the preview ran is published (cold test 6, M11)
+    const pick = drawer(page).locator('[data-cf-from] label', { hasText: 'What the temporary environment' });
+    if (await pick.count()) await pick.click(); else await expect(drawer(page).locator('[data-cf-same]')).toBeVisible();
     await publishes(page, drawer(page).locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Published what the temporary environment ran', { timeout: 30_000 });
     // a real version, never a preview prerelease

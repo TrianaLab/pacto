@@ -310,7 +310,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-pvpublish]')).toHaveCount(0);
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' }).click();
+    // the same change in both: no choice is offered and what the preview ran is published (cold test 6, M11)
+    const pick = d.locator('[data-cf-from] label', { hasText: 'What the temporary environment' });
+    if (await pick.count()) await pick.click(); else await expect(d.locator('[data-cf-same]')).toBeVisible();
     await publishes(page, d.locator('[data-cf-publish]'));
     const msg = view(page).locator('[data-cb-msg]');
     await expect(msg).toContainText('Published what the temporary environment ran', { timeout: 30_000 });
