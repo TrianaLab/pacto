@@ -47,7 +47,10 @@
 # X-Scope-OrgID to the tenant; the receiver keeps no client metadata, so a
 # client-sent X-Scope-OrgID never reaches Loki, Tempo or Mimir, and a token
 # no pair matches is dropped. A cluster with no issuer listed is named in
-# condition IngestTrusted False; with no pair the ingest runs no pod.
+# condition IngestTrusted False; with no pair the ingest runs no pod. The
+# ingest verifies each issuer's discovery document with the certificate
+# authorities the same ConfigMap lists (key ca.crt), which the Composition
+# copies into ConfigMap <base>-issuer-ca beside the ingest.
 # NetworkPolicies deny every other ingress to the stack's pods: only the
 # gateway's pods reach the ingest and Grafana, and only the ingest and
 # Grafana (and the stack's own pods) reach Loki, Tempo and Mimir. Grafana
@@ -136,7 +139,8 @@ spec:
             {{- $ingestHost := lower (trimSuffix "." (toString (dig "spec" "host" "" $ingestRoute))) }}
             {{- /* the trusted (issuer, subject) pairs: each trust entry's cluster resolved to its issuer */}}
             {{- $issuers := dict }}
-            {{- with getExtraResources . "members" }}{{ $issuers = default (dict) (fromYaml (dig "resource" "data" "issuers" "{}" (index . 0))) }}{{ end }}
+            {{- $issuerCA := "" }}
+            {{- with getExtraResources . "members" }}{{ $issuers = default (dict) (fromYaml (dig "resource" "data" "issuers" "{}" (index . 0))) }}{{ $issuerCA = dig "resource" "data" "ca.crt" "" (index . 0) }}{{ end }}
             {{- $pairs := list }}
             {{- $tenants := list }}
             {{- $tenantIndex := dict }}
@@ -291,7 +295,7 @@ spec:
             {{- /* the ingest collector: one OIDC provider per trusted issuer; a routing connector per signal sends each validated pair to its tenant's pipelines, whose exporters set X-Scope-OrgID. The authenticated context carries the token's sub as its subject and, read as its only group, its iss: a pair matches on both, so a matching subject minted on another trusted cluster is dropped. ponytail: iss rides the groups claim because the authenticator exposes no other claim; a claims attribute replaces it when the extension has one. */}}
             {{- $providers := list }}
             {{- $seenIssuers := dict }}
-            {{- range $pairs }}{{ if not (hasKey $seenIssuers .issuer) }}{{ $_ := set $seenIssuers .issuer true }}{{ $providers = append $providers (dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss") }}{{ end }}{{ end }}
+            {{- range $pairs }}{{ if not (hasKey $seenIssuers .issuer) }}{{ $_ := set $seenIssuers .issuer true }}{{ $p := dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss" }}{{ if $issuerCA }}{{ $_ := set $p "issuer_ca_path" "/etc/pacto/issuer-ca/ca.crt" }}{{ end }}{{ $providers = append $providers $p }}{{ end }}{{ end }}
             {{- $exporters := dict "nop" nil }}
             {{- $pipelines := dict }}
             {{- $connectors := dict }}
@@ -341,6 +345,23 @@ spec:
                   "image" (dict "repository" "otel/opentelemetry-collector-contrib")
                   "ports" (dict "otlp" (dict "enabled" true) "otlp-http" (dict "enabled" false) "jaeger-compact" (dict "enabled" false) "jaeger-thrift" (dict "enabled" false) "jaeger-grpc" (dict "enabled" false) "zipkin" (dict "enabled" false) "metrics" (dict "enabled" false))
                   "config" $ingestConfig)) }}
+            {{- /* the ingest verifies each issuer's discovery document with the certificate authorities pacto-operator-idp-members lists */}}
+            {{- if $issuerCA }}
+            {{- $ingest := get $releases "ingest" }}
+            {{- $_ := set $ingest.values "extraVolumes" (list (dict "name" "issuer-ca" "configMap" (dict "name" (printf "%s-issuer-ca" $base)))) }}
+            {{- $_ := set $ingest.values "extraVolumeMounts" (list (dict "name" "issuer-ca" "mountPath" "/etc/pacto/issuer-ca" "readOnly" true)) }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $base }}-issuer-ca
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: issuer-ca
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              ca.crt: {{ $issuerCA | quote }}
+            {{- end }}
             {{- /* each chart by its mirror, version and digest (catalog/starter/charts.yaml) */}}
             {{- $charts := dict
                   "grafana" "oci://ghcr.io/trianalab/pacto/catalog/charts/grafana:15.1.0@sha256:28001433c4f9d1811f68a1225b3491556ad4362ce9249406c96903e1767ecfde"

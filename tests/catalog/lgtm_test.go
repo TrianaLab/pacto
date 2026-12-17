@@ -344,12 +344,15 @@ func TestLGTMIngestStripsClientTenantHeader(t *testing.T) {
 // validated against that issuer with the ingest host as audience, and the
 // pair routes to its tenant only when both issuer and subject match; a
 // cluster with no issuer is named in IngestTrusted False, and with no pair
-// the ingest runs no pod.
+// the ingest runs no pod. Each issuer's discovery document is verified
+// with the certificate authorities the same ConfigMap lists.
 func TestLGTMIngestMapsEachPairToItsTenant(t *testing.T) {
 	containsAll(t, lgtmText(t),
 		`members: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-members, namespace: pacto-operator-system}`,
 		`$issuer := toString (get $issuers (toString .cluster))`,
-		`(dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss")`,
+		`dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss"`,
+		`$issuerCA = dig "resource" "data" "ca.crt" "" (index . 0)`,
+		`$_ := set $p "issuer_ca_path" "/etc/pacto/issuer-ca/ca.crt"`,
 		`attributes[\"pacto.ingest.issuer\"] == %q and attributes[\"pacto.ingest.subject\"] == %q" .issuer .subject`,
 		`$_ := set (get $receiver "protocols").grpc "auth" (dict "authenticator" "oidc")`,
 		`"replicaCount" (ternary 1 0 (gt (len $pairs) 0))`,

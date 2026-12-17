@@ -72,7 +72,7 @@ func members(reports []fleet.RawProvisioning, applies *int) (*Members, client.Cl
 		}}).Build()
 	return &Members{Client: c, Reader: c, Namespace: "pacto-operator-system", Fullname: "pacto-operator", OwnUID: "host-uid", Log: logr.Discard(),
 		Provisioned: func(context.Context) ([]fleet.RawProvisioning, string) { return reports, "" },
-		OwnIssuer:   func(context.Context) (string, error) { return "https://kubernetes.default.svc", nil }}, c
+		OwnIssuer:   func(context.Context) (string, error) { return "https://kubernetes.default.svc", nil }, OwnCA: []byte("PEM\n")}, c
 }
 
 // TestMembersConfigMapWrittenOnChangeOnly: the operator writes the host's
@@ -93,7 +93,7 @@ func TestMembersConfigMapWrittenOnChangeOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "host-uid: https://kubernetes.default.svc\nvc-uid: https://vcluster.dev.example.io\n"
-	if applies != 1 || cm.Data[IssuersKey] != want || cm.Data[EnvironmentsKey] != "dev: vc-uid\n" {
+	if applies != 1 || cm.Data[IssuersKey] != want || cm.Data[EnvironmentsKey] != "dev: vc-uid\n" || cm.Data[CAKey] != "PEM\n" {
 		t.Fatalf("applies %d, data %v", applies, cm.Data)
 	}
 	m.Provisioned = func(context.Context) ([]fleet.RawProvisioning, string) { return nil, "" }

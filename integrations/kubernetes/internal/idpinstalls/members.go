@@ -31,11 +31,14 @@ import (
 // cluster an environment runs on, which a stack's ingest validates
 // collector tokens against. Key IssuersKey maps each cluster uid to its
 // issuer and EnvironmentsKey each environment that produced a cluster to
-// its uid, both YAML maps, sorted.
+// its uid, both YAML maps, sorted. Key CAKey holds the PEM bundle of the
+// certificate authorities the listed issuers serve their discovery
+// documents with, as far as this cluster knows them: its own API server's.
 const (
 	MembersSuffix   = "-idp-members"
 	IssuersKey      = "issuers"
 	EnvironmentsKey = "environments"
+	CAKey           = "ca.crt"
 	membersPart     = "idp-members"
 )
 
@@ -91,7 +94,10 @@ type Members struct {
 	// of every namespace environment on it.
 	OwnUID    string
 	OwnIssuer func(context.Context) (string, error)
-	Log       logr.Logger
+	// OwnCA is the PEM certificate authority this cluster's API server
+	// serves its issuer with; none leaves the bundle empty.
+	OwnCA []byte
+	Log   logr.Logger
 
 	tick tick.Ticker
 }
@@ -122,7 +128,7 @@ func (m *Members) sync(ctx context.Context) error {
 	if m.OwnUID != "" && own != "" {
 		issuers[m.OwnUID] = own
 	}
-	data := map[string]string{IssuersKey: sortedYAML(issuers), EnvironmentsKey: sortedYAML(environments)}
+	data := map[string]string{IssuersKey: sortedYAML(issuers), EnvironmentsKey: sortedYAML(environments), CAKey: string(m.OwnCA)}
 	name := m.Fullname + MembersSuffix
 	cur := &corev1.ConfigMap{}
 	switch err := m.Reader.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: name}, cur); {

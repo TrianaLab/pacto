@@ -1195,7 +1195,7 @@ func addIdpMembers(mgr ctrl.Manager, o *options, namespace, clusterID string, ev
 	hc := &http.Client{Timeout: 10 * time.Second}
 	m := &idpinstalls.Members{
 		Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Namespace: namespace, Fullname: fullname, OwnUID: clusterID,
-		Log: ctrl.Log.WithName("idp-members"), OwnIssuer: ownIssuer(mgr.GetConfig()),
+		Log: ctrl.Log.WithName("idp-members"), OwnIssuer: ownIssuer(mgr.GetConfig()), OwnCA: ownCA(mgr.GetConfig()),
 		Provisioned: func(ctx context.Context) ([]fleet.RawProvisioning, string) {
 			url := evidenceURL()
 			if url == "" {
@@ -1211,6 +1211,16 @@ func addIdpMembers(mgr ctrl.Manager, o *options, namespace, clusterID string, ev
 
 // ownIssuer reads the issuer of this cluster's ServiceAccount tokens from its service account issuer discovery,
 // which every ServiceAccount may read.
+// ownCA is the certificate authority cfg trusts this cluster's API server
+// with, which serves its issuer: nil when none is configured or readable.
+func ownCA(cfg *rest.Config) []byte {
+	if len(cfg.CAData) > 0 || cfg.CAFile == "" {
+		return cfg.CAData
+	}
+	b, _ := os.ReadFile(cfg.CAFile)
+	return b
+}
+
 func ownIssuer(cfg *rest.Config) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		dc, err := discovery.NewDiscoveryClientForConfig(cfg)
