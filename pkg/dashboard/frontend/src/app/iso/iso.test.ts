@@ -79,11 +79,10 @@ describe('ladderStack draws the ladder as steps on one track (feedback 7)', () =
   it('stands each step one low notch above the one before, in promotion order, on one district', () => {
     const p = sc().plats; const rungs = p.filter((x) => x.cls?.startsWith('rung'));
     expect(rungs.map((r) => r.label)).toEqual(['dev', 'staging', 'audit', 'production']);
-    rungs.forEach((r, i) => { expect(r.h, 'height is the order only').toBeCloseTo(r.z!); if (i) { expect(r.x, 'left to right').toBeCloseTo(rungs[i - 1].x + rungs[i - 1].w); expect(r.z! - rungs[i - 1].z!, 'one notch, never more').toBeCloseTo(rungs[1].z! - rungs[0].z!); } });
+    rungs.forEach((r, i) => { expect(r.h, 'height is the order only').toBeCloseTo(r.z!); if (i) { expect(r.x, 'left to right').toBeGreaterThan(rungs[i - 1].x + rungs[i - 1].w); expect(r.z! - rungs[i - 1].z!, 'one notch, never more').toBeCloseTo(rungs[1].z! - rungs[0].z!); } });
     expect(Math.max(...rungs.map((r) => r.z!)), 'a low cap').toBeLessThanOrEqual(1);
     expect(p.filter((x) => x.cls === 'base')).toHaveLength(1);
     expect(p.every((x) => x.label), 'no unnamed box').toBe(true);
-    expect(rungs.every((r) => r.chip), 'every step says what runs there').toBe(true);
   });
   it('joins every step to the next with a track and stands each gate across it as a barrier that opens the gate', () => {
     const S = sc(); const rungs = S.plats.filter((x) => x.cls?.startsWith('rung'));
@@ -137,7 +136,7 @@ describe('the scenes on real data', () => {
     expect(d.rungs.map((r) => r.gate?.state ?? null)).toEqual([null, 'ok', 'attention']);
     // feedback 7: a barrier opens its own gate's drill-down, and each step says what runs there
     expect(d.rungs[2].gate!.href).toBe('#/build/path?focus=' + encodeURIComponent('env:prod/gate:l:staging>prod'));
-    expect(d.rungs.map((r) => r.runs)).toEqual(['', 'v1.2.0', 'v1.1.0']);
+    expect(d.rungs.map((r) => r.runs)).toEqual(['nothing read running', 'v1.2.0', 'v1.1.0']);
     expect(d.rungs[1].env.state).toBe('attention');
     expect(d.now).toBe(1);
     expect(d.rungs[0].clusters![0]).toMatchObject({ name: 'this cluster', state: 'unknown', href: null });

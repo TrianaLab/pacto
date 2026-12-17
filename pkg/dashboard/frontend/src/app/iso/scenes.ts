@@ -73,7 +73,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
-      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: lr.vers.length ? `v${lr.vers.join(', v')}` : '',
+      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: lr.vers.length ? `v${lr.vers.join(', v')}` : 'nothing read running',
       stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: a change waits here' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: [...new Set(rows.map((r) => r.cluster))].map(clNode), targets: [], moreHref: lr.href || undefined,
     };

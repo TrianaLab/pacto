@@ -288,9 +288,11 @@ export function scene(sc: Scene, ls = 1): Layout {
   const signs: OSign[] = [];
   const signOf = (p: IPlat, full: string, chip: string) => { const k = ls, z = p.z || 0;
     const nw = engW(full), cw = chip ? engW(chip) + 12 : 0, w = nw + 16 + (chip ? cw + 6 : 0), W = w * k, H = SIGN_H * k, post = POST * k;
-    const at: [number, number][] = []; for (let u = 0; u <= Math.max(p.w, p.d) + 1e-6; u += 0.4) { if (u <= p.w) at.push(P(p.x + p.w - u, p.y + p.d, z)); if (u && u <= p.d) at.push(P(p.x + p.w, p.y + p.d - u, z)); }
+    // from the front-left corner along the front edge, then up the front-right edge: the name stands where its members start
+    const at: [number, number][] = []; for (let u = 0; u <= p.w + 1e-6; u += 0.4) at.push(P(p.x + u, p.y + p.d, z)); for (let u = 0.4; u <= p.d + 1e-6; u += 0.4) at.push(P(p.x + p.w, p.y + p.d - u, z));
     let best: [number, number, Q] | null = null;
-    for (const above of [true, false]) { for (const [sx, sy] of at) { const q = rectQ(sx - W / 2, above ? sy - post - H : sy + post, W, H); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } } if (best) break; }
+    for (const above of flat(p) ? [true, false] : [false, true]) { // a step's name hangs in front of it, clear of what stands on it
+      for (const [sx, sy] of at) { const q = rectQ(sx - W / 2, above ? sy - post - H : sy + post, W, H); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } } if (best) break; }
     // a crowded front: the plate stands further out in front of the corner, its post longer (a leader back to the corner)
     const [cx, cy] = at[0]; for (let v = 1; !best && v <= 12; v++) { const q = rectQ(cx - W / 2, cy + post + v * 0.5 * U, W, H); if (!occ.hit(grow(q, 2))) best = [cx, cy, q]; }
     const [sx, sy, q] = best ?? [cx, cy, rectQ(cx - W / 2, cy - post - H, W, H)]; occ.add(q); vbq.push(q);
@@ -412,12 +414,13 @@ export const SHAPE = { aspect: 4, ink: 0.15 };
    now: index of the step the revision stands on (-1: none yet; undefined: no progress drawn), nowLabel its flag.
    expanded: the Stage page's view of the same ladder: every cluster (no "+N clusters" chip) and every target, stacked
    behind its cluster; the summary scenes show 3 clusters and one target per cluster. ── */
-// runs: what runs on the step, said on its signpost ('v1.2.0'); gate: the gates on the way into the step
+// runs: what runs on the step, said on its signpost ('v1.2.0'; '' says nothing is read running; absent, a ladder no
+// service follows here, says nothing); gate: the gates on the way into the step
 export type Rung = { env: INode; gate?: INode | null; runs?: string; stages?: { n: INode; cluster: string }[]; clusters?: INode[]; targets?: { n: INode; cluster: string }[]; moreHref?: string };
 export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; nowLabel?: string; expanded?: boolean };
 export const GATE_WORD: Record<St, string> = { ok: 'open', attention: 'closed', unknown: 'state unknown', breaking: 'failed' };
 export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, nowLabel, expanded }: StackIn) {
-  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, MAXC = expanded ? Infinity : 3; // inside a step SP; GW: the end of a step a barrier stands on
+  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, MAXC = expanded ? Infinity : 3; // inside a step SP; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
   const RISE = Math.min(0.25, 1 / Math.max(1, rungs.length)); // ponytail: one notch per step, the whole ladder at most one unit tall
   const anyS = rungs.some((r) => r.stages?.length), anyC = rungs.some((r) => r.clusters?.length), anyT = rungs.some((r) => r.targets?.length);
   const tOf = (r: Rung, c: INode) => (r.targets || []).filter((t) => t.cluster === c.name).slice(0, expanded ? Infinity : 1); // ponytail: one column per cluster; wrap if a cluster ever carries many targets
@@ -441,15 +444,15 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
     if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open them` });
     // the track from the step before: along its front, up the riser with an arrow, onto this step; its gate a barrier across it
     if (prev) {
-      edges.push({ path: [[prev.x + 0.4, yT, prev.z + 0.01], [x - 0.25, yT, prev.z + 0.01], [x + 0.25, yT, z + 0.01], [x + 0.9, yT, z + 0.01]], cls: 'track', label: '', ids: '', from0: false, short: 0.05 });
+      edges.push({ path: [[prev.x + 0.4, yT, prev.z + 0.01], [prev.x + prev.w, yT, prev.z + 0.01], [x, yT, z + 0.01], [x + 0.9, yT, z + 0.01]], cls: 'track', label: '', ids: '', from0: false, short: 0.05 });
       if (r.gate) { const g = r.gate, word = GATE_WORD[g.state] ?? GATE_WORD.unknown, nx = now !== undefined && i === now + 1;
         add(Object.assign(g, { kind: g.state === 'ok' ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: g.state !== 'ok', quiet: false, dim: false, focus: true })); }
     }
-    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: r.runs || 'nothing read running', nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags,
-      aria: `Environment ${e.name}, step ${i + 1} of ${rungs.length}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name} · ${r.runs ? 'runs ' + r.runs : 'nothing read running'} · ${e.sub || 'environment'}${prog(i) === ' now' && nowLabel ? ' · ' + nowLabel : ''}` });
-    prev = { x, w, z }; x += w;
+    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: r.runs ?? undefined, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags,
+      aria: `Environment ${e.name}, step ${i + 1} of ${rungs.length}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}${prog(i) === ' now' && nowLabel ? ' · ' + nowLabel : ''}` });
+    prev = { x, w, z }; x += w + GX;
   });
   if (ag && first) link(ag, first);
-  const W = x + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, chip: `${rungs.length} ${rungs.length === 1 ? 'step' : 'steps'}`, cls: 'base' });
+  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, chip: `${rungs.length} ${rungs.length === 1 ? 'step' : 'steps'}`, cls: 'base' });
   return { head, w: W, d: D + 2 * IN };
 }
