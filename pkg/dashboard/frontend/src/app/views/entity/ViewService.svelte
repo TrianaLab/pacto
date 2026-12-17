@@ -17,7 +17,6 @@
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Term from '../../kit/Term.svelte';
   import LadLine from '../delivery/LadLine.svelte';
   import SvcLadder from './SvcLadder.svelte';
@@ -50,7 +49,9 @@
   import { scopeQuery } from '../../data/api/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keyName } from '../../data/api/findings.ts';
-  import { attention, todoOf, nextOf } from '../../data/attention.svelte.ts';
+  import { attention, todoOf, nextOf, att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
+  import { ownerKey } from '../../kit/scope.ts';
+  import { live } from '../../../lib/live.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
   import { boxesOf, attachmentsOf, gatewayFacts, type GatewayFacts } from '../../data/api/databox.ts';
@@ -63,6 +64,11 @@
   // this service's part of the one attention answer: '2 of the payments team's 21'
   const A = $derived(attention());
   const todo = $derived(todoOf(A, m.name));
+  // the rail is the owning team's attention answer filtered to this service, the one query the team page reads (flow audit
+  // C6): a viewer from another team sees the owners' findings too, never "Nothing to do" over a known problem
+  let tin = $state<AttInput | null>(null);
+  $effect(() => { void live.tick; const t = m.team; if (!t) { tin = null; return; } let gone = false; readInput({ scope: 'teams', teams: ownerKey(t) }, teamLabel([t])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
+  const owners = $derived(tin ? attentionOf({ ...tin, acted: new Set(attStore.acted) }) : undefined);
   const enc = $derived(encodeURIComponent(m.name));
   // a service this tab just created that nothing runs yet: the confirmation and the next step (cold test 2, C12) sit
   // under its title, never above the breadcrumb (cold test 3, M12)
@@ -177,7 +183,7 @@
 <PendingDrafts kind="service" name={m.name} />
 <SvcLadder {m} title="Where it runs" note={undelivered} />
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
-<div id="svc-todo"></div><TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
+<div id="svc-todo"></div><TodoRail model={owners} probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <DataStores svc={m.name} add={mayEdit} />
@@ -188,7 +194,7 @@
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
   <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal - (m.problems.length - rest.length)}{rest.length < m.problems.length ? ' more than the to do list' : ''}</span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'No other finding: the to do list shows every one.' : 'No finding: every dimension checks out.' }} /></section>
   <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
-  {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
+  {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Copyable full={m.origin.behind.upgrade} /></div>{/if}
   <div class="folds">
     <Fold id="s-where" title="Targets" summary="{plural(m.targets.length, 'target')} · {nComp('NonCompliant')} not compliant · {nComp('Unknown')} unknown">
       {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
@@ -219,7 +225,6 @@
     </Fold>
   </div>
   <Tv n={m.targets.length + m.consumers.length}><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
-  <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
 </Fold>
 {:else if tab === 'history'}
 <Metrics service={m.name} label={m.name} />

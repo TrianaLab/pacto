@@ -9,7 +9,6 @@
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus from '../../kit/Focus.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Fold from '../../kit/Fold.svelte';
   import OpsGroup from './OpsGroup.svelte';
   import SecSection from './SecSection.svelte';
@@ -78,4 +77,4 @@
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
 <AuditSection {...m.aud} ref="service/{m.name}" />
-<Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp={/^pacto block publish /.test(m.declare?.command ?? '') ? 'pacto_block_publish' : 'pacto_block_plan'} />
+

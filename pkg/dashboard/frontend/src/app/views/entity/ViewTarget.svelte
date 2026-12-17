@@ -5,7 +5,6 @@
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
@@ -54,4 +53,4 @@
   <Fold id="t-lab" title="Workload labels" summary={String(m.labels.length)}><dl class="kvg">{#each m.labels as l (l.key)}<dt title={l.key}>{l.key.length > 40 ? l.key.slice(0, 38) + '…' : l.key}</dt><dd><Copyable full={l.value} shown={l.value.length > 60 ? l.value.slice(0, 58) + '…' : l.value} /></dd>{/each}</dl></Fold>
   <Fold id="t-lim" title="What Pacto cannot see" summary={plural(m.limitations.length, 'limitation')}><ul class="rows">{#each m.limitations as l, i (i)}<li data-code={l.code}><span class="t1">{said(l.code)}</span><span class="s">{l.message}</span></li>{/each}</ul></Fold>
 </div>
-<Cli s="pacto fleet get target:{m.key}" mcp="pacto_fleet_get" />
+

@@ -7,7 +7,6 @@
   import Fold from '../../kit/Fold.svelte';
   import Calm from '../../kit/Calm.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { fmt, plural } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
@@ -51,5 +50,5 @@
   {:else}<dl class="kvg"><dt>SBOM</dt><dd><Sw status="ok" word="present" /> {sbom.format}</dd><dt>packages</dt><dd>{fmt(sbom.packages)}</dd><dt>vulnerabilities</dt><dd><Sw status="unknown" word="unknown" /> Pacto could not read the scan of this image, so which advisories match its packages is unknown</dd></dl>{/if}
   {#if sbom?.licenses.length}<h3 class="h4">Licences <span class="more">{plural(sbom.licenses.length, 'licence')} in the SBOM</span></h3><ol class="bars hb">{#each lic8 as l (l.id)}<li><span>{l.id}</span><span class="bar"><i style="inline-size:{(l.n / licMax) * 100}%"></i></span><span class="v">{l.n}</span></li>{/each}{#if sbom.other}<li><span>other licences</span><span class="bar"><i style="inline-size:{Math.min(100, (sbom.other / licMax) * 100)}%;--bg:var(--c-text-3)"></i></span><span class="v">{sbom.other}</span></li>{/if}</ol>
     {#if sbom.licenses.length > 8}<PagedList items={sbom.licenses.slice(8)} key="lcp" per={16} label="other licences">{#snippet row(l)}<li><span class="k" title={l.id}>{l.id}</span><span>{l.n} packages</span><span></span><span></span></li>{/snippet}</PagedList>{/if}{/if}
-  {#if !inferred}<div class="actions"><button type="button" class="btn" onclick={() => void copyText(cmd, `Copied ${cmd}: run it in the CI of ${name} on its merged commit`)}>Rescan in CI</button><AgentPrompt spec={rescan} /></div><Cli s={cmd} mcp="pacto_fleet_get" />{/if}
+  {#if !inferred}<div class="actions"><button type="button" class="btn" onclick={() => void copyText(cmd, `Copied ${cmd}: run it in the CI of ${name} on its merged commit`)}>Rescan in CI</button><span class="more">copies <code class="mono">{cmd}</code></span><AgentPrompt spec={rescan} /></div>{/if}
 </Fold>

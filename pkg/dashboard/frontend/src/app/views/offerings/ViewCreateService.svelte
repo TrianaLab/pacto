@@ -7,7 +7,6 @@
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Station from '../../kit/Station.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import BuiltBy from './BuiltBy.svelte';
@@ -144,7 +143,6 @@
   <PageHeader title="Start from {gp.d.entity.label}" {code} />
   <BuiltBy />
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {res.draft ? 'Service saved as a draft' : 'Service created'}: {resSvc} 0.1.0</h2><p>Created from {gp.d.entity.label} {ver}; {#if res.published}its contract is in <span class="mono">{res.published}</span>{res.signed ? ', signed by you' : ''}{:else if res.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if res.appearsWithin}{' '}The fleet shows it within {res.appearsWithin}.{/if}</p><div class="actions">{#if res.acceptUrl}<a class="btn primary" href={res.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {resSvc}</a>{/if}{#if res.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
-  <Cli s={res.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
 {:else}
   <Crumb parts={crumbs} />
   <PageHeader title="Start from {gp.d.entity.label}" {code} />
@@ -158,5 +156,4 @@
     {#if refusals.length}<ul class="callout warn" role="alert">{#each refusals as r, i (i)}<li><b class="mono">{r.code}</b> {r.message}{#if r.closest}{' '}(closest: {r.closest}){/if}</li>{/each}</ul>{/if}
     <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>
   <details class="md"><summary>Start from your terminal instead</summary><pre class="code">{t.instantiate?.cli ?? ''}</pre></details>
-  <Cli s={t.instantiate?.cli ?? ''} mcp={t.instantiate?.mcp} />
 {/if}

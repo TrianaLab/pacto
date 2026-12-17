@@ -8,7 +8,6 @@
   // says a missing item is unknown.
   import PageHeader from '../../PageHeader.svelte';
   import Tabs from '../../kit/Tabs.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Shape from './Shape.svelte';
   import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
@@ -72,7 +71,6 @@
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
     <div class="actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create" data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
-  <Cli s="pacto fleet entities --kind service --template" mcp="pacto_fleet_entities" />
 {:else}
   {#if cats.length || fams.length}<div class="bar off-filt" aria-label="Filter by interface">{#if cats.length}<div class="off-fr"><span class="off-fl">Category</span><Fsegs key="cat" opts={cats.map((c) => [c, c])} /></div>{/if}{#if fams.length}<div class="off-fr off-fam"><span class="off-fl">Type</span><Fsegs key="fam" opts={fams.map((c) => [c, famLabel(c)])} /></div>{/if}</div>{/if}
   {#if can.length === 0 && (fcat || ffam)}<div class="empty"><b>No offering implements {fcat || famLabel(ffam)}</b><span>Pick another category or family, or clear the filter.</span> <a class="btn" href={withQ('#/offerings', { cat: '', fam: '' })}>Clear the filter</a></div>
@@ -80,6 +78,6 @@
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   <Pager k="pk" n={req.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />
   {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and <a href="#/build/offer">{fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared</a></p>{/if}</details>{/if}
-  <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
-<p class="more off-foot">An offering is a database, cache or queue the platform team runs that you can add to a service. Platform team? <a href="#/build/offer">Manage offerings in Build</a></p>
+<!-- each tab has its own footer (flow audit M8: Start a new service once showed the offerings one) -->
+{#if tab === 'start'}<p class="more off-foot" data-foot="start">Platform team? <a href="#/build/golden-paths">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">An offering is a database, cache or queue the platform team runs that you can add to a service. Platform team? <a href="#/build/offer">Manage offerings in Build</a></p>{/if}

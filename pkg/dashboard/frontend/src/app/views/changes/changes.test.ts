@@ -113,6 +113,13 @@ describe('a service\'s Changes', () => {
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
   });
 
+  it('flow audit B1: the callers sentence reads the server\'s direct consumers by outcome, never one page of them', () => {
+    // TODO PR #680: ProductImpact.consumers.directByOutcome[] comes from the server; this answer lists 3 and counts 19 of 58
+    const base = impact();
+    const body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, direct: 58, total: 58, directByOutcome: [{ key: 'incompatible', count: 19 }, { key: 'unknown', count: 39 }] } } });
+    expect(body.querySelector('.gate b')!.textContent).toContain('19 of 58 callers are incompatible');
+  });
+
   it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
     const base = impact();
     const body = draw(ViewChanges, { ...props, page: 2, imp: { ...base, consumers: { ...base.consumers, matching: 120, total: 120 } } });

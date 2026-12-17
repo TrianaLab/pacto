@@ -139,10 +139,10 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
-  it('describes each golden path on its card, and explains the Agent fold (cold test 2, M1)', () => {
+  it('describes each golden path on its card, with no Agent fold of its own (cold test 2, M1; flow audit C4)', () => {
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [{ ...cat.golden[0], summary: 'An HTTP API with a PostgreSQL database' }, { ...cat.golden[0], n: 'queue-worker', key: 'qw' }] } });
     expect([...document.querySelectorAll('.gpcards [data-gp-what]')].map((p) => p.textContent)).toEqual(['An HTTP API with a PostgreSQL database', 'Open it to see what it gives a new service.']);
-    expect(document.querySelector('.agentline.cli summary')?.getAttribute('title')).toMatch(/terminal[\s\S]*agent/);
+    expect(document.querySelector('main .agentline.cli, .agentline.cli'), 'the page header holds the one Ask an agent').toBeNull();
   });
 
   // the demo's postgresql: an enum, a range, a boolean, a nested integer and a sensitive field, with the server's snippet

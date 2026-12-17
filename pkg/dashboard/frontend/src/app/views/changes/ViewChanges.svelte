@@ -6,7 +6,6 @@
   // (or "if it becomes unavailable") go to fleet-impact; the gate, the sankey, the verdict lanes and the consumers table
   // all read that one answer. A consumer on a cluster Pacto cannot see counts as unknown, never as compatible.
   import Crumb from '../../kit/Crumb.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Stamp from '../../kit/Stamp.svelte';
   import Tv from '../../kit/Tv.svelte';
@@ -121,4 +120,4 @@
 {:else}
   {#if mode === 'regressed'}<div class="empty"><b>Name the revision that regressed</b>Type its artifact digest (sha256:…) to read what delivery recorded against it, or its version.</div>{:else}{#if revs.length > 1}<div class="empty"><b>No unpublished change yet</b>{svc.version || revs[0].v} is the newest version. Compare two versions above, or choose If it becomes unavailable to see who depends on it.</div>{:else}<div class="empty"><b>{svc.name} has one revision</b>Nothing to compare yet. Choose If it becomes unavailable to see who depends on it.</div>{/if}{/if}
 {/if}
-<Cli s={mode ? `pacto impact --${mode} ${offering ? 'offering:' + svc.name : svc.key}${mode === 'regressed' ? '@' + (rev || '<digest>') : ''}` : refs[0] && refs[1] ? `pacto impact ${refs[0]} ${refs[1]}` : `pacto fleet get service:${svc.name}`} mcp="pacto_impact" />
+

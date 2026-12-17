@@ -2,7 +2,6 @@
   // viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
   // inferred contract that fleet-impact reads (event changed); each consumer needs attention or stays unknown, never fine.
   import Crumb from '../../kit/Crumb.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Stamp from '../../kit/Stamp.svelte';
   import Tv from '../../kit/Tv.svelte';
@@ -42,4 +41,4 @@
 {:else}
   <div class="empty"><b>No external system named {name}</b>Open the external systems on Home and pick one.</div>
 {/if}
-<Cli s="pacto impact --changed external:{ext?.key ?? name}" mcp="pacto_impact" />
+
