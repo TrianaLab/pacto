@@ -30,6 +30,9 @@
   const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
   // the Problems fold never repeats a problem the to do rail shows
   const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
+  // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
+  const beyond = $derived(rest.length + Math.max(0, m.problemsTotal - m.problems.length));
+  const foldSum = $derived(rest.length < m.problems.length ? `${beyond} of ${plural(m.problemsTotal, 'problem')} beyond the to do list, worst first` : `${plural(m.problemsTotal, 'problem')}, worst first`);
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
@@ -71,7 +74,7 @@
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <div class="folds">
-  <Fold title="Problems" summary="{plural(rest.length + Math.max(0, m.problemsTotal - m.problems.length), 'problem')}{rest.length < m.problems.length ? ' beyond the to do list' : ''}, worst first" open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
+  <Fold title="Problems" summary={foldSum} open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
   {#if m.repos}<Fold title="Repositories" summary={plural(m.repos.length, 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
   <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {plural(o.services ?? 0, 'service')}</a>{/each}</div></Fold>
   <Fold title="Delivery" summary="{m.stages ? plural(m.stages.length, 'Stage') : 'Stages unknown'} · {pending.length} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>

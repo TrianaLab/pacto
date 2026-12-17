@@ -300,7 +300,7 @@ test.describe('UC-OWNERS', () => {
     await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
-    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ problems?( beyond the to do list|, \d+ of them in the to do list)?, worst first/);
+    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ (of \d+ )?problems?( beyond the to do list)?, worst first/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });

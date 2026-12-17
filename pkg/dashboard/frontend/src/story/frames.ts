@@ -187,6 +187,8 @@ export const FRAMES: Frame[] = [
       if (!q('[data-confirm]')) approve()?.click();
       await until(() => q('[data-confirm]'));
       document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
+      // Approve enables once the ticks are drawn, a frame later: a click before that lands on a disabled button
+      await until(() => !q<HTMLButtonElement>('[data-confirm]')?.disabled);
       q<HTMLElement>('[data-confirm]')?.click();
       await until(approved);
     },

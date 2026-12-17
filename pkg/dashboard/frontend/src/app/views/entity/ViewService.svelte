@@ -67,7 +67,7 @@
   // the rail is the owning team's attention answer filtered to this service, the one query the team page reads (flow audit
   // C6): a viewer from another team sees the owners' findings too, never "Nothing to do" over a known problem
   let tin = $state<AttInput | null>(null);
-  $effect(() => { void live.tick; const t = m.team; if (!t) { tin = null; return; } let gone = false; readInput({ scope: 'teams', teams: ownerKey(t) }, teamLabel([t])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
+  $effect(() => { void live.tick; const t = m.team; if (!t) { tin = null; return; } let gone = false; readInput({ scope: 'teams', teams: ownerKey(t) }, teamLabel([t]), m.key).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
   const owners = $derived(tin ? attentionOf({ ...tin, acted: new Set(attStore.acted) }) : undefined);
   const enc = $derived(encodeURIComponent(m.name));
   // a service this tab just created that nothing runs yet: the confirmation and the next step (cold test 2, C12) sit

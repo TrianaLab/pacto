@@ -343,6 +343,20 @@ describe('Home', () => {
     } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
   });
 
+  it('reads one service\'s findings for its own page and never the scope\'s CI gap (flow audit C6)', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { resetCore } = await import('../../data/core.ts');
+    resetCore();
+    try {
+      const ents = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [], meta: meta('complete') } as never);
+      const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [], total: 0 } as never);
+      const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team', 'service:payments-service');
+      expect(att).toHaveBeenCalledWith({ service: 'service:payments-service', limit: 500 });
+      expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
+      expect(i.ciGap).toBeNull();
+    } finally { resetCore(); vi.restoreAllMocks(); }
+  });
+
   it('folds what the signed-in person did today under the queue', () => {
     scope.teams = ['payments'];
     try {
