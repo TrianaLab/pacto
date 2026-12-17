@@ -109,23 +109,7 @@
 <!-- Esc leaves Gaps only, as the mode bar says -->
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && gaps && !document.querySelector('.drill, [role=dialog][aria-modal=true]')) gapsOn = false; }} />
 
-<div class="page">
-  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
-    <!-- full screen keeps the header one line, so the map is the screen tall: what the down sources may miss stays on Home -->
-    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(fs ? { total: sources.total, down: sources.down } : sources)}</a>{/if}{/snippet}
-    {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
-  </PageHeader>
-  {#if !fs}<HomeLead />{/if}
-  <!-- full screen hides the lead, never the installations -->
-  {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
-  {#if fleet && !fs}<RenderOvLead />{/if}
-  <!-- the key figures (direction A): one card beside the to do list, a figure with its words beside it and its parts under
-  both. Each figure is one step from what lies behind it (the one drill-down pattern): the match toggles the gaps in the
-  drawing in place, the others open their list and a sparkline its chart in Metrics. Full screen is the map alone. -->
-
-<!-- the to do list left, the key figures right, the fleet drawing below both (direction A); full screen is the map alone -->
-<div class="home-grid">
-{#if !fs}
+{#snippet keyFigures()}
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
@@ -144,8 +128,23 @@
       <span class="kf-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
     </div>
   </section>
-{/if}
-<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null}>{#snippet head()}
+{/snippet}
+
+<div class="page">
+  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
+    <!-- full screen keeps the header one line, so the map is the screen tall: what the down sources may miss stays on Home -->
+    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(fs ? { total: sources.total, down: sources.down } : sources)}</a>{/if}{/snippet}
+    {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
+  </PageHeader>
+  {#if !fs}<HomeLead />{/if}
+  <!-- full screen hides the lead, never the installations -->
+  {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
+  {#if fleet && !fs}<RenderOvLead />{/if}
+  <!-- the key figures (direction A) top the to do rail, the fleet drawing beside the rail (feedback 6): a figure with its
+  words beside it and its parts under both, each one step from what lies behind it (the match toggles the gaps in the
+  drawing in place, the others open their list and a sparkline its chart in Metrics). Full screen is the map alone. -->
+<div class="home-grid">
+<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} rail={fs ? undefined : keyFigures}>{#snippet head()}
   <OvChip {hash} />
   <div class="modebar" id="modebar" hidden={!sec && !gaps} role="status">{#if gaps}<b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Show everything</button> <span class="more">Esc</span>{:else if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}<b>Security.</b> {#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing does not colour services by vulnerability: the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if} <a class="btn" href={withQ('#/', { lens: '' })}>Show everything</a>{/if}</div>
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}

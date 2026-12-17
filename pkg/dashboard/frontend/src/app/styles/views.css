@@ -1340,17 +1340,9 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
    the node picked on the drawing at the top of the list, and one line that closes the page */
 .home-lead { min-block-size: 1.5em; margin: 0 0 var(--sp-3); font-size: var(--text-md); color: var(--c-text); }
 .fv-main { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
-/* ── Home (direction A): the to do list left, the key figures right, the fleet drawing below both ── */
-.home-grid:has(> .kf) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-3); }
-.home-grid:has(> .kf) > .kf { grid-column: 2; grid-row: 1; align-self: start; } /* the card is as tall as its figures, never stretched to the to do list with an empty foot */
-.home-grid:has(> .kf) > .mapwrap { grid-column: 1 / -1; grid-row: 2; }
-/* the rail lives inside the drawing's wrapper, which spans both rows on the page's own tracks (subgrid): the rail takes the
-   first cell, the drawing the whole second row, and the key figures card shows through the wrapper's empty cell */
-.home-grid:has(> .kf) > .mapwrap.has-q { grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; container-type: normal; pointer-events: none; }
-.home-grid:has(> .kf) > .mapwrap.has-q > * { container-type: inline-size; pointer-events: auto; } /* a container is no subgrid, so the two cells hold the queries the wrapper held */
-.home-grid:has(> .kf) > .mapwrap.has-q > .mq { grid-column: 1; grid-row: 1; max-block-size: 26rem; }
-.home-grid:has(> .kf) > .mapwrap.has-q > .fv-main { grid-column: 1 / -1; grid-row: 2; }
-@media (max-width: 1180px) { .home-grid:has(> .kf) { display: flex; flex-direction: column; } .home-grid:has(> .kf) > .mapwrap.has-q { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .home-grid:has(> .kf) > .mapwrap.has-q > :is(.mq, .fv-main) { grid-column: auto; grid-row: auto; max-block-size: none; } }
+/* ── Home (direction A, feedback 6): the key figures top the to do rail, the fleet drawing beside the rail; below 1180px
+   the rail stacks above the drawing (the .mapwrap.has-q rule) ── */
+.fv-rail { display: flex; flex-direction: column; gap: var(--sp-3); min-inline-size: 0; container-type: inline-size; }
 /* the key figures: one card, a row per figure ruled from the next, the figure with its words beside it and its parts under both */
 .kf { display: flex; flex-direction: column; padding-block: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); }
 .kf > .answer { padding-block-start: var(--sp-3); font: var(--weight-regular) var(--text-sm)/var(--lh-prose) var(--font-sans); }

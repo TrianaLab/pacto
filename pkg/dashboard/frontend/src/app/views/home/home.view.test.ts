@@ -122,14 +122,15 @@ describe('Home', () => {
     expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();
     // the rail links to the decision page, where Approve is (flow audit C2, D7)
     expect(document.querySelector('#me-queue .mq-acts [data-mq-review]')?.getAttribute('href')).toBe('#/delivery/decisions/pacto-delivery/payments-promote-2');
-    expect(document.querySelector('.home-grid > #tiles + #mapwrap > #me-queue'), 'the key figures beside the to do list, the drawing below both').not.toBeNull();
+    expect(document.querySelector('.home-grid > #mapwrap > .fv-rail > #tiles + #me-queue'), 'the key figures top the to do rail (feedback 6)').not.toBeNull();
+    expect(document.querySelector('#mapwrap > .fv-rail + .fv-main .graph'), 'the drawing beside the rail').not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
     expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: 2 breaking changes stopped before prod. Open Delivery');
   });
 
   it('draws the controls over the drawing, never above the to do list (home-11)', () => {
     show(mapAnswer(), attention(), '#/?show=payments', full);
-    expect(document.querySelector('#mapwrap > #me-queue')).not.toBeNull();
+    expect(document.querySelector('#mapwrap > .fv-rail > #me-queue')).not.toBeNull();
     expect(document.querySelector('#mapwrap .fv-main > .bar #seg-group')).not.toBeNull();
     expect(document.querySelector('#mapwrap ~ .bar, .page > .bar')).toBeNull();
   });
