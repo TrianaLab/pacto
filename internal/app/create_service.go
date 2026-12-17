@@ -849,9 +849,19 @@ func (req DeclareRequest) createCommand() string {
 // createInit is createCommand, naming the values file only when values.
 func (req DeclareRequest) createInit(values bool) string {
 	c := req.Create
-	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
-	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
-		"--registry", shellquote.Quote(path.Dir(repo))}
+	registry := "<registry>" // what the person fills in, never "/" (flow audit B16)
+	switch {
+	case c.Repository != "":
+		registry = path.Dir(c.Repository)
+	case req.Registry != "":
+		registry = strings.TrimSuffix(req.Registry, "/")
+	}
+	from := c.Path
+	if local := strings.TrimPrefix(from, contract.OCIScheme); strings.HasPrefix(local, "/") {
+		from = local // a golden path folder, which init reads as it is
+	}
+	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(from), "--owner", shellquote.Quote(cmp.Or(c.Owner, "<team>")),
+		"--registry", shellquote.Quote(registry)}
 	if c.Skeleton != "" {
 		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
 	}
