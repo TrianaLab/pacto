@@ -290,17 +290,11 @@ macros:
   # stack-up: obs-platform 1.0.0 in staging, every change Ready in a signed
   # report; saves OTLP, its signed endpoints.otlp, and STACK_BASE.
   stack-up:
-    - write: {path: "${WORK}/stack-1.0.0.yaml", template: stack-values}
-    - use: stack-init
-      with: {ver: 1.0.0}
-    - use: publish
-      with: {svc: "${STACK}", ver: 1.0.0, dir: "${WORK}/${STACK}-1.0.0/${STACK}"}
     - apply: {template: stage}
       with: {svc: "${STACK}", env: staging, ns: "${APP_NS}"}
       as: break-glass
-    - deliver: {service: "${STACK}", environment: staging, namespace: "${APP_NS}", version: 1.0.0, artifact: "${D_obs-platform_1.0.0}",
-        repository: "acme/apps/${STACK}", contract: "${C_obs-platform_1.0.0}", noProvision: true}
-    - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.0.0}"}
+    - use: stack-deliver
+      with: {ver: 1.0.0}
     - platformJQ:
         run: [kubectl, -n, "${NS}", exec, deploy/pacto-evidence, --, wget, -qO-, "http://127.0.0.1:8686/api/evidence/v1/targets"]
         filter: '[.provisioning[] | select(.service == $$s and .phase == "Ready" and (.producerKeyId // "") != "") | .name] | unique | length == 11'
@@ -316,6 +310,16 @@ macros:
     - run: [kubectl, -n, "${APP_NS}", get, deploy, -l, app.kubernetes.io/name=opentelemetry-collector, -o, 'jsonpath={.items[0].metadata.labels.app\.kubernetes\.io/instance}']
       save: {var: STACK_BASE, regex: '^(\S+)-ingest$'}
     - pass: obs-platform 1.0.0 runs in staging, its ingest at ${OTLP}
+  # stack-deliver ver: obs-platform ver published and provisioned in staging.
+  stack-deliver:
+    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
+    - use: stack-init
+      with: {ver: "${ver}"}
+    - use: publish
+      with: {svc: "${STACK}", ver: "${ver}", dir: "${WORK}/${STACK}-${ver}/${STACK}"}
+    - deliver: {service: "${STACK}", environment: staging, namespace: "${APP_NS}", version: "${ver}", artifact: "${D_obs-platform_${ver}}",
+        repository: "acme/apps/${STACK}", contract: "${C_obs-platform_${ver}}", noProvision: true}
+    - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_${ver}}"}
   collector:
     - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
       with: {ver: "${ver}"}
@@ -706,6 +710,10 @@ steps:
       - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
         save: M_UID
       - envRequest: {created: {environment: qa}}
+      # The stack trusts the environments that exist when it is provisioned:
+      # obs-platform 1.1.0 is provisioned again with pr-482 and qa there.
+      - use: stack-deliver
+        with: {ver: 1.1.0}
       - wait:
           timeout: 300s
           check:
@@ -853,12 +861,12 @@ steps:
           content: |
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}
             {"jsonrpc":"2.0","method":"notifications/initialized"}
-            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pacto_impact","arguments":{"old_ref":"${C_obs-platform_1.0.0}","new_ref":"${WORK}/${STACK}-2.0.0/${STACK}"}}}
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pacto_impact","arguments":{"old_ref":"${C_obs-platform_1.1.0}","new_ref":"${WORK}/${STACK}-2.0.0/${STACK}"}}}
       # Step 8 through MCP: the fleet reads checkout's Pacto in the member and
       # the published stack, offering and interface.
       - platformJQ:
           run: [sh, -c, '{ cat "$$1"; sleep 60; } | "$$2" mcp --fleet --context "kind-$$3" --context "kind-$$4" --local "" --oci "$$5" --oci "$$6" --oci "$$7"',
-            sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.0.0}", "${ref:observability}", "${ref:lgtm}"]
+            sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.1.0}", "${ref:observability}", "${ref:lgtm}"]
           filter: >-
             select(.id == 2) | (.result.structuredContent // (.result.content[0].text | fromjson))
             | any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))
