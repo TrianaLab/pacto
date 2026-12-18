@@ -22,7 +22,7 @@
   import Term from '../../kit/Term.svelte';
   import LadLine from '../delivery/LadLine.svelte';
   import SvcLadder from './SvcLadder.svelte';
-  import { ladderRows } from '../../iso/scenes.ts';
+  import { ladderRows, versionRunsIn } from '../../iso/scenes.ts';
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
@@ -111,7 +111,7 @@
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
-    const runs = [...new Set(m.targets.filter((t) => t.env && t.version === m.version).map((t) => t.env))];
+    const runs = versionRunsIn(m, m.version);
     const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })))) }; });
     return [...cl, ...ds, ...rt];
   });

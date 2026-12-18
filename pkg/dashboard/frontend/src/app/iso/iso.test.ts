@@ -5,7 +5,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
 import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
-import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
+import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
 import { canonAll } from '../kit/canon.ts';
@@ -154,6 +154,10 @@ describe('the scenes on real data', () => {
     expect(L.rows.map((r) => [r.env, r.href, r.vers, r.comp, r.gate?.tone ?? null])).toEqual([
       ['dev', '#/stages/checkout/dev', [], 'Unknown', null], ['staging', '#/stages/checkout/staging', ['1.2.0'], 'Warning', 'ok'], ['prod', '#/stages/checkout/prod', ['1.1.0'], 'Compliant', 'warn']]);
     expect(L.rows[0].clusters).toEqual([{ name: 'this cluster', href: '' }]);
+    // cold test 10 C16: where a version runs is read from these same rows
+    const m = svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] });
+    expect([versionRunsIn(m, '1.2.0'), versionRunsIn(m, '1.1.0'), versionRunsIn(m, '9.9.9')]).toEqual([['staging'], ['prod'], []]);
+    expect(versionRunsIn(svc({ dlv: null, targets: [] }), '1.2.0'), 'no delivery read: nowhere known').toEqual([]);
   });
   it('with no Stage read, the rungs are where its targets run: each opens its target, no gate, and the scenes say so', () => {
     const t = (env: string, cluster: string, comp: string) => ({ key: `u/${env}/Deployment/checkout`, name: 'checkout', cluster, ns: env, state: 'ok', comp, env, version: '1.2.0', match: 'exact', findings: 0, first: '' });

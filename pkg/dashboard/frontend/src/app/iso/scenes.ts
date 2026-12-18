@@ -53,6 +53,9 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };
 }
+// Where version runs (cold test 10 C16): the environments of Where it runs whose rung runs it, from the same rows, so a
+// route, a data store or a header never names an environment that still runs an older version.
+export const versionRunsIn = (m: DlvSvc, version: string): string[] => (ladderRows(m)?.rows ?? []).filter((r) => r.vers.includes(version)).map((r) => r.env);
 /* ── One service's delivery ladder as ladderStack rungs, shared by the service, contract and revision scenes and the
    Stage page: its environments in the ladder's promotion order, each with its Stages, the clusters they run on and the
    targets running there (opt.targets), the gates on the ladder's step into each, and where this revision stands now.
