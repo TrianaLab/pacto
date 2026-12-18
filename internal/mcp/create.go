@@ -21,6 +21,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/graph"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/ignore"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -1516,6 +1517,7 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 		})
 	}
 
+	cr.Warnings = append(cr.Warnings, publishRefWarnings(c)...)
 	cr.Suggestions = buildSuggestions(c, o.dirFS(dir), vr.IsValid(), bundle.Inferred, vr.Warnings)
 
 	rows, err := validation.EnvironmentDifferences(c, o.dirFS(dir), envs)
@@ -1529,6 +1531,20 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 	}
 
 	return cr, nil
+}
+
+// publishRefWarnings are the local references pacto publish refuses, by
+// the one rule publish reads (graph.LocalRefs), so a contract pacto_check
+// calls valid never fails publish on a ref it did not name (cold test 9,
+// C25). A local reference is valid for working in a folder, so each is a
+// warning, never an error.
+func publishRefWarnings(c *contract.Contract) []ValidationItem {
+	var out []ValidationItem
+	for _, l := range graph.LocalRefs(c) {
+		out = append(out, ValidationItem{Path: l.Path, Code: string(refusal.LocalReference),
+			Message: l.Ref + " is a local reference, which pacto publish refuses: publish what it names and point it at the oci:// reference it is published under"})
+	}
+	return out
 }
 
 // --- YAML marshaling with ordered keys ---
