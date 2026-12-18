@@ -940,6 +940,14 @@ steps:
           'jsonpath={range .items[0].spec.ingest.trust[*]}{.cluster}/{.subject}={.tenant}{"\n"}{end}']
         expect: {contains: ["${M_UID}/system:serviceaccount:${OTHER_NS}:${SA_VC}=${T_VC}", "${MEMBER_UID}/system:serviceaccount:${OTHER_NS}:${SA_MEMBER}=${T_MEMBER}"]}
         because: obs-platform 1.2.0 trusts checkout's ServiceAccount in the vcluster ${ENV} and in the member qa, each under its own tenant
+      # provider-helm upgrades the ingest a little after the claim changes:
+      # its rendered configuration drops the pair first, then it rolls out.
+      - wait:
+          timeout: 300s
+          check:
+            run: [kubectl, -n, "${APP_NS}", get, configmap, -l, "app.kubernetes.io/instance=${STACK_BASE}-ingest", -o, "jsonpath={.items[*].data}"]
+            expect: {notContains: ["checkout-otlp-staging-${CHECKOUT_HASH}"], contains: ["${SA_VC}"]}
+            because: the ingest's configuration routes checkout's staging ServiceAccount no longer
       - run: [kubectl, -n, "${APP_NS}", rollout, status, "deploy/${STACK_BASE}-ingest", --timeout=300s]
         because: the ingest rolls out without checkout's staging pair
       - use: dropped-at-ingest
