@@ -123,9 +123,9 @@ async function walk(B, seed, mode) {
   const E = edgesOf(mode); const mine = []; const p = await B.page({ live }); let states = 0;
   const F = (where, what) => { const [pth, hash = ''] = where.split(' @ '); const own = /^(raw-code|dead-end): /.test(what); const k = `${tag} | ${ROUTE(hash)} | ${own ? '' : pth.split(' > ').pop() + ' | '}${what}`;
     if (!FAILS.has(k)) FAILS.set(k, `${k} | via ${seed} ${pth}`); };
-  let start = null; let softMiss = 0; const SOFT = !early; // before the data settles is a cold start: a fresh document every time
-  const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT || softMiss > 6;
-    if (!fresh) { await p.soft(seed); const s0 = await senseKeep(p).catch(() => null); if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } }
+  let start = null; let softMiss = 0; let softHit = 0; const SOFT = !early; // before the data settles is a cold start: a fresh document every time
+  const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT;
+    if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
     if (fresh) { await p.open(seed, { early }); if (!early) await p.settle(); if (!start) start = (await senseKeep(p)).fp; }
     for (const a of pth) { await senseKeep(p); if (!(await apply(p, a))) return false; await p.quick(); } return true; };
   // register the edges of a state reached along pth that no walker of this mode owns yet
@@ -169,7 +169,7 @@ async function walk(B, seed, mode) {
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); }
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
-  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states`);
+  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead)`);
   await p.close2();
 }
 

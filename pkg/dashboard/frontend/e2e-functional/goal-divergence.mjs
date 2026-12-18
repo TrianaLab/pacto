@@ -72,7 +72,7 @@ if (PART !== 'rows') { const VERBS = ['add', 'create', 'new', 'request', 'start'
 // drive every entry (one per goal and address) to its draft, then press its primary with nothing chosen
 const driven = [];
 await Promise.all([...entries.values()].map((e) => slot(async () => { const p = await B.page(); const nm = namesOf(e.href);
-  try { await p.open(e.href); const s = await shapeOf(p, nm); let r = null;
+  try { await p.open(e.href); let s = await shapeOf(p, nm); for (let i = 0; i < 10 && !s.fields.length; i++) { await p.waitForTimeout(400); s = await shapeOf(p, nm); } /* a draft a late read draws: its fields, not the frame before them */ let r = null;
     if (s.primary && !s.primary.dis) { await p.locator('main .btn.primary:visible, main button.primary:visible, main [data-cfnext]:visible').last().click({ timeout: 4000 }).catch(() => {}); await p.waitForTimeout(400); await p.settle(); r = await shapeOf(p, nm); }
     driven.push({ ...e, s, r }); } catch (x) { uncovered.push(`${e.goal} ${e.href}: ${x.message.split('\n')[0].slice(0, 80)}`); }
   await p.close2(); })));
