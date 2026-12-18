@@ -14,6 +14,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -299,7 +300,7 @@ func MakePlan(ctx context.Context, reg Registry, in Input) Plan {
 		}
 	}
 	if in.Preflight != nil {
-		p.Checks = append(p.Checks, in.Preflight(p)...)
+		p.Checks = agreeSign(append(p.Checks, in.Preflight(p)...))
 	}
 	for _, ch := range p.Checks {
 		p.Ready = p.Ready && ch.Passed
@@ -362,6 +363,23 @@ func SignOf(pub *contract.Publish) contract.PublishSign {
 // do and that the token is unknown until then, never that it signed.
 const KeylessUnchecked = "would sign keyless as the CI identity an OIDC token names; this plan reads no token, " +
 	"so whether one is present is unknown until publish runs"
+
+// SignerCheck names the preflight check that loads the signer.
+const SignerCheck = "signing key"
+
+// agreeSign keeps one sign verdict (cold test 10, C28): a signer the
+// preflight could not load fails the sign check itself, so a plan never says
+// it would sign beside a signer that fails.
+func agreeSign(checks []Check) []Check {
+	i := slices.IndexFunc(checks, func(c Check) bool { return c.Name == SignerCheck && !c.Passed })
+	j := slices.IndexFunc(checks, func(c Check) bool { return c.Name == "sign" })
+	if i < 0 || j < 0 {
+		return checks
+	}
+	checks[j] = checks[i]
+	checks[j].Name = "sign"
+	return slices.Delete(checks, i, i+1)
+}
 
 func signCheck(pub *contract.Publish) Check {
 	s := SignOf(pub)
