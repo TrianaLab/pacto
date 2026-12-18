@@ -52,8 +52,13 @@
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
   let refs = $state<Record<string, string>>({}), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
+  // the drawing waits for the platform map alone (its environments): the catalog, the attach pairs and the fleet's names
+  // fill the palette as they land, so a slow read of 500 names never leaves the page on "Reading the platform…" (the
+  // crawl shard at 1440 that drew no builder)
+  let mapRead = $state(false);
+  $effect(() => { untrack(() => void readMap().then((m) => { if (!mapRead) { map = m; mapRead = true; } })); });
   $effect(() => { untrack(() => void Promise.all([readMap(), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), serviceNames()]).then(([m, ct, at, svcs, sn]) => {
-    map = m; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
+    map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
     owners = sn?.owners ?? {}; names = sn?.names ?? []; more = !!sn?.more; fleetNames = sn; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
@@ -482,7 +487,7 @@
   let dragOff = $state(''); // the offering of a palette item being dragged
   let msg = $state('');
   // the status wraps in full, never cut (cold test 7 C8)
-  const say = (m: string) => { msg = m; };
+  const say = (m: string) => { msg = m; need = ''; };
   // cold test 8 C12: a section opened in the details panel scrolls itself into view, never opening below the fold
   $effect(() => { const el = sideEl; if (!el) return; const f = (e: Event) => { const d = e.target as HTMLDetailsElement; if (d.open && el.contains(d)) requestAnimationFrame(() => d.scrollIntoView({ block: 'nearest' })); }; el.addEventListener('toggle', f, true); return () => el.removeEventListener('toggle', f, true); });
   // what lights while something is dragged or connected: an attachable's compatible targets, else every other block
@@ -496,6 +501,10 @@
   });
   // choices: the blocks an attachable dropped on a service may go on, when that service has several
   let choices = $state<{ from: string; ids: string[] } | null>(null);
+  // what a placed block needs before it can connect, when nothing on the drawing takes it: the status line finds it
+  let need = $state('');
+  // a choice's words: a block by its name, the environment by its own
+  const choiceName = (id: string) => (id === 'env' ? `the ${env} environment` : node(c, id)?.name ?? id);
   // quiet: a block added from the list keeps Your changes on the right (cold test 2 M2); its connection opens on request
   // fold: the connection a place makes itself rides on the place's undo step, so one Undo takes the block and its
   // connection back together (cold test 6); Undo connect still removes the connection alone
@@ -597,7 +606,10 @@
     const target = onto || (selBefore && ts.includes(selBefore) ? selBefore : ts.length === 1 ? ts[0] : '');
     if (target && att) { from = n!.id; join(target, '', true, true); }
     else if (target) { from = target; join(n!.id, '', true, true); sel = ''; }
-    else say(`Placed ${n!.name}, not connected yet. Drag it onto ${att ? attachesTo(o.n, P) : 'the service that uses it'}.`);
+    // path-graph (#681 detectors): a builder notice carries its next step. One target or more: a button for each; none on
+    // the drawing: find one to add first
+    else if (ts.length) { say(`Placed ${n!.name}, not connected yet. Connect it, or drag it onto ${att ? attachesTo(o.n, P) : 'the service that uses it'}:`); choices = att ? { from: n!.id, ids: ts } : { from: ts[0], ids: [n!.id] }; }
+    else { say(`Placed ${n!.name}, not connected yet: nothing on the drawing takes it.`); need = att ? attachesTo(o.n, P) : ''; }
   }
   // a new service is owned by the person's team at once, in that team's domain; its name field takes the focus, so a person
   // renames it first
@@ -940,7 +952,7 @@
   <CodeBtn {code} />
 </header>
 
-{#if !read}<p class="empty" role="status">Reading the platform…</p>
+{#if !mapRead}<p class="empty" role="status">Reading the platform…</p>
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
@@ -979,7 +991,7 @@
       <div class="cb-status" data-cb-status>
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
-        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name} onclick={() => { from = choices!.from; join(t); }}>On {node(c, t)?.name}</button>{' '}{/each}{/if}</p>{/if}
+        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if choices}{' '}{#each choices.ids as t (t)}<button type="button" class="btn sm" data-cb-choice={node(c, t)?.name ?? t} onclick={() => { from = choices!.from; join(t); }}>On {choiceName(t)}</button>{' '}{/each}{/if}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need.split(/,| or /)[0].trim(); palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}</p>{/if}
       </div>
     </div>
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
@@ -1021,9 +1033,9 @@
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->
-        {@const miss = selN.tmpl ? undefined : missingOf(c, offs, true).find((x) => x.node.id === selN.id)}{#if miss}<p class="callout warn" data-cb-missing>Fill in {andList(miss.keys.map((k) => inSentence(labelOf(k))))} before you publish: {selN.pub ? `${selN.name} has no value for ${miss.keys.length > 1 ? 'them' : 'it'}, and a change to it is refused until it has` : `${selN.name} cannot be created without ${miss.keys.length > 1 ? 'them' : 'it'}`}.</p>{/if}
+        {@const miss = selN.tmpl ? undefined : missingOf(c, offs, true).find((x) => x.node.id === selN.id)}{#if miss}<p class="callout warn" data-cb-missing>Fill in {andList(miss.keys.map((k) => inSentence(labelOf(k))))} before you publish: {selN.pub ? `${selN.name} has no value for ${miss.keys.length > 1 ? 'them' : 'it'}, and a change to it is refused until it has` : `${selN.name} cannot be created without ${miss.keys.length > 1 ? 'them' : 'it'}`}. <button type="button" class="btn sm" data-cb-fill={miss.keys[0]} onclick={() => sideEl?.querySelector<HTMLElement>(`[name="p.${miss.keys[0]}"]`)?.focus()}>Fill in {inSentence(labelOf(miss.keys[0]))}</button></p>{/if}
         {#if selN.pub && selN.kind === 'service' && selN.id !== me.id}
-          <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.nodes.some((x) => x.kind === 'offering' && x.values?.gateway === selN.name) ? `${scope} is reached through ${selN.name} by ${andList(c.nodes.filter((x) => x.kind === 'offering' && x.values?.gateway === selN.name).map((x) => x.name))}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it to ${selN.gateway ? 'route through it' : 'call it'}.`}</p>
+          <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.nodes.some((x) => x.kind === 'offering' && x.values?.gateway === selN.name) ? `${scope} is reached through ${selN.name} by ${andList(c.nodes.filter((x) => x.kind === 'offering' && x.values?.gateway === selN.name).map((x) => x.name))}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it, or`}{#if !c.edges.some((e) => (e.from === selN.id && e.to === me.id) || (e.from === me.id && e.to === selN.id)) && !c.nodes.some((x) => x.kind === 'offering' && x.values?.gateway === selN.name)}{' '}<button type="button" class="btn sm" data-cb-connect={selN.name} disabled={!can} onclick={() => { from = me!.id; join(selN!.id); }}>{selN.gateway ? `Route ${scope} through ${selN.name}` : `Call ${selN.name} from ${scope}`}</button>{/if}</p>
           <p class="more">To change {selN.name} itself, edit it on its own page.</p>
           <p><a class="btn sm" href={withQ(svcHref(selN.name), { edit: '1', env })} data-cb-open-builder={selN.name}>Edit {selN.name}</a> <a class="linkb more" href={svcHref(selN.name)}>Its page</a></p>
         {:else if selN.kind === 'service' && (selN.id === me?.id || !selN.pub)}{@const fresh = isNewN(selN)}
