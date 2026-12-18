@@ -131,7 +131,8 @@ func TestPrintBulk(t *testing.T) {
 func TestPrintBulkFailedFolder(t *testing.T) {
 	cmd, buf := testCmd()
 	r := &pactify.Result{Service: "a", Dir: "a", Files: []pactify.File{{Path: "pacto.yaml", Action: pactify.Keep}}, Dependencies: []pactify.Finding{{Name: "b"}, {Name: "c"}}}
-	if err := printBulk(cmd, &pactify.Bulk{Results: []*pactify.Result{nil, r}}, nil, "text"); err != nil || !strings.Contains(buf.String(), "b,c") {
+	b := &pactify.Bulk{Results: []*pactify.Result{nil, r}, Renamed: []string{"x/a is x-a: a is also another folder's name in this run"}}
+	if err := printBulk(cmd, b, nil, "text"); err != nil || !strings.Contains(buf.String(), "b,c") || !strings.Contains(buf.String(), "Renamed: x/a is x-a") {
 		t.Fatalf("%v\n%s", err, buf)
 	}
 }
