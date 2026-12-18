@@ -491,6 +491,8 @@ diagnostics:
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", get, "clusters.postgresql.cnpg.io,backups.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io,jobs", -o, yaml]
     expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, job-name, --all-containers, --prefix, --tail=40, --max-log-requests=20]
+    expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", get, events, --sort-by=.lastTimestamp]
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=opentelemetry-collector, --tail=100]
