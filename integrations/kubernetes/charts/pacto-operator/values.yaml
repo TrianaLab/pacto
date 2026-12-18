@@ -1422,6 +1422,25 @@ delivery:
   # OCIRepository with `spec.insecure: true` is read over HTTP anyway.
   insecureRegistries: []
 
+  # -- Evidence Servers in other clusters (each a base URL, such as the hub's
+  # `https://<host>`) whose signed provisioning reports a provision plan and
+  # a part's fills read, beside this cluster's own. The promoter verifies each
+  # report itself under `delivery.evidenceTrust`: one whose signature does not
+  # verify there is ignored and the fill holds for a person, whatever the
+  # server says.
+  evidenceURLs: []
+  evidenceTrust:
+    # -- Name of a Secret in `delivery.namespace` of the producer public keys
+    # the reports of `evidenceURLs` are verified under, in the format of
+    # `evidence.trust` (for the hub's provider adapter, a copy of the hub's
+    # `<release>-evidence-managed-trust` Secret). Required with `evidenceURLs`.
+    existingSecret: ""
+    # -- Optional key of `existingSecret` holding a structured trust config
+    # (apiVersion pacto.dev/evidence-trust/v1), as `evidence.trust.configKey`.
+    # A provisioning adapter's key needs it: a bare key verifies runtime
+    # evidence only.
+    configKey: ""
+
   # The chart always installs the delivery ValidatingAdmissionPolicies (Kubernetes 1.30 or
   # later): an operation's actor is the requesting user, only the promoter may set witnessed,
   # override and unfreeze are limited to their raisers, cancel is refused once the pointer moved

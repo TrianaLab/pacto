@@ -3648,6 +3648,28 @@
             "minLength": 1
           }
         },
+        "evidenceURLs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^\\s]+$"
+          }
+        },
+        "evidenceTrust": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "type": "string"
+            },
+            "configKey": {
+              "type": "string",
+              "description": "A key of the trust Secret holding a structured trust config; the server reads it as one by its .yaml or .yml extension.",
+              "pattern": "^$|^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(yaml|yml)$"
+            }
+          },
+          "x-pacto-tier": "sensitive-person"
+        },
         "argocd": {
           "type": "object",
           "additionalProperties": false,

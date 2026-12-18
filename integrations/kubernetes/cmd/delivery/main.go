@@ -56,6 +56,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	core "github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/flagx"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -211,8 +212,16 @@ func runPromoter(args []string) error {
 	linked := fs.String("linked-configmap", "",
 		"The operator's detection ConfigMap (namespace/name): the pacto.contract and pacto.runtime gates read the "+
 			"workloads its linker linked by image digest with no Pacto. Empty reads none.")
-	evidenceURL := fs.String("evidence-url", "", "The Evidence Server whose provisioning reports a provision plan "+
-		"reads (pacto.impact). Empty reads none, so pacto.impact is unknown and a person decides.")
+	var evidenceURLs, remoteEvidenceURLs []string
+	flagx.List(fs, &evidenceURLs, "evidence-url", "An Evidence Server of this cluster whose provisioning reports, as "+
+		"its targets projection states them, a provision plan reads (pacto.impact, and the values a part's fills "+
+		"take); repeat it for several. Empty reads none, so pacto.impact is unknown and a person decides.")
+	flagx.List(fs, &remoteEvidenceURLs, "remote-evidence-url", "An Evidence Server of another cluster (such as the "+
+		"hub's) whose signed provisioning reports a provision plan reads, each verified here under --evidence-trust: "+
+		"one that does not verify is ignored, whatever the server says. Repeat it for several.")
+	evidenceTrust := fs.String("evidence-trust", "", "The evidence trust --remote-evidence-url reports are verified "+
+		"under: a structured trust config (.yaml), a directory of *.pub keys or one key, as `pacto evidence "+
+		"serve --trust` reads it. Read at every plan, so a rotated key is read without a restart.")
 	silence := fleet.AdapterSilenceFlag(fleet.DefaultAdapterSilence)
 	fs.Var(&silence, "adapter-silence", "How long a provisioning adapter may go without any report before a "+
 		"provision plan reads every report it signed as Unknown, as a positive `duration`.")
@@ -225,6 +234,9 @@ func runPromoter(args []string) error {
 	linkedCM, rungs, err := preflight(*linked, *createAppliers, *deployerRole, *envOfferings)
 	if err != nil {
 		return err
+	}
+	if len(remoteEvidenceURLs) > 0 && *evidenceTrust == "" {
+		return errors.New("--remote-evidence-url needs --evidence-trust: another cluster's reports are verified here")
 	}
 
 	watches := &delivery.WatchHealth{Now: time.Now}
@@ -284,7 +296,8 @@ func runPromoter(args []string) error {
 		return err
 	}
 	cluster.Place = delivery.WithIngestRules(cluster.Place, pubs.VerifiedPlacement)
-	provisionSources(&cluster, pubs, *evidenceURL)
+	provisionSources(&cluster, pubs, evidenceReader(evidenceURLs, remoteEvidenceURLs, *evidenceTrust,
+		oci.NewClient(keychain, oci.WithInsecureRegistries(insecure...))))
 	pubs.OwnerPolicy = readOwnerPolicy(*ownerPolicy)
 	cluster.AdapterSilence = time.Duration(silence)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
@@ -513,15 +526,48 @@ func namespacedName(s string) (types.NamespacedName, error) {
 // provisionSources sets what a provision plan reads: the offerings'
 // signatures judged by the registry watch, the adapters' conformance proofs
 // under the trust the operator's detection advertises, and the provisioning
-// reports of the Evidence Server at evidenceURL (none when it is empty).
-func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceURL string) {
+// reports provisioned reads (none when it is nil).
+func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, provisioned func(context.Context) ([]fleet.RawProvisioning, string)) {
 	c.Offerings = pubs.Offerings
 	if c.Linked.Name != "" {
 		c.AdapterProofs = delivery.DetectedAdapterProofs(c.Client, c.Linked, pubs)
 	}
-	if evidenceURL != "" {
-		c.Provisioned = evidenceingest.ProvisionedReader(&http.Client{Timeout: 10 * time.Second}, evidenceURL)
+	c.Provisioned = provisioned
+}
+
+// evidenceReader reads the provisioning reports of this cluster's Evidence
+// Servers at urls by their targets projection, and those of other clusters'
+// at remote verified here under the trust at trust (read at every read) and
+// the contract contracts resolves for each; nil for no url.
+func evidenceReader(urls, remote []string, trust string, contracts *oci.Client) func(context.Context) ([]fleet.RawProvisioning, string) {
+	c := &http.Client{Timeout: 10 * time.Second}
+	own := evidenceingest.ProvisionedReader(c, urls...)
+	others := evidenceingest.VerifiedProvisionedReader(c, func() (evidenceenvelope.TrustStore, error) {
+		return evidenceingest.LoadTrustStore(trust)
+	}, ociContracts{contracts}, remote...)
+	switch {
+	case others == nil:
+		return own
+	case own == nil:
+		return others
 	}
+	return func(ctx context.Context) ([]fleet.RawProvisioning, string) {
+		raws, why := own(ctx)
+		more, whyMore := others(ctx)
+		return append(raws, more...), strings.Join(slices.DeleteFunc([]string{why, whyMore}, func(s string) bool { return s == "" }), "; ")
+	}
+}
+
+// ociContracts resolves the contract an evidence report names from its
+// registry.
+type ociContracts struct{ c *oci.Client }
+
+func (o ociContracts) Resolve(ctx context.Context, ref string) (contract.Contract, error) {
+	b, err := o.c.Pull(ctx, contract.TrimOCIScheme(ref))
+	if err != nil {
+		return contract.Contract{}, err
+	}
+	return *b.Contract, nil
 }
 
 // environmentOfferings reads the rungs an offering builds from the file at
