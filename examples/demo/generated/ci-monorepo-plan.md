@@ -10,5 +10,5 @@
 
 | SERVICE | CHANGED | VERSION | CLASSIFICATION | IMPACT | INFERRED |
 |---|---|---|---|---|---|
-| `billing` | `yes` | `- -> 1.0.0 (derived)` | - | `unverified (first publish of ghcr.io/acme/billing: name inferred; declare service.name)` | `4 fields` |
+| `billing` | `yes` | `- -> 1.0.0 (derived)` | - | `unverified (first publish of ghcr.io/acme/billing: name inferred; declare service.name)` | `5 fields` |
 | `orders` | `yes` | `- -> 1.0.0 (derived)` | - | `unverified (first publish of ghcr.io/acme/orders: name inferred; declare service.name)` | `6 fields` |

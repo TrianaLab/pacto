@@ -81,12 +81,25 @@ func Walk(ctx context.Context, root string, onErr func(path string, err error) e
 }
 
 // skipDir reports whether a directory is silently not descended into: hidden
-// dirs (except the root itself) and well-known vendor/dependency dirs. Walk
-// applies the depth cap itself, because it lists that cut.
+// dirs (except the root itself), well-known vendor/dependency dirs and a
+// chart's templates, subcharts and CRDs. Walk applies the depth cap itself,
+// because it lists that cut.
 func skipDir(root, p string, d fs.DirEntry) bool {
 	if p == root {
 		return false
 	}
 	name := d.Name()
-	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor"
+	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" || chartInternal(p)
+}
+
+// chartInternal reports whether the folder p is a Helm chart's templates,
+// subcharts or CRDs: files that are not YAML until rendered, or another
+// chart's.
+func chartInternal(p string) bool {
+	switch filepath.Base(p) {
+	case "templates", "charts", "crds":
+		_, err := os.Stat(filepath.Join(filepath.Dir(p), "Chart.yaml"))
+		return err == nil
+	}
+	return false
 }
