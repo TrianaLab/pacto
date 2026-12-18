@@ -190,7 +190,7 @@ spec:
               annotations:
                 gotemplating.fn.crossplane.io/ready: "False"
             {{- else }}
-            {{- /* Grafana's sign-in: the ID token cookie of the login, verified against its identity provider */}}
+            {{- /* Grafana's sign-in: the token the login forwards as Authorization: Bearer (Envoy strips its ID token cookie before Grafana), verified against its identity provider */}}
             {{- $jwt := dict }}
             {{- $login := dict }}
             {{- $idpCA := "" }}
@@ -198,7 +198,7 @@ spec:
             {{- with getExtraResources . "allowed" }}
             {{- range fromYaml (dig "resource" "data" "identityProviders" "[]" (index . 0)) }}
             {{- if and $login (eq (toString .name) (toString (dig "spec" "identityProvider" "" $login))) }}
-            {{- $jwt = dict "enabled" true "cookie_name" (printf "%s-id-token" $login.metadata.name) "jwk_set_url" (toString .jwksURI) "expect_claims" (toJson (dict "iss" (toString .issuer))) "username_claim" "email" "email_claim" "email" "auto_sign_up" true }}
+            {{- $jwt = dict "enabled" true "header_name" "Authorization" "cookie_name" (printf "%s-id-token" $login.metadata.name) "jwk_set_url" (toString .jwksURI) "expect_claims" (toJson (dict "iss" (toString .issuer))) "username_claim" "email" "email_claim" "email" "auto_sign_up" true }}
             {{- /* a provider behind a private CA: Grafana fetches its keys trusting the CA the login copied beside it (ConfigMap <login>-oidc-ca) */}}
             {{- if .caConfigMapName }}{{ $jwt = set $jwt "tls_client_ca" "/etc/grafana/idp-ca/ca.crt" }}{{ $idpCA = printf "%s-oidc-ca" $login.metadata.name }}{{ end }}
             {{- end }}
