@@ -89,7 +89,7 @@ func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineI
 	}
 	rev := goldenPathRevision(q, *s.GoldenPath)
 	if rev == nil {
-		return nil, "", refusal.New(refusal.TemplateNotFound, "start.golden_path", "the tab reads no golden path at "+s.GoldenPath.String()+": pick one under Start a new service")
+		return nil, "", refusal.New(refusal.TemplateNotFound, "start.golden_path", "the tab reads no golden path at "+s.GoldenPath.String()+": start from a golden path the catalog lists")
 	}
 	origin := fmt.Sprintf(", origin: {ref: %q, digest: %q}", rev.RequestedRef, rev.Digest)
 	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + origin, nil

@@ -229,7 +229,7 @@ func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
 
 // TestDemoOfferingPlanNamesItsStart: a running release the create flow
 // picked is refused in words about that start, never with the inferred
-// offering's "pick one under Found in your clusters" the reader just did
+// offering's refusal about an inferred start the reader just did
 // (wizard-walk).
 func TestDemoOfferingPlanNamesItsStart(t *testing.T) {
 	for st, want := range map[*block.Start]string{

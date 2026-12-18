@@ -70,6 +70,9 @@ export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
 // Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
 // builder with the offering added; without one, Build a service, which adds it once a service is picked
 export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${encodeURIComponent(svc)}?edit=1&add=${encodeURIComponent(offering)}` : `#/build/service?add=${encodeURIComponent(offering)}`);
+// Start from it, on Offerings and a golden path's page, opens the one place a service starts (D2, the path-coverage
+// baseline): Build a service with the golden path picked, never a create page of its own
+export const startHref = (goldenPath: string) => `#/build/service?gp=${encodeURIComponent(goldenPath)}`;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.

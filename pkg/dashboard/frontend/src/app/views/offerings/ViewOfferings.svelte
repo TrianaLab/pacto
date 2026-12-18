@@ -19,7 +19,7 @@
   import { factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
-  import type { Route } from '../../router.ts';
+  import { startHref, type Route } from '../../router.ts';
 
   let { catalog, mine = null, route }: { catalog: Catalog; mine?: Set<string> | null; route: Route } = $props();
   const tab = $derived(route.query.get('tab') === 'start' ? 'start' : 'add');
@@ -67,7 +67,7 @@
 {#if tab === 'start'}
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more">A golden path is a template for starting a new service.</p></header>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
-    <div class="actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create" data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
+    <div class="actions"><a class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
   <Cli s="pacto fleet entities --kind service --template" mcp="pacto_fleet_entities" />
 {:else}

@@ -309,11 +309,12 @@ function ownItems(s: CNode): ChangeItem[] {
 }
 // The form of a service's own fields, drawn by the shared SchemaForm like every other block's: its name only while it is
 // new (a published service's name is its address in the registry), its owner team and its business domain (which a new
-// service's start takes only from scratch)
+// service's start takes only from scratch). A new service's name is required, so its form shows it first, never folded under
+// More settings (round 9: a golden path's start said "Name it on the right" with no name field in sight)
 const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
-export const serviceSchema = (isNewSvc: boolean, domain = true): JsonSchema => ({ type: 'object', required: ['owner'], properties: {
+export const serviceSchema = (isNewSvc: boolean, domain = true): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : ['owner'], properties: {
   ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
   owner: { ...T, pattern: NAME_RULE, examples: ['payments'], description: 'The team that answers for it: its people approve what changes it' },
   ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),

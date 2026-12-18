@@ -24,8 +24,9 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { resetCore } from '../core.ts';
@@ -509,8 +510,9 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
     expect(document.body.querySelector('[data-cfgpown]')?.textContent).toContain('a template: a starter repository');
     expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toBe('https://pacto.run/latest/golden-paths/');
-    (document.body.querySelector('[data-cfgpgo="starter"]') as HTMLButtonElement).click(); flushSync();
-    expect(document.body.querySelector('[data-cftab="starter"]')?.getAttribute('aria-selected')).toBe('true');
+    // a golden path's planner takes no starter catalog start, so its wizard offers none (round 9 B4)
+    expect(document.body.querySelector('[data-cfgpgo="starter"]')).toBeNull();
+    expect(document.body.querySelector('[data-cfgpgo="portal"]')?.textContent).toBe('Connect your portal');
     unmount(gp); sessionStorage.clear();
   });
 
@@ -678,6 +680,35 @@ describe('the arrives-with routes (M10)', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
     expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
     expect(document.body.querySelector('#cf-h')?.textContent).toContain('waits for a person to accept it');
+    unmount(four);
+  });
+
+  // round 9 B4: a wizard lists only the choices its own review accepts. Step 1's tabs are the starts the kind's planner
+  // takes (block.KindSpec.Starts, mirrored by pkg/dashboard TestBlockStartsMirror), and a refusal names the control
+  // that fixes it by its path, never by words of its own
+  it('lists only the starts its review plans, and links a refused start to step 1', async () => {
+    const starts = BLOCK_STARTS as Record<string, string[]>;
+    expect(starts['golden-path']).not.toContain('catalog');
+    expect(cfTabs('golden-path')).toEqual(['found', 'own']);
+    expect(cfStarters('golden-path')).toEqual([]);
+    expect(cfTabs('offer')).toEqual(['found', 'starter', 'iface', 'own']);
+    for (const g of ['offer', 'golden-path']) for (const t of cfTabs(g)) {
+      const picks = t === 'found' ? cfFound(g, CAT as never) : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
+      for (const p of picks) expect(starts[g === 'offer' ? 'offering' : 'golden-path'], `${g} ${t}`).toContain(Object.keys((cfChange({ ...cfNew(g), name: 'x', pick: p }) as { start?: object }).start ?? {})[0]);
+    }
+    expect([cfStepOf('start'), cfStepOf('start.inferred'), cfStepOf(''), cfStepOf('version'), cfStepOf('owner'), cfStepOf('adapters.prod.ref'), cfStepOf('somewhere.else')].map((x) => x.step)).toEqual([1, 1, 1, 2, 3, 3, 4]);
+    const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect([...document.body.querySelectorAll('[data-cftab]')].map((x) => x.getAttribute('data-cftab'))).toEqual(['found', 'own']);
+    expect(document.body.querySelector('#cf-h + p')?.textContent).toBe('Pick a template Pacto found and point to your own.');
+    unmount(gp); sessionStorage.clear();
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('golden-path'), name: 'springboot', owner: 'payments', pick: cfFound('golden-path', CAT as never)[0] }));
+    api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, 'the demo plans a golden path only from a template your catalog holds, as start inferred', 'TemplateNotFound'), { path: 'start' }));
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=4'), cat: CAT, releases: [], teams: [] } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfplanerr="pick"] a')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1'));
+    // the summary counts the refusal as a thing to fix, never as a check that waits for choices
+    expect(document.body.querySelector('.cf-checks p')?.textContent).toContain('1 thing to fix');
+    expect(document.body.querySelector('.cf-checks p')?.textContent).not.toContain('waits for your choices');
     unmount(four);
   });
 
