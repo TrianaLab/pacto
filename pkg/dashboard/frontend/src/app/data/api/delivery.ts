@@ -29,7 +29,8 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
 // platform: the read counted it the platform's over the whole step (splitChecks); absent on a gate the read did not mark
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean };
+// measured: on a decision, the value its own Stage read for the gate (the error budget left)
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean; measured?: number };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
@@ -712,9 +713,12 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   const approved = said('approve'), accepted = said('accept-unknown'), moved = op.status.outcome === 'Succeeded';
   return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
     .map((c): Check => {
-      if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', text: `${c.label}: approved by ${whoWhen(approved)}` };
+      if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
       if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
-      if (c.tri === "Can't tell" && !c.wait && moved && (accepted.length || approved.length)) return { gate: c.gate, label: c.label, tri: 'OK', text: `${c.label}: Pacto could not tell, accepted by ${whoWhen(accepted.length ? accepted : approved)}` };
+      // cold test 9 B1: a gate a person decided past (an unknown accepted, a failing budget approved) reads accepted by them,
+      // with what it measured, never as a pass
+      const past = c.tri === "Can't tell" ? accepted.length ? accepted : moved ? approved : [] : c.tri === 'Problem' && moved ? approved : [];
+      if (!c.wait && past.length) return { ...c, tri: 'OK', state: 'accepted', by: actorWord(past[0].by), remedy: undefined, text: `${c.label}: ${c.tri === 'Problem' ? (c.why ? c.why[0].toUpperCase() + c.why.slice(1) : 'it did not pass') : 'Pacto could not tell'}, accepted by ${whoWhen(past)}` };
       return c;
     });
 }

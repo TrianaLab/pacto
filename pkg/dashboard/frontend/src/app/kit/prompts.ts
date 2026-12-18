@@ -234,6 +234,8 @@ export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', 'golden-p
 // cold test 8 C2: the line a person ticks to accept a gate Pacto cannot tell or that fails, which never reads as if the
 // threshold were known to hold: "Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk."
 export function acceptLine(c: Check): string {
+  // a measured gate says its value against its threshold, the record's one wording (cold test 9 B1)
+  if (c.said) return `${c.tri === 'Problem' ? 'Problem' : 'Unknown'}: ${c.said}. Tick to accept the risk.`;
   const why = c.why?.replace(/\.$/, '');
   const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
   return `${said}. Tick to accept the risk.`;

@@ -81,9 +81,16 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // the step's error budget gate reads the worst Stage on the step; this change's own Stage answers for it when the
   // promoter read its budget (another service's low budget on the same step never holds this one)
   const left = row?.errorBudget?.remaining;
+  // cold test 9 B1: a step gate this change's own plan did not judge (no error budget or waves verdict among the ones the
+  // promoter wrote for its Stage) is another Stage's on the step: it stays in the list the service's strip counts, and it
+  // never holds this change
+  const vs = A.explanation?.verdicts ?? plan?.verdicts ?? [];
+  const OWN: Record<string, [string, string]> = { budget: ['pacto.errorbudget', 'the Stage of this change sets no error budget gate'], waves: ['pacto.waves', 'the Stage of this change moves in one wave'] };
   const gates = stepGatesOf(M.ladders, where0, mv?.ladder).map((g) => {
     const min = g.type === 'budget' && left != null ? Number(g.rule.match(/(\d+)%/)?.[1]) : NaN;
-    return Number.isFinite(min) ? { ...g, state: left! >= min ? 'clear' : 'holding' } : g;
+    if (Number.isFinite(min)) return { ...g, state: left! >= min ? 'clear' : 'holding', measured: left! };
+    const own = OWN[g.type];
+    return own && vs.length && !vs.some((v) => v.gate === own[0]) ? { ...g, state: 'clear', rule: own[1] } : g;
   });
   const checks = decisionChecklist(A, gates);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
@@ -103,7 +110,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const owners = plan?.floor?.owners ?? [];
   const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && v.result === 'Fail')?.citation;
   const waits = !waiting ? '' : rd?.score != null && rd.minScore != null ? `Waiting because readiness is ${rd.score} and ${where0} requires ${rd.minScore}.`
-    : fail ? `Waiting because a gate does not pass: ${fail.text}.`
+    : fail ? `Waiting because a gate does not pass. ${fail.text}.${fail.remedy ? ` ${fail.remedy}.` : ''}`
     : `Waiting for ${mayDecide ? 'you' : 'a person'} because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`;
   // inside the undo window no second decision is offered
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates });
