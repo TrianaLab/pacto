@@ -1,0 +1,1 @@
+import{Ao as e,Go as t,No as n,Qo as r,di as i,fs as a,jo as o,ps as s,uo as c}from"./index-DMSgkmKe.js";var l=n(`<dfn class="term" tabindex="0"> </dfn>`);function u(n,u){s(u,!0);var d=l(),f=r(d,!0);t(()=>{c(d,`data-term`,u.k),e(f,u.text||i[u.k][0])}),o(n,d),a()}export{u as t};
