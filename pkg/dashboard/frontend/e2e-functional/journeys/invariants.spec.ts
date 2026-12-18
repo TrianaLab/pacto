@@ -252,7 +252,8 @@ test.describe('UC-BUILD-WRITE', () => {
     // Continue waits, disabled with its reason, until the step passes (path coverage, root cause 2)
     await expect(view(page).locator('[data-cfnext]').filter({ visible: true }).first(), 'Continue waits for an owner').toBeDisabled();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
-    await expect(view(page).locator('#cf-e-owner'), 'refused at its field in words, its code kept for tools (flow audit B6)').toHaveAttribute('data-code', 'OwnerRequired');
+    // the reason is said in words beside the waiting Continue, never as the code (flow audit B6)
+    { const go = view(page).locator('[data-cfnext]').filter({ visible: true }).first(); await expect(page.locator(`#${await go.getAttribute('aria-describedby')}`), 'Continue says why it waits').toContainText('name the team that owns it'); }
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     await open(page, '#/build/new?goal=offer&step=1');
     await view(page).locator('[data-cfpick="found|s3-bucket"]').click();

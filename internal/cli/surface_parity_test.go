@@ -564,7 +564,7 @@ func statsRows() []surfaceRow {
 			{"", "", "GET /api/stats?teams", whyReaderScope},
 			{"", "", "GET /api/stats/records?scope", whyReaderScope},
 			{"", "", "GET /api/stats/records?teams", whyReaderScope},
-			{"", "", "GET /api/stats/records?services", "covered by pacto_stats: service reads one service's records; a team page and a domain page read the records of their own services for their Metrics strip"},
+			{"", "", "GET /api/stats/records?services", "covered by pacto_stats: service reads one service's records, and services narrows the records to a group of services, as the Metrics strip of a team, domain or cluster reads its own"},
 			{"stats --kind", "pacto_stats.kinds", "", whyStatsPage + "; the CLI repeats --kind, MCP takes comma-separated kinds"},
 			{"stats --registry", "pacto_stats.registry", "", whyStatsPage + "; pacto_stats honours it over stdio only"},
 		},
