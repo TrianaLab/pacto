@@ -83,7 +83,7 @@ describe('kit DelMenu', () => {
     await settle();
     expect(plan).toHaveBeenCalledWith(dl.change);
     // cold test 5 C13: in the catalog's words, never the code
-    expect(document.querySelector('[role=dialog]')?.textContent).toContain('Only a person approves this: it deletes a stateful offering, which only a person decides.');
+    expect(document.querySelector('[role=dialog]')?.textContent).toMatch(/Only a person approves this: it deletes the [^,]+ pr-1[^,]*, which only a person decides\./);
     expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('DestructiveNeedsPerson');
   });
 
@@ -132,6 +132,21 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     expect(document.querySelector('[data-del-note]')!.textContent).toBe('When 0.1.0 is the only version of trial, retiring it removes the service trial: it leaves the fleet, search and the builder. The Audit log keeps its records.');
   });
 
+  it('cold test 10 C19: the count of what uses it waits until Pacto checked, never 0 beside checking', async () => {
+    let answer: (v: unknown) => void = () => {};
+    vi.spyOn(api, 'blockPlan').mockReturnValue(new Promise((r) => { answer = r; }) as never);
+    location.hash = '#/services/trial';
+    const g = await show(svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1));
+    g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
+    await settle();
+    const h = () => [...document.querySelectorAll('[role=dialog] h3')].find((x) => x.textContent!.startsWith('Consumers'))!;
+    expect(h().textContent).toBe('Consumers');
+    expect(document.querySelector('[role=dialog]')!.textContent).toContain('Pacto is checking what uses it.');
+    answer({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] });
+    await settle();
+    expect(h().textContent).toBe('Consumers 0');
+  });
+
   it('cold test 5 C13 and r4 M14: the step shown is the step highlighted, Confirm is a real step and Remove service lands on Home', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/trial:0.1.0', draft: false } as never);
@@ -141,15 +156,16 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
     await settle();
     const step = () => document.querySelector('.del-steps [aria-current=step]')?.textContent;
-    expect(step(), 'the plan is done and its impact is shown').toBe('Impact');
+    expect(step(), 'the plan is done: the next step is the button that asks').toBe('Remove service');
+    expect([...document.querySelectorAll('.del-steps li')].map((l) => l.textContent), 'cold test 10 C19: each step is named as its button').toEqual(['Check', 'Remove service', 'Yes', 'Done']);
     document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
     await settle();
-    expect(step()).toBe('Confirm');
+    expect(step()).toBe('Yes');
     expect(publish).not.toHaveBeenCalled();
     expect(document.querySelector('[data-del-ask]')!.textContent).toContain('trial');
     document.querySelector<HTMLButtonElement>('[data-del-back]')!.click();
     await settle();
-    expect(step(), 'Back returns to the impact').toBe('Impact');
+    expect(step(), 'Back returns to the impact').toBe('Remove service');
     document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
     await settle();
     document.querySelector<HTMLButtonElement>('[data-del-confirm]')!.click();
