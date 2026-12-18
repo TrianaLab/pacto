@@ -926,18 +926,27 @@ steps:
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pacto_impact","arguments":{"old_ref":"${C_obs-platform_1.1.0}","new_ref":"${WORK}/${STACK}-2.0.0/${STACK}"}}}
       # Step 8 through MCP: the fleet reads checkout's Pacto in the member and
       # the published stack, offering and interface.
+      - run: [sh, -c, '{ cat "$$1"; sleep 60; } | "$$2" mcp --fleet --context "kind-$$3" --context "kind-$$4" --local "" --oci "$$5" --oci "$$6" --oci "$$7" > "$$8"',
+          sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.1.0}", "${ref:observability}", "${ref:lgtm}", "${WORK}/mcp-impact.out"]
+        env: {KUBECONFIG: "${WORK}/kubeconfig-both", HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}"}
+        dir: ${WORK}
+        because: pacto mcp --fleet answers pacto_impact over the hub and the member
       - platformJQ:
-          run: [sh, -c, '{ cat "$$1"; sleep 60; } | "$$2" mcp --fleet --context "kind-$$3" --context "kind-$$4" --local "" --oci "$$5" --oci "$$6" --oci "$$7"',
-            sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.1.0}", "${ref:observability}", "${ref:lgtm}"]
+          run: [cat, "${WORK}/mcp-impact.out"]
           filter: >-
             select(.id == 2) | (.result.structuredContent // (.result.content[0].text | fromjson))
             | any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))
-        env: {KUBECONFIG: "${WORK}/kubeconfig-both", HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}"}
-        dir: ${WORK}
         because: pacto_impact of obs-platform without lgtm names checkout in the member through its service_reference use
       - pass: pacto_impact over the hub and the member names checkout by its use of obs-platform
 
 diagnostics:
+  - run: [cat, "${WORK}/mcp-impact.out"]
+    expect: {exit: any}
+  - pacto: [fleet, entity, service, checkout, --output-format, json, --local, "", --context, "kind-${CLUSTER}", --context, "kind-${MEMBER}",
+      --oci, "${C_obs-platform_1.1.0}", --oci, "${ref:observability}", --oci, "${ref:lgtm}"]
+    env: {KUBECONFIG: "${WORK}/kubeconfig-both"}
+    dir: ${WORK}
+    expect: {exit: any}
   - run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, yaml]
     expect: {exit: any}
   - run: [kubectl, get, environmentconfigs.apiextensions.crossplane.io, pacto-member-baseline, -o, yaml]
