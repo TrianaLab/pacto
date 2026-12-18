@@ -67,7 +67,7 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted';
 // why: the check's own reason, what the confirm step's accept line says (acceptLine)
 // measured and threshold: the value the gate read and the one it needs, in words ('12%', 'at least 25%')
 // said: the measured gate's sentence ('Only 12% of the error budget remains; this gate needs at least 25%')
-// remedy: what makes it pass, in words (wait, re-check, or the linked action); by: who accepted it
+// remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
 export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
 // the state of a check that predates the record: its tri and wait mark
 export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
