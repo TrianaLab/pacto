@@ -8,6 +8,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestEveryBuilderTaskIsReachable (cold test 9, B7): every builder task
@@ -105,7 +106,7 @@ func TestCapabilitiesSayWhyDeliveryIsOff(t *testing.T) {
 	m.Bundle = nil
 	m.Delivery.Installed = func(context.Context) (bool, error) { return false, nil }
 	got := capabilitiesOf(t, Authoring{}, m)
-	if got["delivery"] != false || got["deliveryReason"] != deliveryAbsent {
+	if got["delivery"] != false || got["deliveryReason"] != deliveryAbsent || !strings.Contains(deliveryAbsent, refusal.DeliveryAbsentMessage) {
 		t.Errorf("delivery %v, deliveryReason %v", got["delivery"], got["deliveryReason"])
 	}
 }

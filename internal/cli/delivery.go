@@ -123,7 +123,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if err != nil {
 		return nil, "", err
 	}
-	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
+	c := (&app.Delivery{Dynamic: app.DeliveryServed(dyn), Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
 		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings()
 	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {

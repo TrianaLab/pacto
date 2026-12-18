@@ -258,7 +258,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `LifecycleInvalid` | Pacto checked the lifecycle request and it does not validate | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
 | `LifecycleNotFound` | Pacto checked for the lifecycle named and found none | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
 | `LifecycleUnresolved` | Pacto checked the lifecycle and could not resolve it | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
-| `DeliveryNotInstalled` | Pacto checked the cluster for delivery and it is not installed | install delivery on the cluster | `pacto_delivery_status` |
+| `DeliveryNotInstalled` | Pacto checked the cluster for delivery and it is not installed | install pacto-operator with delivery.enabled=true | `pacto_capabilities` |
 | `ClusterUnreachable` | Pacto checked the cluster and could not reach it | retry once the cluster answers | `pacto_delivery_status` |
 | `ClusterUnknown` | Pacto checked the clusters this dashboard reads and the one named is not among them | `pacto cluster list` | `pacto_fleet_clusters` |
 | `ClusterNeedsStage` | Pacto checked the read and a cluster read names one Stage | pass the namespace and the Stage with the cluster | `pacto_delivery_status` |
