@@ -50,13 +50,16 @@ describe('a data box\'s page', () => {
     expect(envs[0].getAttribute('href')).toBe('#/services/payments/data/database?env=test');
     expect(envs[1].getAttribute('aria-current')).toBe('page');
   });
-  it('r4 C13: only an environment where it cannot act is closed, with its reason beside it', () => {
-    const t = page({ environment: 'test' }, ['test', 'prod'], { env: 'test', blocked: { prod: 'payments 1.9.0 does not run in prod yet' } });
-    const [test, prod] = [...t.querySelectorAll<HTMLAnchorElement>('[data-db-env]')];
-    expect(test.getAttribute('aria-disabled')).toBeNull();
-    expect(prod.getAttribute('aria-disabled')).toBe('true');
-    expect(t.querySelector(`#${prod.getAttribute('aria-describedby')}`)!.textContent).toBe('payments 1.9.0 does not run in prod yet');
+  it('cold test 10 C9, C16: lists only the environments where the version that has it runs, in the subtitle and the choice', () => {
+    const t = page({ environment: 'test' }, ['test', 'prod', 'dev'], { env: 'test', blocked: { prod: 'payments 1.9.0 does not run in prod yet' } });
+    expect([...t.querySelectorAll('[data-db-env]')].map((a) => a.textContent), 'prod still runs an older version').toEqual(['test', 'dev']);
+    expect(t.textContent).toContain('postgresql that payments uses, in test and dev.');
     expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false);
+  });
+  it('cold test 10 C9: one status row per environment, however many reports name it', () => {
+    const t = page({}, ['test'], { status: { uses: true, owner: 'team platform', provisioning: [
+      { environment: 'test', phase: 'Ready', secret: 'a', entry: 'database' }, { environment: 'test', phase: 'Ready', secret: 'a', entry: 'database' }, { environment: 'prod', phase: 'Provisioning', entry: 'database' }] } });
+    expect([...t.querySelectorAll('[data-db-env-status]')].map((r) => r.getAttribute('data-db-env-status'))).toEqual(['test', 'prod']);
   });
   it('r4 C12: says where it stands, what the app receives and what is attached to it, in plain words', () => {
     const t = page({}, ['test'], { attached: [{ name: 'tls', offering: 'certificate' }], status: { uses: true, owner: 'team platform', provisioning: [

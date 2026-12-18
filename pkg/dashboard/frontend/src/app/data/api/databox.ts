@@ -106,6 +106,12 @@ export function restoreChoices(box: string, runs: readonly { status?: string }[]
   const backup = runs.some((r) => r.status === 'succeeded'), pit = restore.includes('pointInTime');
   return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : `There is no backup to restore from: ${box} has no backup yet and cannot return to a moment. Back it up first.` };
 }
+// Where a box runs (cold test 10 C9, C16): the environments its service's Stages deliver where the version that has the
+// box actually runs, never one that still runs an older version (blocked). Every environment list of the box reads this.
+export const runsIn = (b: Pick<DataBox, 'envs' | 'blocked'>) => b.envs.filter((e) => !b.blocked?.[e]);
+// One row per environment (cold test 10 C9): the first report of each environment, so two reports of one box in one
+// environment never draw it twice.
+export const perEnvironment = <T extends { environment?: string | null }>(rows: readonly T[]): T[] => [...new Map(rows.map((r) => [r.environment ?? '', r] as const).reverse()).values()].reverse();
 // a box shows its Backups section only when a policy is attached and its offering says what it can restore
 export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;
 
