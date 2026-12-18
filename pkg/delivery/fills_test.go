@@ -1,12 +1,20 @@
 package delivery
 
 import (
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -176,4 +184,61 @@ func TestFillReadsAReportTheSnapshotDropped(t *testing.T) {
 	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), unsigned); len(unknown) != 1 {
 		t.Fatalf("an unsigned raw report filled %v", values)
 	}
+}
+
+// TestFillReadsRemoteReportsVerifiedHere: a member reads the hub's signed
+// reports and verifies each under its own trust. A report that verifies
+// fills; one signed by a key the member does not trust, a tampered one and
+// an unsigned one are ignored, so the fill holds for a person.
+func TestFillReadsRemoteReportsVerifiedHere(t *testing.T) {
+	_, adapter, _ := ed25519.GenerateKey(nil)
+	_, stranger, _ := ed25519.GenerateKey(nil)
+	ref := "oci://ghcr.io/a/obs-platform@sha256:" + strings.Repeat("a", 64)
+	report := func(key ed25519.PrivateKey, otlp string) evidenceenvelope.Envelope {
+		obs := evidence.NewResourceProvisioned(evidence.SubjectRef{Kind: "configuration", Name: "lgtm"},
+			evidence.ProvisionedObservation{Provider: "lgtm", Phase: evidence.PhaseReady, Environment: "prod",
+				Status: map[string]string{"endpoints.otlp": otlp}}, evidence.Provenance{Collector: "adapter", DetectedAt: now})
+		env, _ := evidenceenvelope.Sign(evidenceenvelope.Envelope{ID: "e-" + otlp, Producer: evidenceenvelope.Producer{ID: "adapter", KeyID: "hub"},
+			Sequence: 1, IssuedAt: now, EvidenceSet: evidence.EvidenceSet{Subject: evidence.SubjectRef{Kind: "resource",
+				Name: "ghcr.io/a/obs-platform/prod/configuration/lgtm"}, ContractRef: ref, Source: "adapter", ObservedAt: now.Add(-time.Minute),
+				Observations: []evidence.Observation{obs}}}, key)
+		return env
+	}
+	tampered := report(adapter, otlpURL)
+	tampered.EvidenceSet.Observations[0].Value = []byte(strings.Replace(string(tampered.EvidenceSet.Observations[0].Value), "otlp.obs", "forged", 1))
+	unsigned := report(adapter, otlpURL)
+	unsigned.Signature = nil
+	var served []evidenceenvelope.Envelope
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(rw).Encode(evidenceingest.ReportsResponse{Health: evidenceingest.SourceHealth{Status: evidenceingest.HealthReady}, Envelopes: served})
+	}))
+	defer srv.Close()
+	trust := evidenceenvelope.MapTrustStore{"hub": {PublicKey: adapter.Public(), ProducerID: "adapter",
+		AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}}
+	read := evidenceingest.VerifiedProvisionedReader(srv.Client(), func() (evidenceenvelope.TrustStore, error) { return trust, nil },
+		obsResolver{}, srv.URL)
+	fill := func(envs ...evidenceenvelope.Envelope) (map[string]any, []string) {
+		served = envs
+		raws, _ := read(t.Context())
+		values := map[string]any{"backend": "obs-platform"}
+		_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), raws...)
+		return values, unknown
+	}
+	if values, unknown := fill(report(adapter, otlpURL)); values["endpoint"] != otlpURL || unknown != nil {
+		t.Fatalf("verified: values %v, unknown %v", values, unknown)
+	}
+	for name, env := range map[string]evidenceenvelope.Envelope{"untrusted": report(stranger, otlpURL), "tampered": tampered, "unsigned": unsigned} {
+		if values, unknown := fill(env); values["endpoint"] != nil || len(unknown) != 1 {
+			t.Errorf("%s filled: values %v, unknown %v", name, values, unknown)
+		}
+	}
+}
+
+// obsResolver resolves every ref to obs-platform, whose configuration lgtm
+// takes its schema by ref.
+type obsResolver struct{}
+
+func (obsResolver) Resolve(context.Context, string) (contract.Contract, error) {
+	return contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "obs-platform"},
+		Configurations: []contract.Configuration{{Name: "lgtm", Ref: "oci://ghcr.io/platform/lgtm@sha256:" + strings.Repeat("c", 64)}}}, nil
 }

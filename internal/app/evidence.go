@@ -140,30 +140,17 @@ func (s *Service) GenerateKey(dir, producer, keyID, algorithm string, force bool
 	return KeyPair{KeyID: keyID, ProducerID: producer, PrivateKeyPath: privPath, PublicKeyPath: pubPath, PublicKey: pubB64, Algorithm: alg}, nil
 }
 
-// validateKeyIdent enforces a closed grammar for a producer id or key id: a
-// non-empty, <=64-char string of letters, digits, '.' and '-' that starts with a
-// letter or digit, with no ".." and (by disallowing '_' entirely) no "__"
-// delimiter collision. This rejects path separators, absolute paths, traversal,
-// control characters and whitespace before the value is ever used as a filename.
-func validateKeyIdent(kind, s string) error {
-	switch {
-	case s == "":
-		return fmt.Errorf("%s must not be empty", kind)
-	case len(s) > 64:
-		return fmt.Errorf("%s %q exceeds 64 characters", kind, s)
-	case strings.Contains(s, ".."):
-		return fmt.Errorf("%s %q must not contain %q", kind, s, "..")
-	}
-	for i, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-		case (r == '.' || r == '-') && i > 0:
-		default:
-			return fmt.Errorf("%s %q contains an invalid character %q (allowed: letters, digits, '.', '-'; must start alphanumeric)", kind, s, string(r))
-		}
-	}
-	return nil
-}
+// The trust store loaders live in evidenceingest, so the delivery promoter
+// verifies another cluster's reports under the same rules.
+var (
+	loadTrustStore           = evidenceingest.LoadTrustStore
+	loadStructuredTrustStore = evidenceingest.LoadStructuredTrustStore
+	mergeManagedTrust        = evidenceingest.MergeManagedTrust
+	validateKeyIdent         = evidenceingest.ValidateKeyIdent
+)
+
+// ManagedTrustFile is evidenceingest.ManagedTrustFile.
+const ManagedTrustFile = evidenceingest.ManagedTrustFile
 
 // keyFingerprint derives a stable short key id from a public key's wire bytes.
 func keyFingerprint(pub crypto.PublicKey) string {
@@ -490,64 +477,6 @@ func (s *Service) VerifyEnvelope(opts VerifyOptions) (VerifyResult, error) {
 	return res, nil
 }
 
-// loadTrustStore builds a key-id -> trust-entry map from a directory of *.pub
-// files or a single public-key file. Each key is bound to exactly one producer by
-// the filename: "<producerID>__<keyId>.pub" binds explicitly, and a bare
-// "<keyId>.pub" binds the producer to the key id — so a trusted key can never
-// sign as another producer.
-func loadTrustStore(path string) (evidenceenvelope.MapTrustStore, error) {
-	// A YAML file is the structured, versioned trust config (can bind per-key
-	// subject/contract-repo allowlists). A directory or a single .pub file is the
-	// legacy bare-key mode, which binds only the producer and CANNOT express
-	// scopes — see loadStructuredTrustStore.
-	if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
-		if ext := strings.ToLower(filepath.Ext(path)); ext == ".yaml" || ext == ".yml" {
-			return loadStructuredTrustStore(path)
-		}
-	}
-	ts := evidenceenvelope.MapTrustStore{}
-	entries, err := os.ReadDir(path)
-	if err == nil {
-		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".pub") {
-				continue
-			}
-			if err := addTrustKey(ts, filepath.Join(path, e.Name())); err != nil {
-				return nil, err
-			}
-		}
-	} else if err := addTrustKey(ts, path); err != nil {
-		return nil, err
-	}
-	if len(ts) == 0 {
-		return nil, fmt.Errorf("no public keys found in trust store %q", path)
-	}
-	return ts, nil
-}
-
-// addTrustKey loads one public key and registers it under its key id, bound to
-// the producer encoded in the filename ("<producerID>__<keyId>.pub", or a bare
-// "<keyId>.pub" binding the producer to the key id).
-func addTrustKey(ts evidenceenvelope.MapTrustStore, path string) error {
-	pub, err := loadPublicKey(path)
-	if err != nil {
-		return err
-	}
-	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	producerID, keyID := base, base
-	if p, k, ok := strings.Cut(base, "__"); ok {
-		producerID, keyID = p, k
-	}
-	// A duplicate key id would silently let one trust entry overwrite another
-	// (e.g. two files binding the same key id to different producers) — a
-	// trust-store integrity hole. Fail loudly instead.
-	if _, exists := ts[keyID]; exists {
-		return fmt.Errorf("duplicate key id %q in trust store (each key id must appear once)", keyID)
-	}
-	ts[keyID] = evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: producerID}
-	return nil
-}
-
 // loadPrivateKey reads a signing key: a PKCS#8 PEM Ed25519 or ML-DSA key, or
 // a base64 32-byte Ed25519 seed. A seed carries no algorithm, so an ML-DSA key
 // is always a PEM.
@@ -571,33 +500,6 @@ func loadPrivateKey(path string) (crypto.Signer, error) {
 		return nil, fmt.Errorf("invalid private key %q: expected %d-byte seed, got %d", path, ed25519.SeedSize, len(raw))
 	}
 	return ed25519.NewKeyFromSeed(raw), nil
-}
-
-// loadPublicKey reads a base64 public key: the 32 bytes of an Ed25519 key or
-// the PKIX DER of an Ed25519 or ML-DSA key.
-func loadPublicKey(path string) (crypto.PublicKey, error) {
-	raw, err := readBase64(path)
-	if err != nil {
-		return nil, err
-	}
-	pub, err := evidenceenvelope.ParsePublicKeyBytes(raw)
-	if err != nil {
-		return nil, fmt.Errorf("invalid public key %q: %w", path, err)
-	}
-	return pub, nil
-}
-
-// readBase64 reads a file and base64-decodes its trimmed contents.
-func readBase64(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
-	if err != nil {
-		return nil, fmt.Errorf("decode key %q: %w", path, err)
-	}
-	return raw, nil
 }
 
 // contractResolver adapts the Service's OCI bundle resolution to the ingest

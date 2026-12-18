@@ -766,6 +766,9 @@ const (
 	EnvelopesPath = "/api/evidence/v1/envelopes"
 	TargetsPath   = "/api/evidence/v1/targets"
 	ProducersPath = "/api/evidence/v1/producers"
+	// ReportsPath serves the signed envelopes of the provisioning and usage
+	// reports, so a reader in another cluster verifies each itself.
+	ReportsPath = "/api/evidence/v1/reports"
 )
 
 // Routes registers the ingestion endpoints on mux under /api/evidence/v1.
@@ -775,6 +778,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/evidence/v1/ready", h.handleReady)
 	mux.HandleFunc("GET "+ProducersPath, h.handleProducers)
 	mux.HandleFunc("GET "+TargetsPath, h.handleTargets)
+	mux.HandleFunc("GET "+ReportsPath, h.handleReports)
 }
 
 func (h *Handler) handleEnvelope(w http.ResponseWriter, r *http.Request) {
@@ -1111,6 +1115,38 @@ func (h *Handler) handleTargets(w http.ResponseWriter, r *http.Request) {
 		out.SchemaVersion = TargetsSchemaVersionUsage
 	case len(out.Provisioning) > 0:
 		out.SchemaVersion = TargetsSchemaVersionProvisioning
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ReportsResponse is the body of GET ReportsPath: the signed envelopes of
+// the latest provisioning and usage reports, as their producers signed them.
+// Nothing in it is the server's word: a reader accepts each envelope under
+// its own trust ([VerifiedProvisionedReader]).
+type ReportsResponse struct {
+	Health    SourceHealth                `json:"health"`
+	Truncated bool                        `json:"truncated"`
+	Envelopes []evidenceenvelope.Envelope `json:"envelopes"`
+}
+
+// handleReports serves the signed envelopes of the resource reports, bounded
+// like GET TargetsPath.
+func (h *Handler) handleReports(w http.ResponseWriter, r *http.Request) {
+	res := h.acceptor.List(r.Context())
+	if res.Health.Status == HealthUnavailable {
+		writeErr(w, http.StatusServiceUnavailable, "registry_unavailable", "the evidence store could not be read")
+		return
+	}
+	out := ReportsResponse{Health: res.Health, Envelopes: []evidenceenvelope.Envelope{}}
+	for _, rec := range res.Records {
+		if !isResourceReport(rec.Envelope.EvidenceSet) {
+			continue
+		}
+		if len(out.Envelopes) == h.maxTargets {
+			out.Truncated = true
+			break
+		}
+		out.Envelopes = append(out.Envelopes, rec.Envelope)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

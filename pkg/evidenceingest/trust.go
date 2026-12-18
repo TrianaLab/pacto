@@ -1,8 +1,10 @@
-package app
+package evidenceingest
 
 import (
 	"bytes"
 	"cmp"
+	"crypto"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path"
@@ -10,13 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trianalab/pacto/v5/pkg/contract"
-
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
-	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 )
 
 // trustConfigAPIVersion is the only trust-config schema this build understands.
@@ -51,13 +51,13 @@ type trustConfigKey struct {
 	AllowedExtensionRefs []string `yaml:"allowedExtensionRefs"`
 }
 
-// loadStructuredTrustStore parses a versioned trust-config file into a
+// LoadStructuredTrustStore parses a versioned trust-config file into a
 // MapTrustStore, populating each key's subject and contract-repo allowlists.
 // publicKeyFile paths resolve relative to the config file's directory (a mounted
 // Kubernetes Secret whose data is the config plus the .pub files just works). It
 // validates the schema version, identifier grammar, duplicate/contradictory
 // bindings, missing key files and malformed subject/repo patterns.
-func loadStructuredTrustStore(configPath string) (evidenceenvelope.MapTrustStore, error) {
+func LoadStructuredTrustStore(configPath string) (evidenceenvelope.MapTrustStore, error) {
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		return nil, err
@@ -93,10 +93,10 @@ func loadStructuredTrustStore(configPath string) (evidenceenvelope.MapTrustStore
 // contradictory producer binding, a missing/traversing key file, or a malformed
 // subject/repo pattern.
 func trustEntryFromConfigKey(k trustConfigKey, dir string, ts evidenceenvelope.MapTrustStore, pubToProducer map[string]string) (evidenceenvelope.TrustEntry, error) {
-	if err := validateKeyIdent("key id", k.KeyID); err != nil {
+	if err := ValidateKeyIdent("key id", k.KeyID); err != nil {
 		return evidenceenvelope.TrustEntry{}, err
 	}
-	if err := validateKeyIdent("producer", k.ProducerID); err != nil {
+	if err := ValidateKeyIdent("producer", k.ProducerID); err != nil {
 		return evidenceenvelope.TrustEntry{}, fmt.Errorf("key %q: %w", k.KeyID, err)
 	}
 	if _, dup := ts[k.KeyID]; dup {
@@ -112,7 +112,7 @@ func trustEntryFromConfigKey(k trustConfigKey, dir string, ts evidenceenvelope.M
 		return evidenceenvelope.TrustEntry{}, fmt.Errorf("public key %q is bound to contradictory producers %q and %q", k.PublicKeyFile, prev, k.ProducerID)
 	}
 	pubToProducer[k.PublicKeyFile] = k.ProducerID
-	pub, err := loadPublicKey(filepath.Join(dir, k.PublicKeyFile))
+	pub, err := LoadPublicKey(filepath.Join(dir, k.PublicKeyFile))
 	if err != nil {
 		return evidenceenvelope.TrustEntry{}, fmt.Errorf("key %q: %w", k.KeyID, err)
 	}
@@ -195,7 +195,7 @@ func validateProviderScope(k trustConfigKey) error {
 			return fmt.Errorf("allowedProviderRepos entry %q names %s: an inferred contract never anchors provisioning or usage evidence; claim the external first", p, contract.InferredRepository)
 		}
 	}
-	if len(k.AllowedProviderRepos) > 0 && !slices.ContainsFunc(evidenceingest.ProviderScopedKinds(), func(kind evidence.ObservationKind) bool {
+	if len(k.AllowedProviderRepos) > 0 && !slices.ContainsFunc(ProviderScopedKinds(), func(kind evidence.ObservationKind) bool {
 		return slices.Contains(k.AllowedObservationKinds, string(kind))
 	}) {
 		return fmt.Errorf("allowedProviderRepos scopes provisioning and usage reports, so allowedObservationKinds must list ResourceProvisioned or ResourceUsage")
@@ -241,11 +241,11 @@ func validateContractRepoPrefix(what, prefix string) error {
 // the keys Pacto itself issues, such as its provider adapter's.
 const ManagedTrustFile = "trust.yaml"
 
-// mergeManagedTrust adds the keys of the structured trust config
+// MergeManagedTrust adds the keys of the structured trust config
 // dir/ManagedTrustFile to ts, refusing a key id ts already holds: the person's
 // trust and Pacto's managed trust never bind one key id twice.
-func mergeManagedTrust(ts evidenceenvelope.MapTrustStore, dir string) error {
-	managed, err := loadStructuredTrustStore(filepath.Join(dir, ManagedTrustFile))
+func MergeManagedTrust(ts evidenceenvelope.MapTrustStore, dir string) error {
+	managed, err := LoadStructuredTrustStore(filepath.Join(dir, ManagedTrustFile))
 	if err != nil {
 		return err
 	}
@@ -256,4 +256,114 @@ func mergeManagedTrust(ts evidenceenvelope.MapTrustStore, dir string) error {
 		ts[id] = e
 	}
 	return nil
+}
+
+// ValidateKeyIdent enforces a closed grammar for a producer id or key id: a
+// non-empty, <=64-char string of letters, digits, '.' and '-' that starts with a
+// letter or digit, with no ".." and (by disallowing '_' entirely) no "__"
+// delimiter collision. This rejects path separators, absolute paths, traversal,
+// control characters and whitespace before the value is ever used as a filename.
+func ValidateKeyIdent(kind, s string) error {
+	switch {
+	case s == "":
+		return fmt.Errorf("%s must not be empty", kind)
+	case len(s) > 64:
+		return fmt.Errorf("%s %q exceeds 64 characters", kind, s)
+	case strings.Contains(s, ".."):
+		return fmt.Errorf("%s %q must not contain %q", kind, s, "..")
+	}
+	for i, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case (r == '.' || r == '-') && i > 0:
+		default:
+			return fmt.Errorf("%s %q contains an invalid character %q (allowed: letters, digits, '.', '-'; must start alphanumeric)", kind, s, string(r))
+		}
+	}
+	return nil
+}
+
+// LoadTrustStore builds a key-id -> trust-entry map from a directory of *.pub
+// files or a single public-key file. Each key is bound to exactly one producer by
+// the filename: "<producerID>__<keyId>.pub" binds explicitly, and a bare
+// "<keyId>.pub" binds the producer to the key id — so a trusted key can never
+// sign as another producer.
+func LoadTrustStore(path string) (evidenceenvelope.MapTrustStore, error) {
+	// A YAML file is the structured, versioned trust config (can bind per-key
+	// subject/contract-repo allowlists). A directory or a single .pub file is the
+	// legacy bare-key mode, which binds only the producer and CANNOT express
+	// scopes — see LoadStructuredTrustStore.
+	if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
+		if ext := strings.ToLower(filepath.Ext(path)); ext == ".yaml" || ext == ".yml" {
+			return LoadStructuredTrustStore(path)
+		}
+	}
+	ts := evidenceenvelope.MapTrustStore{}
+	entries, err := os.ReadDir(path)
+	if err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".pub") {
+				continue
+			}
+			if err := addTrustKey(ts, filepath.Join(path, e.Name())); err != nil {
+				return nil, err
+			}
+		}
+	} else if err := addTrustKey(ts, path); err != nil {
+		return nil, err
+	}
+	if len(ts) == 0 {
+		return nil, fmt.Errorf("no public keys found in trust store %q", path)
+	}
+	return ts, nil
+}
+
+// addTrustKey loads one public key and registers it under its key id, bound to
+// the producer encoded in the filename ("<producerID>__<keyId>.pub", or a bare
+// "<keyId>.pub" binding the producer to the key id).
+func addTrustKey(ts evidenceenvelope.MapTrustStore, path string) error {
+	pub, err := LoadPublicKey(path)
+	if err != nil {
+		return err
+	}
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	producerID, keyID := base, base
+	if p, k, ok := strings.Cut(base, "__"); ok {
+		producerID, keyID = p, k
+	}
+	// A duplicate key id would silently let one trust entry overwrite another
+	// (e.g. two files binding the same key id to different producers) — a
+	// trust-store integrity hole. Fail loudly instead.
+	if _, exists := ts[keyID]; exists {
+		return fmt.Errorf("duplicate key id %q in trust store (each key id must appear once)", keyID)
+	}
+	ts[keyID] = evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: producerID}
+	return nil
+}
+
+// LoadPublicKey reads a base64 public key: the 32 bytes of an Ed25519 key or
+// the PKIX DER of an Ed25519 or ML-DSA key.
+func LoadPublicKey(path string) (crypto.PublicKey, error) {
+	raw, err := readBase64(path)
+	if err != nil {
+		return nil, err
+	}
+	pub, err := evidenceenvelope.ParsePublicKeyBytes(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid public key %q: %w", path, err)
+	}
+	return pub, nil
+}
+
+// readBase64 reads a file and base64-decodes its trimmed contents.
+func readBase64(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+	if err != nil {
+		return nil, fmt.Errorf("decode key %q: %w", path, err)
+	}
+	return raw, nil
 }

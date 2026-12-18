@@ -92,6 +92,24 @@
           }
         }
       }
+    },
+    "/api/evidence/v1/reports": {
+      "get": {
+        "operationId": "reports",
+        "summary": "Signed envelopes of the latest provisioning and usage reports",
+        "responses": {
+          "200": {
+            "description": "The signed envelopes, for a reader to verify under its own trust.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -218,7 +218,7 @@ need a key granted them by name. See [Provider reports](provider-reports.md).
 
 ## Ingestion HTTP API
 
-The ingestion host mounts five endpoints under `/api/evidence/v1`.
+The ingestion host mounts six endpoints under `/api/evidence/v1`.
 
 | Method + path | Purpose | Success |
 |---------------|---------|---------|
@@ -227,9 +227,10 @@ The ingestion host mounts five endpoints under `/api/evidence/v1`.
 | `GET /api/evidence/v1/ready` | Readiness. `503` until every exact subject resolves (a live manifest check, shared for 5 seconds), every subject prefix's ledger can be listed and each registry holding a subject has been probed once. A prefix whose ledger is empty is probed at its first commit. | `200 OK` with `{ "status": "ready" }` |
 | `GET /api/evidence/v1/producers` | List the trusted producer ids the host advertises, the reporting adapters and the producers granted a contribution repository, each with its public keys. | `200 OK` with `{ "producers": [ … ], "adapters": [ … ], "contributors": [ { "producer", "repository", "keys": [ { "keyId", "publicKey" } ] } ] }`; `adapters` and `contributors` are left out when empty |
 | `GET /api/evidence/v1/targets` | The latest accepted report per target for a read-only HTTP evidence source, plus the latest provisioning reports. | `200 OK` with the versioned targets DTO: schema `pacto.dev/evidence-source/v6` when it carries `extensions` (extension capability reports), `pacto.dev/evidence-source/v5` when it carries a cluster, `pacto.dev/evidence-source/v4` when it carries `usage` records, `pacto.dev/evidence-source/v3` when it carries `provisioning` records, `pacto.dev/evidence-source/v2` otherwise |
+| `GET /api/evidence/v1/reports` | The signed envelopes of the latest provisioning and usage reports, so a reader in another cluster verifies each under its own trust (the delivery promoter's `delivery.evidenceURLs`). | `200 OK` with `{ "health", "truncated", "envelopes": [ … ] }` |
 
-The targets endpoint takes no authentication and lists contract references,
-producers and the external references of provisioned resources. Keep it behind
+The targets and reports endpoints take no authentication and list contract references,
+producers and the external references of provisioned resources. Keep them behind
 the same network and auth boundary as the dashboard. Targets and provisioning
 records share one bound, and a response cut by it sets `truncated`.
 
