@@ -116,6 +116,8 @@ const EDGES = new Map(); const edgesOf = (mode) => EDGES.get(mode) || EDGES.set(
 const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin' ? 'sign in' : `${a.kind} "${a.label}"${a.opt ? ' = ' + a.opt : ''}${a.nth ? ' #' + (a.nth + 1) : ''}`;
 // the actions of a state: a sign-in alone; else every control (a select: another value than it holds), and one fill when
 // fields are empty. A choice or tab already on is no transition.
+// a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn
+const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (a.nth || 0);
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
@@ -131,7 +133,9 @@ async function walk(B, seed, mode) {
   const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
     if (fresh) { await p.open(seed, { early }); if (!early) await p.settle(); if (!start) start = (await senseKeep(p)).fp; }
-    for (const a of pth) { await senseKeep(p); if (!(await apply(p, a))) return false; await p.quick(); } return true; };
+    // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
+    // replay never loses its way on a control that was only still drawing
+    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); } return true; };
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
@@ -151,8 +155,8 @@ async function walk(B, seed, mode) {
         return; }
       // replay to the edge's state; a soft reset that lands elsewhere, or a control the replay lost, gets one fresh document
       let b = null;
-      const has = (s) => a.kind === 'fill' || a.kind === 'signin' || s.acts.some((x) => x.key === a.key);
-      for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) return; let s = await senseKeep(p); for (let w = 0; w < 8 && !has(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (has(s)) b = s; }
+      // a replay that lost a control on its path gets a fresh document once; then the edge is unvisited, never left todo
+      for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !has(s, a); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (has(s, a)) b = s; }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       const e0 = p.errs.length; const url0 = p.url();
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
@@ -199,6 +203,7 @@ await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); proc
 clearInterval(beat);
 await B.close();
 const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].map((e) => ({ ...e, m })));
+for (const e of all) if (e.st === 'todo') e.why ??= 'never taken (its walker ended first)';
 const unvisited = all.filter((e) => e.st !== 'taken');
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,
