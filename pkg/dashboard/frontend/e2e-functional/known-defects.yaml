@@ -319,5 +319,10 @@ jobs:
   # of them leaves and edges the part ran out of time for
   - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, owned: '^/(services/\*\?(.*&)?edit(&|$)|build/(service|path|new|golden)|(offerings|golden-paths)/\*/create)', findings: [9, 14, 9, 28, 16, 12, 10, 25, 14, 11, 6, 9, 2, 1, 13, 83, 74, 421, 81, 10, 10, 3, 141, 5, 11, 3, 10, 5, 8, 8, 14, 6, 9, 13, 17, 10, 11, 17, 9, 19, 18, 5, 13, 14, 7, 12, 23, 9, 2, 15, 88, 195, 83, 13, 18, 9, 17, 2, 19, 7, 10, 1, 6, 15, 7, 15, 9, 6, 13, 20, 7, 4, 13, 13, 12, 4, 7, 20, 23, 17, 8, 4, 7, 3, 21, 10, 5, 18, 13, 5, 26, 10, 5, 4, 21, 4] }
   # measured 2026-12-18 after the preview-1 fixes: D2 twice (Start from it opens the golden path's own create flow: the
-  # builder's, PR #671); an insert at a ladder's end against one between two steps is a legitimate difference (D11)
-  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 2 }
+  # builder's, PR #671); an insert at a ladder's end against one between two steps is a legitimate difference (D11). Since
+  # the builder's Reading placeholder says it is busy, the job reads the loaded builder: D3 once (its From a running
+  # workload opens the builder, not the declare flow: the builder's, PR #671), measured on CI run 50353077599
+  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 3 }
+  # the builder's scene (ServiceBuilder, PR #671) paints its connections' hit paths over its blocks' labels: 6 labels on
+  # build-service-one and service-edit, read since the builder's Reading placeholder says it is busy (CI run 50353077599)
+  - { job: label-occlusion, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 6 }
