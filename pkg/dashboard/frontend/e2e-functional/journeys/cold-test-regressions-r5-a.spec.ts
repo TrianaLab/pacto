@@ -257,4 +257,23 @@ test.describe('cold test round 5, lane A', () => {
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
     await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toHaveCount(0);
   });
+
+  test('r10 B9, C8: the temporary environment is ready before publish and after every reload, its lines run full width, its actions stay in view and the first Discard ends it', async ({ page }) => {
+    await go(page, EDIT); await ready(page);
+    await page.waitForTimeout(20_000); // the tab's clock runs on before the person asks; each reload starts it at the epoch again
+    await addCache(page);
+    await tryIt(page);
+    const pv = view(page).locator('[data-cb-pv]');
+    for (let i = 0; i < 2; i++) {
+      await page.reload(); await settled(page); await ready(page);
+      await expect(pv, 'a reload keeps it ready, never starting again').toHaveAttribute('data-cb-pv', 'ready', { timeout: 15_000 });
+    }
+    const row = await view(page).locator('.cb-pvrow').evaluate((e) => e.getBoundingClientRect().width);
+    const lines = await view(page).locator('.cb-pvrow > *').evaluateAll((es) => es.map((e) => e.getBoundingClientRect().width));
+    expect(Math.min(...lines), 'no line of the row is a squeezed column').toBeGreaterThan(row * 0.9);
+    expect(await view(page).locator('.cb-pvhead').evaluate((e) => getComputedStyle(e).position), 'the status and its actions stay in view').toBe('sticky');
+    await expect(view(page).locator('.cb-pvhead [data-cb-discard]')).toBeEnabled();
+    await view(page).locator('[data-cb-discard]').click();
+    await expect(pv, 'the first Discard ends it').toHaveCount(0, { timeout: 20_000 });
+  });
 });
