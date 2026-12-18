@@ -553,8 +553,9 @@ test.describe('the view a page keeps', () => {
     await settled(page);
     await expect(view(page).locator('#ladder [aria-current=step]')).toBeVisible();
     const start = await level(page);
-    // the full-width map opens this framing on Names, as far out as the map goes: zooming in leaves it
-    for (let i = 0; i < 3; i++) await view(page).locator('#zin:not([disabled])').click();
+    // the map opens this framing on Names, as far out as the map goes: zooming in leaves it. Beside the to do rail the
+    // drawing is narrower and opens further out, so a level takes more steps: one press at a time until it moves
+    for (let i = 0; i < 10 && (await level(page)) === start; i++) { await view(page).locator('#zin:not([disabled])').click(); await page.waitForTimeout(400); }
     await expect.poll(() => level(page), { message: 'zoomed in a level' }).not.toBe(start);
     // the glide settles before the level is read: two reads a moment apart agree
     let lv: string | null = null;

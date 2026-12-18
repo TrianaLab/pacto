@@ -1535,3 +1535,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-connw { display: block; } /* cold test 5 M16: every connection row reads the same: what it is, then what selecting it shows */
 .cb-parts > summary { cursor: pointer; }
 .cb-parts ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-3); }
+/* the full-screen map is the screen tall whatever the bar above it takes: beside the to do rail the bar wraps to two rows
+   at 1280, and a drawing sized from the viewport alone ran 10 px past the screen. The page fills main (the viewport less
+   the top bar) as a column, and the drawing takes what the title row and the bar leave */
+body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing: border-box; } body.fs #v-overview > .page { display: flex; flex-direction: column; } body.fs #v-overview .home-grid { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; } body.fs .home-grid > .mapwrap { flex: 1 1 0; min-block-size: 0; } body.fs .home-grid .fv-main { block-size: 100%; } body.fs .home-grid .fv-main > .graph { flex: 1 1 0; block-size: auto; min-block-size: 320px; }

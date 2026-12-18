@@ -17,7 +17,7 @@ button, input { font: inherit; color: inherit; }
 
 /* ── Shell (B2 sidebar, top bar) ── */
 .topbar { position: sticky; top: var(--story-bar, 0px); z-index: var(--z-topbar); height: var(--navbar-h); display: flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-5); background: var(--c-bg); border-bottom: 1px solid var(--c-border); }
-.logo { display: flex; align-items: center; gap: var(--sp-2); font: var(--weight-semibold) 1.15rem var(--font-display); white-space: nowrap; }
+.logo { display: flex; align-items: center; gap: var(--sp-2); min-block-size: 24px; font: var(--weight-semibold) 1.15rem var(--font-display); white-space: nowrap; } /* a 24px target (WCAG 2.5.8) */
 .logo svg { color: var(--c-text); }
 .ver { font: var(--weight-medium) var(--text-xs) var(--font-ui); padding: 1px 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-pill); background: var(--c-neutral-bg); color: var(--c-text); }
 .top-search { flex: 1 1 auto; max-width: 480px; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); height: 40px; padding: 0 var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-3); font-size: var(--text-sm); overflow: hidden; white-space: nowrap; }
