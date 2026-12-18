@@ -456,7 +456,7 @@ undeclare_gate
 # that statement. The statement after it lists payments no more.
 removal_recorded() {
   adoptions | jq -e --arg ns "$ARGO_NS" 'any(.adoptions[]; .object.kind == "Application" and .object.namespace == $ns and
-    .object.name == "payments" and .gate == "unverified" and (.gateReason | startswith("GateRemoved:")))' >/dev/null
+    .object.name == "payments" and .gate == "unverified" and .gateReason == "unverified: GateRemoved" and .refusal.code == "GateRemoved")' >/dev/null
 }
 eventually 120 removal_recorded || fail "the next adoptions statement did not record the gate's removal: $(adoptions)"
 republish

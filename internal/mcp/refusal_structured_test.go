@@ -302,8 +302,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // (its gateway and network codes in the code enum every tool repeats, the
 // ordered publish and inline interfaces) measures 519.8 KB; the
 // starter-catalog end-to-end codes (DataKept and the delete-data arguments)
-// over that measure 520.3 KB, with about 0.9 KB of headroom.
-const toolsListCeiling = 521_200
+// over that measure 520.3 KB, and the gate-removed reason's refusal code
+// 521.3 KB, with about 0.9 KB of headroom.
+const toolsListCeiling = 522_200
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
