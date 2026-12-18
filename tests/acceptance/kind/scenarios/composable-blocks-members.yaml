@@ -924,10 +924,13 @@ steps:
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}
             {"jsonrpc":"2.0","method":"notifications/initialized"}
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pacto_impact","arguments":{"old_ref":"${C_obs-platform_1.1.0}","new_ref":"${WORK}/${STACK}-2.0.0/${STACK}"}}}
-      # Step 8 through MCP: the fleet reads checkout's Pacto in the member and
-      # the published stack, offering and interface.
-      - run: [sh, -c, '{ cat "$$1"; sleep 60; } | "$$2" mcp --fleet --context "kind-$$3" --context "kind-$$4" --local "" --oci "$$5" --oci "$$6" --oci "$$7" > "$$8"',
-          sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.1.0}", "${ref:observability}", "${ref:lgtm}", "${WORK}/mcp-impact.out"]
+      # Step 8 through MCP: the fleet reads checkout's Pacto in the member (a
+      # target, of the cluster it runs in) and the published revisions it
+      # runs and uses: checkout's, the stack's, the offering's and the
+      # interface's.
+      - run: [sh, -c, '{ cat "$$1"; sleep 60; } | "$$2" mcp --fleet --context "kind-$$3" --context "kind-$$4" --local "" --oci "$$5" --oci "$$6" --oci "$$7" --oci "$$8" > "$$9"',
+          sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.1.0}", "${ref:observability}", "${ref:lgtm}", "${C_checkout_1.0.1}",
+          "${WORK}/mcp-impact.out"]
         env: {KUBECONFIG: "${WORK}/kubeconfig-both", HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}"}
         dir: ${WORK}
         because: pacto mcp --fleet answers pacto_impact over the hub and the member
@@ -943,7 +946,7 @@ diagnostics:
   - run: [cat, "${WORK}/mcp-impact.out"]
     expect: {exit: any}
   - pacto: [fleet, entity, service, checkout, --output-format, json, --local, "", --context, "kind-${CLUSTER}", --context, "kind-${MEMBER}",
-      --oci, "${C_obs-platform_1.1.0}", --oci, "${ref:observability}", --oci, "${ref:lgtm}"]
+      --oci, "${C_obs-platform_1.1.0}", --oci, "${ref:observability}", --oci, "${ref:lgtm}", --oci, "${C_checkout_1.0.1}"]
     env: {KUBECONFIG: "${WORK}/kubeconfig-both"}
     dir: ${WORK}
     expect: {exit: any}
