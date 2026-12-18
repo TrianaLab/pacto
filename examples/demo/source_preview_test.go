@@ -253,7 +253,7 @@ func TestDemoPreviewWaitReadsNoClock(t *testing.T) {
 	}
 	d := &demoDelivery{}
 	d.Replaying(true)
-	if !d.isReplaying() {
+	if !d.isReplaying() || !(&demoFolder{replaying: d.isReplaying}).replayed() || (&demoFolder{}).replayed() {
 		t.Fatal("replaying not read")
 	}
 }

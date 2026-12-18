@@ -292,7 +292,7 @@ func (f *demoFolder) previewLater(rev fleet.RawRevision) {
 		turn()
 		return
 	}
-	wait := previewWait(rev, f.replaying != nil && f.replaying())
+	wait := previewWait(rev, f.replayed())
 	go func() {
 		time.Sleep(wait)
 		turn()

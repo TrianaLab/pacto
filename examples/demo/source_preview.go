@@ -308,6 +308,9 @@ func previewWait(rev fleet.RawRevision, replaying bool) time.Duration {
 	return demoReadyAfter
 }
 
+// replayed says boot.js is replaying the browser's writes into this engine.
+func (f *demoFolder) replayed() bool { return f.replaying != nil && f.replaying() }
+
 // previewTurn is ready after the adapter's turn on preview revision rev at
 // now: the reports of each preview environment rev runs in added, or, for
 // a discard (rev runs in none), the reports of the environment it ends
