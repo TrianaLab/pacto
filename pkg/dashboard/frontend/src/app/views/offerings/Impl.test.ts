@@ -136,6 +136,8 @@ it('draws the picked adapter\'s platform fields, sends them at the binding paths
   // every required platform field at once, the consumer-owned one left out, the values the binding holds filled in
   expect(q<HTMLInputElement>('[name="b.region"]')!.value).toBe('eu-west-1');
   expect(q('[name="b.instanceClass"]')).toBeNull();
+  // a binding's value is set for the environment it binds, never 'the same in every environment'
+  expect(q('[data-sf-help="region"]')!.textContent).not.toContain('every environment');
   expect([...document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="securityGroups"]')].map((i) => i.value)).toEqual(['sg-0a1b2c3d']);
   q<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.click(); flushSync();
   const second = document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="securityGroups"]')[1];
