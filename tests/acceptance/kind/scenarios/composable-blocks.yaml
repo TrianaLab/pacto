@@ -1054,6 +1054,12 @@ steps:
         env: {PACTO_EVIDENCE_SOURCE_URL: "http://127.0.0.1:${LOCAL_EV_PORT}"}
         save: {var: RESTORE_OP, path: "{.operation.metadata.name}"}
         because: dave proposes the restore of grafana-db to ${NOW}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: "${RESTORE_OP}", namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: the restore ${RESTORE_OP} waits for a person
       - pacto: [delivery, approve, "${RESTORE_OP}", -n, "${APP_NS}", --keyless=false, --decision, approve, --note, the kind run approves the restore]
         as: person:carol:${APP_NS}
         because: carol approves the restore ${RESTORE_OP}
