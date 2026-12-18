@@ -77,12 +77,12 @@ test.describe('cold test round 5, lane F', () => {
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
-    // r4 M14: the step shown is the step highlighted: the plan is done and its impact is on screen
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Impact');
+    // r4 M14: the step shown is the step highlighted: the check is done, the next step is the button that asks (cold test 10 C19)
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Remove service');
     await expect(dlg.locator('p, .callout').filter({ hasText: /NeedsPerson/ }), 'no raw code: each is worded from the catalog').toHaveCount(0);
     await dlg.locator('[data-act-del]').click();
     // a real Confirm step: nothing is removed until the person confirms
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Yes');
     await expect(dlg.locator('[data-del-confirm]')).toBeVisible();
     await publishes(page, dlg.locator('[data-del-confirm]'));
     // afterwards it lands on Home and closes, never staying open over "Service not found"

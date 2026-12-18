@@ -196,8 +196,9 @@ test.describe('cold test round 5, lane C', () => {
     expect(cut, 'the team reads whole').toEqual([]);
     await view(page).locator('[data-cb-pq]').fill('');
     await view(page).locator('details.cb-grp summary', { hasText: 'Data' }).click();
-    const sums = await view(page).locator('details.cb-grp[open] [data-cb-pal]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-cb-pal'), b.querySelector('[data-cb-fact]')?.textContent ?? '']));
+    const sums = await view(page).locator('details.cb-grp[open] [data-cb-pal]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-cb-pal'), (b.querySelector('[data-cb-fact]') ?? b.querySelector('[data-cb-sum]'))?.textContent ?? '']));
     expect(sums.length).toBeGreaterThan(1);
+    // one description per entry (builder round 10 C15): its summary, else the derived fact
     for (const [k, f] of sums) expect(f, `${k} says what it is`).not.toBe('');
     const cache = sums.find(([k]) => k === 'off:cache')?.[1], redis = sums.find(([k]) => k === 'off:redis')?.[1];
     expect(cache, 'cache and redis read different').not.toBe(redis);
