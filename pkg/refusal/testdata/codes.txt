@@ -269,6 +269,7 @@ WavesUnknown
 ErrorBudgetLow
 ErrorBudgetUnknown
 ForeignWriter
+GateRemoved
 NotForThisCluster
 RequestExpired
 AmbiguousStage

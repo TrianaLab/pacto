@@ -184,3 +184,23 @@ func TestSkipDir(t *testing.T) {
 		})
 	}
 }
+
+// A chart's templates, subcharts and CRDs are not YAML until rendered, so a
+// pacto.yaml among them is never a service folder; one beside Chart.yaml is.
+func TestWalkSkipsChartInternals(t *testing.T) {
+	root := walkFixture(t, map[string]string{
+		"chart/Chart.yaml":               "apiVersion: v2\nname: x\nversion: 0.1.0\n",
+		"chart/pacto.yaml":               "x",
+		"chart/templates/pacto.yaml":     "{{ .Values.contract }}",
+		"chart/charts/sub/pacto.yaml":    "x",
+		"chart/crds/pacto.yaml":          "x",
+		"plain/templates/svc/pacto.yaml": "x",
+	})
+	res, err := Walk(context.Background(), root, func(string, error) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := relDirs(t, root, res.Dirs), []string{"chart", "plain/templates/svc"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("dirs = %v, want %v", got, want)
+	}
+}

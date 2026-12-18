@@ -311,13 +311,49 @@ func TestParentOfIgnoresTheApplierOwnFieldManagers(t *testing.T) {
 	}
 }
 
-// TestGateRemovedReasonNamesTheEditor: a gate's removal is a finding that
-// names who last wrote the annotations, or says nobody is known.
-func TestGateRemovedReasonNamesTheEditor(t *testing.T) {
-	if r := delivery.GateRemovedReason("kubectl-annotate"); !strings.HasPrefix(r, "GateRemoved: ") || !strings.Contains(r, "kubectl-annotate") {
-		t.Fatalf("%s", r)
+// TestGateRemovedNamesTheEditor: a gate's removal is a finding whose
+// refusal names who last wrote the annotations, or says nobody is known,
+// while its reason stays in the closed set.
+func TestGateRemovedNamesTheEditor(t *testing.T) {
+	a := delivery.GateRemoved(app, "kubectl-annotate", "2026-11-24T10:00:00Z")
+	if a.Step != delivery.AdoptionObserve || a.Gate != delivery.GateVerdictUnverified || a.GateReason != "unverified: GateRemoved" ||
+		a.Refusal.Code != refusal.GateRemoved || !strings.Contains(a.Refusal.Message, "kubectl-annotate") {
+		t.Fatalf("%+v %+v", a, a.Refusal)
 	}
-	if r := delivery.GateRemovedReason(""); !strings.Contains(r, "an unknown manager") {
-		t.Fatalf("%s", r)
+	if a := delivery.GateRemoved(app, "", "x"); !strings.Contains(a.Refusal.Message, "an unknown manager") {
+		t.Fatalf("%+v", a.Refusal)
+	}
+}
+
+// TestEveryGateReasonOpens: every reason GateReasonCodes lists, the gate
+// removal's included, signs and opens through OpenTargetAdoptions, and a
+// code listed for another verdict does not.
+func TestEveryGateReasonOpens(t *testing.T) {
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	open := func(ad delivery.Adoption) error {
+		in := sampleAdoptions()
+		in.Adoptions[0] = ad
+		b, err := delivery.SignTargetAdoptions(t.Context(), signing.Keyed(kp, ""), delivery.NewTargetAdoptionsStatement(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = delivery.OpenTargetAdoptions(b, nil, signing.OpenKey)
+		return err
+	}
+	ads := []delivery.Adoption{delivery.GateRemoved(app, "kubectl-annotate", "2026-11-24T10:00:00Z")}
+	for v, codes := range delivery.GateReasonCodes {
+		for _, c := range append([]refusal.Code{""}, codes...) {
+			ads = append(ads, delivery.Adoption{Object: app, Step: delivery.AdoptionGate, Gate: v, GateReason: delivery.GateReasonOf(v, c), AsOf: "2026-11-24T10:00:00Z"})
+		}
+	}
+	for _, ad := range ads {
+		if err := open(ad); err != nil {
+			t.Errorf("%s %q: %v", ad.Gate, ad.GateReason, err)
+		}
+	}
+	if err := open(delivery.Adoption{Object: app, Step: delivery.AdoptionGate, Gate: delivery.GateVerdictBlocked,
+		GateReason: delivery.GateReasonOf(delivery.GateVerdictBlocked, refusal.GateRemoved), AsOf: "2026-11-24T10:00:00Z"}); err == nil {
+		t.Fatal("a code listed for another verdict opened")
 	}
 }

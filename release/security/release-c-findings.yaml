@@ -918,7 +918,7 @@
     - integrations/kubernetes/internal/targetsnapshot.TestAdoptionsRefreshArgoOncePerGateValue
     - integrations/kubernetes/internal/delivery.TestFluxGateLiftsOnlyItsOwnHold
     - integrations/kubernetes/internal/delivery.TestAnnotationsWriterNamesTheLastEditor
-    - pkg/delivery.TestGateRemovedReasonNamesTheEditor
+    - pkg/delivery.TestGateRemovedNamesTheEditor
   mutation: the Application removal record dropped from TargetPublisher.adoption turns TestAdoptionsRefreshArgoOncePerGateValue red; the Flux gate returning no record when the removal lifts its hold turns TestFluxGateLiftsOnlyItsOwnHold red.
   # The gate annotation (pacto.trianalab.io/gate) is not on this branch.
   # Rechecked once 511-S9 (27b gates) merged: the tests and mutation above

@@ -477,13 +477,24 @@ func TestLadderRecordFloodBounded(t *testing.T) {
 		l.Signer.Subject, l.Rungs, l.Dropped = alice, l.Rungs[:2], nil
 	}))
 	le.ss.Advance(time.Minute)
+	// The flood claims a write time and the signed records none, so it is listed first and the first pass reads
+	// exactly the flood: with no time on either, the digests (new keys each run) picked which 20 were read, and
+	// about one run in 231 cut both signed records and asked one review fewer than the golden pins.
+	repo, _ := ocireferrer.Open(le.repo, ocireferrer.Options{})
 	for i := range delivery.MaxLadderRecords {
-		le.pushRaw(t, fmt.Appendf(nil, `{"junk":%d}`, i))
+		if _, err := deliveryrecord.Push(t.Context(), repo, delivery.LadderStream("cid"), capabilities.ReferrersNative,
+			delivery.PredicateEnvironmentLadder, fmt.Appendf(nil, `{"junk":%d}`, i),
+			map[string]string{deliveryrecord.AnnAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	le.push(t, sigtest.Token(bob, personIssuer), ladderRecord(func(l *delivery.LadderRecord) { l.At = time.Now().Add(time.Minute).UTC().Format(time.RFC3339) }))
 	v := le.pass(t)
 	if v.Completeness != fleet.CompletenessPartial || !strings.Contains(v.CompletenessReason, "more than 20 ladder records") {
 		t.Fatalf("view %+v", v)
+	}
+	if len(le.reviews) != 0 {
+		t.Fatalf("the first pass read a signed record past the flood: %d reviews", len(le.reviews))
 	}
 	v = le.pass(t)
 	if v.Completeness != fleet.CompletenessComplete || v.ConfirmedBy != bobUser || len(v.Confirmed) != 1 {

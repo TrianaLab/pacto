@@ -326,8 +326,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // visibility, the example's tiers, the kinds and paging a listing takes)
 // brings it to 536.2 KB. The merge of main's flow audit B14 and B16
 // (writesReason, a refusal of a server with no signer) brings it to
-// 536.8 KB; the ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 537_300
+// 536.8 KB. The merge of main's gate-removed refusal code, in the code enum
+// every tool repeats, brings it to 537.5 KB; the ceiling keeps about 0.8 KB
+// of headroom.
+const toolsListCeiling = 538_300
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

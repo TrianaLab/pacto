@@ -3,6 +3,7 @@ package pactify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
@@ -630,7 +632,7 @@ func TestHelmChartIsNotRead(t *testing.T) {
 		{name: "beside a plain manifest", mode: modePactify, header: "Dockerfile, k8s/deploy.yaml", chartDirs: []string{"chart"},
 			files: with(map[string]string{"Dockerfile": docker, "k8s/deploy.yaml": deploy}),
 			want:  []string{"workload: service"}},
-		{name: "the folder is the chart", mode: modePactify, header: "Dockerfile", chartDirs: []string{"."},
+		{name: "the folder is the chart", mode: modePactify, header: "Dockerfile, Chart.yaml", chartDirs: []string{"."},
 			files: map[string]string{"Dockerfile": docker, "Chart.yaml": chart["chart/Chart.yaml"],
 				"templates/configmap.yaml": chart["chart/templates/configmap.yaml"], "charts/db/templates/cm.yaml": chart["chart/templates/configmap.yaml"],
 				"crds/crd.yaml": "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: widgets.acme.io\n"}},
@@ -951,5 +953,91 @@ func TestInitWritesAgentsSection(t *testing.T) {
 	p.agents()
 	if len(p.r.Files) != 1 || p.r.Files[0].Action != Keep {
 		t.Errorf("an unreadable file is kept: %+v", p.r.Files)
+	}
+}
+
+// TestChartOnlyFolderIsPactified: a folder that is only a Helm chart is read
+// like a Dockerfile folder, never given the blank template's invented HTTP
+// service, OpenAPI stub, state and capabilities, with or without
+// describe-only.
+func TestChartOnlyFolderIsPactified(t *testing.T) {
+	for _, describe := range []bool{false, true} {
+		dir := writeTree(t, filepath.Join(t.TempDir(), "ledger"), map[string]string{
+			"Chart.yaml":  "apiVersion: v2\nname: ledger\nversion: 0.1.0\n",
+			"values.yaml": "image:\n  repository: registry.example/ledger\n  tag: 1.4.0\nservice:\n  port: 8080\n",
+		})
+		r, err := Init(context.Background(), Options{Dir: dir, DescribeOnly: describe, Plan: true}, os.WriteFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := file(t, r, "pacto.yaml").Content
+		if r.Mode != modePactify || !strings.HasPrefix(text, "# Written by pacto init from Chart.yaml.\n") {
+			t.Fatalf("describe-only %v: mode %q\n%s", describe, r.Mode, text)
+		}
+		for _, stub := range []string{"stateless", "type: health", "type: metrics", "interfaces/openapi.yaml"} {
+			if strings.Contains(text, stub) {
+				t.Errorf("describe-only %v: pacto.yaml carries the blank stub %q:\n%s", describe, stub, text)
+			}
+		}
+		if slices.ContainsFunc(r.Files, func(f File) bool { return f.Path == "interfaces/openapi.yaml" }) {
+			t.Errorf("describe-only %v: an OpenAPI stub is planned", describe)
+		}
+		if !hasLine(r.Unknown, "workload:") || !hasLine(r.Unknown, "interfaces: ledger listens on port 8080") {
+			t.Errorf("describe-only %v: unknown %q", describe, r.Unknown)
+		}
+	}
+}
+
+// TestFixtureFoldersAndLibraryCharts: test and example folders are named as
+// skipped, never read as the service, and a library chart gets no contract.
+func TestFixtureFoldersAndLibraryCharts(t *testing.T) {
+	dir := writeTree(t, filepath.Join(t.TempDir(), "orders"), map[string]string{
+		"Dockerfile":     "FROM scratch\n",
+		"tests/app.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: placeholder}\nspec: {template: {spec: {containers: [{name: placeholder, image: registry.example/placeholder:1}]}}}\n",
+	})
+	r, err := Init(context.Background(), Options{Dir: dir, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Service != "orders" || !hasLine(r.Found, "not read as the service: tests") || strings.Contains(file(t, r, "pacto.yaml").Content, "placeholder") {
+		t.Fatalf("plan: %+v\n%s", r, file(t, r, "pacto.yaml").Content)
+	}
+	lib := writeTree(t, t.TempDir(), map[string]string{"Chart.yaml": "apiVersion: v2\nname: common\ntype: library\nversion: 0.1.0\n"})
+	if _, err := Init(context.Background(), Options{Dir: lib, Plan: true}, os.WriteFile); err == nil || !strings.Contains(err.Error(), "library chart") || strings.Contains(err.Error(), "\n") {
+		t.Fatalf("a library chart was not refused in one line: %v", err)
+	}
+}
+
+// TestSeveralServicesHint: a folder whose Dockerfiles and charts sit in
+// several subfolders, or whose read stopped at the file bound, names the
+// folders to pass to pacto init; a service folder with its own Dockerfile
+// does not.
+func TestSeveralServicesHint(t *testing.T) {
+	root := writeTree(t, t.TempDir(), map[string]string{
+		"services/cart/Dockerfile":   "FROM scratch\n",
+		"services/cart/k8s/app.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: cart}\n",
+		"services/search/Dockerfile": "FROM scratch\n",
+		"deploy/billing/Chart.yaml":  "apiVersion: v2\nname: billing\nversion: 0.1.0\n",
+		"tests/fixture/Dockerfile":   "FROM scratch\n",
+	})
+	r, err := Init(context.Background(), Options{Dir: root, Plan: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "looks like several services: pacto init " + strings.Join([]string{filepath.Join(root, "deploy/billing"), filepath.Join(root, "services/cart"), filepath.Join(root, "services/search")}, " ")
+	if !hasLine(r.Next, want) {
+		t.Fatalf("next: %q, want %q", r.Next, want)
+	}
+	big := map[string]string{"app/Dockerfile": "FROM scratch\n"}
+	for i := range discover.MaxFiles {
+		big[fmt.Sprintf("docs/%d.md", i)] = "x\n"
+	}
+	bigDir := writeTree(t, t.TempDir(), big)
+	if r, err := Init(context.Background(), Options{Dir: bigDir, Plan: true}, nil); err != nil || !hasLine(r.Next, "looks like several services: pacto init "+filepath.Join(bigDir, "app")) {
+		t.Fatalf("a truncated read named no folder: %q %v", r.Next, err)
+	}
+	one := writeTree(t, t.TempDir(), map[string]string{"Dockerfile": "FROM scratch\n", "worker/Dockerfile": "FROM scratch\n"})
+	if r, err := Init(context.Background(), Options{Dir: one, Plan: true}, nil); err != nil || hasLine(r.Next, "several services") {
+		t.Fatalf("a service folder was named several: %q %v", r.Next, err)
 	}
 }

@@ -34,7 +34,7 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
 # gate.
 ci-gates:
-	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/... ./tests/ciselect/...
+	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine

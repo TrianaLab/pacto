@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -88,7 +89,7 @@ func (r *reader) chartDependencies(dir string) {
 // chartValues reads the values files of the chart in dir: values.yaml for
 // the image, ports and environment keys, and each values-<env>.yaml for its
 // environment keys alone, outranked by values.yaml, and as the file of its
-// environment.
+// environment. Each is read at the root and under every dependency's key.
 func (r *reader) chartValues(dir string) {
 	for _, p := range slices.Sorted(maps.Keys(r.chartFiles)) {
 		m := valuesRE.FindStringSubmatch(path.Base(p))
@@ -96,21 +97,46 @@ func (r *reader) chartValues(dir string) {
 			continue
 		}
 		values, rank := r.chartFiles[p], rankChart
+		components := r.componentValues(dir, values)
 		if m[1] == "" {
-			r.valuesImage(p, values)
-			r.valuesPorts(p, values)
+			images := 0
+			for _, v := range components {
+				if r.valuesImage(p, v) {
+					images++
+				}
+				r.valuesPorts(p, v)
+			}
+			if images > 1 {
+				r.find(CodeAmbiguous, p, componentsMessage(images))
+			}
 		} else {
 			rank++
 			r.environment(p, p, m[1], p, rankEnvValues, contract.ConfidencePossible)
 		}
-		r.valuesEnv(p, rank, values)
+		for _, v := range components {
+			r.valuesEnv(p, rank, v)
+		}
 		stringLeaves(values, "", func(n *yaml.Node, key string) { r.value("helmValues", p, n.Line, key, n.Value) })
 	}
 }
 
+// componentValues are the values the chart in dir sets for each component:
+// the root, then the key of each dependency of its Chart.yaml (its alias,
+// else its name), the usual wrapper chart.
+func (r *reader) componentValues(dir string, values *yaml.Node) []*yaml.Node {
+	out := []*yaml.Node{values}
+	for _, d := range items(contract.MapValue(r.chartFiles[path.Join(dir, "Chart.yaml")], "dependencies")) {
+		key := cmp.Or(scalar(contract.MapValue(d, "alias")), scalar(contract.MapValue(d, "name")))
+		if v := contract.MapValue(values, key); key != "" && v != nil && v.Kind == yaml.MappingNode {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // valuesImage is the image the values file p sets: image as a string, or
-// image.repository with image.tag.
-func (r *reader) valuesImage(p string, values *yaml.Node) {
+// image.repository with image.tag. It reports whether there is one.
+func (r *reader) valuesImage(p string, values *yaml.Node) bool {
 	img := contract.MapValue(values, "image")
 	at := img
 	value := scalar(img)
@@ -123,6 +149,7 @@ func (r *reader) valuesImage(p string, values *yaml.Node) {
 	if value != "" {
 		r.addAt(p, at.Line, rankChart, "image", value, "")
 	}
+	return value != ""
 }
 
 // valuesPorts are the container ports the values file p sets as numbers:
