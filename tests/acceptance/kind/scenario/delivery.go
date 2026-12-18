@@ -330,6 +330,17 @@ func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	if err != nil {
 		return err
 	}
+	if d.LeaveProvisions {
+		_, held, err := r.settle(ctx, s, ns, op, approver, true)
+		if err == nil && held == "" {
+			err = fail("%s/%s concludes before a provision of %s is held", "it concluded", ns, op, stage)
+		}
+		if err != nil {
+			return err
+		}
+		r.printf("  %s waits for its resources and %s is held: nobody answers\n", op, held)
+		return r.save(s, a.Save, Result{Stdout: held})
+	}
 	if _, err := r.concluded(ctx, s, ns, op, approver, "Succeeded/"); err != nil {
 		return err
 	}
@@ -370,7 +381,7 @@ func (r *Runner) waitOperation(ctx context.Context, s *scope, ns, stage, typ, re
 
 // concluded settles an Operation and checks its outcome starts with want.
 func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, want string) (*operation, error) {
-	op, err := r.settle(ctx, s, ns, name, approver)
+	op, _, err := r.settle(ctx, s, ns, name, approver, false)
 	if err != nil {
 		return nil, err
 	}
@@ -385,12 +396,13 @@ func (r *Runner) concluded(ctx context.Context, s *scope, ns, name, approver, wa
 // applies and after (VerifyUnknown), and each hold asks its own question.
 // An applied promote verifies once the resources its revision asks for read
 // Ready, so while it is waiting for them approver also approves, once each,
-// the provisions of its Stage held for a person (idp-catalog-lib.sh settle).
+// the provisions of its Stage held for a person (idp-catalog-lib.sh settle);
+// with leave it answers none and ends at the first, returning its name.
 // An approval that fails ends the wait.
-func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string) (*operation, error) {
+func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string, leave bool) (*operation, string, error) {
 	var op *operation
 	var approveErr error
-	approved, provs := "", map[string]bool{}
+	approved, held, provs := "", "", map[string]bool{}
 	err := r.poll(ctx, 15*time.Minute, 3*time.Second, fmt.Sprintf("%s/%s concludes", ns, name), func() (bool, string, error) {
 		var err error
 		if op, err = r.getOp(ctx, s, ns, name); err != nil {
@@ -404,29 +416,33 @@ func (r *Runner) settle(ctx context.Context, s *scope, ns, name, approver string
 			approved = op.Status.Question
 		}
 		if op.Spec.Stage != "" && strings.HasPrefix(op.Status.Message, "waiting for the") {
-			if approveErr = r.approveHeldProvisions(ctx, s, ns, name, op.Spec.Stage, approver, provs); approveErr != nil {
+			if held, approveErr = r.approveHeldProvisions(ctx, s, ns, name, op.Spec.Stage, approver, provs, leave); approveErr != nil || held != "" {
 				return true, "", nil
 			}
 		}
 		return op.Status.Phase == "Concluded", op.summary(), nil
 	})
 	if approveErr != nil {
-		return nil, approveErr
+		return nil, "", approveErr
 	}
-	return op, err
+	return op, held, err
 }
 
 // approveHeldProvisions approves, as approver, each provision of stage in ns
-// held for a person that done does not name yet, and adds it to done.
-func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, stage, approver string, done map[string]bool) error {
+// held for a person that done does not name yet, and adds it to done; with
+// leave it approves none and names the first.
+func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, stage, approver string, done map[string]bool, leave bool) (string, error) {
 	list, err := r.kubeJSON(ctx, s, "operations.delivery.pacto.trianalab.io", "-n", ns)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, it := range items(list) {
 		prov := str(it, "metadata", "name")
 		if done[prov] || str(it, "spec", "type") != "delivery.pacto.trianalab.io/provision" || str(it, "spec", "stage") != stage || str(it, "status", "phase") != "Held" {
 			continue
+		}
+		if leave {
+			return prov, nil
 		}
 		done[prov] = true
 		r.printf("  %s waits for its resources and %s is held: %s approves\n", name, prov, approver)
@@ -435,10 +451,10 @@ func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, 
 			err = r.approve(ctx, s, ns, prov, approver, op)
 		}
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // approve records, as approver with a fresh login, the decision the

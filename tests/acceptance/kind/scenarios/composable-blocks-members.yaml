@@ -764,12 +764,13 @@ steps:
         with: {svc: checkout, env: qa, ns: "${OTHER_NS}", domain: payments}
       - use: team-b
         with: {cluster: b, sa: "${SA_MEMBER}", env: qa}
+      # carol answers the promote's holds and leaves the provision held.
       - deliver: {service: checkout, environment: qa, namespace: "${OTHER_NS}", version: 1.0.0, artifact: "${D_checkout_1.0.0}",
-          repository: acme/apps/checkout, contract: "${C_checkout_1.0.0}", noProvision: true}
-        cluster: b
-      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-qa, contract: "${C_checkout_1.0.0}", held: true}
+          repository: acme/apps/checkout, leaveProvisions: true}
         cluster: b
         save: HELD_OP
+      - provisioned: {namespace: "${OTHER_NS}", operation: "${HELD_OP}", held: true}
+        cluster: b
       - platformJQ:
           run: [kubectl, -n, "${OTHER_NS}", get, operation, "${HELD_OP}", -o, json]
           filter: '.status | tostring | test("endpoints.otlp")'

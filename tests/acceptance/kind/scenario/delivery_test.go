@@ -600,3 +600,35 @@ func TestDeliverApprovesHeldProvisions(t *testing.T) {
 		})
 	}
 }
+
+// leaveProvisions answers the promote's holds but leaves the held provision
+// for a person and saves it; a promote that concludes first fails.
+func TestDeliverLeavesHeldProvisions(t *testing.T) {
+	const (
+		waiting = `{"spec":{"stage":"shop-staging"},"status":{"phase":"Running","message":"waiting for the resources the revision asks for"}}`
+		held    = `{"items":[{"metadata":{"name":"v2"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/provision"},"status":{"phase":"Held"}}]}`
+	)
+	leave := strings.Replace(deliverAction, `contract: "oci://reg/acme/shop@sha256:c1"}`, `leaveProvisions: true}`, 1)
+	run := func(promote ...Result) (*testRunner, *fake) {
+		f := deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`)).
+			first("get operation p1 ", promote...).
+			first("get operations.delivery.pacto.trianalab.io -n team-a", ok(held))
+		return newRawRunner(t, strings.Replace(steps(leave), "steps:", deliveryVars+"steps:", 1), f, registry()), f
+	}
+	tr, f := run(ok(heldPre), ok(waiting))
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	if out := tr.out.String(); !strings.Contains(out, "PASS: provision v2") || !strings.Contains(out, "p1 waits for its resources and v2 is held: nobody answers") || f.ran("approve v2") {
+		t.Errorf("out %s", out)
+	}
+	tr, _ = run(ok(succeeded))
+	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "team-a/p1 concludes before a provision of shop-staging is held") {
+		t.Errorf("concluded first: %v", fl)
+	}
+	tr, _ = run(ok(waiting))
+	tr.fake.first("get operations.delivery", Result{Exit: -1, Err: errors.New("down")})
+	if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "down") {
+		t.Errorf("list: %v", fl)
+	}
+}
