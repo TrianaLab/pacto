@@ -12,7 +12,9 @@ export function installOvm() {
     if (!d.hasAttribute('open')) { if (d._l) { l.removeAttribute('style'); btn(d).after(l); d._l = null; } return; }
     if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); }
     const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth;
-    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', top: `${r.bottom + 4}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
+    // under its button, or above it when the room under it is too short for the list (a button near the window's foot)
+    const below = r.bottom + 4 + l.offsetHeight <= innerHeight - 8 || r.top - 4 - l.offsetHeight < 8;
+    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', top: `${below ? r.bottom + 4 : r.top - 4 - l.offsetHeight}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
   };
   const shut = (d: D) => { d.removeAttribute('open'); place(d); };
   const closeAll = (except?: D) => { document.querySelectorAll<D>('.ovm[open]').forEach((d) => { if (d !== except) shut(d); }); document.querySelectorAll<L>('body > .ovm-l').forEach((l) => { if (l._d && l._d !== except) shut(l._d); }); };

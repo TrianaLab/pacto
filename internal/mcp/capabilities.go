@@ -134,13 +134,9 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Fleet, out.Impact, out.Observed = true, f.Opts.Impact != nil, q.HasObserved()
 		fleetInstallation(ctx, f.Opts, &in)
 	}
-	var writes []string
 	if d := m.Delivery; d != nil {
 		out.Modes = append(out.Modes, "delivery")
 		out.Delivery, out.Caller.ProposesDelivery = true, d.Writes
-		if d.Writes {
-			writes = append(writes, "delivery propose and cancel for you")
-		}
 		in.DeliveryWired, in.DeliveryProbed = true, d.Installed != nil
 		if d.Installed != nil {
 			// As the dashboard: a probe that fails is not proof of absence.
@@ -154,23 +150,13 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		at := d.CallerAt.UTC()
 		out.Caller.Class, out.Caller.PolicyError, out.Caller.ClassAsOf = &d.Caller.Class, &d.Caller.PolicyErr, &at
 	}
-	if b := m.Bundle; b != nil {
+	if m.Bundle != nil {
 		out.Modes = append(out.Modes, "bundle")
-		if b.Opts.AllowWrites {
-			writes = append(writes, "the bundle's mutating operations")
-		}
 	}
 	if m.publish {
 		out.Modes = append(out.Modes, "publish")
-		writes = append(writes, "pacto_publish, which pushes to the registry")
 	}
-	if localWrites(m) {
-		writes = append(writes, "the block tools, whose every write is a draft a person accepts")
-	}
-	out.Writes, out.WritesReason = len(writes) > 0, "this server exposes no write tool to you"
-	if out.Writes {
-		out.WritesReason = "you may write with " + strings.Join(writes, ", ")
-	}
+	out.Writes, out.WritesReason = writesOf(m)
 	out.Installation = q.Installation(in)
 	out.Registry, out.RegistrySource = registryOf(m, out.Installation)
 	out.WritesSummary = writesSummary(m, out)
@@ -190,6 +176,28 @@ func deref(p *string) string {
 
 // writesSummary is the one sentence of what the caller may and may not
 // write on a server with modes m that answered out.
+// writesOf is whether this server exposes a write tool to the caller and
+// which ones, or why none (flow audit B14).
+func writesOf(m Modes) (bool, string) {
+	var writes []string
+	if m.Delivery != nil && m.Delivery.Writes {
+		writes = append(writes, "delivery propose and cancel for you")
+	}
+	if m.Bundle != nil && m.Bundle.Opts.AllowWrites {
+		writes = append(writes, "the bundle's mutating operations")
+	}
+	if m.publish {
+		writes = append(writes, "pacto_publish, which pushes to the registry")
+	}
+	if localWrites(m) {
+		writes = append(writes, "the block tools, whose every write is a draft a person accepts")
+	}
+	if len(writes) == 0 {
+		return false, "this server exposes no write tool to you"
+	}
+	return true, "you may write with " + strings.Join(writes, ", ")
+}
+
 func writesSummary(m Modes, out capabilitiesAnswer) string {
 	var may []string
 	if localWrites(m) {

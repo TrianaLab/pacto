@@ -24,6 +24,8 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(f, 'utf8')).re
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key; // as asym.mjs keys a Needs-you row
   (REAL[`${x.route}@${x.vp}`] ||= {})[key] = x;
 }
+// one leaf label, or the page's with a word the crawler took for the fleet's data (a *) where the old one names it
+const sameLeaf = (real, old) => real === old || (real.includes('*') && new RegExp('^' + real.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$').test(old));
 const NEW = { ...OLD }; const dropped = []; let kept = 0, added = 0;
 for (const [rk, R] of Object.entries(REAL)) {
   const old = OLD[rk] || {}; const out = {};
@@ -45,7 +47,7 @@ for (const [rk, R] of Object.entries(REAL)) {
     if (k in out) continue;
     // a dialog field is the same field whatever the button that opened it is called (crawl.mjs): kept only when no control
     // of the page has its label
-    if (/^(text|select|slider|toggle)$/.test(v.kind) && v.editable && !Object.keys(R).some((rk2) => rk2.split(' > ').pop() === k.split(' > ').pop())) { out[k] = v; kept++; continue; }
+    if (/^(text|select|slider|toggle)$/.test(v.kind) && v.editable && !Object.keys(R).some((rk2) => sameLeaf(rk2.split(' > ').pop(), k.split(' > ').pop()))) { out[k] = v; kept++; continue; }
     dropped.push(`${rk} ${k}`);
   }
   // the old order first, then what the page adds in the order the crawl met it: a refresh diffs as what changed

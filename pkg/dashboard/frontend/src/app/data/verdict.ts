@@ -59,7 +59,8 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
 // One release check as a checklist row: the gate, its result and the threshold that applies at this exact Stage.
 export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number } };
 // wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
-export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean };
+// held: a failure a person may approve past (a known error budget below its gate's minimum, Verdict.Refuses in pkg/delivery)
+export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; held?: boolean };
 const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
 // a gate's id in words: pacto.provisionTarget is the "provision target" gate
@@ -78,7 +79,7 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
   const head = v.gate === 'pacto.readiness' && c?.score != null && c.minScore != null ? `Readiness ${c.score} of ${c.minScore}` : label;
   const why = v.message && v.message !== q ? prose(keyWords(v.message)) : tri === "Can't tell" ? (v.message ? prose(keyWords(v.message)) : 'the check gave no reason') : '';
-  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}` };
+  return { gate: v.gate, label, tri, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.result === 'Fail' && c?.code === 'ErrorBudgetLow' ? { held: true } : {}) };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
 export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));

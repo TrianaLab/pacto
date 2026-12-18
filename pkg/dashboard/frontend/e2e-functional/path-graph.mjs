@@ -17,7 +17,7 @@
 // their states (ROUTE folds the name), so the second walks only what the first did not reach.
 // Output: ART/paths.txt (paths-<i>of<n>.txt per part): every transition and its outcome, the unvisited edges and the
 // failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:).
-// Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 ONLY=<seed substr>
+// Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
 import fs from 'fs';
 import path from 'path';
 import * as ENV from './env.mjs';
@@ -175,9 +175,10 @@ async function walk(B, seed, mode) {
 
 // ---- discovery: flow links on the hubs and on every seed's first screen ----
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
-if (!process.env.ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', ...seeds.keys()];
+if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', ...seeds.keys()];
   await Promise.all(hubs.map((h) => slot(async () => { const p = await B.page(); try { await p.open(h); const hs = await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #app a[href^="#/"]')].map((a) => a.getAttribute('href'))); for (const x of hs) if (FLOW.test(x)) addSeed(x, `link on ${h}`); } catch { /* a hub that does not draw is the route jobs' finding */ } await p.close2(); }))); }
-const SEEDS = [...seeds.keys()].filter((s) => !process.env.ONLY || s.includes(process.env.ONLY)).sort();
+const SEEDS = [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes(process.env.PG_ONLY)).sort();
+if (!SEEDS.length) { console.log('FAIL path-graph: no seed to walk (a walk of nothing proves nothing)'); process.exit(1); }
 if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
 // a part takes every SN-th seed in every mode; the seeds of one flow (ROUTE) go to one part, so they share their edges
 const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();

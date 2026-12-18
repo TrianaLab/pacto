@@ -24,6 +24,11 @@ describe('the verdict source', () => {
     expect([stateTri('clear'), stateTri('holding'), stateTri('unknown')]).toEqual(['OK', 'Problem', "Can't tell"]);
     for (const c of checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.impact', result: 'Fail' }])) expect(c.tri).toBe('Problem');
   });
+  it('marks a known error budget below its gate a problem a person may approve past, as pkg/delivery Verdict.Refuses reads it', () => {
+    const [low, impact] = checklistOf([{ gate: 'pacto.errorBudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25' } }, { gate: 'pacto.impact', result: 'Fail' }]);
+    expect([low.tri, low.held]).toEqual(['Problem', true]);
+    expect(impact.held).toBeUndefined();
+  });
 
   it('names a readiness check by this Stage\'s threshold and says why a check cannot tell', () => {
     const [r, u] = checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.health', result: 'Unknown' }]);

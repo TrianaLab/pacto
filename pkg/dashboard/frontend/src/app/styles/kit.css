@@ -12,7 +12,7 @@ table.t { inline-size: 100%; border-collapse: collapse; table-layout: fixed; fon
 .asof-t { font-variant-numeric: tabular-nums; } /* a live tick changes the minute; equal-width digits keep the header from rewrapping (P36d) */
 .t tbody tr:hover td { background: var(--c-surface-hover); }
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); font-size: var(--text-sm); color: var(--c-text-3); }
-.pager .sp { margin-left: auto; display: flex; gap: var(--sp-2); align-items: center; }
+.pager .sp { margin-left: auto; display: flex; flex-wrap: wrap; min-inline-size: 0; gap: var(--sp-2); align-items: center; } /* a narrow screen wraps its page buttons under each other instead of widening the page */
 .pager button { min-width: 32px; height: 30px; border: 1px solid var(--c-border-strong); background: var(--c-surface); border-radius: var(--radius-xs); color: var(--c-text-2); cursor: pointer; }
 .pager button[disabled] { opacity: .4; cursor: default; }
 .pager button[aria-current] { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
