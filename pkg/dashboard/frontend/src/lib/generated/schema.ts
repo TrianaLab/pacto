@@ -2477,6 +2477,8 @@ export interface components {
             /** @description The command that compares the policy you exported from the identity with the generated one */
             check: string;
             cloud: string;
+            /** @description The offerings that use the producer and allow other cloud accounts only, so the policy grants nothing for them */
+            excluded?: string[] | null;
             member: string;
             policy?: unknown;
             principal?: string;
@@ -6127,6 +6129,12 @@ export interface components {
             ref: string;
             /** @description The apiVersion and kind it writes */
             target?: string;
+            /** @description The platform values set beside this binding: adapterValues for the default adapter, the environment's values for its own */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** @description The adapter's version; absent when this view does not hold the adapter */
+            version?: string;
         };
         "Fleet.AdapterConformance": {
             /** @description Its proof was taken on a brownfield platform: a change of the target XRD or a class Composition since then is drift, the reason names it */
@@ -9226,6 +9234,8 @@ export interface components {
         };
         "Fleet.OfferingImplementation": {
             adapters: components["schemas"]["Fleet.AdapterBinding"][];
+            /** @description The cloud accounts the offering's claims may reach; absent is every account a producer's identity names */
+            allowedAccounts?: string[] | null;
             interface: components["schemas"]["Fleet.ImplementedInterface"];
             portability: components["schemas"]["Fleet.ImplementationPortability"];
             resources: components["schemas"]["Fleet.JoinedResources"];

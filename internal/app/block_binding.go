@@ -23,7 +23,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
-	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // implementsPath is the edit path that names the interface an offering
@@ -45,7 +44,7 @@ type bindingDraft struct {
 	repo, version, from string
 	files               map[string][]byte
 	old                 []byte   // the producers file of from, nil for new
-	dropped             []string // the values the edit's adapter switch removes, by path
+	dropped             []block.Note // the values the edit's adapter switch removes
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
@@ -56,10 +55,7 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
 	p.NeedsPerson = pl.person(ctx, c, d)
-	for _, at := range d.dropped {
-		p.Notes = append(p.Notes, block.Note{Code: refusal.ParameterNotDeclared, Path: at,
-			Message: at[strings.LastIndex(at, ".")+1:] + " will be removed: no adapter bound there takes it"})
-	}
+	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
 }
@@ -121,7 +117,7 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 		d.files[producer.OfferingFile], err = producer.EditBinding(d.files[producer.OfferingFile], c.Edit.Set)
 	}
 	if err == nil {
-		err = pl.dropUndeclared(ctx, &d, c.Edit.Set)
+		pl.dropUndeclared(ctx, &d, c.Edit.Set)
 	}
 	if err != nil {
 		return d, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
@@ -132,56 +128,14 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	return d, nil
 }
 
-// switchesAdapter reports whether set names an adapter of the binding: the
-// default, a class's or an environment's (its ref, a class's or the whole
-// override), any path but a value.
-func switchesAdapter(set map[string]any) bool {
-	for k := range set {
-		if k == "adapter" || strings.HasPrefix(k, "adapterByClass.") || strings.HasPrefix(k, "adapters.") && !strings.Contains(k, ".values") {
-			return true
-		}
-	}
-	return false
-}
-
-// dropUndeclared is the one rule of an adapter switch (builder round 10
-// B6): the platform values no adapter now bound where they apply declares
-// (validation.UndeclaredBindingValues) are removed from d's producers file
-// and listed in d.dropped, so a value only the old adapter took never
-// refuses the switch. A value the edit itself sets stays, for the check to
-// judge; an adapter that does not read drops nothing where it is bound.
-func (pl bindingPlanner) dropUndeclared(ctx context.Context, d *bindingDraft, set map[string]any) error {
-	if !switchesAdapter(set) {
-		return nil
-	}
-	b, err := producer.ParseBinding(d.files[producer.OfferingFile])
-	if err != nil {
-		return nil // the kernel refuses a producers file that does not parse
-	}
-	a := validation.OfferingAdapters{Binding: b, ByRef: map[string]validation.OfferingAdapter{}}
+// dropUndeclared applies block.DropUndeclared to d, each adapter read
+// from the registry by digest.
+func (pl bindingPlanner) dropUndeclared(ctx context.Context, d *bindingDraft, set map[string]any) {
 	store := pl.s.store(BlockCallerOf(ctx).Declare)
-	for _, ref := range b.AdapterRefs() {
-		r := block.ParseRef(contract.TrimOCIScheme(ref))
-		if r.Digest == "" {
-			continue
-		}
-		if ab, err := store.Pull(ctx, r.Repo+"@"+r.Digest); err == nil {
-			if ad, _, err := validation.ReadOfferingAdapter(ab.Contract, ab.FS); err == nil {
-				a.ByRef[ref] = ad
-			}
-		}
-	}
-	for _, at := range validation.UndeclaredBindingValues(a) {
-		if _, own := set[at]; own {
-			continue
-		}
-		raw, err := producer.SetYAML(d.files[producer.OfferingFile], strings.Split(at, "."), nil)
-		if err != nil {
-			return err
-		}
-		d.files[producer.OfferingFile], d.dropped = raw, append(d.dropped, at)
-	}
-	return nil
+	d.files[producer.OfferingFile], d.dropped = block.DropUndeclared(d.files[producer.OfferingFile], set, func(r block.Ref) *contract.Bundle {
+		b, _ := store.Pull(ctx, r.Repo+"@"+r.Digest) // an adapter that does not read drops nothing where it is bound
+		return b
+	})
 }
 
 // validBinding refuses a drafted offering whose contract does not

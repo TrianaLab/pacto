@@ -244,9 +244,10 @@ const AttachPath = "attach"
 // in its producers.yaml (D8, D9): the interface it implements (a new
 // offering's core is copied from it), the default adapter and its platform
 // values, the default adapter per class, and per environment the adapter,
-// its platform values and its adapter per class.
+// its platform values and its adapter per class, and the cloud accounts its
+// claims may reach.
 var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>", "adapterByClass.<class>", "adapters.<env>.ref",
-	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
+	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>", "allowedAccounts"}
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
 // canonical interface it implements (the only one a brownfield adapter

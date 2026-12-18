@@ -359,6 +359,22 @@ func TestImplementationWithoutPlatformMapOrProducers(t *testing.T) {
 	}
 }
 
+// TestImplementationValuesAndAccounts: each binding carries the platform
+// values set beside it and the implementation the cloud accounts its
+// claims may reach (builder round 10 B6, B7), so the binding editor starts
+// from what is set.
+func TestImplementationValuesAndAccounts(t *testing.T) {
+	col := testutil.CanonicalCollection(t)
+	o := col.Revisions[testutil.CanonicalOfferingRev].Bundle
+	o.FS = testutil.Overlay(o.FS, map[string]string{"producers.yaml": "adapter: " + testutil.CanonicalAwsRdsRef + "\nadapterValues: {region: eu-west-1}\n" +
+		"adapters:\n  prod:\n    ref: " + testutil.CanonicalAwsRdsRef + "\n    values: {region: us-east-1}\nallowedAccounts: ['123456789012']\n"})
+	im := implementation(t, fleet.NewQuery(testutil.BuildCanonical(t, col)))
+	if !slices.Equal(im.AllowedAccounts, []string{"123456789012"}) || len(im.Adapters) != 2 ||
+		im.Adapters[0].Values["region"] != "eu-west-1" || im.Adapters[1].Values["region"] != "us-east-1" || im.Adapters[0].Version == "" {
+		t.Fatalf("%+v", im)
+	}
+}
+
 // TestTaxonomyFilter: category and family keep the interfaces, adapters and
 // implementing offerings so classified, list those three kinds when no
 // kind is asked, apply to no other kind and take only the schema's values.

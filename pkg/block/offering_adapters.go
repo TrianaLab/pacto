@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -62,6 +63,59 @@ func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b prod
 	}
 	out = append(out, producer.CheckAdapters(b, bound)...)
 	return append(out, validation.BindingValueFindings(read, available)...), notes
+}
+
+// switchesAdapter reports whether set names an adapter of a binding: the
+// default, a class's or an environment's (its ref, a class's or the whole
+// override), any path but a value.
+func switchesAdapter(set map[string]any) bool {
+	for k := range set {
+		if k == "adapter" || strings.HasPrefix(k, "adapterByClass.") || strings.HasPrefix(k, "adapters.") && !strings.Contains(k, ".values") {
+			return true
+		}
+	}
+	return false
+}
+
+// DropUndeclared is the one rule of an adapter switch (builder round 10
+// B6), for every planner of an offering binding: when set names an
+// adapter, the platform values of producers no adapter now bound where they
+// apply declares (validation.UndeclaredBindingValues) are removed, each a
+// note that says so, so a value only the old adapter took never refuses
+// the switch. A value set itself sets stays, for the check to judge. read
+// gives the bundle a pinned adapter ref names, nil when it does not read:
+// nothing is dropped where such an adapter is bound.
+func DropUndeclared(producers []byte, set map[string]any, read func(Ref) *contract.Bundle) ([]byte, []Note) {
+	if !switchesAdapter(set) {
+		return producers, nil
+	}
+	b, err := producer.ParseBinding(producers)
+	if err != nil {
+		return producers, nil // the plan refuses a producers file that does not parse
+	}
+	a := validation.OfferingAdapters{Binding: b, ByRef: map[string]validation.OfferingAdapter{}}
+	for _, ref := range b.AdapterRefs() {
+		r := ParseRef(contract.TrimOCIScheme(ref))
+		if r.Digest == "" {
+			continue
+		}
+		if ab := read(r); ab != nil {
+			if ad, _, err := validation.ReadOfferingAdapter(ab.Contract, ab.FS); err == nil {
+				a.ByRef[ref] = ad
+			}
+		}
+	}
+	var notes []Note
+	for _, at := range validation.UndeclaredBindingValues(a) {
+		if _, own := set[at]; own {
+			continue
+		}
+		if raw, err := producer.SetYAML(producers, strings.Split(at, "."), nil); err == nil { // a file that parsed always edits
+			producers = raw
+			notes = append(notes, Note{Code: refusal.ParameterNotDeclared, Path: at, Message: at[strings.LastIndex(at, ".")+1:] + " will be removed: no adapter bound there takes it"})
+		}
+	}
+	return producers, notes
 }
 
 // staticAt is rep, what the conformance kit's static leg found of the

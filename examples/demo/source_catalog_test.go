@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestDemoOfferingImplementsTheCatalogInterface: postgresql 17.2.0
@@ -106,6 +107,28 @@ func TestDemoOfferingBindingEdit(t *testing.T) {
 	}
 	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": ""}}}); err == nil || !strings.Contains(err.Error(), "names no digest") {
 		t.Fatalf("an empty default adapter: %v", err)
+	}
+	// builder round 10 B7: the cloud accounts the offering's claims may reach are one path of its binding
+	acc, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}})
+	if err != nil || !strings.Contains(string(acc.Files["producers.yaml"]), "allowedAccounts:\n  - \"123456789012\"") {
+		t.Fatalf("%v\n%s", err, acc.Files["producers.yaml"])
+	}
+	// builder round 10 B6: prod leaving Amazon RDS, for cloudnativepg or the default adapter, drops the RDS network values
+	// with a note each, the one rule the app's binding planner applies too (block.DropUndeclared)
+	for _, set := range []map[string]any{{"adapters.prod.ref": ref}, {"adapters.prod.ref": nil}} {
+		p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: set}})
+		if err != nil || strings.Contains(string(p.Files["producers.yaml"]), "region") {
+			t.Fatalf("%v: %v\n%s", set, err, p.Files["producers.yaml"])
+		}
+		var at []string
+		for _, n := range p.Notes {
+			if n.Code == refusal.ParameterNotDeclared {
+				at = append(at, n.Path)
+			}
+		}
+		if !slices.Equal(at, []string{"adapters.prod.values.region", "adapters.prod.values.securityGroups", "adapters.prod.values.subnetGroup"}) {
+			t.Fatalf("%v: %+v", set, p.Notes)
+		}
 	}
 }
 
