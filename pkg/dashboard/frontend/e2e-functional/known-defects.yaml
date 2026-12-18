@@ -312,10 +312,12 @@ jobs:
   # each part's findings in the builder's states (owned:, a regex over a state's route: ServiceBuilder, BuildPath, CfView,
   # BuildGolden, views/arrives, owned by PR #671), by part index: its failing leaves and its edges left unvisited there.
   # Every other state must have every edge taken and no failing leaf, or the part fails whatever its count. Measured on CI
-  # runs 50308179985 and 50343432462 (96 parts, every seeded flow's edges split between all of them by hash), the larger
-  # of the two per part (a builder walk's replays find more or fewer leaves with the runner's timing), the edges out of a
-  # declared state left out (a declare walk is done once it declared)
-  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, owned: '^/(services/\*\?(.*&)?edit(&|$)|build/(service|path|new|golden)|(offerings|golden-paths)/\*/create)', findings: [9, 14, 9, 28, 16, 12, 8, 17, 14, 11, 6, 9, 2, 1, 13, 7, 9, 5, 12, 10, 10, 3, 2, 5, 11, 3, 10, 5, 8, 8, 11, 6, 9, 12, 17, 10, 11, 17, 9, 19, 13, 4, 13, 14, 7, 12, 10, 8, 1, 15, 62, 7, 3, 13, 9, 9, 17, 2, 19, 7, 10, 1, 6, 15, 6, 14, 9, 5, 13, 20, 6, 4, 13, 13, 12, 3, 7, 20, 23, 17, 6, 4, 7, 3, 21, 9, 5, 18, 13, 5, 26, 10, 5, 4, 21, 4] }
+  # runs 50308179985, 50343432462 and 50353077599 (96 parts, every seeded flow's edges split between all of them by hash),
+  # the largest per part (a builder walk's replays find more or fewer leaves with the runner's timing), the edges out of a
+  # declared state left out (a declare walk is done once it declared). Since the builder's Reading placeholder says it is
+  # busy, its walks reach the whole builder: the parts that hold /build/service and /services/*?edit count hundreds, most
+  # of them leaves and edges the part ran out of time for
+  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, owned: '^/(services/\*\?(.*&)?edit(&|$)|build/(service|path|new|golden)|(offerings|golden-paths)/\*/create)', findings: [9, 14, 9, 28, 16, 12, 10, 25, 14, 11, 6, 9, 2, 1, 13, 83, 74, 421, 81, 10, 10, 3, 141, 5, 11, 3, 10, 5, 8, 8, 14, 6, 9, 13, 17, 10, 11, 17, 9, 19, 18, 5, 13, 14, 7, 12, 23, 9, 2, 15, 88, 195, 83, 13, 18, 9, 17, 2, 19, 7, 10, 1, 6, 15, 7, 15, 9, 6, 13, 20, 7, 4, 13, 13, 12, 4, 7, 20, 23, 17, 8, 4, 7, 3, 21, 10, 5, 18, 13, 5, 26, 10, 5, 4, 21, 4] }
   # measured 2026-12-18 after the preview-1 fixes: D2 twice (Start from it opens the golden path's own create flow: the
   # builder's, PR #671); an insert at a ladder's end against one between two steps is a legitimate difference (D11)
   - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 2 }
