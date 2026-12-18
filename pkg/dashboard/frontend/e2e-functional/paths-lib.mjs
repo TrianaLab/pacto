@@ -24,16 +24,17 @@ export async function browser() {
     await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET);
     const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
     p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
-    // a fresh document every time (the n= query): the flows keep their draft in sessionStorage, cleared first
+    // a fresh document every time (the n= query): the flows keep their draft in sessionStorage and a remembered pick in
+    // localStorage, both cleared first
     p.open = async (hash, { early = false } = {}) => {
-      if (p.url() !== 'about:blank') await p.evaluate(() => { try { sessionStorage.clear(); } catch { /* opaque */ } }).catch(() => {});
+      if (p.url() !== 'about:blank') await p.evaluate(() => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* opaque */ } }).catch(() => {}); /* a remembered pick (a provider, a hint shown) is the last walk's, not the seed's */
       for (let i = 0; ; i++) { try { await p.goto(p.url0(hash), { timeout: 30000 }); break; } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } }
       if (early) { await p.waitForFunction(() => !!document.querySelector('#app h1, #app h2'), null, { timeout: 20000, polling: 50 }).catch(() => {}); return; }
       await ENV.loaded(p, 40000).catch(() => {}); await p.evaluate(() => window.__settle(150, 2500)).catch(() => {});
     };
     // soft(hash): the same document, its drafts cleared and the flow mounted again through a route that draws nothing
     // (no engine boot); the walker checks the start state it reaches against a fresh document's and opens one when they differ
-    p.soft = async (hash) => { await p.evaluate(async (h) => { try { sessionStorage.clear(); } catch { /* opaque */ } location.hash = '#/__path-graph-reset'; await new Promise((r) => setTimeout(r, 60)); location.hash = h; }, hash); await p.waitForTimeout(60); await ENV.loaded(p, 40000).catch(() => {}); await p.quick(); };
+    p.soft = async (hash) => { await p.evaluate(async (h) => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* opaque */ } location.hash = '#/__path-graph-reset'; await new Promise((r) => setTimeout(r, 60)); location.hash = h; }, hash); await p.waitForTimeout(60); await ENV.loaded(p, 40000).catch(() => {}); await p.quick(); };
     // quick(): the DOM quiet for 80 ms (at most 800 ms), then the page region's read if one started (at most 5 s): a
     // walker's step, where __settle's long waits for a face or a slow region would multiply by every replayed click
     p.quick = () => p.evaluate(() => new Promise((res) => { let t; const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 80); }); const done = () => { mo.disconnect(); clearTimeout(cap); const t0 = Date.now(); const w = () => (document.querySelector('#app[aria-busy=true]') && Date.now() - t0 < 5000 ? setTimeout(w, 50) : requestAnimationFrame(() => res(true))); w(); }; mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(done, 80); const cap = setTimeout(done, 800); })).catch(() => {});
