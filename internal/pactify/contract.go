@@ -88,6 +88,32 @@ const blankSchema = `{
 }
 `
 
+// declaredWhere is where a dependency pacto.yaml declares is found, so
+// "Depends on" never reads "none found" beside a declared one (cold test 9,
+// C26).
+const (
+	declaredWhere = "declared in pacto.yaml"
+	offeringWhere = "an offering pacto.yaml configures"
+)
+
+// declaredDependencies adds to the result every service c depends on and
+// every offering it configures by ref, before what the folder shows.
+func (p *planner) declaredDependencies(c *contract.Contract) {
+	add := func(name, where string) {
+		if name != "" && !slices.ContainsFunc(p.r.Dependencies, func(f Finding) bool { return f.Name == name }) {
+			p.r.Dependencies = append(p.r.Dependencies, Finding{Name: name, Where: where})
+		}
+	}
+	for _, d := range c.Dependencies {
+		add(d.Name, declaredWhere)
+	}
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" {
+			add(cfg.Name, offeringWhere)
+		}
+	}
+}
+
 // contract plans pacto.yaml: created from the golden path, else kept when it
 // is there, else blank or read from the folder.
 func (p *planner) contract(ctx context.Context) error {
@@ -326,6 +352,7 @@ func (p *planner) existing(data []byte) *contract.Contract {
 // completed, from the folder alone unless the cluster facts of a cluster
 // draft are given.
 func (p *planner) complete(c *contract.Contract) error {
+	p.declaredDependencies(c)
 	in := contract.InferredInputs{Commit: p.opts.Commit, Pacto: p.opts.PactoVersion}
 	// Complete leaves out the service itself under the name this run reports,
 	// so the record and Result.Dependencies agree when pacto.yaml names none.
