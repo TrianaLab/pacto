@@ -391,7 +391,14 @@ steps:
           filter: 'any(.status.conditions[]?; .type == "ContinuousArchiving" and .status == "True")'
           wait: 600s
         because: the Grafana database archives WAL objects to the bucket backups
-      - pass: the Grafana database ${GRAFANA_DB} archives WAL objects to backups
+      # Its first base backup is taken at once, so it can be recovered to now.
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, backups.postgresql.cnpg.io, -o, json]
+          filter: 'any(.items[]; .spec.cluster.name == $$c and .status.phase == "completed")'
+          args: {c: "${GRAFANA_DB}"}
+          wait: 600s
+        because: the Grafana database's first base backup completes
+      - pass: the Grafana database ${GRAFANA_DB} archives WAL objects to backups and holds a base backup
 
   - name: retire
     title: once checkout drops backend the stack's data is kept, restores and goes only on a person's approval
@@ -481,6 +488,8 @@ diagnostics:
   - run: [kubectl, get, releases.helm.m.crossplane.io, -A, -o, yaml]
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/instance, --all-containers, --prefix, --previous, --tail=15, --max-log-requests=40]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "clusters.postgresql.cnpg.io,backups.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io,jobs", -o, yaml]
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", get, events, --sort-by=.lastTimestamp]
     expect: {exit: any}
