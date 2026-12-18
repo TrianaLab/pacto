@@ -522,7 +522,7 @@
     if (r.kind === 'attach') { presetIssuer(r.from, r.to); presetTarget(r.from); }
     if (!fold) { undo.push(before); edits++; }
     keep(); flow.reset(); queuePlan();
-    const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }) : '';
+    const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }, node(c, r.to)?.values ?? {}) : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings on the right show what the app receives.' : ''}`);
     if (!quiet) { sel = r.id; selE(); }
     // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
@@ -1078,7 +1078,7 @@
             {#if !ownerOf(c, selN.id)}<p class="callout warn">No service claims {selN.name} yet: drag from a service onto it{attachable(selN.offering, P) ? ', or drag it onto what it attaches to' : ''}.</p>{/if}
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}
-            {@const yg = youGet(selOff)}{#if yg}<p class="more" data-cb-youget>By default you get {yg}. Change any of it below.</p>{/if}
+            {@const yg = youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
             {@const hs = hostOf(selN)}{#if hs}<p class="more" data-cb-hostwhy>The host is the name the app reaches {node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name} by: the certificate is valid for that name only, under a domain your platform allows.</p>{/if}{#if hs && !selN.values?.host && can}<p><button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })}>Use the host {hs}</button></p>{/if}
             {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager />{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}

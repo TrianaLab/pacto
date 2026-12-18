@@ -509,6 +509,8 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'schedule', kind: 'any', def: '0 2 * * *' },
     ] as never });
     expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, as volume snapshots, retention 30 days');
+    // cold test 10 C11: the method picked speaks over the default, so the intro never says volume snapshots beside the database's own
+    expect(youGet(bk, { method: 'databaseNative', extensions: {} })).toBe("a backup every day at 02:00 UTC, with the database's own backups, retention 30 days");
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
   });
 

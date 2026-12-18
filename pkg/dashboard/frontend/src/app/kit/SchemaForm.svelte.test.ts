@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -212,6 +212,9 @@ describe('SchemaForm', () => {
   it('r5 M15: lists choices in the order the description names them, else in the schema order', () => {
     const cls: JsonSchema = { type: 'string', enum: ['large', 'medium', 'small'], description: 'The named size: small runs one instance, medium a primary and one replica, large a primary and two replicas.' };
     expect(choicesOf(cls)).toEqual(['small', 'medium', 'large']);
+    // cold test 10 C11: a choice reads the label its schema gives it, else its value in words, never a raw id
+    expect(choiceLabel({ enum: ['csiSnapshot'], 'x-pacto-labels': { csiSnapshot: 'Volume snapshots' } } as JsonSchema, 'csiSnapshot')).toBe('Volume snapshots');
+    expect(choiceLabel({ enum: ['databaseNative'] }, 'databaseNative')).toBe("the database's own backups");
     expect(choicesOf({ type: 'string', enum: ['b', 'a'], description: 'Pick a.' })).toEqual(['b', 'a']);
     const el = show({ schema: { type: 'object', required: ['class'], properties: { class: cls } }, vals: held({}), check: null });
     expect([...el.querySelector<HTMLSelectElement>('[name="p.class"]')!.options].map((o) => o.value)).toEqual(['', 'small', 'medium', 'large']);
@@ -273,7 +276,7 @@ describe('SchemaForm', () => {
   });
   it('r5 C5: the choice the attach target recommends says so', () => {
     const el = show({ schema: { type: 'object', properties: { method: { type: 'string', enum: ['csiSnapshot', 'databaseNative'], default: 'csiSnapshot', 'x-pacto-recommended': 'databaseNative' } } }, vals: held({}), check: null });
-    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['csiSnapshot', 'databaseNative (recommended)']);
+    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['volume snapshots', "the database's own backups (recommended)"]);
   });
 });
 

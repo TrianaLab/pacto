@@ -768,9 +768,11 @@ export function envSuggest(cfg: string, key: string): string {
 // its write-ahead log, said once beside what a backup block adds (the agent help's "no second backup"). Every other
 // default reads with the label and unit the settings form shows (SchemaForm), its value in words.
 const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fileCopy: 'as file copies', databaseNative: "with the database's own backups" };
-export function youGet(o: Pick<Off, 'tune'>): string {
+// cold test 10 C11: vals, the block's own values, speak over the defaults, so the words never contradict what is picked
+export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unknown>> = {}): string {
   const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
-  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
+  const set = Object.fromEntries(o.tune.flatMap((t) => (vals[t.k] == null || vals[t.k] === '' || typeof vals[t.k] === 'object' ? [] : [[t.k, String(vals[t.k])]])));
+  return Object.entries({ ...defaultsOf(o), ...set }).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
     const leaf = k.split('.').pop() ?? k;
     if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
     if (leaf === 'method' && METHOD[v]) return METHOD[v];
