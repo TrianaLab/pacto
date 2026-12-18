@@ -88,10 +88,17 @@ async function at(goal, step, patch = {}) {
     await p.evaluate(() => sessionStorage.clear());
     await go(`/build/new?goal=${goal}&step=1`);
     const pick = patch.pickItem || patch.pick ? { tab: (patch.pickItem || patch.pick).tab || (patch.pick || {}).src || 'starter', id: (patch.pickItem || patch.pick).id } : goal === 'offer' ? { tab: 'starter', id: 'postgresql' } : { tab: 'starter', id: null };
-    await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
-    const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
-    if (!(await card.count())) return `no ${pick.tab} item ${pick.id || ''} to start from`;
-    await card.click(); await p.waitForTimeout(150);
+    if (goal === 'golden-path' && !patch.pickItem && !patch.pick) {
+      // a golden path takes no starter (round 9 B4) and what Pacto found opens the Declare dialog: a person points to a
+      // template their portal holds
+      await p.click('[data-cftab="own"]'); await p.fill('[data-cfownref]', 'default/springboot-service'); await p.click('[data-cfuseown]');
+    } else {
+      await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
+      const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
+      if (!(await card.count())) return `no ${pick.tab} item ${pick.id || ''} to start from`;
+      await card.click();
+    }
+    await p.waitForTimeout(150);
     if (pt.name) await p.fill('[data-cff="name"]', pt.name);
   } else {
     await p.evaluate(([g, d]) => { sessionStorage.clear(); sessionStorage.setItem('pacto-cf-' + g, JSON.stringify(d)); }, [goal, pt]);
