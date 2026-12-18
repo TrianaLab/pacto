@@ -101,7 +101,7 @@ test.describe('cold test round 5, lane F', () => {
     const confirm = dlg.locator('[data-del-confirm]');
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
     await signInAgain(page);
-    await expect(page.getByText(`Removed ${NAME}`).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#toast'), 'the toast says it was removed').toContainText(`Removed ${NAME}`, { timeout: 20_000 }); // a hidden copy of the words (a status line) can come first in the page
     await page.keyboard.press('Escape');
     await go(page, `#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);
