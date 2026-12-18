@@ -19,7 +19,7 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     await d.getByRole('button', { name: /^Restore$/ }).click();
-    await expect(page.locator('#toast'), 'the Undo window is open').toContainText('proposing in 10 s', { timeout: 20_000 });
+    await expect(page.locator('#toast'), 'the Undo window is open').toContainText('Sends in 10 s, or as soon as you leave', { timeout: 20_000 });
     // the tester left the page at once: leaving the tab now commits the restore, and the browser asks first
     const asked = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
     expect(asked, 'the tab asks before it goes').toBe(true);

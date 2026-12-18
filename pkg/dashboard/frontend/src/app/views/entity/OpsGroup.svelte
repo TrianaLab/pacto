@@ -251,7 +251,7 @@
       // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
       const held = (plan.verdicts ?? []).some((v) => v.result === 'Unknown' && v.citation?.code);
       closeDialog();
-      toastAct(`${o[1]} of ${svc} in ${where}: proposing in 10 s${held ? '; then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
+      toastAct(`${o[1]} of ${svc} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => api.deliveryPropose(asked), {
         undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await api.deliveryCancel(ns, n); },
         // cold test 7 B1: the operation record is written first; the toast links to it, and To decide, the data page and
         // the Audit log read that same record. No record, no success toast.

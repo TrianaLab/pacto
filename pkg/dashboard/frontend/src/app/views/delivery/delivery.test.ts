@@ -227,7 +227,7 @@ describe('the Delivery data layer', () => {
       expect(planOf('approve:nope/x')).toBeNull();
       // a promotion's approval says who approved it and when it starts
       setHeld(INBOX.held!.map((h) => ({ ...h, type: 'delivery.pacto.trianalab.io/promote' })));
-      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', done: expect.stringMatching(/^Approved by .+, starting in 10 s$/) });
+      expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', done: expect.stringMatching(/^Approved by \S+$/) });
       expect(planOf('hold:pay/payments-promote-2')).toMatchObject({ title: 'Reject: payments-service 1.5.0 does not go to prod', done: expect.stringMatching(/^Rejected by /) });
       setHeld(INBOX.held!);
       // with no step drawn, the dialog lists the operation's own verdicts before the signer
@@ -566,7 +566,7 @@ describe('Delivery pages', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
-    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approved by you, starting in 10 s with Undo until then. 1 service calls it: orders-service. See in Audit log');
+    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, or as soon as you leave, with Undo until then. 1 service calls it: orders-service. See in Audit log');
     unmount(app);
     app = mount(DlvDecision, { target: document.body, props: { D: { ...D, st: 'done', acts: [], next: { text: 'Prod is done; live now needs your approval', href: '#/delivery/decisions/x' } }, id: 'payments-promote-2' } });
     await settle();

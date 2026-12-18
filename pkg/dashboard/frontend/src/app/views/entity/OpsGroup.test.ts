@@ -13,7 +13,7 @@ import { forget } from '../../data/core.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
 // a proposal waits out the acting kit's undo window (M15l services P4, P5): nothing is written before it ends
-const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/proposing in 10 s/); vi.advanceTimersByTime(10000); await settle(); };
+const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/ in \S+$/); vi.advanceTimersByTime(10000); await settle(); };
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
@@ -190,7 +190,7 @@ describe('the day-2 operations dialog', () => {
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
-    expect(ui.act?.msg).toMatch(/proposing in 10 s; then someone else approves it$/);
+    expect(ui.act?.msg).toMatch(/, then someone else approves it$/);
     expect(ui.act?.msg, 'never the code (cold test 7 m1)').not.toContain('DestructiveNeedsPerson');
   });
   // cold test 7 B1: the record is written first, the toast links to it; no record, no success toast

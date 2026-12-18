@@ -67,8 +67,8 @@ export async function confirmAct(id: string, sp: ActionPlan) {
   let d: Done;
   try { d = await actions.confirm(id); } catch (e) { toast(`Not done: ${(e as Error).message}`, 6000); return; }
   const done = d.said ?? sp.done;
-  // a decision that says when it starts ('Approved by Alice, starting in 10 s') needs no second clock
-  if (d.undo) toastAct(/ in 10 s$/.test(done) ? done : `${done}. Signing in 10 s.`, id, d);
+  // the toast adds the window sentence itself (ToastAct)
+  if (d.undo) toastAct(done, id, d);
   else toast(d.receipt ? `${done}. ${d.receipt}` : done, 4000);
 }
 // The toast of an action just done, with Undo for 10 seconds; then the receipt the server gave, if any.
