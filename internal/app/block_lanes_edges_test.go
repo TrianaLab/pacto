@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -390,5 +391,19 @@ func TestBlockListHidesEntriesOutsideTheRegistry(t *testing.T) {
 	page, err := e.svc.BlockKernel().List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other", Visible: map[string]bool{e.ir.host + "/other/mine": true}})
 	if page.Hidden != 1 || len(page.Blocks) != 0 {
 		t.Fatalf("%+v %v", page, err)
+	}
+}
+
+// TestBlockListRegistryRefusals: a listing with no registry is NoRegistry
+// and one whose index cannot be read is RegistryUnreadable, each naming the
+// listing to retry, never a raw error or an empty page (flow audit C17).
+func TestBlockListRegistryRefusals(t *testing.T) {
+	e := newIdxEnv(t)
+	if _, err := (blockRegistry{e.svc}).List(t.Context(), block.ListQuery{}); codeOf(err) != refusal.NoRegistry {
+		t.Fatalf("no registry: %v", err)
+	}
+	e.ir.hook = refuse("/v2/acme/", http.StatusForbidden)
+	if _, err := (blockRegistry{e.svc}).List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Limit: 10}); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatalf("unreadable: %v", err)
 	}
 }

@@ -420,14 +420,18 @@ eventually 60 synced_at 1.1.0 || fail "payments never went back to 1.1.0: sync=$
 declare_gate
 republish
 eventually 40 listed YES || fail "the adoptions statement never listed the annotated payments: $(adoptions)"
-# The operator hard-refreshes the live Application once for the new gate
-# value as it publishes the statement. Retarget only after Argo CD consumed
-# that refresh: a retarget that lands while it is pending is served the
-# cached undeclared render of breaking.
-gate_refreshed() {
-  [ "$(app_get payments '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}')" = impact ] &&
-    [ -z "$(app_get payments '{.metadata.annotations.argocd\.argoproj\.io/refresh}')" ]
-}
+# The operator hard-refreshes the live Application once for its new gate
+# (impact, then the operator's verdict) right after it pushes the statement
+# that lists it. Retarget only after Argo CD consumed that refresh: a
+# retarget that lands while it is pending loses its own hard refresh to it,
+# and the spec change alone is served the cached undeclared render of
+# breaking.
+gate_mark() { app_get payments '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}'; }
+refresh_pending() { [ -n "$(app_get payments '{.metadata.annotations.argocd\.argoproj\.io/refresh}')" ]; }
+gate_refreshed() { case "$(gate_mark)" in impact | impact:*) ! refresh_pending ;; *) return 1 ;; esac; }
+# gate_dropped — the operator saw the gate go and Argo CD consumed the
+# refresh that dropped its mark.
+gate_dropped() { [ -z "$(gate_mark)" ] && ! refresh_pending; }
 eventually 60 gate_refreshed || fail "the operator's refresh for gate impact never reached payments: $(app_get payments '{.metadata.annotations}')"
 retarget breaking
 # The skip would have synced 2.0.0: blocking it also shows ARGOCD_APP_NAME is
@@ -461,6 +465,9 @@ declare_gate
 undeclare_gate
 republish
 eventually 40 listed YES || fail "the namespace selector did not declare payments: $(adoptions)"
+# The selector match is a gate change of its own: the operator asks Argo CD
+# to drop the render it cached while payments was undeclared.
+eventually 60 gate_refreshed || fail "the operator never refreshed payments for its namespace's gate: $(app_get payments '{.metadata.annotations}')"
 retarget breaking
 eventually 60 blocked || fail "payments in a selected namespace was not blocked: $(app_error)"
 always 10 held || fail "the selected namespace's breaking change reached the cluster: sync=$(app_sync) ref=$(cluster_ref)"
@@ -480,6 +487,7 @@ gate_scope PACTO_GATE_SCOPE-
 declare_gate
 republish
 eventually 40 listed YES || fail "the adoptions statement never listed payments again: $(adoptions)"
+eventually 60 gate_refreshed || fail "the operator's refresh for gate impact never settled on payments: $(app_get payments '{.metadata.annotations}')"
 unverified() { error_has "pacto impact: UNVERIFIED"; }
 for change in breaking clear; do
   retarget "$change"
@@ -506,6 +514,9 @@ ledger_moved() { [ "$(kubectl -n "$APP_NS" get pacto ledger -o jsonpath='{.statu
 eventually 40 ledger_moved || fail "the operator never evaluated ledger 1.0.1"
 wait_pacto_status "$APP_NS" ledger Compliant || fail "ledger 1.0.1 never reached Compliant"
 republish
+# The gate was undeclared after the last statement: this one drops its mark
+# with a hard refresh, which must not swallow the retarget's own.
+eventually 60 gate_dropped || fail "the operator's refresh for the removed gate never settled on payments: $(app_get payments '{.metadata.annotations}')"
 retarget breaking
 eventually 60 error_has "pacto impact: UNVERIFIED" || fail "the unverifiable change did not fail UNVERIFIED: $(app_error)"
 pass "UNVERIFIED by default: $(app_error)"

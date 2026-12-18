@@ -136,7 +136,8 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and propose it unless a gate fails; a person decides what stays Unknown.",
+		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and propose it unless a gate fails; a person decides what stays Unknown. " +
+			"It reads the fleet (pacto mcp --fleet) and plans through delivery (pacto mcp --delivery), or the dashboard /mcp that serves both; each step names where its tool is served when this server does not serve it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
 			{Name: "offering", Description: "The offering to use, when you know it"},
@@ -199,8 +200,12 @@ func whereServed(name string) string {
 		return "connect to the dashboard /mcp or start pacto mcp --delivery"
 	case strings.HasPrefix(name, changesURI):
 		return "connect to the dashboard /mcp or start pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
-	case name == "pacto_edit" || name == "pacto_check":
+	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+		return "connect to the dashboard /mcp or start pacto mcp --fleet --transport http --drafts-registry <registry>"
+	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
 		return "start pacto mcp --transport stdio beside the contract files"
+	case strings.HasPrefix(name, "pacto_publish"):
+		return "start pacto mcp --publish"
 	}
 	return "start pacto mcp --fleet"
 }

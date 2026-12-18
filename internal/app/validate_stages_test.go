@@ -36,7 +36,7 @@ func TestValidateStages_Pass(t *testing.T) {
 	if r.Stages[9].Reason != "not requested (--closure)" || r.Stages[1].Reason != "no pacto.lock" || r.Stages[7].Reason != "no dependency declares requires" {
 		t.Errorf("skip reasons = %q, %q, %q", r.Stages[9].Reason, r.Stages[1].Reason, r.Stages[7].Reason)
 	}
-	if r.File != filepath.Join(dir, "pacto.yaml") || r.Next != "pacto impact PUBLISHED_REF "+dir {
+	if r.File != filepath.Join(dir, "pacto.yaml") || r.Next != "pacto impact --running "+dir {
 		t.Errorf("file = %q, next = %q", r.File, r.Next)
 	}
 }

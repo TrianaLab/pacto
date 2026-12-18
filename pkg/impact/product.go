@@ -158,6 +158,10 @@ type ConsumersPage struct {
 	Highlights []ProductConsumer `json:"highlights"`
 	// Direct counts every direct consumer, not only this page's.
 	Direct int `json:"direct"`
+	// DirectByOutcome counts the direct consumers by outcome, as byOutcome
+	// counts every consumer: the source of "N of M callers are
+	// incompatible", so the sentence never counts a page.
+	DirectByOutcome []TallyBucket `json:"directByOutcome" doc:"The direct consumers (the callers) by outcome, over every page; its counts sum to direct"`
 	// Hidden counts the direct consumers this viewer may not see. They are in
 	// neither Items nor Total, and are never named.
 	Hidden int `json:"hidden,omitempty"`
@@ -546,7 +550,7 @@ func pageConsumersOutcome(all []ProductConsumer, limit, offset, hidden int, outc
 	pg := fleet.Paginate(listed, limit, offset, DefaultProductConsumers, MaxProductConsumers)
 	byCluster := tallyClusters(all, orderFor(event))
 	return ConsumersPage{
-		Refused: refused, Direct: len(direct), Hidden: hidden, Unseen: unseen, MaxDepth: maxDepth,
+		Refused: refused, Direct: len(direct), DirectByOutcome: tallyConsumers(direct, orderFor(event), consumerOutcome), Hidden: hidden, Unseen: unseen, MaxDepth: maxDepth,
 		ByCluster: byCluster[:min(len(byCluster), MaxClusterTallies)], ClustersBeyond: max(0, len(byCluster)-MaxClusterTallies),
 		Highlights: highlights,
 		Total:      len(all), Outcome: outcome, Matching: len(listed),

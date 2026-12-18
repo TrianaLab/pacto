@@ -1,10 +1,12 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
@@ -18,7 +20,10 @@ func TestDay2OperationsPlanAndPropose(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.orgDelivery(time.Now())
-	d.persona = story.Dana.Name
+	d.persona = story.Alice.Name
+	// each operation a person asks for leaves a record in the Audit log (B5): its type once it concludes
+	audit := newDemoAudit(time.Now(), nil, nil)
+	d.recorded = audit.operation
 	r := int32(3)
 	for _, req := range []delivery.Request{
 		{Type: delivery.TypeRestart}, {Type: delivery.TypeFreeze, Reason: "incident"}, {Type: delivery.TypeUnfreeze},
@@ -41,6 +46,16 @@ func TestDay2OperationsPlanAndPropose(t *testing.T) {
 		later = later[1:]
 		f()
 	}
+	var got []string
+	for _, e := range auditEvents(t, audit, "demo.pacto.local/decisions/"+story.Prod+"/"+orgShowcase) {
+		got = append(got, e.Action+" "+e.Actor+" "+e.Environment)
+	}
+	slices.Sort(got)
+	want := []string{"freeze " + story.Alice.User + " prod", "restart " + story.Alice.User + " prod", "rotate-secret " + story.Alice.User + " prod",
+		"scale-override " + story.Alice.User + " prod", "unfreeze " + story.Alice.User + " prod"}
+	if !slices.Equal(got, want) {
+		t.Errorf("audit records = %q, want %q", got, want)
+	}
 	p, err := d.Plan(t.Context(), delivery.Request{Namespace: story.Prod, Stage: orgShowcase, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "nothing"}})
 	if err != nil || p.Predicted != delivery.PredictRejected {
 		t.Fatalf("restore of no backup: %s %v", p.Predicted, err)
@@ -61,4 +76,14 @@ func TestDay2ScaleReadsTheNamespaceQuota(t *testing.T) {
 	if b, err := d.Backups(t.Context(), story.Prod); err != nil || len(b) != 3 || b[0].Taken <= b[1].Taken {
 		t.Fatalf("Restore lists the backups newest first: %+v %v", b, err)
 	}
+}
+
+// auditEvents are the events of the Audit log's repository path, newest first.
+func auditEvents(t *testing.T, a *demoAuditStore, path string) []auditlog.Event {
+	t.Helper()
+	all, _, err := a.reader.Collect(auditlog.Filter{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(all, func(e auditlog.Event) bool { return e.Registry+"/"+e.Repository != path })
 }

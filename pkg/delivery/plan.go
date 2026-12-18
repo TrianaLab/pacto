@@ -692,7 +692,7 @@ func serviceTeam(in PlanInput) []string {
 func predict(in PlanInput, p *Plan) Prediction {
 	for _, v := range p.Verdicts {
 		// Nobody can accept an applier Pacto cannot tell: it rejects too.
-		if v.Result == Fail || v.Gate == GateApplier && v.Result != Pass {
+		if v.Refuses() || v.Gate == GateApplier && v.Result != Pass {
 			return PredictRejected
 		}
 	}

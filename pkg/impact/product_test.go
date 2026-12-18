@@ -331,6 +331,7 @@ func TestBuildProduct_HighlightsAcrossPages(t *testing.T) {
 		if len(h) != MaxHighlights || page.Direct != 75 {
 			t.Fatalf("offset %d: %d highlights, %d direct", offset, len(h), page.Direct)
 		}
+		checkDirectByOutcome(t, offset, page)
 		got := [3]string{h[0].Service.Key, h[1].Service.Key, h[2].Service.Key}
 		if got != [3]string{"zz-blocks", "c010", "c012"} {
 			t.Errorf("offset %d: highlights lead with %v", offset, got)
@@ -346,6 +347,19 @@ func TestBuildProduct_HighlightsAcrossPages(t *testing.T) {
 	}
 	if h := BuildProduct(fleet.ProductMeta{}, snap, from.ServiceKey, from, to, &Result{}, 0, 0).Consumers.Highlights; h == nil {
 		t.Error("highlights must be an empty list, never null")
+	}
+}
+
+// checkDirectByOutcome: the direct consumers by outcome sum to Direct on
+// every page, since "N of M callers are incompatible" reads them.
+func checkDirectByOutcome(t *testing.T, offset int, page ConsumersPage) {
+	t.Helper()
+	sum := 0
+	for _, b := range page.DirectByOutcome {
+		sum += b.Count
+	}
+	if sum != page.Direct || page.DirectByOutcome[0].Key != OutcomeIncompatible || page.DirectByOutcome[0].Count == 0 {
+		t.Errorf("offset %d: directByOutcome = %+v, want %d direct", offset, page.DirectByOutcome, page.Direct)
 	}
 }
 
