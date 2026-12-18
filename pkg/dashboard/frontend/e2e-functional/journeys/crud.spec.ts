@@ -716,14 +716,14 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     // one confirm (M15l services P17): More's Withdraw request opens the acting kit's dialog directly
     await view(page).locator('.ph-more > button').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
     await page.locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
-    await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
+    await expect(dlg(page), 'withdrawing confirms first').toContainText(/Withdraw this .*request\?/);
     await expect(dlg(page)).toContainText('What will happen');
     await acceptGates(dlg(page));
     await dlg(page).locator('[data-confirm]').click();
   };
   test('[UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn', async ({ page }) => {
     await withdraw(page);
-    await expect(view(page).locator('.del-st'), 'the request reads withdrawn').toContainText('Withdraw request: done');
+    await expect(view(page).locator('.del-st'), 'the request reads withdrawn').toContainText('Withdrawn');
   });
   test('[UC-DAY2-OP] edge: a withdrawn request asks again with changes', async ({ page }) => {
     await withdraw(page);

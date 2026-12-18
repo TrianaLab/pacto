@@ -128,7 +128,7 @@ asymmetry:
   # M15l (services P8): an agent's draft is listed beside its object (Pending drafts) with the same two actions as Needs you
   - { spec: UC-AGENT-DRAFTS, asserts: 'Pending drafts', match: '^[a-z0-9@-]+ extra button:(Review and publish|Withdraw)( > .+)?$' }
   - { spec: UC-SETTINGS, asserts: 'Roll back to version 2', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Promote version|Roll back)' }
-  - { spec: UC-DAY2-OP, asserts: 'Withdraw request: done', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
+  - { spec: UC-DAY2-OP, asserts: 'Withdrawn', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
   # ---- #600 M15l (the product DRY audit, delivery group): one flow per edit of the platform map, one step view for the gates,
   # one member lifecycle, one name per gate type, one New ladder action; each is a control the journeys walk ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env (missing|copy) (button:\* > .+|button:<data rows> > .+|button:(Pause delivery|Resume delivery|Restart|Restore|Roll back|Rotate secret|Scale|Promote|Break-glass|claim)( > .+)?)$' }

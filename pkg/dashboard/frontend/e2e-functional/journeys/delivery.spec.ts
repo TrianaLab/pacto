@@ -112,7 +112,7 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
     await dialog(page).getByRole('button', { name: /^Send for approval$/ }).click();
-    await expect(dialog(page).locator('.ferr').filter({ hasText: 'reason' }), 'no reason, no break-glass').toContainText('ParameterRequired');
+    await expect(dialog(page).locator('.ferr[data-code="ParameterRequired"]').filter({ hasText: 'reason' }), 'no reason, no break-glass').toBeVisible();
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
   });
   test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
@@ -144,7 +144,7 @@ test.describe('UC-DAY2-OP', () => {
     await view(page).getByRole('button', { name: 'Freeze', exact: true }).first().click();
     await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
     await dialog(page).getByRole('button', { name: /^Freeze$/ }).click();
-    await expect(dialog(page), 'nothing is planned without a Stage').toContainText(/ParameterRequired Pacto plans the operation on a Stage/);
+    await expect(dialog(page).locator('.ferr[data-code="ParameterRequired"]'), 'nothing is planned without a Stage').toContainText('Pacto plans the operation on a Stage');
   });
   test('[UC-DAY2-OP] edge: Restart plans a governed operation instead of pretending, and an unknown type runs nothing', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
