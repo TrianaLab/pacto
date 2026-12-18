@@ -5,9 +5,13 @@
 # it; removing lgtm then plans grafana-db, backups and telemetry Orphan with
 # DATA_KEPT; a restore of grafana-db runs beside it once a person approves;
 # retiring the stack keeps their data until a person approves delete-data.
-# composable-blocks proves BlockInUse while the use stands.
+# composable-blocks proves BlockInUse while the use stands. Beside it a
+# second stack, team-b's obs-refunds in team-b admitting refunds, proves
+# the other team's stack can neither reach obs-platform's database nor read
+# its bucket Secret, and that each Grafana organisation sees only its own
+# tenant's data sources and dashboards (step 7).
 name: composable-blocks-retire
-summary: once nothing uses the LGTM stack, removing it keeps the stack's database and buckets (DATA_KEPT), a restore of its database runs beside it on a person's approval, and the data goes only once a person approves delete-data
+summary: another team's LGTM stack reaches none of the first stack's data and each Grafana organisation sees only its own tenant; once nothing uses the LGTM stack, removing it keeps the stack's database and buckets (DATA_KEPT), a restore of its database runs beside it on a person's approval, and the data goes only once a person approves delete-data
 profile: platform-starter
 budget: 55m
 vars:
@@ -16,6 +20,13 @@ vars:
   FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
   LOCAL_REG_PORT: "5901"
   LOCAL_EV_PORT: "5902"
+  LOCAL_GW_PORT: "5903"
+  LOCAL_DEX_PORT: "5904"
+  CURL_IMG: curlimages/curl:8.11.1
+  # team-b's stack: its own service, hosts and tenant.
+  TB_STACK: obs-refunds
+  TB_UI_HOST: grafana.refunds.${DOMAIN}
+  TB_INGEST_HOST: otlp.refunds.${DOMAIN}
   STACK: obs-platform
   UI_HOST: grafana.obs.${DOMAIN}
   INGEST_HOST: otlp.obs.${DOMAIN}
@@ -45,6 +56,12 @@ templates:
     apiVersion: rbac.authorization.k8s.io/v1
     kind: RoleBinding
     metadata: {name: provider-helm-admin, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+    subjects: [{kind: ServiceAccount, name: provider-helm, namespace: ${NS}}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: provider-helm-admin, namespace: ${OTHER_NS}}
     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
     subjects: [{kind: ServiceAccount, name: provider-helm, namespace: ${NS}}]
   provider-helm-config: |
@@ -283,6 +300,19 @@ setup:
                 subject: '^https://github\.com/(?i:acme)/[^/]+/\.github/workflows/[^@]+@refs/heads/main$'
                 repository: '^https://github\.com/(?i:acme)/[^/]+$'
                 ref: refs/heads/main
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: HUB_UID
+        because: the hub's kube-system namespace has a uid
+      # The placement policy: checkout and refunds run in team-b in staging
+      # on the hub. A stack's ingest trusts an allow entry only where a rule
+      # places its service.
+      - signedPolicy:
+          ref: ${LREG}/${POLICY_REPO}:placement
+          key: ${KEYS}/policy.key
+          predicateType: delivery.pacto.trianalab.io/placement/v1
+          predicate: |
+            rules:
+              - {name: payments-staging, services: [checkout, refunds], environments: [staging], namespace: team-b, clusters: ["${HUB_UID}"]}
       - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "delivery.publishers.policy=${REG_HOST}/${POLICY_REPO}:policy",
           --set-file, "delivery.publishers.policySigners=${WORK}/policy-trust.yaml",
           --set, "crossplane.adapter.dataNamespaces[0]=${APP_NS}", --wait, --timeout, 300s]
@@ -405,6 +435,78 @@ steps:
           wait: 600s
         because: the Grafana database's first base backup completes
       - pass: the Grafana database ${GRAFANA_DB} archives WAL objects to backups and holds a base backup
+
+  - name: team-b-stack
+    title: team-b's stack reaches none of obs-platform's data, and each Grafana organisation sees only its own tenant
+    context: {step: negatives}
+    do:
+      # team-b's own stack, owned by team-b in team-b, admitting refunds.
+      - use: stack
+        with: {ver: 1.0.0, allow: "[payments/refunds]", ui_host: "${TB_UI_HOST}", STACK: "${TB_STACK}", APP_NS: "${OTHER_NS}",
+          UI_HOST: "${TB_UI_HOST}", INGEST_HOST: "${TB_INGEST_HOST}"}
+      - apply: {template: stage}
+        with: {svc: "${TB_STACK}", env: staging, ns: "${OTHER_NS}"}
+        as: break-glass
+      - use: deliver
+        with: {svc: "${TB_STACK}", ver: 1.0.0, ns: "${OTHER_NS}", env: staging}
+      - provisioned: {namespace: "${OTHER_NS}", stage: "${TB_STACK}-staging", contract: "${C_obs-refunds_1.0.0}"}
+      - wait:
+          timeout: 300s
+          check:
+            run: [kubectl, -n, "${OTHER_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${TB_STACK}", -o, 'jsonpath={range .items[0].spec.ingest.trust[*]}{.tenant}{"\n"}{end}']
+            expect: {contains: [payments.refunds], notContains: [payments.checkout]}
+            because: team-b's stack trusts refunds as tenant payments.refunds, and checkout not at all
+      - wait:
+          timeout: 300s
+          check:
+            run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, 'jsonpath={range .items[0].spec.ingest.trust[*]}{.tenant}{"\n"}{end}']
+            expect: {contains: [payments.checkout], notContains: [payments.refunds]}
+            because: obs-platform trusts checkout as tenant payments.checkout, and refunds not at all
+      # Neither its pods nor its identity reach obs-platform's data.
+      - run: [kubectl, -n, "${APP_NS}", get, "buckets.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=telemetry", -o, "jsonpath={.items[0].status.secretName}"]
+        expect: {matches: ['^\S+$']}
+        save: TELEMETRY_SECRET
+        because: obs-platform's bucket telemetry reports its connection Secret
+      - run: [kubectl, auth, can-i, get, "secret/${TELEMETRY_SECRET}", -n, "${APP_NS}", "--as=system:serviceaccount:${OTHER_NS}:default"]
+        expect: {exit: failure, contains: ["no"]}
+        because: team-b's stack cannot read obs-platform's bucket Secret ${TELEMETRY_SECRET}
+      - pod:
+          namespace: ${OTHER_NS}
+          name: reach-db
+          image: ${CURL_IMG}
+          script: '! curl -s --max-time 5 telnet://${GRAFANA_CLUSTER}-rw.${APP_NS}.svc:5432'
+        because: the NetworkPolicy keeps team-b's stack away from obs-platform's database
+      # Each Grafana maps a person to the organisation of their tenant
+      # (group pacto:<tenant>, org 2: each stack's first tenant), whose data
+      # sources are pinned to that tenant alone.
+      - run: [kubectl, -n, "${NS}", get, secret, pacto-dashboard-oidc, -o, 'go-template={{index .data "admin-password" | base64decode}}']
+        save: DEX_ADMIN_PASSWORD
+        because: the chart generated Dex's admin password
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        save: {var: PUBLIC_SVC, path: "{.items[0].metadata.name}"}
+      - portForward: {namespace: "${GWNS}", target: "svc/${PUBLIC_SVC}", local: "${LOCAL_GW_PORT}", remote: "443"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dex, local: "${LOCAL_DEX_PORT}", remote: "5554"}
+      - wait:
+          timeout: 600s
+          check:
+            step: {grafanaLogin: {host: "${UI_HOST}", user: checkout@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
+              resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"},
+              then: [{path: "/api/frontend/settings?orgId=2", contains: ["Tempo payments.checkout", "Loki payments.checkout", "Mimir payments.checkout"], notContains: [payments.refunds]},
+                     {path: "/api/search?orgId=2", notContains: [payments.refunds, "${TB_STACK}"]}]}}
+            because: in obs-platform's Grafana checkout's organisation sees checkout's data sources and nothing of refunds
+      - wait:
+          timeout: 600s
+          check:
+            step: {grafanaLogin: {host: "${TB_UI_HOST}", user: refunds@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
+              resolve: {"${TB_UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"},
+              then: [{path: "/api/frontend/settings?orgId=2", contains: ["Tempo payments.refunds", "Loki payments.refunds", "Mimir payments.refunds"], notContains: [payments.checkout]},
+                     {path: "/api/search?orgId=2", notContains: [payments.checkout, "${STACK}"]}]}}
+            because: in team-b's Grafana refunds' organisation sees refunds' data sources and nothing of checkout
+      # A person of the other tenant is in no organisation of the stack.
+      - grafanaLogin: {host: "${TB_UI_HOST}", user: checkout@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
+          resolve: {"${TB_UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"},
+          then: [{path: /api/frontend/settings, notContains: [payments.checkout, payments.refunds]}, {path: /api/search, notContains: [payments.checkout]}]}
+      - pass: team-b's stack reaches neither obs-platform's database nor its bucket Secret, and each Grafana organisation sees only its own tenant
 
   - name: retire
     title: once checkout drops backend the stack's data is kept, restores and goes only on a person's approval

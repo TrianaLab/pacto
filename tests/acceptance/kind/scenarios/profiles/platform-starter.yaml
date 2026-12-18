@@ -66,9 +66,13 @@ templates:
           - {email: admin@example.com, username: admin, userID: admin, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH}
           # A person of group observability, with the admin's generated password.
           - {email: obs@example.com, username: obs, userID: obs, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH, groups: [observability]}
+          # People of group observability whose Grafana organisation is a
+          # tenant's (pacto:<tenant>), one per team's stack.
+          - {email: checkout@example.com, username: checkout, userID: checkout, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH, groups: [observability, "pacto:payments.checkout"]}
+          - {email: refunds@example.com, username: refunds, userID: refunds, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH, groups: [observability, "pacto:payments.refunds"]}
         staticClients:
           - {id: pacto-dashboard, name: Pacto dashboard, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [http://localhost:3000/auth/callback]}
-          - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://${HOST}/oauth2/callback, https://grafana.obs.${DOMAIN}/oauth2/callback]}
+          - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://${HOST}/oauth2/callback, https://grafana.obs.${DOMAIN}/oauth2/callback, https://grafana.refunds.${DOMAIN}/oauth2/callback]}
     dashboard:
       auth:
         oidc:
@@ -92,7 +96,7 @@ templates:
             jwksURI: ${DEX_ISSUER}/keys
             clientID: invoices
             clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
-            namespaces: [${APP_NS}]
+            namespaces: [${APP_NS}, ${OTHER_NS}]
             caConfigMapRef: {name: e2e-ca, key: ca.crt}
   # The ClusterRoles a platform team adds so Crossplane may compose every
   # kind the starter Compositions compose (each adapter's

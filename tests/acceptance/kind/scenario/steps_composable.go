@@ -90,10 +90,14 @@ type tenantQueryStep struct {
 // password form with User and Password and reads where it lands: 200 for a
 // user the login admits, 403 for one it does not. Resolve maps a host:port
 // to the address dialled instead (a port-forward to the gateway or the
-// identity provider) and CA is the PEM file TLS trusts.
+// identity provider) and CA is the PEM file TLS trusts. Then GETs each
+// path on Host in the signed-in session, as the person's browser would, and
+// checks the body holds every contains and no notContains (a Grafana
+// organisation's data sources, its dashboards).
 //
 //	grafanaLogin: {host: grafana.obs.apps.e2e.test, user: obs@acme.test, password: P, expect: 200, ca: "${KEYS}/e2e-ca.crt",
-//	               resolve: {"grafana.obs.apps.e2e.test:443": "127.0.0.1:5893"}}
+//	               resolve: {"grafana.obs.apps.e2e.test:443": "127.0.0.1:5893"},
+//	               then: [{path: "/api/frontend/settings?orgId=2", contains: [payments.checkout], notContains: [payments.refunds]}]}
 type grafanaLoginStep struct {
 	Host     string            `yaml:"host"`
 	User     string            `yaml:"user,omitempty"`
@@ -101,6 +105,14 @@ type grafanaLoginStep struct {
 	Expect   int               `yaml:"expect"`
 	Resolve  map[string]string `yaml:"resolve,omitempty"`
 	CA       string            `yaml:"ca,omitempty"`
+	Then     []grafanaGet      `yaml:"then,omitempty"`
+}
+
+// grafanaGet is one page a signed-in grafanaLogin reads.
+type grafanaGet struct {
+	Path        string   `yaml:"path"`
+	Contains    []string `yaml:"contains,omitempty"`
+	NotContains []string `yaml:"notContains,omitempty"`
 }
 
 func init() {
@@ -161,6 +173,11 @@ func (g *grafanaLoginStep) Validate() []error {
 	}
 	if g.Password != "" && g.User == "" {
 		errs = append(errs, errors.New("grafanaLogin password needs user"))
+	}
+	for _, t := range g.Then {
+		if !strings.HasPrefix(t.Path, "/") {
+			errs = append(errs, fmt.Errorf("grafanaLogin then path %q starts with /", t.Path))
+		}
 	}
 	return errs
 }
@@ -419,6 +436,38 @@ func (g *grafanaLoginStep) Run(ctx context.Context, r *Runner, s *scope, a Actio
 	r.printf("  https://%s/ answers %s %s (%s)\n", f[0], who, resp.Status, orDefault(resp.Header.Get("Location"), resp.Request.URL.String()))
 	if resp.StatusCode != g.Expect {
 		return fail("%s", strconv.Itoa(resp.StatusCode)+" at "+resp.Request.URL.String(), what)
+	}
+	for _, t := range g.Then {
+		if err := g.read(c, s, f[0], who, t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// read GETs t.Path on host in c's session and checks its body.
+func (g *grafanaLoginStep) read(c *http.Client, s *scope, host, who string, t grafanaGet) error {
+	f, err := s.expandAll(append(append([]string{t.Path}, t.Contains...), t.NotContains...))
+	if err != nil {
+		return err
+	}
+	contains, notContains := f[1:1+len(t.Contains)], f[1+len(t.Contains):]
+	what := fmt.Sprintf("https://%s%s shows %s %v and not %v", host, f[0], who, contains, notContains)
+	resp, err := c.Get("https://" + host + f[0])
+	if err != nil {
+		return fail("%s", err.Error(), what)
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = resp.Body.Close()
+	for _, w := range contains {
+		if !strings.Contains(string(body), w) {
+			return fail("%s", resp.Status+": "+string(body), what)
+		}
+	}
+	for _, w := range notContains {
+		if strings.Contains(string(body), w) {
+			return fail("%s", resp.Status+": "+string(body), what)
+		}
 	}
 	return nil
 }

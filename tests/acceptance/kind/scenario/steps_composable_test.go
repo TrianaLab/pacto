@@ -66,10 +66,11 @@ func TestTenantQueryValidate(t *testing.T) {
 
 func TestGrafanaLoginValidate(t *testing.T) {
 	for action, want := range map[string]string{
-		"      - grafanaLogin: {expect: 200}\n":                       "grafanaLogin needs host",
-		"      - grafanaLogin: {host: h, expect: 42}\n":               "is an HTTP status",
-		"      - grafanaLogin: {host: h, password: p, expect: 200}\n": "password needs user",
-		"      - grafanaLogin: {host: h, expect: 302}\n":              "",
+		"      - grafanaLogin: {expect: 200}\n":                               "grafanaLogin needs host",
+		"      - grafanaLogin: {host: h, expect: 42}\n":                       "is an HTTP status",
+		"      - grafanaLogin: {host: h, password: p, expect: 200}\n":         "password needs user",
+		"      - grafanaLogin: {host: h, expect: 302}\n":                      "",
+		"      - grafanaLogin: {host: h, expect: 200, then: [{path: api}]}\n": "then path \"api\" starts with /",
 	} {
 		if got := validateErr(t, action); (want == "") != (got == "") || !strings.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", action, got, want)
@@ -258,7 +259,7 @@ func grafana(t *testing.T) (*httptest.Server, string) {
 		switch {
 		case r.URL.Path == "/dex/auth" && r.Method == http.MethodGet:
 			_, _ = fmt.Fprint(w, `<form method="post"><input name="login"><input name="password" type="password"></form>`)
-		case r.URL.Path == "/dex/auth" && r.FormValue("login") == "hang":
+		case r.URL.Path == "/dex/auth" && r.FormValue("login") == "hang", r.URL.Path == "/hang":
 			hj, _ := w.(http.Hijacker)
 			c, _, _ := hj.Hijack()
 			_ = c.Close()
@@ -295,6 +296,8 @@ func TestGrafanaLogin(t *testing.T) {
 	tr := newRawRunner(t, steps(fmt.Sprintf(`      - grafanaLogin: {host: example.com, expect: 302, ca: %[1]q, resolve: {"example.com:443": %[2]q}}
       - grafanaLogin: {host: example.com, user: obs@acme.test, password: pw, expect: 200, ca: %[1]q, resolve: {"example.com:443": %[2]q}}
       - grafanaLogin: {host: example.com, user: dev@acme.test, password: pw, expect: 403, ca: %[1]q, resolve: {"example.com:443": %[2]q}}
+      - grafanaLogin: {host: example.com, user: obs@acme.test, password: pw, expect: 200, ca: %[1]q, resolve: {"example.com:443": %[2]q},
+          then: [{path: "/api/frontend/settings?orgId=2", contains: [grafana], notContains: [denied]}]}
 `, ca, addr)), &fake{}, nil)
 	if fl := tr.failure(t); fl != nil {
 		t.Fatal(fl)
@@ -320,6 +323,14 @@ func TestGrafanaLoginFailures(t *testing.T) {
 		"bad ca":    {fmt.Sprintf("      - grafanaLogin: {host: example.com, expect: 200, ca: %q}\n", notPEM), "holds no certificate"},
 		"expand":    {"      - grafanaLogin: {host: '${NOPE}', expect: 200}\n", "undefined variable NOPE"},
 		"resolve":   {"      - grafanaLogin: {host: h, expect: 200, resolve: {a: '${NOPE}'}}\n", "undefined variable NOPE"},
+		"then missing": {fmt.Sprintf("      - grafanaLogin: {host: example.com, user: obs@acme.test, password: pw, expect: 200, ca: %q, %s, then: [{path: /api/search, contains: [payments]}]}\n", ca, res),
+			"https://example.com/api/search shows obs@acme.test [payments] and not []"},
+		"then present": {fmt.Sprintf("      - grafanaLogin: {host: example.com, user: obs@acme.test, password: pw, expect: 200, ca: %q, %s, then: [{path: /api/search, notContains: [graf]}]}\n", ca, res),
+			"200 OK: grafana"},
+		"then error": {fmt.Sprintf("      - grafanaLogin: {host: example.com, user: obs@acme.test, password: pw, expect: 200, ca: %q, %s, then: [{path: /hang}]}\n", ca, res),
+			"EOF"},
+		"then expand": {fmt.Sprintf("      - grafanaLogin: {host: example.com, user: obs@acme.test, password: pw, expect: 200, ca: %q, %s, then: [{path: '/${NOPE}'}]}\n", ca, res),
+			"undefined variable NOPE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := newRawRunner(t, steps(tc.action), &fake{}, nil)
