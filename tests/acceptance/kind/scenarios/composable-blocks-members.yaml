@@ -408,9 +408,15 @@ macros:
     - run: [kubectl, get, crd, opentelemetrycollectors.opentelemetry.io]
       cluster: ${cluster}
       because: the OpenTelemetry Operator serves OpenTelemetryCollector in ${cluster}
-  # filled cluster tenant: checkout's delivered collector in cluster has the
-  # stack's endpoint, rolls out and its signals land under tenant only.
+  # filled cluster tenant elsewhere: checkout's provision PROV_OP in
+  # cluster left no fill unknown, its delivered collector has the stack's
+  # endpoint, rolls out and its signals land under tenant only.
   filled:
+    - platformJQ:
+        run: [kubectl, -n, "${OTHER_NS}", get, operation, "${PROV_OP}", -o, json]
+        filter: '(.status | tostring | test("no signed report")) | not'
+      cluster: ${cluster}
+      because: the ${cluster} promoter planned checkout's provision with the stack's report verified, no fill left unknown
     - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.endpoint}"]
       cluster: ${cluster}
       expect: {equals: "${OTLP}"}
@@ -832,6 +838,7 @@ steps:
         cluster: b
       - provisioned: {namespace: "${OTHER_NS}", stage: checkout-qa, contract: "${C_checkout_1.0.1}"}
         cluster: b
+        save: PROV_OP
       - use: filled
         with: {cluster: b, tenant: "${T_MEMBER}", elsewhere: "${T_VC}"}
 
@@ -867,6 +874,7 @@ steps:
         cluster: member
       - provisioned: {namespace: "${OTHER_NS}", stage: "checkout-${ENV}", contract: "${C_checkout_1.0.1}"}
         cluster: member
+        save: PROV_OP
       - use: filled
         with: {cluster: member, tenant: "${T_VC}", elsewhere: "${T_MEMBER}"}
 
