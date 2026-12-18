@@ -983,7 +983,7 @@
       {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Temporary environment</button></span>{/if}
       <span class="cb-hsp"></span>
       <button type="button" class="btn sm" data-cb-tidy="1" disabled={!untidy} title="Put every block back in its place" onclick={tidy}>Tidy up</button>
-      <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>Details panel</button>
+      <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>{#if sideOpen}<span aria-hidden="true">✓ </span>{/if}Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
