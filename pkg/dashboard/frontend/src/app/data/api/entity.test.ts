@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { teamDomain, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, serviceWords, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -767,5 +767,14 @@ describe('teamDomain', () => {
     expect(teamDomain(sn, 'ops')).toBe('platform');
     expect(teamDomain(sn, 'nobody')).toBe('');
     expect(teamDomain(null, 'payments')).toBe('');
+  });
+});
+
+describe('serviceWords (builder round 10 C18)', () => {
+  const sn = { names: ['a', 'b', 'c'], owners: { a: 'payments', b: 'team-payments', c: 'growth' }, domains: {}, more: false, total: 3 };
+  it('counts what the person\'s teams can change of the fleet, and says so', () => {
+    expect(serviceWords(sn, ['team-payments'])).toBe('2 your team can change · 3 in the fleet');
+    expect(serviceWords(sn, [])).toBe('3 services to change');
+    expect(serviceWords({ ...sn, more: true, total: 11061 }, [])).toBe('11,061 services to change');
   });
 });

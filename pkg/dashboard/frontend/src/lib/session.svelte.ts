@@ -71,3 +71,12 @@ export function canChangeOf(s: Session | null, c: DeliveryCaller | null, owner: 
   return a.teams.includes(owner.replace(/^team-/, ''));
 }
 export const canChange = (owner: string): boolean => canChangeOf(session.data, session.caller, owner);
+/**
+ * Why who acts may not change what owner owns, in words, '' when they may (builder round 10 C23): the one ownership rule
+ * every control reads, so a control the person cannot use is disabled with this reason or becomes a request.
+ */
+export function changeBlockedOf(s: Session | null, c: DeliveryCaller | null, owner: string, what = 'it'): string {
+  if (actorOf(s, c).agent) return `Agents propose ${what === 'it' ? 'changes' : `changes to ${what}`}; a person publishes them.`;
+  return canChangeOf(s, c, owner) ? '' : `Only team ${owner.replace(/^team-/, '')} changes ${what}.`;
+}
+export const changeBlocked = (owner: string, what?: string): string => changeBlockedOf(session.data, session.caller, owner, what);

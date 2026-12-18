@@ -12,6 +12,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
+  import { changeBlocked } from '../../../lib/session.svelte.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
   // contacts: the routes the contract declares; none passed (a page that does not read them) leaves them unchanged here
@@ -22,6 +23,8 @@
   // the owner a list labels (fleet ownerLabel): a sentence, never a team, when several claim it or only contacts name it
   const owner = $derived(isTeamLabel(team) ? team : '');
   const listed = $derived(!!contacts && !truncated);
+  // the one ownership rule (builder round 10 C23): who may not change it sees Change owner disabled with the reason
+  const blocked = $derived(owner ? changeBlocked(owner, `this ${what}`) : '');
   let t = $state(''), dri = $state(''), s = $state('');
   let cs = $state<Contact[]>([]);
   const clean = (l: Contact[]) => l.filter((c) => c.value.trim()).map((c) => ({ type: c.type, value: c.value.trim(), ...(c.purpose ? { purpose: c.purpose } : {}) }));
@@ -69,4 +72,4 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class={menu ? 'ovm-i' : sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>
+<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if blocked && menu}<span class="more"> · {blocked}</span>{/if}</button>

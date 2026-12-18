@@ -1,6 +1,7 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf, personLine } from '../../data/errors.ts';
+  import { plainRefusal, labelOf } from '../../kit/SchemaForm.svelte';
   // Import an interface or an adapter (#600 M15b, the create cell of each): another installation's published block,
   // copied into your registry by digest (POST /api/block/plan with start import, the same call pacto_block_plan makes).
   // The kernel pins the reference, judges its signer against the publishers you trust for the kind and runs its suite
@@ -43,7 +44,7 @@
   <p class="more">Pacto copies another installation's published {kind} into your registry exactly as published, after it checks who signed it and runs its checks here.</p>
   <div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>
     <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>
-  {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>{/if}
+  {#if refused}<div class="callout err" role="alert" data-code={refused.code}>{plainRefusal({ code: refused.code, path: '', message: refused.message }, labelOf)}</div>{/if}
   {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
   {:else if plan}<details class="md" open><summary>What is imported</summary><pre class="code">{plan.declarations}</pre></details><p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''} Publishing writes it as you.</p>{/if}
   <p class="more mono">{cli}</p>

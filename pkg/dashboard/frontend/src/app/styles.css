@@ -347,6 +347,7 @@ fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fi
 fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
 .sf-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .sf-more > summary { cursor: pointer; color: var(--c-text-2); } .sf-more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; margin-top: var(--sp-3); }
+.sf-list { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; border: 0; padding: 0; margin: 0; } .sf-list > legend { padding: 0; } .sf-li { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; } .sf-li > input { flex: 1 1 20ch; min-width: 0; } .sf-li > .ferr { flex-basis: 100%; } .sf-list > [data-sf-add] { align-self: flex-start; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .btn.danger { color: var(--c-err); border-color: var(--c-err-border); }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -525,6 +526,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0; row-gap: var(--sp-3); }
 .flow.svc-lad-flat { gap: var(--sp-3); }
 .flow .arrow { flex: 0 0 34px; block-size: 2px; background: var(--c-text-3); position: relative; margin: 0 2px; }
+.impl-d > summary { cursor: pointer; list-style: none; } .impl-d > summary::-webkit-details-marker { display: none; } .impl-d > summary:hover .stn, .impl-d[open] > summary .stn { border-color: var(--c-accent); } .impl-kv { margin-top: var(--sp-2); }
 .flow .arrow::after { content: ''; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--c-text-3); border-right: 0; }
 .flow .arrow.dash { background: none; border-top: 2px dashed var(--c-text-3); block-size: 0; } .flow .arrow.dash::after { top: -6px; }
 .stn { display: inline-flex; flex-direction: column; gap: 1px; padding: 8px 12px; border: 1.5px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); min-inline-size: 9rem; max-inline-size: 16rem; position: relative; }

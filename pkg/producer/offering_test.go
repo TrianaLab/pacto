@@ -386,3 +386,26 @@ func TestWorkloadKeys(t *testing.T) {
 		t.Fatalf("nil: %v", got)
 	}
 }
+
+// TestAllowedAccounts: an offering's allowed cloud accounts bound which
+// accounts its claims reach; an entry that names no account is refused at
+// its index, and more than the file bound does not parse (builder round 10 B7).
+func TestAllowedAccounts(t *testing.T) {
+	b := Binding{AllowedAccounts: []string{"123456789012", "Not An Account"}}
+	if got := checkAccounts(b); len(got) != 1 || got[0].Path != "allowedAccounts[1]" {
+		t.Fatalf("%+v", got)
+	}
+	if !b.Allows("123456789012") || b.Allows("999999999999") || !(Binding{}).Allows("999999999999") {
+		t.Fatal("allows")
+	}
+	if got := CheckBinding(Binding{AllowedAccounts: []string{"x"}, Adapter: "a"}, nil, nil); len(got) == 0 || got[0].Path != "allowedAccounts[0]" {
+		t.Fatalf("%+v", got)
+	}
+	many := make([]string, maxBindingEntries+1)
+	for i := range many {
+		many[i] = "123456789012"
+	}
+	if err := (Binding{RendersOn: RendersOnWorkload, AllowedAccounts: many}).valid(); err == nil {
+		t.Fatal("too many accounts parse")
+	}
+}

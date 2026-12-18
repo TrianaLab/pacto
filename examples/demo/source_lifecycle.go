@@ -172,6 +172,12 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 	if err == nil {
 		files[producer.OfferingFile], err = producer.EditBinding(files[producer.OfferingFile], c.Edit.Set)
 	}
+	var dropped []block.Note
+	if err == nil {
+		files[producer.OfferingFile], dropped = block.DropUndeclared(files[producer.OfferingFile], c.Edit.Set, func(r block.Ref) *contract.Bundle {
+			return p.byRef[contract.OCIScheme+r.String()]
+		})
+	}
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
 	}
@@ -189,7 +195,7 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 			return block.Plan{}, refusal.New(refusal.BlockRefNotPinned, "edit."+at, "the adapter at "+at+" names no digest: bind an adapter reference pinned to its digest")
 		}
 	}
-	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, nil
+	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files), Notes: dropped}, nil
 }
 
 // implementing is a new offering c names that implements the interface ref

@@ -208,6 +208,10 @@ type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers'
 // owner: who owns the offering in words, 'team platform' or 'teams platform and data' (teamOf)
 export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string };
 // Who runs an offering in words: 'team data', 'teams platform and data' when its providers disagree, else team platform.
+// offeringOwner (builder round 10 C23): the one team that changes an offering, read by its header, its Edit in Build, its
+// How it is built editors and its to do rail alike: its owner, else platform (an offering found running, or one whose
+// providers disagree, which the header names as claims until they agree)
+export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov === 'inferred' ? PLATFORM : o.owner || PLATFORM);
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
   const o = await offering(name).catch(() => null);

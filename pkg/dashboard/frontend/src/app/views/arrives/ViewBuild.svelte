@@ -10,7 +10,8 @@
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS } from '../../kit/vocab.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
-  import { serviceNames } from '../../data/api/entity.ts';
+  import { serviceNames, serviceWords } from '../../data/api/entity.ts';
+  import { actor } from '../../../lib/session.svelte.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
@@ -32,7 +33,7 @@
   ]);
   // each door's live count: unknown when its read failed, never a guessed zero
   const counts = $derived<Record<string, string>>({
-    service: svcs ? `${plural(svcs.more ? svcs.total : svcs.names.length, 'service')} to change` : svcs === null ? `services ${unk}` : '',
+    service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
     platform: map ? `${plural(map.rungs.length, 'environment')} · ${plural(map.ladders.length, 'ladder')}` : `environments ${unk}`,
     catalog: cat ? `${plural(cat.offTotal, 'offering')} · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });
