@@ -73,9 +73,22 @@
     try { window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: start, writes: keptWrites() })); } catch (e) { /* storage off: this load's start */ }
     return start;
   }
+  // A write is kept as it is sent and settled once the engine answers (cold test 9 B5): a person who leaves the tab while
+  // a write is on its way (the dashboard commits a held Undo window as the tab goes) finds it again after the reload. The
+  // answer adds what names it (x-pacto-name); a refused write is taken out again. keepWrite returns the kept write's id.
+  var keptSeq = 0;
   function keepWrite(w) {
-    if (storyMode || !WRITES.test(w.path.split("?")[0])) { return; }
+    if (storyMode || !WRITES.test(w.path.split("?")[0])) { return null; }
+    w.id = String(Date.now()) + "-" + (++keptSeq);
     try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
+    return w.id;
+  }
+  function settleWrite(id, w) {
+    if (!id) { return; }
+    try {
+      var v = keptWrites().flatMap(function (x) { return x.id !== id ? [x] : w ? [Object.assign(w, { id: id })] : []; });
+      window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), writes: v }));
+    } catch (e) { /* storage off or full: a reload starts over */ }
   }
   // The dashboard says it beside every publish (kit/ChangeFlow.svelte): the one place this copy lives.
   window.__pactoKeepsWrites = storyMode ? "" : "This demo keeps your changes in this browser.";
@@ -282,17 +295,21 @@
       .then(function () { return bodyPromise; })
       .then(function (body) {
         var b = body && body.length ? body : null;
+        var write = method !== "GET" && method !== "HEAD";
+        var keptId = write ? keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: Object.assign({}, headers) }) : null;
         return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
-          if (method !== "GET" && method !== "HEAD" && res && res.status >= 200 && res.status < 300) {
+          if (write && res && res.status >= 200 && res.status < 300) {
             // x-pacto-name: the operation it proposed, so its replay names it the same (cold test 7 B1: a link to it, its
             // decision and the address a person reloads keep working)
             var op = null;
             try { op = /^\/api\/delivery\/operations$/.test(u.pathname) && JSON.parse(res.body).operation.metadata.name; } catch (e) { /* no operation in the answer */ }
             if (op) { headers["x-pacto-name"] = op; }
-            keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+            settleWrite(keptId, { as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+          } else if (write) {
+            settleWrite(keptId, null);
           }
           return res;
-        });
+        }, function (e) { settleWrite(keptId, null); throw e; });
       })
       .then(function (res) {
         return new Response(res.body, {

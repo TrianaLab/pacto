@@ -274,7 +274,15 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-modewhy]')).toContainText('Draft shows what you are changing');
     await expect(bar, 'the preview becomes ready').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
     await expect(bar).toContainText(/left/);
-    await expect(view(page).locator('[data-cb-openapp]').or(view(page).locator('[data-cb-noapp]')).first(), 'C10: an Open link, or why there is none').toBeVisible();
+    // C10, cold test 9 B2: always an open action: the route's address, else its status and logs, which say why there is no address
+    const openAct = view(page).locator('[data-cb-openapp]').or(view(page).locator('[data-cb-openstatus]')).first();
+    await expect(openAct, 'C10: an Open link, or its status and logs').toBeVisible();
+    if (await view(page).locator('[data-cb-openstatus]').count()) {
+      await view(page).locator('[data-cb-openstatus]').click();
+      await expect(view(page).locator('[data-cb-pvstatus] [data-cb-pvres]').first(), 'each resource with its state').toBeVisible();
+      await expect(view(page).locator('[data-cb-noapp]'), 'and why it has no address').toBeVisible();
+      await view(page).locator('[data-cb-openstatus]').click();
+    }
     expect(await geometry(page), 'a clean drawing in preview').toEqual([]);
     const mins = async () => { const t = (await bar.textContent()) ?? ''; const m = /(?:(\d+) h )?(\d+) min left/.exec(t); return m ? +(m[1] ?? 0) * 60 + +m[2] : 0; };
     // B10: the preview has its own row; its status, time left and every control fit inside it
