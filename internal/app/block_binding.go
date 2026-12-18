@@ -43,7 +43,7 @@ type bindingPlanner struct{ s *Service }
 type bindingDraft struct {
 	repo, version, from string
 	files               map[string][]byte
-	old                 []byte   // the producers file of from, nil for new
+	old                 []byte       // the producers file of from, nil for new
 	dropped             []block.Note // the values the edit's adapter switch removes
 }
 
