@@ -301,8 +301,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // repeats) over that adds about 3 KB. Merging the canvas building blocks
 // (its gateway and network codes in the code enum every tool repeats, the
 // ordered publish and inline interfaces) measures 519.8 KB, with about 0.9 KB
-// of headroom.
-const toolsListCeiling = 520_700
+// of headroom. The gate-removed reason's refusal code, in the code enum every
+// tool repeats, measures 520.8 KB; the ceiling keeps about 0.9 KB of headroom.
+const toolsListCeiling = 521_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
