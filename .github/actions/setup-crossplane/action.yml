@@ -1,18 +1,58 @@
 name: Setup crossplane
-description: Put the pinned crossplane CLI release binary on PATH, checksum-checked
+description: Put the pinned crossplane CLI on PATH, checksum-checked, and keep every pinned Crossplane package off the network for the rest of the job
 
 # The starter catalog's packages are built (crossplane xpkg build, through
 # cmd/gencatalogpack) and its Compositions rendered (tests/catalog) with this
 # CLI. One installer keeps the PR gate, the release dry run and the release
 # job building the same bytes.
+#
+# It is also the one place a job fetches anything Crossplane from the
+# internet. xpkg.crossplane.io and cli.crossplane.io stall and refuse now and
+# then (a 403 on the CLI bundle, "not found" on a function image, a dead
+# connection inside the cluster), and the merge queue dropped PRs on each.
+# So everything is fetched here, before the job's real work starts, cached by
+# version or digest where the cache can hold it, retried with backoff where it
+# cannot, and never again mid-run:
+#
+#   - the CLI bundle, cached by version and checksum;
+#   - render-images: the images crossplane render runs (crossplane:stable and
+#     every function the repository pins by digest), pulled once with retries,
+#     so no render pulls;
+#   - package-cache: Crossplane's own package cache for every package the
+#     repository pins by digest (tests/acceptance/kind/xpkgcache), cached by
+#     the pins; scripts/ci/kind-run.sh seeds it into every Crossplane pod.
+#
+# The kind jobs render too (gencatalogpack push), but set render-core off:
+# crossplane:stable in their Docker store is the pinned core image under
+# another tag, and pulling it before kindload exports that image leaves the
+# export not self-contained (run 49754728846).
+
+inputs:
+  render-images:
+    description: Pull the images crossplane render runs
+    default: 'false'
+  render-core:
+    description: With render-images, pull crossplane:stable as well
+    default: 'true'
+  package-cache:
+    description: Write the Crossplane package cache and export PACTO_XPKG_CACHE
+    default: 'false'
 
 runs:
   using: composite
   steps:
+    - name: Restore the crossplane CLI bundle
+      id: cli-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/crossplane-cli/crossplane-cli.tar.gz
+        # Bump with CROSSPLANE_VERSION and its checksum below.
+        key: crossplane-cli-v2.4.1-d533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07
     - name: Install the crossplane CLI
       shell: bash
       env:
-        # Bump these two together. The CLI (github.com/crossplane/cli) ships
+        # Bump these two together, and the cache key above. The CLI
+        # (github.com/crossplane/cli) ships
         # from cli.crossplane.io; releases.crossplane.io serves the core binary
         # under the same name, which has no xpkg. Install from the release
         # bundle and pin its published checksum (bundle/linux_amd64/
@@ -27,28 +67,52 @@ runs:
         dir="$RUNNER_TEMP/crossplane-cli"
         mkdir -p "$dir"
         tgz="$dir/crossplane-cli.tar.gz"
-        curl -sSfL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 180 -o "$tgz" \
-          "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bundle/linux_amd64/crossplane-cli.tar.gz"
+        # A cached bundle that fails the checksum is fetched again.
+        if ! echo "$CROSSPLANE_BUNDLE_SHA256_AMD64  $tgz" | sha256sum -c --status - 2>/dev/null; then
+          # curl's own retries back off 1, 2, 4... seconds, capped at 5
+          # minutes in all: a 403 or 5xx from the CDN clears within that.
+          curl -sSfL --retry 8 --retry-all-errors --retry-max-time 300 --connect-timeout 15 --max-time 180 -o "$tgz" \
+            "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bundle/linux_amd64/crossplane-cli.tar.gz"
+        fi
         echo "$CROSSPLANE_BUNDLE_SHA256_AMD64  $tgz" | sha256sum -c -
         tar -xzf "$tgz" -C "$dir" crossplane
         sudo install -m 0755 "$dir/crossplane" /usr/local/bin/crossplane
         crossplane version --client
-    # crossplane render runs every composition function in Docker and pulls
-    # an image it does not have from xpkg.crossplane.io, which drops and
-    # even answers a pinned digest "not found" for a while (run 49737656966).
-    # The render's pull policy is IfNotPresent, so pulling the images it runs
-    # once here, retried, leaves every later render in the job local: the
-    # functions the starter catalog pins by digest. Not crossplane:stable,
-    # which ci-gates pulls itself: in the kind jobs it is the pinned core
-    # image under another tag, and pulling it before kindload exports that
-    # image leaves the export not self-contained (run 49754728846).
-    - name: Pull the images crossplane render runs (retried)
+    - name: Pull the images crossplane render runs
+      if: inputs.render-images == 'true'
+      shell: bash
+      env:
+        RENDER_CORE: ${{ inputs.render-core }}
+      run: |
+        set -euo pipefail
+        cd "$GITHUB_WORKSPACE"
+        # Providers run in no render: only the functions are pulled.
+        refs="$(go run ./tests/acceptance/kind/xpkgcache -list | grep /function-)"
+        # Every render runs crossplane:stable with a 60-second pull deadline;
+        # dozens of parallel renders racing for the first pull time out.
+        [ "$RENDER_CORE" != true ] || refs="xpkg.crossplane.io/crossplane/crossplane:stable $refs"
+        for ref in $refs; do
+          bash release/scripts/retry.sh docker pull -q "$ref"
+        done
+    - name: List the pinned Crossplane packages
+      id: pins
+      if: inputs.package-cache == 'true'
       shell: bash
       run: |
         set -euo pipefail
-        refs="$(cd "$GITHUB_WORKSPACE" && grep -rh -A1 --include=crossplane.yaml -e '- function: ' catalog/starter |
-          awk '$2 == "function:" {f = $3} $1 == "version:" && $2 ~ /^sha256:/ {print f "@" $2}' | sort -u)"
-        [ -n "$refs" ] || { echo "::error::no function pinned by digest under catalog/starter"; exit 1; }
-        for ref in $refs; do
-          bash "$GITHUB_WORKSPACE/release/scripts/retry.sh" docker pull -q "$ref"
-        done
+        cd "$GITHUB_WORKSPACE"
+        echo "key=xpkg-cache-$(go run ./tests/acceptance/kind/xpkgcache -list | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Restore the Crossplane package cache
+      if: inputs.package-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/xpkg-cache
+        key: ${{ steps.pins.outputs.key }}
+    - name: Write the Crossplane package cache
+      if: inputs.package-cache == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd "$GITHUB_WORKSPACE"
+        go run ./tests/acceptance/kind/xpkgcache -out "$RUNNER_TEMP/xpkg-cache"
+        echo "PACTO_XPKG_CACHE=$RUNNER_TEMP/xpkg-cache" >> "$GITHUB_ENV"

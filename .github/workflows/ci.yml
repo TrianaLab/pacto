@@ -561,6 +561,15 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # The .debs install-deps downloads, kept between runs so a slow mirror
+      # costs one run, not every run. Keyed on the lockfile that pins
+      # Playwright, so a Playwright bump fetches its own library set.
+      - name: Restore the Playwright system library packages
+        if: matrix.leg != 'layout'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: playwright-apt-${{ runner.os }}-${{ hashFiles('pkg/dashboard/frontend/package-lock.json') }}
       # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
       # own 10-minute bound with retries: a stalled mirror fails here instead
       # of eating the browser acceptance's 35. test-browser's
@@ -569,11 +578,16 @@ jobs:
         if: matrix.leg != 'layout'
         timeout-minutes: 10
         run: |
+          # apt downloads into, and keeps, the cached directory.
+          mkdir -p "$HOME/apt-archives/partial"
+          printf 'Dir::Cache::Archives "%s";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" |
+            sudo tee /etc/apt/apt.conf.d/99playwright-apt-cache >/dev/null
           cd pkg/dashboard/frontend && npm ci --ignore-scripts
           # No per-try timeout: killing npx leaves its apt-get holding the dpkg
           # lock. A failed try waits for any apt-get to finish before the next.
           for try in 1 2 3; do
-            npx playwright install-deps chromium webkit && exit 0
+            # apt writes the packages as root; the cache saves them as the runner.
+            npx playwright install-deps chromium webkit && { sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"; exit 0; }
             echo "attempt $try failed; retrying"
             while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
           done
@@ -932,8 +946,15 @@ jobs:
         with:
           node-version: '22'
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      # package-cache: no Crossplane in any cluster fetches a pinned package
+      # from xpkg.crossplane.io (kind-run.sh seeds the cache); render-images:
+      # no catalog render pulls a function mid-scenario.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          package-cache: 'true'
+          render-images: 'true'
+          render-core: 'false'
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
         run: make kind-install
@@ -1205,9 +1226,12 @@ jobs:
           version: v5.5.0
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
-      # The dry run builds and publishes the starter catalog pack.
+      # The dry run builds and publishes the starter catalog pack, rendering
+      # its Compositions.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          render-images: 'true'
       - name: Install syft
         # build-cli.sh SKIPS the SBOM when syft is absent, so without this the
         # dry run rehearses a release the real one does not perform.
@@ -1261,9 +1285,12 @@ jobs:
             75) echo "::warning::the demo-bundle immutability check could not read the registry — it compared nothing this run, which is not evidence that there is no conflict" ;;
             *) exit "$rc" ;;
           esac
-      # The starter catalog's packages are built with the crossplane CLI.
+      # The starter catalog's packages are built and rendered with the
+      # crossplane CLI.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          render-images: 'true'
       # A published starter-catalog entry version never changes: check runs the
       # block conformance suite on every entry (a failed check exits 1), then
       # compares every entry with what is published at its version (a changed
@@ -1302,11 +1329,8 @@ jobs:
       # composition functions in Docker. Under CI a missing CLI fails them.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
-      # Every render runs crossplane:stable in Docker with a 60-second pull
-      # deadline; dozens of parallel renders racing for the first pull time
-      # out, so it is pulled once before them.
-      - name: Pull the image crossplane render runs
-        run: for _ in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
+        with:
+          render-images: 'true'
       - run: make ci-gates
         env:
           RENDER_ACTUAL_DIR: ${{ runner.temp }}/render-actual

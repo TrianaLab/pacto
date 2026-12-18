@@ -1807,3 +1807,13 @@ func TestConfirmAllConfirms(t *testing.T) {
 		t.Fatal("the block planner holds sensitive files for a person, so planning confirms them")
 	}
 }
+
+// TestCreateInitNamesWhatIsMissing: a create with no owner or registry
+// names placeholders the person fills in, and a local golden path reads as
+// the folder it is, never oci:///tmp/... --owner ” --registry / (flow audit B16).
+func TestCreateInitNamesWhatIsMissing(t *testing.T) {
+	req := DeclareRequest{Service: "svc", Create: &CreateFrom{Path: "oci:///tmp/gp"}}
+	if got, want := req.createInit(false), "pacto init svc --from /tmp/gp --owner '<team>' --registry '<registry>'"; got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

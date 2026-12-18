@@ -141,6 +141,9 @@ func main() {
 	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
+	// From here on, every operation a person or an agent asks for leaves a record in the Audit log (B5); the seeded
+	// history above already holds what happened before the tab loaded.
+	d.recorded = audit.operation
 	// ?cluster=observe (engine.js hands it over as __pactoCluster) opens the
 	// second demo cluster, which runs profile observe: no delivery, and the
 	// Overview's First value card.

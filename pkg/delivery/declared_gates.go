@@ -40,7 +40,7 @@ const conflictWindowClosed = "ChangeWindowClosed: "
 // it, so an unknown gate never passes on its own; a closed window waits. A
 // promote another gate already failed plans none: it is refused anyway.
 func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
-	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Fail }) {
+	if slices.ContainsFunc(p.Verdicts, Verdict.Refuses) {
 		return
 	}
 	for _, g := range in.DeclaredGates {
@@ -56,6 +56,8 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		p.Verdicts = append(p.Verdicts, v)
 		switch {
+		case v.Citation["code"] == string(refusal.ErrorBudgetLow):
+			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+short(p.To)+"?")
 		case v.Result != Unknown:
 		case v.Citation["window"] == "closed":
 			p.Conflicts = append(p.Conflicts, conflictWindowClosed+g.Name+": "+v.Message)
@@ -63,8 +65,6 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 			p.Conflicts = append(p.Conflicts, conflictWavePending+g.Name+": "+v.Message)
 		case v.Citation["code"] == string(refusal.WaveFailed):
 			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
-		case v.Citation["code"] == string(refusal.ErrorBudgetLow):
-			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+short(p.To)+"?")
 		case gateType(g) == "approval":
 			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+short(p.To)+"?")
 			for _, a := range stringList(g.Values["approvers"]) {

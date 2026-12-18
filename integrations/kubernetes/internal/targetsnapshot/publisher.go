@@ -125,8 +125,11 @@ type TargetPublisher struct {
 	// did not judge, a declared Flux object reads unverified.
 	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
 	// Refresher, when set, asks Argo CD for one hard refresh of an
-	// Application whose gate annotation changed (refreshOnGateChange).
+	// Application whose gate changed (queueRefresh).
 	Refresher client.Writer
+	// refreshes are the refreshes the last adoptions read queued, sent once
+	// its statement is pushed.
+	refreshes []gateRefresh
 	// DeliveryNamespace, when set, is where the promoter publishes the
 	// installation ladder (core.EnvironmentsConfigMap); its declared and
 	// confirmed rungs ride in the snapshot. Empty carries no ladder.

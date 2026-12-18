@@ -302,6 +302,9 @@ func printBulk(cmd *cobra.Command, b *pactify.Bulk, err error, format string) er
 		_, _ = fmt.Fprintf(tw, "%s\t\tskipped: a Pacto describes it\t\t\n", s)
 	}
 	_ = tw.Flush()
+	for _, r := range b.Renamed {
+		_, _ = fmt.Fprintln(w, "Renamed: "+r)
+	}
 	printReadCoverage(cmd, b)
 	return err
 }

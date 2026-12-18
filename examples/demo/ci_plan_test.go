@@ -361,16 +361,18 @@ func checkLedger(t *testing.T, p *ci.Plan, res *impact.Result, root string) {
 	}
 }
 
-// acceptedByOwner reports whether res is BREAKING with two consumers:
-// reports, whose break its owner accepted, and invoices, whose range
-// accepts it.
+// acceptedByOwner reports whether res is BREAKING with three consumers:
+// invoices, whose range accepts it; payments, whose chart values name
+// ledger's URL, an inferred dependency of unknown compatibility; and
+// reports, whose break its owner accepted.
 func acceptedByOwner(res *impact.Result) bool {
-	if res == nil || res.Classification != "BREAKING" || len(res.Consumers) != 2 {
+	if res == nil || res.Classification != "BREAKING" || len(res.Consumers) != 3 {
 		return false
 	}
-	inv, rep := res.Consumers[0], res.Consumers[1]
+	inv, pay, rep := res.Consumers[0], res.Consumers[1], res.Consumers[2]
 	b := rep.Break
-	return inv.Service == "invoices" && inv.CompatibilityVerdict == impact.CompatibilityCompatible && rep.Service == "reports" &&
+	return inv.Service == "invoices" && inv.CompatibilityVerdict == impact.CompatibilityCompatible &&
+		pay.Service == "payments" && pay.CompatibilityVerdict == impact.CompatibilityUnknown && rep.Service == "reports" &&
 		b != nil && b.State == impact.BreakAccepted && b.By == reportsOwner
 }
 

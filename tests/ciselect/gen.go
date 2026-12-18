@@ -25,6 +25,8 @@ var fullPaths = []string{
 	"tests/ciselect/**",
 	"scripts/ci/**",
 	"tests/acceptance/kind/lib.sh",
+	// setup-crossplane runs it in every job that installs the crossplane CLI.
+	"tests/acceptance/kind/xpkgcache/**",
 	"internal/testutil/**",
 	"pkg/signing/testutil/**",
 }

@@ -41,7 +41,7 @@ func planRefusal(p delivery.Plan) string {
 			return notPublished + v.Message
 		case v.Result == delivery.Fail && v.Gate == delivery.GateApplier:
 			return "ApplierConflict: " + v.Message
-		case v.Result == delivery.Fail:
+		case v.Refuses():
 			return "GateFailed: " + v.Gate + ": " + v.Message
 		}
 	}

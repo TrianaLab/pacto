@@ -6063,6 +6063,8 @@ export interface components {
             affected: number;
             /** Format: int64 */
             consumers: number;
+            /** @description The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts */
+            dependents: components["schemas"]["Fleet.AffectedConsumer"][] | null;
             /** Format: int64 */
             notAffected: number;
             /** Format: int64 */
@@ -12586,6 +12588,8 @@ export interface components {
             count: number;
             /** Format: int64 */
             direct: number;
+            /** @description The direct consumers (the callers) by outcome, over every page; its counts sum to direct */
+            directByOutcome: components["schemas"]["Impact.TallyBucket"][] | null;
             /** Format: int64 */
             hidden?: number;
             highlights: components["schemas"]["ProductImpactConsumer"][] | null;
@@ -12947,7 +12951,15 @@ export interface components {
             phaseConsumers: components["schemas"]["Fleet.PhaseTally"];
             phases: components["schemas"]["Fleet.PhaseTally"];
             range: components["schemas"]["Fleet.RangeTally"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The distinct services that use the offering, over every row: the count 'Used by' and 'N services request it' read
+             */
+            services: number;
+            /**
+             * Format: int64
+             * @description The rows: one per consumer, provider and relationship type. Count services with services
+             */
             total: number;
             truncated: boolean;
         };

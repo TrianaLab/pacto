@@ -100,7 +100,7 @@ func (d *demoDelivery) wavesStages() {
 		Query: `slo:error_budget_remaining:ratio{service="` + budgetService + `"}`, AsOf: stamp(d.now().Add(-3 * time.Minute))}
 	s.Status.ErrorBudget = b
 	d.stages = append(d.stages, s)
-	v = delivery.Verdict{Gate: delivery.GateErrorBudget, Phase: "pre", Result: delivery.Unknown,
+	v = delivery.Verdict{Gate: delivery.GateErrorBudget, Phase: "pre", Result: delivery.Fail,
 		Message:  "12% left; this Stage asks for 25%",
 		Citation: map[string]string{"code": string(refusal.ErrorBudgetLow), "min": "25"}}
 	// the promoter judged every gate of the Stage: impact and readiness pass, the error budget is what holds it
