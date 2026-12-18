@@ -7,7 +7,7 @@ import (
 )
 
 // TestAgreeSign (cold test 10, C28): a signer the preflight could not load
-// fails the sign check itself, in its place, so no plan says it would sign
+// takes the sign check's place, so no plan says it would sign
 // beside a failing signer; a loaded signer or a plan without a sign row
 // keeps its checks.
 func TestAgreeSign(t *testing.T) {
@@ -15,7 +15,7 @@ func TestAgreeSign(t *testing.T) {
 	ok := Check{Name: "sign", Passed: true, Message: KeylessUnchecked}
 	fail := Failed(SignerCheck, "publish.sign", refusal.SignerUnavailable, "no OIDC token")
 	got := agreeSign([]Check{ok, {Name: "lock", Passed: true}, fail})
-	if len(got) != 2 || got[0].Name != "sign" || got[0].Passed || got[0].Code != refusal.SignerUnavailable || got[0].Message != "no OIDC token" {
+	if len(got) != 2 || got[0].Name != SignerCheck || got[0].Passed || got[0].Code != refusal.SignerUnavailable || got[0].Message != "no OIDC token" {
 		t.Fatalf("merged %+v", got)
 	}
 	for _, keep := range [][]Check{{ok, {Name: SignerCheck, Passed: true}}, {fail}} {

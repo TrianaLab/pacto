@@ -96,6 +96,9 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}}),
 	}
 	servers["--delivery"] = servers["--fleet"]
+	if modeOf("pacto_nope") != "" || callWith("t", nil, "x") != `t {"x":"<ask the person>"}` {
+		t.Error("a tool no family lists has no mode, and a call with no arguments names only the one asked for")
+	}
 	text := ToolFamilyModes()
 	for _, f := range toolFamilies {
 		for _, tool := range f.tools {

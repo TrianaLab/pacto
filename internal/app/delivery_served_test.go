@@ -35,6 +35,11 @@ func TestDeliveryServedIsOneRule(t *testing.T) {
 	if _, err := d.Stage(ctx, "prod", "nope"); func() bool { r, ok := refusal.As(err); return !ok || r.Code != refusal.NoStage }() {
 		t.Fatalf("a missing Stage: %v", err)
 	}
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: DeliveryGroup, Resource: "stages"}, "payments-prod", errors.New("no"))
+	c.PrependReactor("get", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, forbidden })
+	if _, err := d.Stage(ctx, "prod", "payments-prod"); !apierrors.IsForbidden(err) {
+		t.Fatalf("another refusal passes through: %v", err)
+	}
 	c.PrependReactor("*", "*", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, unserved })
 	isAbsent := func(what string, err error) {
 		t.Helper()

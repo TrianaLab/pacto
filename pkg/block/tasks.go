@@ -34,19 +34,15 @@ type Task struct {
 // catalog, by its kind.
 const findOffering = "find it with pacto_block_list {kind: offering, q: <kind>} or source catalogs; "
 
-// previewName is the task that tries a change in a temporary environment.
-const previewName = "Preview a change in a temporary environment"
+// previewTask tries a change in a temporary environment.
+var previewTask = Task{Name: "Preview a change in a temporary environment", Level: 1,
+	CLI:  "pacto block preview --plan plan.json --ttl 4h",
+	MCP:  "pacto_block_publish {intent_digest, preview: {offering: vcluster, values: {class: vcluster-small}}}",
+	Tool: "pacto_block_publish"}
 
 // PreviewTask is the task that tries a change in a temporary environment,
 // the next step of an edit that declares one (cold test 10, B8).
-func PreviewTask() Task {
-	for _, t := range Tasks() {
-		if t.Name == previewName {
-			return t
-		}
-	}
-	panic("block: no " + previewName + " task")
-}
+func PreviewTask() Task { return previewTask }
 
 // Tasks are every task the builder does, in the order of the levels: the
 // service first, then the platform below it, then the platform plane.
@@ -72,10 +68,7 @@ func Tasks() []Task {
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"nightly\",\"ref\":\"<backup>\",\"values\":{...}}]' --attach nightly=<database>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [...], attach: [{attachable: nightly, target: <database>}]}}",
 			Tool: "pacto_block_plan"},
-		{Name: previewName, Level: 1,
-			CLI:  "pacto block preview --plan plan.json --ttl 4h",
-			MCP:  "pacto_block_publish {intent_digest, preview: {offering: vcluster, values: {class: vcluster-small}}}",
-			Tool: "pacto_block_publish"},
+		previewTask,
 		{Name: "Declare a temporary environment the service keeps", Level: 1,
 			CLI:  "pacto block plan service/<name> --set 'add_environments=[{\"name\":\"pr-1\",\"lifetime\":\"temporary\",\"expires\":\"<time>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]'",
 			MCP:  "pacto_block_plan {kind: service, name, edit: {add_environments: [{name, lifetime: temporary, expires, offering: {ref, compatibility}}]}}",

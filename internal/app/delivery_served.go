@@ -42,7 +42,7 @@ func (d servedDynamic) Resource(gvr schema.GroupVersionResource) dynamic.Namespa
 // name is only ever the resource.
 func notServed(err error) error {
 	var api apierrors.APIStatus
-	if !apierrors.IsNotFound(err) || !errors.As(err, &api) {
+	if !errors.As(err, &api) || api.Status().Reason != metav1.StatusReasonNotFound {
 		return err
 	}
 	if d := api.Status().Details; d != nil && d.Name != "" {

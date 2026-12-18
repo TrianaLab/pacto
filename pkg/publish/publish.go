@@ -368,8 +368,8 @@ const KeylessUnchecked = "would sign keyless as the CI identity an OIDC token na
 const SignerCheck = "signing key"
 
 // agreeSign keeps one sign verdict (cold test 10, C28): a signer the
-// preflight could not load fails the sign check itself, so a plan never says
-// it would sign beside a signer that fails.
+// preflight could not load takes the sign check's place, so a plan never
+// says it would sign beside a signer that fails.
 func agreeSign(checks []Check) []Check {
 	i := slices.IndexFunc(checks, func(c Check) bool { return c.Name == SignerCheck && !c.Passed })
 	j := slices.IndexFunc(checks, func(c Check) bool { return c.Name == "sign" })
@@ -377,7 +377,6 @@ func agreeSign(checks []Check) []Check {
 		return checks
 	}
 	checks[j] = checks[i]
-	checks[j].Name = "sign"
 	return slices.Delete(checks, i, i+1)
 }
 
