@@ -426,7 +426,10 @@ func TestLGTMGrafanaOrganisationPerTenant(t *testing.T) {
 		`insert into org (id, version, name, created, updated) values %s on conflict do nothing`,
 		`(printf "(%d, 0, '%s', now(), now())" (add $i 2) $tenant)`,
 		`"restartPolicy" "Always"`,
-		`"extraInitContainers" $orgInit`)
+		`"extraInitContainers" $orgInit`,
+		// Grafana fetches a privately signed provider's keys trusting its CA.
+		`$jwt = set $jwt "tls_client_ca" "/etc/grafana/idp-ca/ca.crt"`,
+		`"configMap" $idpCA`)
 	if n := strings.Count(text, `"orgId" $org`); n != 3 {
 		t.Errorf("%d of the 3 data sources of a tenant name its organisation", n)
 	}

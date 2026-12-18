@@ -746,7 +746,8 @@ steps:
           timeout: 300s
           check:
             step: {grafanaLogin: {host: "${UI_HOST}", user: obs@example.com, password: "${DEX_ADMIN_PASSWORD}", expect: 200, ca: "${KEYS}/e2e-ca.crt",
-              resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"}}}
+              resolve: {"${UI_HOST}:443": "127.0.0.1:${LOCAL_GW_PORT}", "pacto-dex.${NS}.svc:5554": "127.0.0.1:${LOCAL_DEX_PORT}"},
+              then: [{path: /api/user, contains: [obs@example.com]}]}}
             because: a user of group observability is admitted to ${UI_HOST}
       - pass: an anonymous visit to ${UI_HOST} redirects to Dex, a user outside observability is refused and one in it is admitted
 
@@ -1053,6 +1054,8 @@ steps:
       - pass: removing lgtm while checkout uses it is BlockInUse, and impact of the stack without it names checkout by its use
 
 diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=grafana, --all-containers, --prefix, --tail=60]
+    expect: {exit: any}
   - pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "",
       --root, "${C_checkout_1.0.1}", --root, "${C_obs-platform_1.2.0}", --root, "${ref:observability}", --root, "${ref:lgtm}"]
     dir: ${WORK}

@@ -193,11 +193,14 @@ spec:
             {{- /* Grafana's sign-in: the ID token cookie of the login, verified against its identity provider */}}
             {{- $jwt := dict }}
             {{- $login := dict }}
+            {{- $idpCA := "" }}
             {{- with getExtraResources . "login" }}{{ $login = (index . 0).resource }}{{ end }}
             {{- with getExtraResources . "allowed" }}
             {{- range fromYaml (dig "resource" "data" "identityProviders" "[]" (index . 0)) }}
             {{- if and $login (eq (toString .name) (toString (dig "spec" "identityProvider" "" $login))) }}
             {{- $jwt = dict "enabled" true "cookie_name" (printf "%s-id-token" $login.metadata.name) "jwk_set_url" (toString .jwksURI) "expect_claims" (toJson (dict "iss" (toString .issuer))) "username_claim" "email" "email_claim" "email" "auto_sign_up" true }}
+            {{- /* a provider behind a private CA: Grafana fetches its keys trusting the CA the login copied beside it (ConfigMap <login>-oidc-ca) */}}
+            {{- if .caConfigMapName }}{{ $jwt = set $jwt "tls_client_ca" "/etc/grafana/idp-ca/ca.crt" }}{{ $idpCA = printf "%s-oidc-ca" $login.metadata.name }}{{ end }}
             {{- end }}
             {{- end }}
             {{- end }}
@@ -245,6 +248,7 @@ spec:
                   "testFramework" (dict "enabled" false)
                   "persistence" (dict "enabled" false)
                   "extraInitContainers" $orgInit
+                  "extraConfigmapMounts" (ternary (list (dict "name" "idp-ca" "mountPath" "/etc/grafana/idp-ca" "configMap" $idpCA "readOnly" true)) (list) (not (empty $idpCA)))
                   "envValueFrom" (dict
                     "DB_HOST" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "host"))
                     "DB_PORT" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "port"))
