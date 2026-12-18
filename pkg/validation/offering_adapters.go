@@ -195,6 +195,40 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 	return refusals
 }
 
+// UndeclaredBindingValues is every platform value a's binding sets that no
+// adapter bound where it applies declares, by the path that holds it
+// (adapterValues.<field> or adapters.<env>.values.<field>), in path order:
+// what an adapter switch drops (builder round 10 B6), so a value only the
+// old adapter took never refuses the switch. An environment with an
+// adapter not read is skipped: what it declares is unknown.
+// ponytail: an adapterValues field is judged where it sits, the defaults;
+// an environment inheriting it through a class adapter that declares it
+// still loses it, and keeps it by setting it at adapters.<env>.values.
+func UndeclaredBindingValues(a OfferingAdapters) []string {
+	var out []string
+	for _, env := range append([]string{""}, slices.Sorted(maps.Keys(a.Binding.Adapters))...) {
+		refs := a.refsIn(env)
+		ads := a.adaptersIn(env)
+		if len(ads) != len(refs) || len(refs) == 0 {
+			continue
+		}
+		values, at := a.Binding.ValuesFor(env)
+		for name := range values {
+			if !slices.ContainsFunc(ads, func(ad OfferingAdapter) bool { _, ok := propsOf(ad.Ext)[name]; return ok }) {
+				out = append(out, at(name))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// propsOf is the properties of the schema node ext.
+func propsOf(ext map[string]any) map[string]any {
+	props, _ := ext["properties"].(map[string]any)
+	return props
+}
+
 // adaptersIn is every adapter read that a class may resolve to in env.
 func (a OfferingAdapters) adaptersIn(env string) []OfferingAdapter {
 	var out []OfferingAdapter
