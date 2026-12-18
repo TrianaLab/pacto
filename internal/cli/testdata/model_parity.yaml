@@ -369,7 +369,7 @@ crud:
       mcp: pacto_fleet_entity
       cli: fleet get
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "data-gp-start={name}"}
-      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > Golden paths lists paths"
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > The catalog lists golden paths"
     update:
       api: block-plan
       mcp: pacto_block_plan
