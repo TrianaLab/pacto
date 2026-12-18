@@ -24,4 +24,11 @@ describe('Checklist', () => {
     expect(rows[1].querySelector('.g')!.textContent).not.toBe('✓');
     expect(document.querySelector('[data-gates-said]')!.textContent).toBe('3 checks: 1 does not pass (Progressive rollout), 1 accepted by Alice (Vulnerability check), 1 passes');
   });
+  it('keeps a check\'s failed call out of its words, in data-cause and the title (cold test 10 B4)', () => {
+    app = mount(Checklist, { target: document.body, props: { checks: [{ gate: 'pacto.backup', label: 'Backup', tri: "Can't tell", text: "Backup: Can't tell, Pacto could not read the backup offering of configuration backup", cause: 'no embedded bundle' }] } });
+    flushSync();
+    const row = document.querySelector('[data-check]')!;
+    expect(row.textContent).not.toContain('embedded');
+    expect([row.getAttribute('data-cause'), row.getAttribute('title')]).toEqual(['no embedded bundle', 'Cause: no embedded bundle']);
+  });
 });
