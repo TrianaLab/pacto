@@ -803,6 +803,20 @@ steps:
         as: person:carol:${OTHER_NS}
         cluster: b
         because: carol rejects the provision held for an unverified report
+      # 1.0.0's promote then asks whether to keep its unverified version;
+      # carol keeps it, so 1.0.1 may promote.
+      - platformJQ:
+          run: [kubectl, -n, "${OTHER_NS}", get, operations.delivery.pacto.trianalab.io, -o, json]
+          filter: '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.stage == "checkout-qa" and .status.phase == "Held") | .metadata.name][0] // empty'
+          raw: true
+          wait: 300s
+        cluster: b
+        save: OLD_PROMOTE
+        because: checkout 1.0.0's promote waits for a person
+      - pacto: [delivery, approve, "${OLD_PROMOTE}", -n, "${OTHER_NS}", --keyless=false, --decision, accept-unknown, --note, "1.0.1 follows"]
+        as: person:carol:${OTHER_NS}
+        cluster: b
+        because: carol keeps checkout 1.0.0 unverified, so its promote concludes
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-tempo", local: "${LOCAL_TEMPO_PORT}", remote: "3200"}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-loki", local: "${LOCAL_LOKI_PORT}", remote: "3100"}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-mimir-query-frontend", local: "${LOCAL_MIMIR_PORT}", remote: "8080"}
