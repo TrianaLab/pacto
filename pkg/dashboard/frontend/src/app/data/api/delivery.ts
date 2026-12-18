@@ -18,7 +18,7 @@ import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { GATE_WORDS } from '../../kit/vocab.ts';
+import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
@@ -788,7 +788,7 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   const p = parse(id); if (!p) return null;
   const u = await ask(p.ns, p.name);
   const v = (d?: string) => (d && u.versions?.[d]) || short(d || '');
-  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || 'There is nothing to undo: the Stage no longer runs this change.', why: u.note || '', signed: false, done: 'Nothing to roll back' };
+  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 

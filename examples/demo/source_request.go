@@ -133,7 +133,7 @@ func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachP
 		return bad(why)
 	}
 	floor := applyOwn(root, a, out)
-	if pv := mapValue(root, "pactoVersion"); pv != nil {
+	if pv := contract.MapValue(root, "pactoVersion"); pv != nil {
 		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < floor {
 			pv.Value = "2." + strconv.FormatUint(floor, 10)
 		}
@@ -179,7 +179,7 @@ func applyEntries(root *yaml.Node, name string, a requestArgs) string {
 // It answers the minor pactoVersion the contract then needs (a port, 2.5).
 func applyOwn(root *yaml.Node, a requestArgs, out map[string][]byte) uint64 {
 	floor := uint64(4)
-	svc := mapValue(root, "service")
+	svc := contract.MapValue(root, "service")
 	if a.Owner != nil && svc != nil {
 		setKey(svc, "owner", &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{scalar("team"), scalar(*a.Owner)}})
 	}
@@ -254,7 +254,7 @@ func applyAttach(cfgs *yaml.Node, a requestArgs, pairs []fleet.AttachPair) error
 
 // mapOf is the mapping under key in m, added empty when absent.
 func mapOf(m *yaml.Node, key string) *yaml.Node {
-	if v := mapValue(m, key); v != nil && v.Kind == yaml.MappingNode {
+	if v := contract.MapValue(m, key); v != nil && v.Kind == yaml.MappingNode {
 		return v
 	}
 	v := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
@@ -268,7 +268,7 @@ func setValue(m *yaml.Node, segs []string, v string) {
 		m = mapOf(m, s)
 	}
 	last := segs[len(segs)-1]
-	if n := mapValue(m, last); n != nil {
+	if n := contract.MapValue(m, last); n != nil {
 		*n = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
 		return
 	}
@@ -297,7 +297,7 @@ func environmentValues(root *yaml.Node, files map[string][]byte, name string, a 
 
 // raiseVersion raises service.version's minor.
 func raiseVersion(root *yaml.Node, name string) error {
-	ver := mapValue(mapValue(root, "service"), "version")
+	ver := contract.MapValue(contract.MapValue(root, "service"), "version")
 	v, err := semver.NewVersion(valueOr(ver))
 	if err != nil {
 		return refusal.New(refusal.ArgumentInvalid, "name", "the published contract of "+name+" declares no service.version Pacto can raise")
@@ -313,25 +313,12 @@ func valueOr(n *yaml.Node) string {
 	return n.Value
 }
 
-// mapValue is the value of key in mapping m, nil when absent.
-func mapValue(m *yaml.Node, key string) *yaml.Node {
-	if m == nil || m.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
-}
-
 // valueOf is the scalar under key in mapping m, "" when absent.
-func valueOf(m *yaml.Node, key string) string { return valueOr(mapValue(m, key)) }
+func valueOf(m *yaml.Node, key string) string { return valueOr(contract.MapValue(m, key)) }
 
 // seqOf is the sequence under key in root, added empty when absent.
 func seqOf(root *yaml.Node, key string) *yaml.Node {
-	if s := mapValue(root, key); s != nil {
+	if s := contract.MapValue(root, key); s != nil {
 		return s
 	}
 	s := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}

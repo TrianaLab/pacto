@@ -25,13 +25,7 @@ func newGitHub(u *url.URL, c *client) *github {
 	return &github{c: c, api: api, repoAPI: api + "/repos/" + strings.Trim(u.Path, "/")}
 }
 
-func (g *github) login(ctx context.Context) (string, *Error) {
-	var u struct {
-		Login string `json:"login"`
-	}
-	_, e := g.c.do(ctx, http.MethodGet, g.api+"/user", nil, &u)
-	return u.Login, e
-}
+func (g *github) login(ctx context.Context) (string, *Error) { return g.c.login(ctx, g.api) }
 
 func (g *github) repo(ctx context.Context) (string, bool, *Error) {
 	var r struct {

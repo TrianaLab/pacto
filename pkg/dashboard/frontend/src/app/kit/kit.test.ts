@@ -14,22 +14,18 @@ import Cli from './Cli.svelte';
 import Stamp from './Stamp.svelte';
 import Pills from './Pills.svelte';
 import Strip from './Strip.svelte';
-import KeyRow from './KeyRow.svelte';
 import Station from './Station.svelte';
-import Bus from './Bus.svelte';
 import Term from './Term.svelte';
 import Tv from './Tv.svelte';
 import Fig from './Fig.svelte';
 import Table from './Table.svelte';
 import Treemap from './Treemap.svelte';
-import TreemapN from './TreemapN.svelte';
 import Waffle from './Waffle.svelte';
 import Lbx from './Lbx.svelte';
 import LbxChips from './LbxChips.svelte';
 import Rsel from './Rsel.svelte';
 import GlossTip from './GlossTip.svelte';
 import Strip4 from './Strip4.svelte';
-import CtxBar from './CtxBar.svelte';
 import ProbRows from './ProbRows.svelte';
 import ApAll from './ApAll.svelte';
 import ToastAct from './ToastAct.svelte';
@@ -74,10 +70,8 @@ const CASES: Record<string, Case> = {
   pills: [Pills, { err: 3, warn: 1200 }],
   'pills-warn': [Pills, { err: 0, warn: 2 }],
   strip: [Strip, { c: { err: 2, ok: 5, inferred: 1 } }],
-  keyrow: [KeyRow, { c: { err: 2, ok: 1500, unknown: 0 } }],
   station: [Station, { name: 'staging', sub: raw('<b>v2</b> waiting'), state: 'warn', extra: raw('<i class="x">x</i>') }],
   'station-plain': [Station, { name: 'prod <eu>', sub: 'plain', state: 'weird' }],
-  bus: [Bus, { items: [{ node: raw('<a href="#/a">a</a>') }, { cls: 'muted', wire: 'dash', node: raw('b') }], side: 'l', title: 'Calls' }],
   term: [Term, { k: 'stage' }],
   'term-text': [Term, { k: 'offering', text: 'offerings' }],
   tv: [Tv, { n: '4', children: raw('<p>x</p>') }],
@@ -94,13 +88,6 @@ const CASES: Record<string, Case> = {
   'table-total': [Table, { cols: [{ l: 'N', v: (r: { n: string }) => r.n }], rows: Array.from({ length: 50 }, (_, i) => ({ n: 't' + i })), page: 3, total: 500, pageKey: 'p2' }],
   treemap: [Treemap, { items: tiles, label: 'Teams' }],
   'treemap-h': [Treemap, { items: [{ name: 'a', v: 3, href: '#/a' }, { name: 'b', v: 1, href: '#/b' }], label: 'Small', H: 300 }],
-  treemapn: [TreemapN, {
-    groups: [
-      { name: 'payments', sub: '12 teams', href: '#/domains/payments', ent: 'dom:payments', items: Array.from({ length: 9 }, (_, i) => ({ name: 'p' + i, v: 20 - i * 2, href: '#/owners/p' + i, tip: 't', sub: 's', c: { ok: 2, warn: 1 }, err: 1, warn: 0, ent: 'team:p' + i })) },
-      { name: 'tiny', href: '#/domains/tiny', items: [{ name: 'x', v: 1, href: '#/owners/x' }, { name: 'y', v: 1, href: '#/owners/y', c: { err: 1 } }] },
-    ],
-    label: 'Domains',
-  }],
   waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }] }],
   'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), page: 2, per: 3 }],
   lbx: [Lbx, { id: 'f1', key: 'env', label: 'Environment', groups: [['', [['prod', 'Production', 3], ['stg', 'Staging']]]] }],
@@ -111,8 +98,6 @@ const CASES: Record<string, Case> = {
   rsel: [Rsel, rselProps],
   glosstip: [GlossTip, {}],
   strip4: [Strip4, { name: 'a<b', status: { dims: { contract: { s: 'ok', r: 'the contract validates' }, runtime: { s: 'err', r: '3 conformance checks fail <now>' }, deps: { s: 'warn', r: 'accepts b ^1 but 2.0 runs', pk: 'range:a:b' }, health: { s: 'unknown', r: 'no health evidence' } }, worst: 'err', wd: 'runtime', headline: 'Runtime conforms: no, 3 conformance checks fail' } }],
-  ctxbar: [CtxBar, {}],
-  'ctxbar-detail': [CtxBar, {}],
   probrows: [ProbRows, { list: probs }],
   'probrows-more': [ProbRows, { list: probs, opts: { label: 'Needs <you>', max: 1, link: false, moreHref: '#/services?all=1' } }],
   'probrows-empty': [ProbRows, { list: [], opts: { empty: 'All <clear>.' } }],

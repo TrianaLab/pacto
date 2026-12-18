@@ -236,3 +236,20 @@ func TestDemoAuditTimesHoldAcrossReloads(t *testing.T) {
 		t.Errorf("event times moved between two loads in the same hour (%d events)", len(a))
 	}
 }
+
+// TestDemoAuditServicesHaveAServicePage: an event about one of the demo
+// history's services links to #/services/<name>, which the page resolves by
+// that name among the services, so each one is listed there (a starter
+// adapter, a canonical record, lists as its own kind and is not).
+func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	for _, s := range auditServices(q) {
+		if s == "" {
+			continue
+		}
+		res, err := q.Entities(fleet.EntityFilter{Name: s, Kinds: []fleet.EntityKind{fleet.KindService}})
+		if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == s }) {
+			t.Errorf("%s: no service page (%v)", s, err)
+		}
+	}
+}

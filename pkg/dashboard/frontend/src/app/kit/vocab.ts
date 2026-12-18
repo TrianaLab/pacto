@@ -36,6 +36,12 @@ export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person acc
 // A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3 M7).
 export const publishedSaid = (ref: string) => `${ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ')} is published.`;
 export const DRAFT_HREF = '#/audit';
+// what a roll back says when the Stage no longer runs the change it would undo
+export const NOTHING_TO_UNDO = 'There is nothing to undo: the Stage no longer runs this change.';
+// what a view says when Pacto could not read what it lists: the list is unknown, never empty
+export const unread = (what: string) => `Pacto could not read ${what}: unknown, not none.`;
+// the agent tools that connect a data source
+export const SOURCE_MCP = 'pacto_block_plan (kind source), then pacto_block_publish';
 export const UNSAVED = 'Unsaved changes';
 // The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.
 export const CI_STEP = 'run pacto ci init in the repository to write the CI step';

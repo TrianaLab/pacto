@@ -98,7 +98,6 @@ export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n ==
 // Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "Why?".
 export const figShort = (a: string) => (a || '').split(/\s+/).filter(Boolean).length <= 12;
 
-export const countStates = <T>(list: T[], stateOf: (v: T) => string) => { const c: Record<string, number> = {}; for (const v of list) { const s = stateOf(v); c[s] = (c[s] || 0) + 1; } return c; };
 
 // Squarified treemap in a 1000 x 560 box; positions become percentages so the drawing is fluid.
 export type Box = { x: number; y: number; w: number; h: number };
