@@ -57,15 +57,43 @@ var toolFamilies = []toolFamily{
 var familyModes = map[string]string{"Registry writes": "--publish", "Fleet reads": "--fleet", "Delivery": "--delivery",
 	"Catalog": "--root <ref>"}
 
+// toolModes are the tools a server other than their family's serves.
+var toolModes = map[string]string{
+	"pacto_block_drafts":   "-t http --fleet --drafts-registry <registry>",
+	"pacto_block_withdraw": "-t http --fleet --drafts-registry <registry>",
+	"pacto_skill":          "<bundle-ref>",
+}
+
+// modeOf is the pacto mcp flags that serve tool, "" for every stdio
+// server. TestEveryToolIsServedByItsDocumentedMode pins each answer to the
+// server those flags build.
+func modeOf(tool string) string {
+	if m, ok := toolModes[tool]; ok {
+		return m
+	}
+	for _, f := range toolFamilies {
+		if slices.Contains(f.tools, tool) {
+			return familyModes[f.name]
+		}
+	}
+	return ""
+}
+
 // ToolFamilyModes is every tool family with the pacto mcp flag that serves
-// it and the one command that serves a whole change, as pacto --help and
-// pacto_capabilities say it (cold test 9, B7).
+// it, the tools of a family another server serves, and the one command that
+// serves a whole change, as pacto --help and pacto_capabilities say it (cold
+// test 9, B7; cold test 10, B8).
 func ToolFamilyModes() string {
 	parts := make([]string, len(toolFamilies))
 	for i, f := range toolFamilies {
 		mode := "every pacto mcp over stdio"
 		if m := familyModes[f.name]; m != "" {
 			mode = "pacto mcp " + m
+		}
+		for _, tool := range f.tools {
+			if m, ok := toolModes[tool]; ok {
+				mode += "; " + tool + ": pacto mcp " + m
+			}
 		}
 		parts[i] = f.name + " (" + mode + ")"
 	}

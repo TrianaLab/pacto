@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -391,5 +393,36 @@ func TestEditInferredNamePlacesAndDeclares(t *testing.T) {
 	}
 	if last := res.Chain[len(res.Chain)-1]; !strings.Contains(last.Why, "Stage of payments") {
 		t.Errorf("promote step %+v", last)
+	}
+}
+
+// TestEditDeclaringTemporaryEnvironmentChainsPreview (cold test 10, B8): an
+// edit that declares a temporary environment chains "preview it", from the
+// one preview task, just before the publish plan; any other edit does not.
+func TestEditDeclaringTemporaryEnvironmentChainsPreview(t *testing.T) {
+	server := mustNew("test", Authoring{}, defaultModes())
+	preview := block.PreviewTask()
+	for name, c := range map[string]struct {
+		edit map[string]any
+		want bool
+	}{
+		"temporary": {map[string]any{"add_environments": `[{"name":"pr-1","lifetime":"temporary","expires":"2030-01-01T00:00:00Z","noFile":true}]`}, true},
+		"version":   {map[string]any{"version": "1.1.0"}, false},
+	} {
+		args := map[string]any{"path": refRoot(t, orders23, nil), "dry_run": true}
+		maps.Copy(args, c.edit)
+		var got EditResult
+		decode(t, callToolOn(t, server, "pacto_edit", args), &got)
+		at := slices.IndexFunc(got.Chain, func(s ChainStep) bool { return strings.HasPrefix(s.Why, "preview it: ") })
+		if (at >= 0) != c.want {
+			t.Fatalf("%s: chain %+v", name, got.Chain)
+		}
+		if !c.want {
+			continue
+		}
+		s := got.Chain[at]
+		if s.Tool != preview.Tool || s.Command != preview.CLI || !strings.Contains(s.Why, preview.MCP) || !strings.Contains(got.Chain[at+1].Command, "pacto publish --plan") {
+			t.Errorf("%s: preview step %+v then %+v", name, s, got.Chain[at+1])
+		}
 	}
 }
