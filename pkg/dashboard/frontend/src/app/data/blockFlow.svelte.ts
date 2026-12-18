@@ -64,7 +64,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
-      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${p.c.kind} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}) })))];
+      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${p.c.kind} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
     },
     get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,

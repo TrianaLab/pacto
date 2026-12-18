@@ -23,6 +23,7 @@ import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
@@ -129,7 +130,18 @@ export const STARTER_SRC: Record<string, string> = {
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
   src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
-export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+// A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
+// its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
+// block-starts.json by pkg/dashboard TestBlockStartsMirror) is never offered. '' is an edit of the kind's own fields
+// (From an interface: implements and its adapters), which every planner of the kind takes.
+export type CfTab = CfDraft['tab'];
+const CF_TAB_START: Record<string, Partial<Record<CfTab, string>>> = {
+  offer: { found: 'inferred', starter: 'catalog', iface: '', own: 'wrap' },
+  'golden-path': { found: 'inferred', starter: 'catalog', own: 'inferred' },
+};
+const takes = (goal: string, start: string) => ((BLOCK_STARTS as Record<string, string[]>)[cfKind(goal)] ?? []).includes(start);
+export const cfTabs = (goal: string): CfTab[] => (['found', 'starter', 'iface', 'own'] as const).filter((t) => { const s = CF_TAB_START[goal]?.[t]; return s === '' || (!!s && takes(goal, s)); });
+export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
@@ -190,6 +202,18 @@ export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'SlotRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
+}
+
+// cfStepOf: the step and the field a plan refusal's path names, so the review links the refusal to the control that
+// fixes it by reference, never by its words (round 9 B4: "pick one under Found in your catalog" named a tab that does not
+// exist). A path no step sets stays on the review, with no link.
+export function cfStepOf(path = ''): { step: number; f: string } {
+  if (!path || /^(start|template|inferred|wrap|catalog)\b/.test(path)) return { step: 1, f: 'pick' };
+  if (path === 'name') return { step: 1, f: 'name' };
+  if (path === 'version') return { step: 2, f: 'version' };
+  if (/^owner\b/.test(path)) return { step: 3, f: 'owner' };
+  if (/^(implements|adapter|adapters)\b/.test(path)) return { step: 3, f: 'adapter' };
+  return { step: 4, f: '' };
 }
 
 // The change POST /api/block/plan and /api/block/publish take for the draft.

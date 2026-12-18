@@ -324,9 +324,9 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
-		return refuse(refusal.OfferingSourceInvalid, noInferredStart(c))
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", noInferredStart(c))
 	case !ok:
-		return refuse(refusal.OfferingSourceInvalid, from+" is no inferred offering this tab read")
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
 		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
 	case len(open) > 0:
@@ -369,7 +369,7 @@ func noInferredStart(c block.Change) string {
 	case c.Start != nil && c.Start.Wrap != nil:
 		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
 	}
-	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
+	return "the demo plans an offering only from one Pacto found running, as start inferred, or from the starter catalog"
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published
