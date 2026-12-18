@@ -72,7 +72,7 @@ const SENSE = () => {
   for (const x of els) { const k = kindOf(x); const key = (k + '|' + label(x) + '|' + data(x)).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
     // a group of alike choices: the same parent and the same tag and class
     const grp = k === 'choice' || k === 'tab' ? (x.closest('[role=radiogroup], [role=tablist], ul, .cf-cards, .cf-own2, fieldset') || x.parentElement) : null;
-    acts.push({ key, nth, kind: k, label: label(x), dis: dis(x), on: on(x), why: dis(x) ? why(x) : '', href: x.getAttribute('href') || '', grp: grp ? (gids.get(grp) ?? gids.set(grp, gids.size).get(grp)) : -1, opts: k === 'select' ? [...x.options].filter((o) => o.value && !o.disabled).map((o) => o.value) : null, val: k === 'select' ? x.value : '' }); }
+    acts.push({ key, nth, dk: data(x) ? k + '|' + data(x) : '', kind: k, label: label(x), dis: dis(x), on: on(x), why: dis(x) ? why(x) : '', href: x.getAttribute('href') || '', grp: grp ? (gids.get(grp) ?? gids.set(grp, gids.size).get(grp)) : -1, opts: k === 'select' ? [...x.options].filter((o) => o.value && !o.disabled).map((o) => o.value) : null, val: k === 'select' ? x.value : '' }); }
   const keep = acts; const dropped = 0;
   const fields = [...root.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=search]), textarea')].filter((x) => vis(x) && !x.readOnly && !x.disabled && !x.closest(SKIP) && !x.value);
   const errSel = '.ferr:not([hidden]), .cf-block, [role=alert], .callout.err, .err-msg, .fld-err';
@@ -98,7 +98,8 @@ async function apply(p, a) {
       if (!vis(x) || x.readOnly || x.disabled || x.value) continue; const k = x.dataset.cff || x.name || ''; const v = V[k] || (x.type === 'number' ? '1' : x.type === 'email' ? 'walk@acme.example' : x.type === 'url' ? 'https://example.com' : 'walk-x');
       const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(x), 'value').set; set.call(x, v); x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); x.dispatchEvent(new Event('blur', { bubbles: true })); } }); return true; }
   if (a.kind === 'signin') { await p.locator('#pacto-signin button.primary').first().click({ timeout: 4000 }); return true; }
-  const h = await p.evaluateHandle(({ key, nth }) => { const st = window.__pgLast; if (!st) return null; const c = st.filter((x) => x.k === key); return c[nth]?.el || null; }, a);
+  // by its key; else by its data-* identity, when its label names a state that changed since (a pick "Already in your catalog")
+  const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
   const el = h.asElement(); if (!el) return false;
   if (a.kind === 'select') { await el.evaluate((s, v) => { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, a.opt); return true; }
   await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
@@ -106,7 +107,7 @@ async function apply(p, a) {
   return true;
 }
 // the sense with the elements it saw kept in the page (window.__pgLast), so apply() finds the nth of a key
-const senseKeep = (p) => p.evaluate(`(() => { ${DONE_SRC} const S = (${SENSE.toString().replace('acts.push({ key, nth,', 'window.__pgLast.push({ k: key, el: x }); acts.push({ key, nth,').replace('const seen = new Map(); const acts = [];', 'const seen = new Map(); const acts = []; window.__pgLast = [];')}); return S(); })()`);
+const senseKeep = (p) => p.evaluate(`(() => { ${DONE_SRC} const S = (${SENSE.toString().replace('acts.push({ key, nth,', 'window.__pgLast.push({ k: key, dk: data(x) ? k + "|" + data(x) : "", el: x }); acts.push({ key, nth,').replace('const seen = new Map(); const acts = [];', 'const seen = new Map(); const acts = []; window.__pgLast = [];')}); return S(); })()`);
 
 // ---- the walk: every edge of every state a seed reaches, in one mode ----
 const lines = []; if (process.env.PG_TRACE) { const push = lines.push.bind(lines); lines.push = (...x) => { for (const l of x) process.stderr.write(l + '\n'); return push(...x); }; } /* PG_TRACE=1: every transition as it happens */
@@ -117,7 +118,7 @@ const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin
 // the actions of a state: a sign-in alone; else every control (a select: another value than it holds), and one fill when
 // fields are empty. A choice or tab already on is no transition.
 // a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn
-const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (a.nth || 0);
+const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
