@@ -707,6 +707,10 @@ Controller arguments derived from values
 {{- with dig "memberEvidenceTrustSecret" "" (.Values.hub | default dict) }}
 - --hub-member-evidence-trust-secret={{ . }}
 {{- end }}
+{{- with dig "evidenceURL" "" (.Values.hub | default dict) }}
+- --hub-evidence-url={{ . }}
+- --hub-evidence-trust-secret={{ required "hub.evidenceURL needs hub.evidenceTrustSecret: a produced cluster verifies the hub's reports under it" (dig "evidenceTrustSecret" "" $.Values.hub) }}
+{{- end }}
 {{- with dig "providerRepositories" list $a }}
 - --crossplane-adapter-provider-repositories={{ join "," . }}
 {{- end }}

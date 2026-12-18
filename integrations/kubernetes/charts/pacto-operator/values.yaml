@@ -418,6 +418,21 @@ hub:
   # organization provisions in `pacto-environments` for each produced
   # cluster's own Evidence Server. Public keys only.
   memberEvidenceTrustSecret: ""
+  # -- The URL a cluster an environment offering produces reads this hub's
+  # Evidence Server at, written to `pacto-member-baseline`: the produced
+  # member's promoter fills a part's needs (such as a collector's endpoint)
+  # from the hub's signed provisioning reports there (its
+  # `delivery.evidenceURLs`), each verified in the member under
+  # `evidenceTrustSecret`. Needs `evidenceTrustSecret`. Empty: such fills in
+  # a produced cluster hold for a person.
+  evidenceURL: ""
+  # -- The name of a Secret the organization provisions in
+  # `pacto-environments` holding this hub's provider adapter trust: a copy of
+  # `<release>-evidence-managed-trust` (`trust.yaml` and the public key it
+  # names). The vcluster composition copies it into each produced cluster's
+  # `pacto-delivery` namespace for its promoter's `delivery.evidenceTrust`.
+  # Public keys only.
+  evidenceTrustSecret: ""
 
 clusterInventory:
   # -- List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher

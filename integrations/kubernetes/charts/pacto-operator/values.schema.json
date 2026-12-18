@@ -955,6 +955,16 @@
           "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
+        },
+        "evidenceURL": {
+          "type": "string",
+          "description": "The URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter verifies each report under evidenceTrustSecret.",
+          "pattern": "^(https?://.+)?$"
+        },
+        "evidenceTrustSecret": {
+          "x-pacto-tier": "sensitive-person",
+          "type": "string",
+          "description": "The name of a Secret the organization provisions in pacto-environments holding this hub's provider adapter trust (trust.yaml and the key it names)."
         }
       },
       "x-pacto-restart": true

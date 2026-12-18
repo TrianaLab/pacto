@@ -158,6 +158,31 @@ func TestMemberBaselineNamesProvisioningSecrets(t *testing.T) {
 	}
 }
 
+// The hub's Evidence Server and the Secret its adapter's trust is copied
+// to are named together or not at all: a URL without the trust to verify
+// its reports under, or the reverse, names neither.
+func TestMemberBaselineNamesHubEvidence(t *testing.T) {
+	r := baselineReconciler(t, interceptor.Funcs{})
+	hub := func(url, secret string) map[string]any {
+		t.Helper()
+		r.Adapter.Baseline.HubEvidenceURL, r.Adapter.Baseline.HubEvidenceTrustSecret = url, secret
+		if err := r.Sync(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		data, _, _ := unstructured.NestedMap(baseline(t, r).Object, "data")
+		h, _ := data["hubEvidence"].(map[string]any)
+		return h
+	}
+	for _, half := range [][2]string{{"", ""}, {"https://evidence.acme.example", ""}, {"", "hub-evidence-trust"}} {
+		if h := hub(half[0], half[1]); len(h) != 0 {
+			t.Errorf("with %q: hub evidence %v", half, h)
+		}
+	}
+	if h := hub("https://evidence.acme.example", "hub-evidence-trust"); h["url"] != "https://evidence.acme.example" || h["secret"] != "hub-evidence-trust" || len(h) != 2 {
+		t.Fatalf("hub evidence %v", h)
+	}
+}
+
 // hasDetail reports whether a detail of r's adapter row contains sub.
 func hasDetail(r *rig, sub string) bool {
 	return slices.ContainsFunc(r.Adapter.Entry().Details, func(d string) bool { return strings.Contains(d, sub) })

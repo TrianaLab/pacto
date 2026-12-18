@@ -1254,6 +1254,10 @@ type adapterOptions struct {
 	// organization provisions next to each produced cluster for its own
 	// provider adapter.
 	memberRecorderKey, memberEvidenceTrust string
+	// hubEvidenceURL and hubEvidenceTrust are where a produced cluster reads
+	// this hub's Evidence Server and the Secret the organization provisions
+	// next to it with the hub adapter's trust.
+	hubEvidenceURL, hubEvidenceTrust string
 }
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
@@ -1285,6 +1289,14 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 	fs.StringVar(&a.memberEvidenceTrust, "hub-member-evidence-trust-secret", "",
 		"With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization "+
 			"provisions next to each produced cluster for its member Evidence Server.")
+	fs.StringVar(&a.hubEvidenceURL, "hub-evidence-url", "",
+		"With --crossplane-adapter-auto: the URL a cluster an environment offering produces reads this hub's Evidence "+
+			"Server at; its promoter fills a part's needs from the hub's signed provisioning reports there, each "+
+			"verified under --hub-evidence-trust-secret. Needs that flag too.")
+	fs.StringVar(&a.hubEvidenceTrust, "hub-evidence-trust-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret the organization provisions next to each produced "+
+			"cluster holding the hub provider adapter's trust (trust.yaml and the key it names, as "+
+			"<release>-evidence-managed-trust holds them).")
 }
 
 // evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
@@ -1347,7 +1359,8 @@ func memberBaseline(o *options) *adapterworkload.MemberBaseline {
 		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
 		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
 		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != "",
-		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust}
+		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust,
+		HubEvidenceURL: o.adapter.hubEvidenceURL, HubEvidenceTrustSecret: o.adapter.hubEvidenceTrust}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the

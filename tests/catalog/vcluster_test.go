@@ -442,6 +442,58 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 	}
 }
 
+// hubEvidenceSecret is the hub adapter's trust the organization provisions
+// in pacto-environments, a copy of <release>-evidence-managed-trust.
+const hubEvidenceSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: hub-evidence-trust, namespace: pacto-environments}\n" +
+	"data: {trust.yaml: dHJ1c3Q=, crossplane-adapter.pub: cHVi}"
+
+// TestVClusterReadsHubEvidence: with the hub's Evidence Server URL and the
+// Secret of its adapter's trust in the baseline, the composition copies
+// that Secret into the XR's namespace, vcluster syncs the copy into the
+// member's pacto-delivery and the member's promoter reads the hub's reports
+// there, verifying each under it (delivery.evidenceURLs and
+// delivery.evidenceTrust). An unreadable Secret composes nothing.
+func TestVClusterReadsHubEvidence(t *testing.T) {
+	baseline := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, hubEvidence: {url: 'http://10.96.0.10:8686', secret: hub-evidence-trust}", 1)
+	for _, c := range []string{"vcluster-small", "vcluster-standard"} {
+		xr := strings.Replace(envXR, "vcluster-small", c, 1)
+		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: xr,
+			required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig, hubEvidenceSecret}})
+		vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
+		secrets, _ := vc["sync"].(map[string]any)["fromHost"].(map[string]any)["secrets"].(map[string]any)
+		byName, _ := secrets["mappings"].(map[string]any)["byName"].(map[string]any)
+		if secrets["enabled"] != true || byName["/env-pr-482-hub-evidence-trust"] != "pacto-delivery/pacto-hub-evidence-trust" || len(byName) != 1 {
+			t.Errorf("%s: vcluster syncs %v", c, secrets)
+		}
+		if sec := r.byName("Secret", "env-pr-482-hub-evidence-trust"); sec == nil || sec["data"].(map[string]any)["trust.yaml"] != "dHJ1c3Q=" {
+			t.Errorf("%s: no copy of the hub's trust in %v", c, r.all)
+		}
+		manifests := vc["experimental"].(map[string]any)["deploy"].(map[string]any)["vcluster"].(map[string]any)["manifests"].(string)
+		if !strings.Contains(manifests, "metadata: {name: pacto-delivery}") {
+			t.Errorf("%s: vcluster creates no pacto-delivery namespace: %s", c, manifests)
+		}
+		values := r.byName("HelmRelease", "env-pr-482-member")["spec"].(map[string]any)["values"].(map[string]any)
+		d := values["delivery"].(map[string]any)
+		urls, _ := d["evidenceURLs"].([]any)
+		trust, _ := d["evidenceTrust"].(map[string]any)
+		if len(urls) != 1 || urls[0] != "http://10.96.0.10:8686" || trust["existingSecret"] != "pacto-hub-evidence-trust" || trust["configKey"] != "trust.yaml" ||
+			d["namespace"] != "pacto-delivery" || d["createNamespace"] != false || d["recorder"] != nil || values["evidence"] != nil {
+			t.Errorf("%s: member values %v", c, values)
+		}
+	}
+	render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), baseline, trustedRootSecret, adminKubeconfig}}).refused(t, "HubEvidenceTrustUnread")
+	// A URL with no Secret named reads no hub report.
+	half := strings.Replace(memberBaseline, "trustedRootRef: {secret: member-trusted-root}",
+		"trustedRootRef: {secret: member-trusted-root}, hubEvidence: {url: 'http://10.96.0.10:8686'}", 1)
+	r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), half, trustedRootSecret, adminKubeconfig}})
+	if d := r.byName("HelmRelease", "env-pr-482-member")["spec"].(map[string]any)["values"].(map[string]any)["delivery"].(map[string]any); d["evidenceURLs"] != nil {
+		t.Errorf("a URL alone: member delivery %v", d)
+	}
+}
+
 // TestVClusterKubeconfigReaders (KB-S13-1, S-18): the admin kubeconfig
 // vcluster exports and its copy <environment>-kubeconfig stay in the XR's
 // namespace, the environment's own, and the composition composes no
