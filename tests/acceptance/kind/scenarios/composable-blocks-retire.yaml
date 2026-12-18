@@ -384,11 +384,16 @@ steps:
     title: the Grafana database archives WAL to backups
     context: {step: backups}
     do:
-      # The CloudNativePG Cluster takes the name of the PostgreSQL resource.
+      # The CloudNativePG Cluster writes the PostgreSQL resource's Secret
+      # <cluster>-app; its name is the resource's, shortened past 50
+      # characters.
       - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db", -o, "jsonpath={.items[0].metadata.name}"]
         save: GRAFANA_DB
+      - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.secretName}"]
+        save: {var: GRAFANA_CLUSTER, regex: '^(\S+)-app$'}
+        because: the Grafana database reports its connection Secret <cluster>-app
       - platformJQ:
-          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_DB}", -o, json]
+          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_CLUSTER}", -o, json]
           filter: 'any(.status.conditions[]?; .type == "ContinuousArchiving" and .status == "True")'
           wait: 600s
         because: the Grafana database archives WAL objects to the bucket backups
@@ -396,7 +401,7 @@ steps:
       - platformJQ:
           run: [kubectl, -n, "${APP_NS}", get, backups.postgresql.cnpg.io, -o, json]
           filter: 'any(.items[]; .spec.cluster.name == $$c and .status.phase == "completed")'
-          args: {c: "${GRAFANA_DB}"}
+          args: {c: "${GRAFANA_CLUSTER}"}
           wait: 600s
         because: the Grafana database's first base backup completes
       - pass: the Grafana database ${GRAFANA_DB} archives WAL objects to backups and holds a base backup
@@ -430,13 +435,13 @@ steps:
         save: NOW
       # A transaction after NOW, its WAL segment switched and archived, so
       # the archive holds WAL past the restore's target time.
-      - run: [kubectl, -n, "${APP_NS}", exec, "${GRAFANA_DB}-1", -c, postgres, --, psql, -v, ON_ERROR_STOP=1, -c,
+      - run: [kubectl, -n, "${APP_NS}", exec, "${GRAFANA_CLUSTER}-1", -c, postgres, --, psql, -v, ON_ERROR_STOP=1, -c,
           "create table if not exists e2e_mark (at timestamptz); insert into e2e_mark values (now()); select pg_switch_wal();"]
         because: the Grafana database commits a transaction after ${NOW} and switches its WAL segment
       - wait:
           timeout: 300s
           check:
-            run: [kubectl, -n, "${APP_NS}", exec, "${GRAFANA_DB}-1", -c, postgres, --, psql, -tAc,
+            run: [kubectl, -n, "${APP_NS}", exec, "${GRAFANA_CLUSTER}-1", -c, postgres, --, psql, -tAc,
               "select coalesce(last_archived_time > '${NOW}'::timestamptz, false) from pg_stat_archiver"]
             expect: {equals: "t"}
             because: the Grafana database archives WAL past ${NOW}

@@ -1,5 +1,6 @@
 # Class large of the postgresql interface on the cloudnativepg adapter:
-# a primary and two replicas. It composes a CloudNativePG Cluster named after the XR in
+# a primary and two replicas. It composes a CloudNativePG Cluster named after the XR (past 50 characters, its first
+# 41 and a hash that covers the whole name, as CloudNativePG allows) in
 # its namespace and, with backupBucket, a daily base backup into that
 # bucket beside the continuous write-ahead log archive, so the database
 # can be recovered to any point within backupRetentionDays. The
@@ -32,6 +33,9 @@ spec:
             {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
+            {{- /* CloudNativePG refuses a Cluster name over 50 characters; a longer XR name gives its first 41 characters and 8 hex of its sha256 */}}
+            {{- $cluster := $name }}
+            {{- if gt (len $name) 50 }}{{ $cluster = printf "%s-%s" (trimSuffix "-" (trunc 41 $name)) (sha256sum $name | trunc 8) }}{{ end }}
             {{- $spec := $xr.spec }}
             {{- $images := dict
                   "16" "ghcr.io/cloudnative-pg/postgresql:16.15@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a"
@@ -46,7 +50,7 @@ spec:
             apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
             metadata:
-              name: {{ $name }}
+              name: {{ $cluster }}
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: cluster
@@ -64,7 +68,7 @@ spec:
               backup:
                 retentionPolicy: {{ $spec.backupRetentionDays }}d
                 barmanObjectStore:
-                  destinationPath: s3://{{ . }}/{{ $name }}
+                  destinationPath: s3://{{ . }}/{{ $cluster }}
                   endpointURL: http://{{ . }}.{{ $xr.metadata.namespace }}.svc:8333
                   s3Credentials:
                     accessKeyId: {name: {{ . }}-s3, key: AWS_ACCESS_KEY_ID}
@@ -75,7 +79,7 @@ spec:
             apiVersion: postgresql.cnpg.io/v1
             kind: ScheduledBackup
             metadata:
-              name: {{ $name }}-daily
+              name: {{ $cluster }}-daily
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: daily-backup
@@ -86,7 +90,7 @@ spec:
               # recovered to any point from its creation, not only after 03:00.
               immediate: true
               backupOwnerReference: self
-              cluster: {name: {{ $name }}}
+              cluster: {name: {{ $cluster }}}
             {{- end }}
             {{- with $spec.restore }}
             {{- /* A governed restore: a new Cluster recovered from this one's archive in
@@ -119,8 +123,8 @@ spec:
               externalClusters:
                 - name: origin
                   barmanObjectStore:
-                    serverName: {{ $name }}
-                    destinationPath: s3://{{ $spec.backupBucket }}/{{ $name }}
+                    serverName: {{ $cluster }}
+                    destinationPath: s3://{{ $spec.backupBucket }}/{{ $cluster }}
                     endpointURL: http://{{ $spec.backupBucket }}.{{ $xr.metadata.namespace }}.svc:8333
                     s3Credentials:
                       accessKeyId: {name: {{ $spec.backupBucket }}-s3, key: AWS_ACCESS_KEY_ID}
@@ -131,7 +135,7 @@ spec:
             apiVersion: catalog.pacto.trianalab.io/v1
             kind: PostgreSQL
             status:
-              secretName: {{ $name }}-app
+              secretName: {{ $cluster }}-app
               {{- with $spec.restore }}
               restored: {{ $r := printf "%s-restore-%s" $name (sha256sum (toJson .) | trunc 8) }}{{ if gt (len $r) 40 }}{{ $r = printf "%s-restore-%s" (trimSuffix "-" (trunc 23 $name)) (sha256sum (printf "%s/%s" $name (toJson .)) | trunc 8) }}{{ end }}{{ $r }}
               {{- end }}

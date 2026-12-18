@@ -1,7 +1,12 @@
 package catalog
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -101,4 +106,104 @@ func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 func backupXR(name, ns, comp, spec string) string {
 	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: " + name + ", labels: {pacto.trianalab.io/service: orders, pacto.trianalab.io/namespace: " + ns + "}}\n" +
 		"spec: {" + spec + ", crossplane: {compositionRef: {name: " + comp + "}}}"
+}
+
+// cnpgClusterName is the CloudNativePG Cluster name of an XR named name:
+// the name itself up to 50 characters (CloudNativePG refuses longer), else
+// its first 41 characters and 8 hex of the sha256 of the whole name.
+func cnpgClusterName(name string) string {
+	if len(name) <= 50 {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	return strings.TrimSuffix(name[:41], "-") + "-" + hex.EncodeToString(sum[:])[:8]
+}
+
+// cnpgCompositions is every Composition that composes a CloudNativePG
+// Cluster: the adapter's classes and the multi-producer copies.
+func cnpgCompositions(t *testing.T) []string {
+	t.Helper()
+	a, _ := filepath.Glob(filepath.Join(tree, cnpgPkg, "composition-*.yaml"))
+	b, _ := filepath.Glob(filepath.Join(tree, "crossplane/postgresql/composition-*.yaml"))
+	if len(a) != 3 || len(b) != 3 {
+		t.Fatalf("cloudnativepg compositions %v %v", a, b)
+	}
+	return append(a, b...)
+}
+
+// TestCNPGClusterNameFitsCloudNativePG: Pacto's resource names reach 63
+// characters and CloudNativePG refuses a Cluster name over 50, so every
+// Composition names the Cluster by the rule cnpgClusterName mirrors and
+// uses that name wherever it means the Cluster: the ScheduledBackup, the
+// archive path, the restore's origin server and the connection Secret.
+func TestCNPGClusterNameFitsCloudNativePG(t *testing.T) {
+	for _, p := range cnpgCompositions(t) {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		containsAll(t, text,
+			`{{- $cluster := $name }}`,
+			`{{- if gt (len $name) 50 }}{{ $cluster = printf "%s-%s" (trimSuffix "-" (trunc 41 $name)) (sha256sum $name | trunc 8) }}{{ end }}`,
+			"kind: Cluster\n            metadata:\n              name: {{ $cluster }}\n",
+			`name: {{ $cluster }}-daily`,
+			`cluster: {name: {{ $cluster }}}`,
+			`destinationPath: s3://{{ . }}/{{ $cluster }}`,
+			`serverName: {{ $cluster }}`,
+			`destinationPath: s3://{{ $spec.backupBucket }}/{{ $cluster }}`)
+		if !regexp.MustCompile(`secretName: \{\{ (\$cluster|ternary \$name \$cluster \(eq \$producer "rds"\)) \}\}-app`).MatchString(text) {
+			t.Errorf("%s: status.secretName is not the Cluster's <cluster>-app", filepath.Base(p))
+		}
+	}
+	for name, want := range map[string]string{
+		"orders-db-prod":        "orders-db-prod",
+		strings.Repeat("a", 50): strings.Repeat("a", 50),
+	} {
+		if got := cnpgClusterName(name); got != want {
+			t.Errorf("cnpgClusterName(%s) = %s", name, got)
+		}
+	}
+	long := "platform-obs-platform-staging-grafana-db-0123456789abcdef-xyz"
+	if got := cnpgClusterName(long); len(got) > 50 || !strings.HasPrefix(got, long[:41]) {
+		t.Errorf("cnpgClusterName(%s) = %s", long, got)
+	}
+}
+
+// TestCNPGLongNameRenders: an XR named with more than 50 characters
+// composes its Cluster, ScheduledBackup, archive and restore origin under
+// the shortened name, and reports the Secret that Cluster writes.
+func TestCNPGLongNameRenders(t *testing.T) {
+	t.Parallel()
+	const name = "platform-obs-platform-staging-grafana-db-0123456789abcdef-xyz"
+	cluster := cnpgClusterName(name)
+	xr := strings.Replace(postgresXR("postgresql-cloudnativepg-small", ""), "orders-db-prod", name, 1)
+	xr = strings.Replace(xr, "backupRetentionDays: 14", "backupRetentionDays: 14, backupBucket: backups, restore: {pointInTime: \"2026-11-30T10:00:00Z\", targetNamespace: team-a}", 1)
+	r := render(t, renderCase{pkg: cnpgPkg, composition: "postgresql-cloudnativepg-small", xr: xr})
+	clusters := r.named("Cluster")
+	origin := clusters[cluster]
+	if len(clusters) != 2 || origin == nil {
+		t.Fatalf("clusters %v, want %s and its restore", clusters, cluster)
+	}
+	if got := origin["spec"].(map[string]any)["backup"].(map[string]any)["barmanObjectStore"].(map[string]any)["destinationPath"]; got != "s3://backups/"+cluster {
+		t.Errorf("archive path %v", got)
+	}
+	for n, c := range clusters {
+		if n == cluster {
+			continue
+		}
+		if len(n) > 50 {
+			t.Errorf("restore Cluster %s is over 50 characters", n)
+		}
+		store := c["spec"].(map[string]any)["externalClusters"].([]any)[0].(map[string]any)["barmanObjectStore"].(map[string]any)
+		if store["serverName"] != cluster || store["destinationPath"] != "s3://backups/"+cluster {
+			t.Errorf("restore origin %v, want the archive of %s", store, cluster)
+		}
+	}
+	if sb := r.named("ScheduledBackup")[cluster+"-daily"]; sb == nil || sb["spec"].(map[string]any)["cluster"].(map[string]any)["name"] != cluster {
+		t.Errorf("ScheduledBackup %v", r.named("ScheduledBackup"))
+	}
+	if got := r.xr["status"].(map[string]any)["secretName"]; got != cluster+"-app" {
+		t.Errorf("status.secretName %v, want %s-app", got, cluster)
+	}
 }
