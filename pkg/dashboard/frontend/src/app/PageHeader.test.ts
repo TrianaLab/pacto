@@ -85,7 +85,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     flushSync();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
     expect(lines()).toEqual(['Owned by team platform, view only.']);
-    expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask for this change');
+    expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask to retire or delete');
     expect(document.querySelector('[data-del]')).toBeNull();
   });
 
@@ -165,7 +165,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     flushSync();
     expect(document.querySelector('[data-del]')).toBeNull();
     expect(lines()).toEqual(['Owned by team platform, view only.']);
-    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask for this change');
+    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask to retire or delete');
   });
 
   it('draws no More when the removals are all it would hold and the person may not remove them', () => {

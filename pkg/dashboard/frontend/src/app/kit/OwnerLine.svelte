@@ -35,9 +35,13 @@
     } finally { busy = false; }
     if (onasked) { onasked(said, ok); said = ''; }
   }
+  // cold test 10 C24: the ask button says what it asks, from the asks themselves ('Ask to retire or delete'), never a
+  // general 'Ask for this change' that offers only some changes
+  const lc = (t: string) => t[0].toLowerCase() + t.slice(1);
+  const askSaid = $derived(asks.length === 1 ? `Ask to ${lc(asks[0].label)}` : `Ask to ${[...new Set(asks.map((a) => lc(a.label).split(' ')[0]))].join(' or ')}`);
 </script>
 
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimSaid(claims, what)}</span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
-{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>Ask for this change</button>{:else if asks.length}<MenuButton label="Ask for this change" btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {a.label[0].toLowerCase() + a.label.slice(1)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}, view only.</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
