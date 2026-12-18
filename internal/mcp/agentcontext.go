@@ -91,7 +91,7 @@ func ToolFamilyModes() string {
 			mode = "pacto mcp " + m
 		}
 		for _, tool := range f.tools {
-			if m, ok := toolModes[tool]; ok {
+			if m := modeOf(tool); m != familyModes[f.name] {
 				mode += "; " + tool + ": pacto mcp " + m
 			}
 		}
