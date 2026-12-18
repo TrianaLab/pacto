@@ -319,7 +319,8 @@ export function scene(sc: Scene, ls = 1): Layout {
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
   // keep (cold test 5 C15): a plate that would touch moves up, then beside its model, by its own size; past those it draws
   // where it is, never hidden
-  const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0]];
+  // the near places first, then further out: a crowded scene (a district's signpost beside the model) still finds one
+  const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0], [-1.1, -1], [1.1, -1], [0, -3], [-1.1, -2], [1.1, -2], [0, 1], [-1.1, 1], [1.1, 1]];
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
     const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);

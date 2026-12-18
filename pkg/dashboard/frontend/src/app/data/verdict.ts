@@ -60,7 +60,8 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
 export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number; code?: string } };
 // wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
 // held: a failure a person may approve past (a known error budget below its gate's minimum, Verdict.Refuses in pkg/delivery)
-export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; held?: boolean };
+// step: read from the step's gate state, the fleet's across its Stages, where this change has no verdict of its own
+export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; held?: boolean; step?: boolean };
 const GATE_DIMS: Record<string, string> = { 'pacto.readiness': 'readiness', 'pacto.runtime': 'runtime', 'pacto.contract': 'contract', 'pacto.health': 'health' };
 export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
 // a gate's id in words: pacto.provisionTarget is the "provision target" gate
@@ -161,11 +162,10 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type);
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
-    // a step's gate holding with no verdict of this change holds another Stage's change on the step (its state is the
-    // fleet's): for this change it cannot tell, never a problem it does not have
-    const wait = g.type === 'person' && g.state === 'holding', tri = wait || g.state === 'holding' ? "Can't tell" : stateTri(g.state);
+    const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
     const rule = ruleForChange(g.rule ?? '');
-    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}) };
+    // step: the step's state, the fleet's across its Stages, with no verdict of this change
+    return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, step: true, ...(wait ? { wait } : {}) };
   });
   const drawn = new Set(pre.map((g) => g.type));
   // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive

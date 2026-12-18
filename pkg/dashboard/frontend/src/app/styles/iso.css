@@ -125,3 +125,6 @@
 .iso-lv { background: var(--c-surface); }
 .iso-fit { font-size: var(--text-xs); }
 .vgrp { margin: var(--sp-3) 0 var(--sp-1); font: 600 var(--text-sm)/1.4 var(--font-display); color: var(--c-text-2); } /* a vulnerability's row group: where its revisions run, VEX, Unknown */
+/* a district's signpost is a label: framed as far out as the plates hide (lod-far) it hides too, as it would read a few
+   pixels tall, a name nobody can read and a target no finger can press */
+.iso-svg.lod-far .iso-sign { display: none; }
