@@ -324,7 +324,7 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
-		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", noInferredStart(c))
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", noInferredStart(c)).WithCLI(wrapCLI(c))
 	case !ok:
 		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
@@ -367,9 +367,18 @@ func inferredStart(c block.Change) string {
 func noInferredStart(c block.Change) string {
 	switch {
 	case c.Start != nil && c.Start.Wrap != nil:
-		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
+		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only, where Pacto reads the release's values"
 	}
 	return "the demo plans an offering only from one Pacto found running, as start inferred, or from the starter catalog"
+}
+
+// wrapCLI is the command that plans c's wrap on a live host, "" for any other
+// start.
+func wrapCLI(c block.Change) string {
+	if c.Start == nil || c.Start.Wrap == nil {
+		return ""
+	}
+	return "pacto block plan offering/" + c.Name + " --start wrap"
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published
