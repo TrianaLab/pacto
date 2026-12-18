@@ -6,6 +6,7 @@
   import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
+  import { commitOnLeave } from './kit/acting.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -215,7 +216,8 @@
   // a link away from a page with work that is not published asks first (router.ts guardLeave, cold test 5 M14)
   let leave = $state({ why: '', to: '' });
   // a reload or closing the tab asks the same guard, in the browser's own words (cold test 5 B1)
-  const unloading = (e: BeforeUnloadEvent) => { if (leaveAsk('')) e.preventDefault(); };
+  // a submitted action still in its Undo window commits as the tab goes, and the browser asks first (cold test 9 B5)
+  const unloading = (e: BeforeUnloadEvent) => { if (commitOnLeave(e) || leaveAsk('')) e.preventDefault(); };
   function onclick(e: MouseEvent) {
     const t = e.target as HTMLElement;
     const a = t.closest<HTMLAnchorElement>('a[href^="#/"]');

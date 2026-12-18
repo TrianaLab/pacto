@@ -744,7 +744,6 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 
-const WINDOW = 10000;
 type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown> };
 // the undo of a written decision: the server plans it (delivery-undo) and the plan is proposed as is; nothing planned is said.
 // The propose asks what the server planned (UndoOf): reason "undo <name>", and a rollback bound to the change (undoes) or a
@@ -760,18 +759,19 @@ const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {
   const p = parse(id)!;
-  let undone = false, written: Promise<unknown> | null = null;
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
   const key = opKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
-  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key); toast(signedSaid(actor().name), 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
-  return { undo: async () => {
-    undone = true; clearTimeout(t);
-    if (!written) { undecide(key); return; }
-    const r = (await written) as { metadata?: { name?: string } } | undefined;
-    if (p.verb === 'undo') { if (r?.metadata?.name) await w.cancel(p.ns, r.metadata.name); return; }
-    if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
-  } };
+  // the commit store holds it (windowed): leaving the page keeps its clock, leaving the tab commits it (cold test 9 B5)
+  return windowed<unknown>(write, {
+    undoHeld: () => undecide(key),
+    done: () => { settled(key); toast(signedSaid(actor().name), 6000); },
+    fail: (e) => { settled(key); refused(e, id); },
+    undoWritten: async (r) => {
+      if (p.verb === 'undo') { const n = (r as { metadata?: { name?: string } } | undefined)?.metadata?.name; if (n) await w.cancel(p.ns, n); return; }
+      if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
+    },
+  });
 }
 
 // Confirm the installation ladder's proposal: the server signs one confirmation of exactly this proposal as you
@@ -786,15 +786,12 @@ export function ladderPlan(id: string): ActionPlan | null {
 }
 async function ladderConfirm(id: string): Promise<Done> {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
-  // as a decision: written after the undo window, Undo inside it writes nothing
-  let undone = false;
-  const t = setTimeout(() => {
-    if (undone) return;
-    api.deliveryLadderConfirm(l.proposalDigest).then(() => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
-      // a host with no signing for a person: the command signs it, as whoever runs it
-      (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000));
-  }, WINDOW);
-  return { undo: async () => { undone = true; clearTimeout(t); } };
+  // as a decision: written after the undo window by the commit store, Undo inside it writes nothing
+  return windowed(() => api.deliveryLadderConfirm(l.proposalDigest), {
+    done: () => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
+    // a host with no signing for a person: the command signs it, as whoever runs it
+    fail: (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000),
+  });
 }
 
 // The kit's data-act hook: delivery answers its own ids and passes every other id on.

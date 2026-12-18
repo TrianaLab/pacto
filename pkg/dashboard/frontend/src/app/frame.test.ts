@@ -6,6 +6,7 @@ import fixture from './frame.fixture.html?raw';
 import Frame from './Frame.svelte';
 import { ui, openDialog, openSearch, closeDialog, palette } from './ui.svelte.ts';
 import { guardLeave } from './router.ts';
+import { windowed } from './kit/acting.ts';
 
 function canon(n: Node): string {
   if (n.nodeType === Node.TEXT_NODE) { const t = (n.textContent ?? '').replace(/\s+/g, ' '); return t.trim() ? t : ''; }
@@ -347,5 +348,18 @@ describe('Frame', () => {
     why = '';
     expect(unload(), 'the guard lets it go').toBe(false);
     off();
+  });
+
+  // cold test 9 B5: a submitted action inside its Undo window is never dropped by a reload: it commits, and the tab asks
+  it('commits a held action as the tab goes and asks first (cold test 9 B5)', async () => {
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    const unload = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    const write = vi.fn(async () => ({}));
+    windowed(write);
+    expect(unload(), 'a restore still in its Undo window').toBe(true);
+    expect(write).toHaveBeenCalledTimes(1);
+    await Promise.resolve(); await Promise.resolve();
+    expect(unload(), 'written: nothing left to lose').toBe(false);
   });
 });
