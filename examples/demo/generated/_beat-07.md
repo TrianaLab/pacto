@@ -8,7 +8,19 @@ pacto impact examples/demo/bundles/payments-service/v1.2.1 examples/demo/bundles
 Impact: payments-service 1.2.1 -> 2.0.1
 Classification: BREAKING
 Breaking changes: 11
+  - asyncapi.channels[payment.completed] (removed): channel payment.completed removed [- payment.completed]
+  - asyncapi.channels[payment.failed] (removed): channel payment.failed removed [- payment.failed]
+  - asyncapi.channels[payment.refunded].publish.message.payload.properties.charge_id (removed): asyncapi.channels[payment.refunded].publish.message.payload.properties.charge_id removed [- map[type:string]]
+  - asyncapi.channels[payment.refunded].publish.message.payload.required[payment_intent_id] (added): asyncapi.channels[payment.refunded].publish.message.payload.required payment_intent_id added [+ payment_intent_id]
+  - asyncapi.channels[payment.refunded].publish.message.payload.required[charge_id] (removed): asyncapi.channels[payment.refunded].publish.message.payload.required charge_id removed [- charge_id]
+  - openapi.paths[/charges] (removed): API path /charges removed [- /charges]
+  - openapi.paths[/charges/{id}] (removed): API path /charges/{id} removed [- /charges/{id}]
+  - openapi.paths[/refunds].methods[POST].request-body.content.application/json.schema.required[payment_intent_id] (added): openapi.paths[/refunds].methods[POST].request-body.content.application/json.schema.required payment_intent_id added [+ payment_intent_id]
+  - schema.required[STRIPE_SECRET_KEY] (added): schema.required STRIPE_SECRET_KEY added [+ STRIPE_SECRET_KEY]
+  - schema.required[WEBHOOK_SECRET] (added): schema.required WEBHOOK_SECRET added [+ WEBHOOK_SECRET]
+  - schema.required[STRIPE_API_KEY] (removed): schema.required STRIPE_API_KEY removed [- STRIPE_API_KEY]
 Potentially breaking changes: 8
+Required bump: major (2.0.1 is one)
 Ranges: 2 declared and 0 accepted of 2 dependency edges (100%)
 Affected consumers (4):
   api-gateway                  direct     confidence=contractual  compat=incompatible owner=platform-foundations

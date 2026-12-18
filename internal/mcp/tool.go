@@ -263,6 +263,9 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 				WithClosest(acceptedArguments(ctx, next, call))
 			return refusalResult(forTool(r, call.Params.Name), nil), err
 		}
+		if isCall && isResult && out != nil && out.IsError && hasRefusal(out) {
+			servedNext(ctx, next, call, out)
+		}
 		return res, err
 	}
 }
@@ -271,35 +274,65 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 // that a call left out.
 var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
 
-// acceptedArguments names the arguments the tool call names accepts, read
-// from this server's own tool list as the caller would list it; "" when the
-// list does not say.
-func acceptedArguments(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest) string {
+// servedNext says, in the message of the refusal out holds, where the tool
+// its MCP next step names is served when this server does not serve it
+// (flow audit B16).
+func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, out *mcpsdk.CallToolResult) {
+	m, _ := out.StructuredContent.(map[string]any)
+	r, ok := m["refusal"].(*refusal.Refusal)
+	if !ok {
+		return
+	}
+	tool, _, _ := strings.Cut(r.MCP, " ")
+	if !strings.HasPrefix(tool, "pacto_") || listedTool(ctx, next, call, tool) != nil {
+		return
+	}
+	c := *r
+	c.Message += " (" + tool + " is not served here: " + whereServed(tool) + ")"
+	m["refusal"] = &c
+	if t, ok := out.Content[0].(*mcpsdk.TextContent); ok && t.Text == r.Text() {
+		t.Text = c.Text()
+	}
+}
+
+// listedTool is the tool name in this server's own tool list as the caller
+// would list it, nil when it is not there.
+func listedTool(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, name string) *mcpsdk.Tool {
 	list := &mcpsdk.ListToolsRequest{Session: call.Session, Params: &mcpsdk.ListToolsParams{}}
 	res, _ := next(ctx, "tools/list", list)
 	tools, _ := res.(*mcpsdk.ListToolsResult)
 	if tools == nil {
-		return ""
+		return nil
 	}
 	for _, t := range tools.Tools {
-		if t.Name != call.Params.Name {
-			continue
+		if t.Name == name {
+			return t
 		}
-		var schema struct {
-			Properties map[string]json.RawMessage `json:"properties"`
-		}
-		raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a listed schema always encodes
-		if json.Unmarshal(raw, &schema) != nil || len(schema.Properties) == 0 {
-			return ""
-		}
-		names := slices.Sorted(maps.Keys(schema.Properties))
-		accepts := "the arguments " + t.Name + " accepts: " + strings.Join(names, ", ")
-		if ex := argumentExamples[t.Name]; ex != "" {
-			accepts += "; for example " + t.Name + " " + ex
-		}
-		return accepts
 	}
-	return ""
+	return nil
+}
+
+// acceptedArguments names the arguments the tool call names accepts, read
+// from this server's own tool list as the caller would list it; "" when the
+// list does not say.
+func acceptedArguments(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest) string {
+	t := listedTool(ctx, next, call, call.Params.Name)
+	if t == nil {
+		return ""
+	}
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a listed schema always encodes
+	if json.Unmarshal(raw, &schema) != nil || len(schema.Properties) == 0 {
+		return ""
+	}
+	names := slices.Sorted(maps.Keys(schema.Properties))
+	accepts := "the arguments " + t.Name + " accepts: " + strings.Join(names, ", ")
+	if ex := argumentExamples[t.Name]; ex != "" {
+		accepts += "; for example " + t.Name + " " + ex
+	}
+	return accepts
 }
 
 // argumentExamples is one right call of a tool agents often call with an

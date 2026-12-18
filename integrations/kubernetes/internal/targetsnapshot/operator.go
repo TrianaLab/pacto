@@ -90,8 +90,8 @@ type Config struct {
 	// FluxGate is what the Flux gate last did for a declared Flux object; nil
 	// when the gate is off.
 	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
-	// Refresher, when set, patches an Application whose gate annotation
-	// changed with one hard refresh; nil under profile observe.
+	// Refresher, when set, patches an Application whose gate changed with
+	// one hard refresh; nil under profile observe.
 	Refresher client.Writer
 }
 

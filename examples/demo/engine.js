@@ -31,6 +31,17 @@ self.__pactoStoryStart = query.get("story") || "";
 query.delete("story");
 self.__pactoStart = query.get("start") || ""; // when this browser first opened the demo (boot.js keptStart)
 query.delete("start");
+// The page's fixed-epoch clock (boot.js): the same shift, before wasm_exec.js and the Go runtime read the time.
+var shift = Number(query.get("shift")) || 0;
+query.delete("shift");
+if (shift) {
+  (function (D) {
+    self.Date = class extends D {
+      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
+      static now() { return D.now() + shift; }
+    };
+  })(self.Date);
+}
 var v = query.toString() ? "?" + query.toString() : "";
 importScripts("wasm_exec.js" + v);
 

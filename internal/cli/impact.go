@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/ci"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
@@ -453,11 +454,40 @@ func printChangeHeader(w io.Writer, result *impact.Result) {
 	_, _ = fmt.Fprintf(w, "Impact: %s %s -> %s\n", result.Service, orDash(result.OldVersion), orDash(result.NewVersion))
 	_, _ = fmt.Fprintf(w, "Classification: %s\n", colorClassification(w, result.Classification))
 	_, _ = fmt.Fprintf(w, "Breaking changes: %d\n", len(result.BreakingChanges))
+	for _, c := range result.BreakingChanges {
+		_, _ = fmt.Fprintf(w, "  - %s (%s): %s%s\n", c.Path, c.Type, c.Reason, formatChangeValues(c))
+	}
 	_, _ = fmt.Fprintf(w, "Potentially breaking changes: %d\n", len(result.PotentiallyBreakingChanges))
+	if line := bumpLine(result); line != "" {
+		_, _ = fmt.Fprintln(w, "Required bump: "+line)
+	}
 	if result.NewRevisionAdded {
 		_, _ = fmt.Fprintf(w, "%s is in none of the fleet sources; the new revision was added to the snapshot to find its consumers.\n", result.Service)
 	}
 	printRunning(w, result.Running)
+}
+
+// bumpLine is the bump a change that is not NON_BREAKING needs over its old
+// version, and whether the new version is one: empty for a NON_BREAKING
+// change (flow audit M12).
+func bumpLine(result *impact.Result) string {
+	var c diff.Classification
+	switch result.Classification {
+	case diff.Breaking.String():
+		c = diff.Breaking
+	case diff.PotentialBreaking.String():
+		c = diff.PotentialBreaking
+	default:
+		return ""
+	}
+	need := diff.RequiredBump(c, result.OldVersion)
+	if result.OldVersion == "" || result.NewVersion == "" {
+		return string(need)
+	}
+	if err := diff.CheckBump(result.OldVersion, result.NewVersion, need); err != nil {
+		return string(need) + ": " + err.Error()
+	}
+	return string(need) + " (" + result.NewVersion + " is one)"
 }
 
 // printRunning writes what a --running answer judged against; nothing for

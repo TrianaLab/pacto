@@ -179,7 +179,7 @@ func TestEdit_AddDependency(t *testing.T) {
 	result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{
 		Path: dir,
 		AddDependencies: []DependencyInput{
-			{Name: "postgres", Ref: "postgres", Required: true, Compatibility: "^1.0.0"},
+			{Name: "postgres", Ref: "postgres", Required: new(true), Compatibility: "^1.0.0"},
 		},
 	})
 	if err != nil {
@@ -439,7 +439,7 @@ func readPactoYAML(t *testing.T, dir string) string {
 // dependency without a range as unknown and raises pactoVersion to 2.5.
 func TestEditAddDependencyOmittedCompatibilityIsUnknown(t *testing.T) {
 	dir := testutil.WriteTestBundle(t)
-	ed, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, AddDependencies: []DependencyInput{{Name: "ledger", Ref: "oci://reg.example/ledger", Required: true}}})
+	ed, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, AddDependencies: []DependencyInput{{Name: "ledger", Ref: "oci://reg.example/ledger", Required: new(true)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2098,6 +2098,21 @@ func TestCheck_DomainSuggestion(t *testing.T) {
 	}
 }
 
+// offeringParametersWarning: a configuration schema with a parameter offers
+// something, so no warning; one with none warns (flow audit B15).
+func offeringParametersWarning(t *testing.T, dir string) {
+	t.Helper()
+	_ = os.WriteFile(filepath.Join(dir, "schema.json"), []byte(`{"type":"object","properties":{"size":{"type":"string","enum":["s","m"]}},"additionalProperties":false}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.4\"\nservice:\n  name: svc\n  version: 1.0.0\nconfigurations:\n  - name: default\n    schema: schema.json\n    required: true\n"), 0o644)
+	if result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Offering: strPtr("postgresql"), DryRun: true}); err != nil || len(result.Warnings) != 0 {
+		t.Fatalf("with parameters: %v %+v", err, result)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "schema.json"), []byte(`{"type":"object","properties":{},"additionalProperties":false}`), 0o644)
+	if result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Offering: strPtr("postgresql"), DryRun: true}); err != nil || len(result.Warnings) != 1 {
+		t.Fatalf("no parameters: %v %+v", err, result)
+	}
+}
+
 func TestEdit_OfferingAndSummary(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.3\"\nservice:\n  name: svc\n  version: 1.0.0\n"), 0o644)
@@ -2111,6 +2126,14 @@ func TestEdit_OfferingAndSummary(t *testing.T) {
 	if result.Summary.Offering != "postgresql" {
 		t.Errorf("summary offering %q", result.Summary.Offering)
 	}
+	// No configuration declares a parameter a team could set: the edit says
+	// it makes svc a provider and names how to use an offering (flow audit B15).
+	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], "makes svc a provider of the postgresql offering") ||
+		!strings.Contains(result.Warnings[0], "add_configuration_refs") {
+		t.Errorf("warnings %q", result.Warnings)
+	}
+	offeringParametersWarning(t, dir)
+	_ = os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte("pactoVersion: \"2.4\"\nservice:\n  name: svc\n  version: 1.0.0\n  offering: postgresql\n"), 0o644)
 	// Already 2.4: a summary and a domain leave pactoVersion alone.
 	result, err = Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Summary: strPtr("Primary database"), Domain: strPtr("data")})
 	if err != nil || !slices.Equal(result.Changes, []string{`set domain to "data"`, `set summary to "Primary database"`}) {

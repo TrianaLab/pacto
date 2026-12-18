@@ -14,7 +14,9 @@ const only = process.argv[2] ? process.argv[2].split(',') : null;
 const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 // {mon} and {ymon} in a heading are today's and yesterday's month (UTC, as History groups days)
 const MON = (d) => d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
-const fill = (k) => k.replace('{mon}', MON(new Date())).replace('{ymon}', MON(new Date(Date.now() - 864e5)));
+// on the demo's clock: the tab runs on a fixed epoch (examples/demo/boot.js), read from the page below
+let NOW = Date.now();
+const fill = (k) => k.replace('{mon}', MON(new Date(NOW))).replace('{ymon}', MON(new Date(NOW - 864e5)));
 // a landmark reads as the page's headings are read (probe's norm): a word holding a digit (a count, s3-bucket, a CVE id) is
 // dropped on both sides, so a name with a digit compares as the heading does
 const nw = (w) => (w.startsWith('h2:') ? 'h2:' + w.slice(3).split(' ').filter((t) => t && !/\d/.test(t)).join(' ') : w);
@@ -37,6 +39,7 @@ const probe = (W) => {
 const b = await chromium.launch();
 const ctx = async () => { const c = await b.newContext({ viewport: map.viewport }); await memServe(c); return c; };
 { const c = await ctx(); const p = await c.newPage(); await p.goto(BASE + '#/'); await ENV.booted(p); await p.waitForTimeout(1000);
+  NOW = await p.evaluate(() => Date.now());
   const side = await p.$$eval('.side a[data-route]', (a) => a.map((x) => (x.querySelector('.nl')?.textContent || '').trim()));
   ok(side.join('|') === map.sidebar.join('|'), `sidebar ${side.join(', ')}`); await c.close(); }
 

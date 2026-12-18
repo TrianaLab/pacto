@@ -33,7 +33,9 @@ func (a blockPreviewArgs) offering(ctx context.Context, req *mcpsdk.CallToolRequ
 		return contract.EnvironmentOffering{Ref: a.Offering, Compatibility: a.Compatibility, Values: a.Values}, nil
 	}
 	if b.view == nil {
-		return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "preview.offering", "this server reads no fleet to find an offering by name: pass preview.offering as an oci:// reference with preview.compatibility")
+		return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "preview.offering", "this server reads no fleet, so it cannot find "+
+			cmp.Or(a.Offering, "the default preview offering "+fleet.DefaultPreviewOffering)+" by name: pass preview.offering as an oci:// reference, such as oci://<registry>/"+
+			cmp.Or(a.Offering, fleet.DefaultPreviewOffering)+"@sha256:<digest>, with preview.compatibility")
 	}
 	q, err := b.view(ctx, req)
 	if err != nil {

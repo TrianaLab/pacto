@@ -7,6 +7,19 @@
 (function () {
   "use strict";
 
+  // One fixed epoch (C5): the tab's clock starts at the demo seed's instant on every load and runs on from there, so
+  // every time the demo shows reads the same on each reload and "as of", "3 min ago" and the Audit log agree. The engine
+  // worker runs on the same shifted clock (engine.js reads ?shift=), and so does the Go runtime inside it, which reads
+  // Date.now before it starts. The instant is the one the docs screenshots are taken at (e2e-screenshots/capture.spec.ts).
+  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
+  var shift = EPOCH - Date.now();
+  (function (D) {
+    window.Date = class extends D {
+      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
+      static now() { return D.now() + shift; }
+    };
+  })(window.Date);
+
   // Story mode: ?story (the demo menu, or one demo with ?story=<id>), a ?frame deep link, or a bare URL in a tab a
   // story was running in (it resumes that frame) opens the demo story (story.js mounts it) as alice. Any other bare URL
   // opens the dashboard itself, signed in as alice (cold test C9: a signed-in person lands on the dashboard, never on a
@@ -98,6 +111,7 @@
   // answers never stall the page. Calls go over postMessage and come back as promises; the worker
   // gets this script's own cache-busting query.
   var engineURL = new URL("engine.js" + new URL(scriptURL).search, scriptURL);
+  engineURL.searchParams.set("shift", String(shift)); // the worker runs on the tab's fixed-epoch clock
   // The page's ?cluster=observe opens the second demo cluster, which runs profile observe.
   var cluster = new URLSearchParams(window.location.search).get("cluster");
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
@@ -165,13 +179,21 @@
         // chip is never the demo default (?as=pay-agent or carol picks another persona). In story mode the visitor
         // is alice too: she fixes payments-service and approves it into prod as a person of payments-leads.
         if (m.persona) {
-          var as = storyMode ? "alice" : new URLSearchParams(window.location.search).get("as") || "alice";
+          // The person a reader picked stays picked across reloads (pacto.as); ?as= and the story pick their own.
+          var kept = null;
+          try { kept = window.localStorage.getItem("pacto.as"); } catch (e) { /* private mode: alice */ }
+          var asked = new URLSearchParams(window.location.search).get("as");
+          var as = storyMode ? "alice" : asked || kept || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
           window.__pactoAs = as;
           window.__pactoSetPersona = function (name, fresh) {
             return Promise.resolve(call("persona", [name, !!fresh])).then(function (err) {
-              if (!err) { window.__pactoAs = name; window.dispatchEvent(new Event("pacto:identity")); }
+              if (!err) {
+                window.__pactoAs = name;
+                try { window.localStorage.setItem("pacto.as", name); } catch (e) { /* private mode: kept for this tab only */ }
+                window.dispatchEvent(new Event("pacto:identity"));
+              }
               return err;
             }, function (e) { return String(e && e.message || e); });
           };
@@ -180,7 +202,8 @@
             ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
             ["carol", "Carol", "team orders; asked when a change breaks orders"],
             ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters"],
-            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"]
+            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
+            ["val", "Val", "view only; on no team, reads every page and changes nothing"]
           ];
           // The User menu lists them under Switch person, so switching is one click from the menu.
           window.__pactoPeople = PEOPLE;
@@ -191,7 +214,10 @@
           window.__pactoSignIn = function (hash, fresh) {
             window.dispatchEvent(new CustomEvent("pacto:signin", { detail: { hash: hash || "", fresh: !!fresh } }));
           };
-          call("persona", [as, false]).then(function () { return replay(as); }).then(resolveReady, resolveReady);
+          // A kept person the engine no longer knows falls back to alice; a ?as= the reader typed stays as typed.
+          call("persona", [as, false]).then(function (err) {
+            if (err && as === kept && !asked && !storyMode && as !== "alice") { window.__pactoAs = as = "alice"; return call("persona", ["alice", false]); }
+          }).then(function () { return replay(as); }).then(resolveReady, resolveReady);
         } else {
           replay("").then(resolveReady, resolveReady);
         }

@@ -472,6 +472,10 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	if q.Kind == block.KindCatalog {
 		return g.s.importedCatalogs(ctx, q)
 	}
+	if q.Registry == "" {
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "no registry was given or configured, so no organization index can be read").
+			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+	}
 	var page block.ListPage
 	var consumable map[string]bool
 	if q.Consumable {
@@ -510,10 +514,15 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 	}
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
-		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer"))
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
+			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
 	}
 	return rd, nil
 }
+
+// blockListNext is the listing a refused registry read is retried with
+// (flow audit C17).
+const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
 
 // envOfferingUse is what a page of environment offerings says of them:
 // each is an offering that produces a cluster, which a service names.

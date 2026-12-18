@@ -815,6 +815,10 @@ func TestOfferingUsesPreviewTallies(t *testing.T) {
 		{Consumer: ref("d"), RangeStatus: RangeSatisfied, Provisioning: st("Ready")},
 	}
 	p := offeringUsesPreview(uses)
+	// seven rows, five services: Used by and "N services request it" read Services, never Total
+	if p.Total != 7 || p.Services != 5 {
+		t.Errorf("total %d services %d, want 7 rows and 5 services", p.Total, p.Services)
+	}
 	if want := (RangeTally{Satisfied: 2, Unsatisfied: 1, Unknown: 1, None: 3}); p.Range != want {
 		t.Errorf("range = %+v, want %+v", p.Range, want)
 	}

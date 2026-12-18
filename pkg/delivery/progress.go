@@ -354,7 +354,7 @@ func (p *progress) planReasons() {
 	switch pl.Predicted {
 	case PredictRejected:
 		why := "a conflict"
-		if i := slices.IndexFunc(pl.Verdicts, func(v Verdict) bool { return v.Result == Fail }); i >= 0 {
+		if i := slices.IndexFunc(pl.Verdicts, Verdict.Refuses); i >= 0 {
 			why = cmp.Or(pl.Verdicts[i].Message, pl.Verdicts[i].Gate+" failed")
 		} else if len(pl.Conflicts) > 0 {
 			why = pl.Conflicts[0]

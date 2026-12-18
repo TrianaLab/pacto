@@ -159,7 +159,8 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through one or more platform offerings: find them, add them to the contract with tunable parameters only and stop once a person accepts the draft; only when the person asked for a running change, promote the new revision, plan the provision and propose it unless a gate fails. A person decides what stays Unknown.",
+		Description: "Give a service infrastructure through one or more platform offerings: find them, add them to the contract with tunable parameters only and stop once a person accepts the draft; only when the person asked for a running change, promote the new revision, plan the provision and propose it unless a gate fails. A person decides what stays Unknown. " +
+			"It reads the fleet (pacto mcp --fleet) and plans through delivery (pacto mcp --delivery), or the dashboard /mcp that serves both; each step names where its tool is served when this server does not serve it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
 			{Name: "offering", Description: "The offerings to use, comma-separated, when you know them"},

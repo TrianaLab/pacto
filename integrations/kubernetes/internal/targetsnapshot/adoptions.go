@@ -52,7 +52,9 @@ const blockedMessage = "pacto impact: BLOCKED"
 
 // publishAdoptions reads the declarations and pushes them, signed, to
 // adoptions-<uid> beside the snapshot. The objects it listed are remembered,
-// so a later Argo CD render can be told to have seen them.
+// so a later Argo CD render can be told to have seen them. Only then does it
+// ask Argo CD to refresh the Applications whose gate changed: a render that
+// ran before the push would read the earlier statement and be cached.
 func (p *TargetPublisher) publishAdoptions(ctx context.Context) error {
 	now := p.Now().UTC()
 	a := p.adoptions(ctx, now)
@@ -62,6 +64,9 @@ func (p *TargetPublisher) publishAdoptions(ctx context.Context) error {
 	}
 	if _, err := deliveryrecord.PushTargetAdoptions(ctx, p.Repo, p.ClusterID, bundle); err != nil {
 		return err
+	}
+	for _, r := range p.refreshes {
+		p.refreshGate(ctx, r.app, r.mark)
 	}
 	listed := make(map[core.DeclaredObject]time.Time, len(a.Adoptions))
 	for _, ad := range a.Adoptions {
@@ -85,6 +90,7 @@ func (p *TargetPublisher) adoptions(ctx context.Context, now time.Time) core.Tar
 	if p.Judge != nil {
 		p.Verdict = p.Judge(ctx)
 	}
+	p.refreshes = nil
 	selectedNS := p.selectedNamespaces(ctx, &sec)
 	for _, k := range adoptionKinds {
 		items, err := p.list(ctx, k.list)
@@ -137,12 +143,16 @@ func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.Snap
 // unverified when no gate judged it.
 func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructured.Unstructured, selectedNS map[string]time.Time, asOf string) (core.Adoption, bool) {
 	o := core.DeclaredObject{Kind: kind, Namespace: u.GetNamespace(), Name: u.GetName()}
-	if kind == core.KindApplication {
-		p.refreshOnGateChange(ctx, u)
-	}
 	selected := p.Scope.Selected(u.GetLabels())
 	nsAt, nsSelected := selectedNS[o.Namespace]
 	step, by, r := core.ParseDeclaration(o, u.GetAnnotations(), selected, nsSelected)
+	var verdict core.GateVerdict
+	if kind == core.KindApplication {
+		if step != core.AdoptionObserve && p.Verdict != nil {
+			verdict = p.Verdict(ctx, o)
+		}
+		p.queueRefresh(u, gateMark(step, verdict))
+	}
 	if step == core.AdoptionObserve {
 		return p.gateRemoved(kind, o, u, asOf)
 	}
@@ -162,7 +172,7 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	case core.DeclaredBySelector:
 		declaredAt = fieldTime(u.GetManagedFields(), "labels", selectorKeys(p.Scope.Object))
 	}
-	p.argoVerdict(ctx, &a, u, declaredAt)
+	p.argoVerdict(&a, u, declaredAt, verdict)
 	return a, true
 }
 
@@ -186,27 +196,59 @@ func (p *TargetPublisher) gateRemoved(kind string, o core.DeclaredObject, u unst
 		GateReason: core.GateRemovedReason(opdelivery.AnnotationsWriter(u.GetManagedFields()))}, true
 }
 
-// refreshOnGateChange asks Argo CD for a hard refresh of the live
-// Application u once its gate annotation holds a value other than the one
-// the operator last refreshed it for (core.AnnotationGateRefreshed), so
-// Argo CD never serves a render it cached before the gate changed. The
-// same patch records the value, so the operator asks once per gate value:
-// a parent Application that self-heals does not carry either annotation,
-// so it never makes the operator ask again. A patch that fails is logged
-// and tried at the next cycle.
-func (p *TargetPublisher) refreshOnGateChange(ctx context.Context, u unstructured.Unstructured) {
-	anns := u.GetAnnotations()
-	gate := anns[core.AnnotationGate]
-	refreshed, had := anns[core.AnnotationGateRefreshed]
-	if p.Refresher == nil || refreshed == gate && (had || gate == "") {
+// gateRefresh is an Application to hard-refresh once the statement is
+// pushed, and the gate mark to record on it.
+type gateRefresh struct {
+	app  unstructured.Unstructured
+	mark string
+}
+
+// gateMark is everything that decides how the Pacto plugin gates an
+// Application's render, as the value of core.AnnotationGateRefreshed: the
+// step it declares, whatever declared it (annotation, object label or
+// namespace label), and the operator's own impact read of it. It is "" when
+// the Application declares no step.
+func gateMark(step core.AdoptionStep, verdict core.GateVerdict) string {
+	mark := ""
+	switch step {
+	case core.AdoptionGate:
+		mark = core.DeclaredGateImpact
+	case core.AdoptionOCI:
+		mark = core.DeliveryOCI
+	default:
+		return ""
+	}
+	if verdict != "" {
+		mark += ":" + string(verdict)
+	}
+	return mark
+}
+
+// queueRefresh queues one hard refresh of the live Application u when its
+// gate mark differs from the one the operator last refreshed it for
+// (core.AnnotationGateRefreshed), so Argo CD never serves a render it cached
+// before u's gate changed, whether an annotation, a selector match or the
+// verdict changed it. The same patch records the mark, so the operator asks
+// once per mark: a parent Application that self-heals carries no mark and
+// declares the same gate, so it never makes the operator ask again.
+func (p *TargetPublisher) queueRefresh(u unstructured.Unstructured, mark string) {
+	refreshed, had := u.GetAnnotations()[core.AnnotationGateRefreshed]
+	if p.Refresher == nil || mark == "" && !had || mark != "" && refreshed == mark {
 		return
 	}
-	var mark any = gate
-	if gate == "" {
-		mark = nil // the gate is gone: drop the mark with it
+	p.refreshes = append(p.refreshes, gateRefresh{app: u, mark: mark})
+}
+
+// refreshGate patches Application u with a hard refresh and mark, dropping
+// the mark when it is "". A patch that fails is logged and asked again at
+// the next cycle.
+func (p *TargetPublisher) refreshGate(ctx context.Context, u unstructured.Unstructured, mark string) {
+	var value any = mark
+	if mark == "" {
+		value = nil // the gate is gone: drop the mark with it
 	}
 	body, _ := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]any{
-		core.AnnotationArgoRefresh: "hard", core.AnnotationGateRefreshed: mark}}}) // plain data always marshals
+		core.AnnotationArgoRefresh: "hard", core.AnnotationGateRefreshed: value}}}) // plain data always marshals
 	u.SetGroupVersionKind(adoptionKinds[0].list.GroupVersion().WithKind(core.KindApplication))
 	if err := p.Refresher.Patch(ctx, &u, client.RawPatch(types.MergePatchType, body)); err != nil {
 		p.Log.Error(err, "could not ask Argo CD to refresh an Application whose gate changed", "namespace", u.GetNamespace(), "name", u.GetName())
@@ -225,8 +267,9 @@ func (p *TargetPublisher) fluxGate(o core.DeclaredObject) (core.Adoption, bool) 
 // gives only blocked (the plugin's BLOCKED render error) and GateNotReachable
 // (rendered without the plugin). Clear needs the Pacto plugin, a render after
 // the declaration and after a published statement listed it, no render error
-// and the operator's own impact read clear. Everything else is unverified.
-func (p *TargetPublisher) argoVerdict(ctx context.Context, a *core.Adoption, u unstructured.Unstructured, declaredAt time.Time) {
+// and the operator's own impact read (verdict) clear. Everything else is
+// unverified.
+func (p *TargetPublisher) argoVerdict(a *core.Adoption, u unstructured.Unstructured, declaredAt time.Time, verdict core.GateVerdict) {
 	a.ReconciledAt, _, _ = unstructured.NestedString(u.Object, "status", "reconciledAt")
 	failed, blocked := renderErrors(u)
 	switch how := notReachable(u); {
@@ -238,7 +281,7 @@ func (p *TargetPublisher) argoVerdict(ctx context.Context, a *core.Adoption, u u
 			a.Refusal = refusal.New(refusal.GateNotReachable, "spec.source",
 				fmt.Sprintf("Application %s/%s renders with %s, so the Pacto plugin never judges it", a.Object.Namespace, a.Object.Name, how))
 		}
-	case !failed && p.rendersAfter(a.Object, u, a.ReconciledAt, declaredAt) && p.Verdict != nil && p.Verdict(ctx, a.Object) == core.GateVerdictClear:
+	case !failed && p.rendersAfter(a.Object, u, a.ReconciledAt, declaredAt) && verdict == core.GateVerdictClear:
 		a.Gate, a.GateReason = core.GateVerdictClear, string(core.GateVerdictClear)
 	}
 }
