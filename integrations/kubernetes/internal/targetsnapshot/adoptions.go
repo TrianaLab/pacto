@@ -157,7 +157,7 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 		return p.gateRemoved(kind, o, u, asOf)
 	}
 	a := core.Adoption{Object: o, Step: step, DeclaredBy: by, Refusal: r, AsOf: asOf,
-		Gate: core.GateVerdictUnverified, GateReason: string(core.GateVerdictUnverified)}
+		Gate: core.GateVerdictUnverified, GateReason: core.GateReasonOf(core.GateVerdictUnverified, "")}
 	if kind != core.KindApplication {
 		if g, ok := p.fluxGate(o); ok {
 			a.Gate, a.GateReason = g.Gate, g.GateReason
@@ -192,8 +192,7 @@ func (p *TargetPublisher) gateRemoved(kind string, o core.DeclaredObject, u unst
 	if u.GetAnnotations()[core.AnnotationGateRefreshed] == "" {
 		return core.Adoption{}, false
 	}
-	return core.Adoption{Object: o, Step: core.AdoptionObserve, AsOf: asOf, Gate: core.GateVerdictUnverified,
-		GateReason: core.GateRemovedReason(opdelivery.AnnotationsWriter(u.GetManagedFields()))}, true
+	return core.GateRemoved(o, opdelivery.AnnotationsWriter(u.GetManagedFields()), asOf), true
 }
 
 // gateRefresh is an Application to hard-refresh once the statement is
@@ -274,15 +273,15 @@ func (p *TargetPublisher) argoVerdict(a *core.Adoption, u unstructured.Unstructu
 	failed, blocked := renderErrors(u)
 	switch how := notReachable(u); {
 	case blocked:
-		a.Gate, a.GateReason = core.GateVerdictBlocked, string(core.GateVerdictBlocked)+": "+string(refusal.GateFailed)
+		a.Gate, a.GateReason = core.GateVerdictBlocked, core.GateReasonOf(core.GateVerdictBlocked, refusal.GateFailed)
 	case how != "":
-		a.GateReason = string(core.GateVerdictUnverified) + ": " + string(refusal.GateNotReachable)
+		a.GateReason = core.GateReasonOf(core.GateVerdictUnverified, refusal.GateNotReachable)
 		if a.Refusal == nil {
 			a.Refusal = refusal.New(refusal.GateNotReachable, "spec.source",
 				fmt.Sprintf("Application %s/%s renders with %s, so the Pacto plugin never judges it", a.Object.Namespace, a.Object.Name, how))
 		}
 	case !failed && p.rendersAfter(a.Object, u, a.ReconciledAt, declaredAt) && verdict == core.GateVerdictClear:
-		a.Gate, a.GateReason = core.GateVerdictClear, string(core.GateVerdictClear)
+		a.Gate, a.GateReason = core.GateVerdictClear, core.GateReasonOf(core.GateVerdictClear, "")
 	}
 }
 
