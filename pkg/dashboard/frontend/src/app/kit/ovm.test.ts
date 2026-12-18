@@ -19,4 +19,9 @@ it('opens a menu above its button when the room under it is too short for the li
   l.style.position = 'absolute'; // what .ovm-l's own rule gives it (jsdom reads no stylesheet)
   d.setAttribute('open', ''); await new Promise((r) => setTimeout(r, 0));
   expect(l.style.top).toBe('134px');
+  // a list taller than the room above and below stays inside the window, and scrolls
+  Object.defineProperty(l, 'offsetHeight', { value: 900, configurable: true });
+  d.removeAttribute('open'); await new Promise((r) => setTimeout(r, 0)); l.style.position = 'absolute';
+  d.setAttribute('open', ''); await new Promise((r) => setTimeout(r, 0));
+  expect([l.style.top, l.style.maxBlockSize, l.style.overflowY]).toEqual(['8px', '784px', 'auto']);
 });
