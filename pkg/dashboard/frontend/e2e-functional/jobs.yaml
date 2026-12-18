@@ -361,8 +361,8 @@ jobs:
       primary (also with nothing chosen), secondary action and link, in ?live=0 and live, before and after the data
       settles; every leaf ends in a next step, done or a disabled control that says why, never an error after a click, a
       dead notice or a raw refusal code. No caps: ART/paths-<i>of<n>.txt reads "# unvisited edges: 0" or the part fails.
-      Runs in its own CI leg (FN_LEG=paths, one part a job, PG_PARTS parts in run.sh); its failing leaves are expected
-      red until the fix batch (known-defects.yaml jobs:)
+      Runs in its own CI leg (FN_LEG=paths, one part a job, PG_PARTS parts in run.sh), every n-th (flow, mode) pair a part
+      on PG_WALKERS pages; its failing leaves are expected red until the fix batch (known-defects.yaml jobs:)
     routes:
       - build
       - golden-paths

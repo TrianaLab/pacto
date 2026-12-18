@@ -17,7 +17,7 @@ if (probs) {
 await p.go('#/audit?sig=invalid');
 await p.click('.aud-x > button'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="csv"]')]); ok(/signature-invalid/.test(dl.suggestedFilename()), `export file name carries the signature filter (${dl.suggestedFilename()})`);
 ok(/--verdict invalid/.test(await p.textContent('#app .agentline')), 'the CLI line carries the signature filter');
-await p.go('#/sources/connect?kind=argocd&step=2&ep=ftp%3A%2F%2Fx'); ok(/ParameterOutOfRange/.test(await p.textContent('#app')), 'connect: an endpoint Pacto cannot read is refused with its code');
+await p.go('#/sources/connect?kind=argocd&step=2&ep=ftp%3A%2F%2Fx'); ok((await p.getAttribute('#src-ep-e', 'data-code').catch(() => '')) === 'ParameterOutOfRange' && !/ParameterOutOfRange/.test(await p.textContent('#src-ep-e')), 'connect: an endpoint Pacto cannot read is refused in words, its code in data-code');
 await p.go('#/sources/connect?kind=ci&step=2&as=static'); const cf = await p.textContent('#app');
 // the real CI source trusts a keyless publisher identity (the ci source block schema): there is no CI token to reference
 ok(/Trusted publisher identity/.test(cf) && !(await p.locator('#app input[type=password]').count()), 'connect: typed CI form, a trusted publisher identity and no secret typed in');

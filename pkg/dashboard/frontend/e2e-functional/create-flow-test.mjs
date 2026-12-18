@@ -51,7 +51,7 @@ const checks = async (n) => { budgets.push(await budget()); rails.push(await rai
 await fresh('#/build/new?goal=offer&step=1'); await p.waitForSelector('[data-cfpick^="run|"]', { timeout: 15000 }).catch(() => {}); await checks(1);
 // the first running release whose name the catalog does not hold already (one it holds is refused with NameTaken)
 let pickId = ''; for (const id of await p.locator('[data-cfpick^="run|"]').evaluateAll((E) => E.map((e) => e.dataset.cfpick))) {
-  await p.locator(`[data-cfpick="${id}"]`).first().click(); await p.waitForTimeout(250); await p.evaluate(() => scrollTo(0, 400)); await p.click('[data-cfnext="1"]'); await step(2);
+  await p.locator(`[data-cfpick="${id}"]`).first().click(); await p.waitForTimeout(250); await p.evaluate(() => scrollTo(0, 400)); if (await p.locator('[data-cfnext="1"]').isDisabled()) continue; /* Continue waits, disabled, on a name the catalog holds */ await p.click('[data-cfnext="1"]'); await step(2);
   if (/step=2/.test(await p.evaluate(() => location.hash))) { pickId = id.split('|')[1]; break; } }
 const s2 = await p.evaluate(() => [scrollY, document.activeElement?.id, document.getElementById('cf-live')?.textContent]);
 ok(s2[0] === 0 && s2[1] === 'cf-h' && /Step 2 of 4/.test(s2[2] || ''), `nextResetsScrollAndFocus: scrollY ${s2[0]}, focus ${s2[1]}, live "${s2[2]}"`);
@@ -81,7 +81,7 @@ await fresh('#/build/new?goal=golden-path&step=3'); await p.waitForSelector('.cf
 
 // refusalSentenceFirst
 await fresh('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]').catch(() => {}); await p.locator('[data-cfpick$="|postgresql"]').first().click(); await p.waitForTimeout(150);
-await p.fill('[data-cff="name"]', 'Bad Name'); await p.click('[data-cfnext="1"]'); await p.waitForTimeout(250);
+await p.fill('[data-cff="name"]', 'Bad Name'); await p.press('[data-cff="name"]', 'Tab'); await p.waitForTimeout(250); // Continue waits, disabled; the field says why
 const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && !!e.dataset.code && !e.textContent.includes(e.dataset.code); });
 ok(rf, 'refusalSentenceFirst: a plain sentence at the field, the code kept off the label (flow audit B6)');
 

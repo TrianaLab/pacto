@@ -309,5 +309,10 @@ lint:
 # ---- the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), red on their first
 # run: the fix batch works from the baseline file, which lists every finding by root cause ----
 jobs:
-  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 127 }
-  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 16 }
+  # measured 2026-12-18 on CI run 50232213395 (edge coverage, 24 parts): 279 distinct failing leaves, a lower bound, as 12 of
+  # the 24 parts ran out of time with 4256 edges unvisited (the 48-part split of (flow, mode) pairs walks them); most sit in
+  # the service builder and Path to production. One count for every part until a whole run counts each part
+  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 279 }
+  # measured 2026-12-18 after the preview-1 fixes: D2 twice (Start from it opens the golden path's own create flow: the
+  # builder's, PR #671) and the insert of an environment before a ladder's first step, which has no step whose checks move
+  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 3 }

@@ -17,7 +17,7 @@ for (const [name, tab, pick] of [['running release', 'found', 'run|postgres-lega
     ok(!(await p.locator('.cf-form .cf-fed, .cf-form [data-peadd], .cf-form textarea').count()) && !(await p.locator('.cf-form button', { hasText: /Add parameter/ }).count()), `${name}: no free-form field editor and no "Add parameter"`);
     const v = p.locator('[data-cff="version"]');
     for (const [bad, why] of [['1.0', 'two parts'], ['v1.0.0', 'a leading v'], ['1.0.0-', 'a dangling suffix']]) { await v.fill(bad); await v.press('Tab'); await p.waitForTimeout(200); const e = await p.locator('#cf-e-version').evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).catch(() => ''); ok(/VersionRequired/.test(e), `${name}: version ${bad} (${why}) is refused at its field with its code (${e.slice(0, 50) || 'no message'})`); }
-    await p.click('[data-cfnext]'); await p.waitForTimeout(400); ok(/step=2/.test(await p.hash()), `${name}: Continue does not move on while the version is refused`);
+    ok(await p.locator('[data-cfnext]').isDisabled() && /step=2/.test(await p.hash()), `${name}: Continue waits, disabled, while the version is refused`);
     await v.fill('9.9.9'); await v.press('Tab'); await p.waitForTimeout(200); ok(!(await p.locator('#cf-e-version:visible').count()), `${name}: a valid version clears the refusal`);
     await p.scan(`${name} step 2`);
   } catch (e) { ok(false, `${name}: ${e.message.split('\n')[0]}`); }
