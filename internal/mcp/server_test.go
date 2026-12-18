@@ -79,7 +79,7 @@ func TestRefusalResult(t *testing.T) {
 	result := refusalResult(r, map[string]any{"plan": 1}, "before")
 	sc := result.StructuredContent.(map[string]any)
 	if !result.IsError || sc["refusal"] != r || sc["plan"] != 1 || len(result.Content) != 2 ||
-		result.Content[0].(*mcpsdk.TextContent).Text != r.Text() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
+		result.Content[0].(*mcpsdk.TextContent).Text != r.MCPText() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
 		t.Errorf("%+v", result)
 	}
 	if !hasRefusal(refusalResult(r, nil)) || hasRefusal(textResult("x")) {

@@ -336,8 +336,8 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 	c := *r
 	c.Message += " (" + tool + " is not served here: " + whereServed(tool) + ")"
 	m["refusal"] = &c
-	if t, ok := out.Content[0].(*mcpsdk.TextContent); ok && t.Text == r.Text() {
-		t.Text = c.Text()
+	if t, ok := out.Content[0].(*mcpsdk.TextContent); ok && t.Text == r.MCPText() {
+		t.Text = c.MCPText()
 	}
 }
 

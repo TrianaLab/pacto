@@ -212,9 +212,20 @@ func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mc
 		if q != full {
 			ctx = context.WithValue(ctx, fullKey{}, full)
 		}
-		return h(q)(ctx, req, a)
+		res, out, err := h(q)(ctx, req, a)
+		if err == nil && res != nil && !res.IsError && full.SnapshotForSerialization().Completeness == fleet.CompletenessEmpty {
+			res.Content = append(res.Content, &mcpsdk.TextContent{Text: EmptyFleetHint})
+		}
+		return res, out, err
 	}
 }
+
+// EmptyFleetHint is what every fleet answer adds when no source of this
+// server read any record (cold test 9, C27): the answer is empty because
+// nothing was read, and the flags that read something.
+const EmptyFleetHint = "The fleet is empty: no source of this server read a contract or a running target, so this answer knows nothing yet. " +
+	"Ask the person to restart pacto mcp --fleet with a source: --local <folder with pacto.yaml files>, --oci <registry>/<repository> " +
+	"or --k8s (the cluster your kubeconfig reaches); pacto fleet takes the same flags."
 
 // fullKey carries, in a viewed call's context, the unrestricted query the
 // caller's view narrows.

@@ -1,0 +1,139 @@
+package mcp
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
+
+// TestEveryBuilderTaskIsReachable (cold test 9, B7): every builder task
+// names a tool a documented pacto mcp mode serves, and the instructions,
+// the agent context and pacto_capabilities name the task and its call, so
+// an agent that reads any one of them finds a route, a certificate and a
+// temporary environment.
+func TestEveryBuilderTaskIsReachable(t *testing.T) {
+	full := composedModes(t, true)
+	full.Bundle, full.Transport = nil, "stdio"
+	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full)}
+	ctxText := AgentContext(func(string) bool { return true })
+	instr := catalogSession(t, servers[""]).InitializeResult().Instructions
+	for _, task := range block.Tasks() {
+		srv, ok := servers[task.Mode]
+		if !ok {
+			t.Fatalf("%s: mode %q is no documented pacto mcp mode", task.Name, task.Mode)
+		}
+		if !servedNames(context.Background(), srv)(task.Tool) {
+			t.Errorf("%s: pacto mcp %s does not serve %s", task.Name, task.Mode, task.Tool)
+		}
+		if !inAnyFamily(task.Tool) {
+			t.Errorf("%s: %s is in no tool family", task.Name, task.Tool)
+		}
+		if !strings.Contains(task.MCP, task.Tool) {
+			t.Errorf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool)
+		}
+		if !strings.Contains(instr, task.Name+": ") {
+			t.Errorf("the default instructions do not name %q", task.Name)
+		}
+		if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
+			t.Errorf("the agent context does not name %q with its CLI", task.Name)
+		}
+	}
+	for _, want := range []string{"route", "certificate", "temporary environment"} {
+		if !strings.Contains(strings.ToLower(block.TaskIndexMCP()), want) {
+			t.Errorf("the task index names no %s", want)
+		}
+	}
+}
+
+// inAnyFamily reports whether a tool family lists tool.
+func inAnyFamily(tool string) bool {
+	for _, f := range toolFamilies {
+		for _, name := range f.tools {
+			if name == tool {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestToolFamilyModesNameEveryFamily: pacto --help and pacto_capabilities
+// say which pacto mcp flag serves each family, and the one restart command.
+func TestToolFamilyModesNameEveryFamily(t *testing.T) {
+	text := ToolFamilyModes()
+	for _, f := range toolFamilies {
+		if !strings.Contains(text, f.name+" (") {
+			t.Errorf("ToolFamilyModes names no %s:\n%s", f.name, text)
+		}
+	}
+	for _, want := range []string{"Fleet reads (pacto mcp --fleet)", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ToolFamilyModes lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+// TestCapabilitiesAnswersTasks: pacto_capabilities lists every builder
+// task with whether this server serves its tool, and the tool families.
+func TestCapabilitiesAnswersTasks(t *testing.T) {
+	got := capabilitiesOf(t, Authoring{}, defaultModes())
+	tasks, _ := got["tasks"].([]any)
+	if len(tasks) != len(block.Tasks()) || got["toolFamilies"] != ToolFamilyModes() {
+		t.Fatalf("capabilities tasks %d, families %v", len(tasks), got["toolFamilies"])
+	}
+	for _, raw := range tasks {
+		task, _ := raw.(map[string]any)
+		want := task["tool"] != "pacto_delivery_operation_plan"
+		if task["servedHere"] != want {
+			t.Errorf("%v (%v): servedHere %v, want %v", task["task"], task["tool"], task["servedHere"], want)
+		}
+	}
+	if got["deliveryReason"] != nil {
+		t.Errorf("deliveryReason %v on a server with no delivery", got["deliveryReason"])
+	}
+}
+
+// TestCapabilitiesSayWhyDeliveryIsOff (cold test 9, M19): in --delivery
+// mode against a cluster with no Pacto delivery, delivery is false and
+// deliveryReason says the mode is on and the cluster has none.
+func TestCapabilitiesSayWhyDeliveryIsOff(t *testing.T) {
+	m := composedModes(t, false)
+	m.Bundle = nil
+	m.Delivery.Installed = func(context.Context) (bool, error) { return false, nil }
+	got := capabilitiesOf(t, Authoring{}, m)
+	if got["delivery"] != false || got["deliveryReason"] != deliveryAbsent {
+		t.Errorf("delivery %v, deliveryReason %v", got["delivery"], got["deliveryReason"])
+	}
+}
+
+// TestEmptyFleetAnswersSayWhichSourcesRead (cold test 9, C27): a fleet
+// answer from a server whose sources read nothing names --local, --oci
+// and --k8s; one from a fleet that read something does not.
+func TestEmptyFleetAnswersSayWhichSourcesRead(t *testing.T) {
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		q    *fleet.Query
+		hint bool
+	}{"empty": {fleet.NewQuery(snap), true}, "read": {buildFleetQuery(t), false}} {
+		res, err := connectFleetServer(t, c.q, nil).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_fleet_search", Arguments: map[string]any{"text": "x"}})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %v", name, err, res)
+		}
+		last, _ := res.Content[len(res.Content)-1].(*mcpsdk.TextContent)
+		if got := last != nil && last.Text == EmptyFleetHint; got != c.hint {
+			t.Errorf("%s: hint %v, want %v", name, got, c.hint)
+		}
+	}
+	for _, flag := range []string{"--local", "--oci", "--k8s"} {
+		if !strings.Contains(EmptyFleetHint, flag) {
+			t.Errorf("the hint names no %s", flag)
+		}
+	}
+}

@@ -232,7 +232,7 @@ var ServiceEditPaths = []string{AttachPath, "version", "owner", "domain", "offer
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
 	"remove_environments", "set_environment_values", "set_environment_expires", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
-	"remove_metadata", "set_bindings"}
+	"remove_metadata", "set_publish", "set_bindings"}
 
 // AttachPath is the service edit path that attaches configurations:
 // [{attachable, target}], each the name of a configuration of the service

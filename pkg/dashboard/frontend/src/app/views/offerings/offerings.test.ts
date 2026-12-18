@@ -57,8 +57,10 @@ describe('the catalog pages', () => {
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (2)');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
-    // consumer only: making offerings is Build's, one link at the foot; no table, no Audit log, no New offering
+    // consumer only: making offerings is Build's, one link under the purpose (cold test 9, C18); no table, no Audit log, no New offering
     expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/catalog');
+    expect(document.querySelector('.purpose')?.nextElementSibling?.matches('.off-foot')).toBe(true);
+    expect(document.querySelector('.off-foot')?.textContent).toContain('To offer something to other teams');
     expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
   });

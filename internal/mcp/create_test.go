@@ -2388,3 +2388,29 @@ func TestEdit_SetBindings(t *testing.T) {
 		t.Errorf("set_bindings {} left bindings.yaml: %v", err)
 	}
 }
+
+// TestEdit_SetPublish (cold test 9, B7): pacto_edit sets publish.deploy
+// and the artifact it names, which pacto init --delivery plans from, and a
+// null field removes it.
+func TestEdit_SetPublish(t *testing.T) {
+	dir := testutil.WriteTestBundle(t)
+	set := map[string]any{"bundle": "oci://ghcr.io/acme/svc", "deploy": "manifests",
+		"artifacts": []any{map[string]any{"name": "manifests", "type": "manifests", "ref": "oci://ghcr.io/acme/svc-manifests"}}}
+	result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetPublish: set})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !containsStr(result.Changes, "set publish.deploy") {
+		t.Errorf("changes = %q", result.Changes)
+	}
+	c := readContract(t, dir)
+	if c.Publish == nil || c.Publish.Deploy != "manifests" || len(c.Publish.Artifacts) != 1 {
+		t.Fatalf("publish = %+v", c.Publish)
+	}
+	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetPublish: map[string]any{"deploy": nil, "artifacts": nil, "bundle": nil}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := readContract(t, dir); c.Publish != nil {
+		t.Errorf("publish after removing every field = %+v", c.Publish)
+	}
+}

@@ -82,6 +82,12 @@ func (p *planner) deployRepo() string {
 	return repo
 }
 
+// NoDeployNext is the next step of a contract that publishes no manifests:
+// the one field to set and the tool that sets it (cold test 9, B7).
+const NoDeployNext = "to have pacto init --delivery plan the cluster pieces, publish a manifests artifact and name it in publish.deploy: " +
+	"pacto_edit set_publish {\"artifacts\": [{\"name\": \"manifests\", \"type\": \"manifests\", \"ref\": \"oci://<registry>/<name>-manifests\"}], \"deploy\": \"manifests\"}, " +
+	"or the same publish section in pacto.yaml, then run it again"
+
 // noManifests says why a contract that deploys no manifests gets no
 // cluster pieces: a chart is deployed by the cluster's own applier.
 func (p *planner) noManifests() {
@@ -92,6 +98,7 @@ func (p *planner) noManifests() {
 		return
 	}
 	p.unknown("the cluster pieces: the contract publishes no manifests (publish.deploy), so none were planned")
+	p.next("%s", NoDeployNext)
 }
 
 const pactoResource = `# The Pacto resource: it checks the running %s against the contract of the

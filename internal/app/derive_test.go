@@ -465,7 +465,7 @@ func TestPublishDerivedWithSignKey(t *testing.T) {
 	pub := keyFiles(t, keys)
 	opts := PublishOptions{Path: dir, Revision: "r1", Registry: host + "/acme", SignKey: filepath.Join(keys, "cosign.key"), NoTransparencyLog: true}
 	res, err := publishService(&fakeRun{}, reg).Publish(t.Context(), opts)
-	if err != nil || check(res.Plan, "sign").Message != "signed with Sigstore (key "+opts.SignKey+")" || check(res.Plan, "build").Message != "no image to build" {
+	if err != nil || check(res.Plan, "sign").Message != "would sign with Sigstore (key "+opts.SignKey+")" || check(res.Plan, "build").Message != "no image to build" {
 		t.Fatalf("%v %+v", err, res)
 	}
 	if err := publish.VerifyDigest(t.Context(), reg, publish.PolicyVerifier(signing.Policy{Key: pub}), host+"/acme/payments", res.Digests[publish.BundleItem]); err != nil {
