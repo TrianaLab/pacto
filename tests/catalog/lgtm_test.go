@@ -433,12 +433,14 @@ func TestLGTMGrafanaOrganisationPerTenant(t *testing.T) {
 		// Envoy strips its ID token cookie: Grafana reads the token the
 		// login forwards as Authorization: Bearer.
 		`"header_name" "Authorization"`)
-	oidc, err := os.ReadFile(filepath.Join(tree, "crossplane/oidc-auth/composition-oidc.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(oidc), "forwardAccessToken: true") {
-		t.Error("a claims login forwards no access token, so Grafana never sees who signed in")
+	for _, p := range []string{"adapters/oidc-auth/envoy-gateway/crossplane/composition-oidc-auth-envoy-gateway.yaml", "crossplane/oidc-auth/composition-oidc.yaml"} {
+		oidc, err := os.ReadFile(filepath.Join(tree, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(oidc), "forwardAccessToken: true") {
+			t.Errorf("%s: a claims login forwards no access token, so Grafana never sees who signed in", p)
+		}
 	}
 	if n := strings.Count(text, `"orgId" $org`); n != 3 {
 		t.Errorf("%d of the 3 data sources of a tenant name its organisation", n)
