@@ -6,7 +6,8 @@
 # cloudnativepg extensions (instances, cpu, memory) override the size the
 # class gives. A governed restore (spec.restore, written by the Pacto
 # provider adapter) creates a new Cluster beside this one, bootstrapped by
-# recovery from the archive (recoveryTarget.targetTime) or a named Backup;
+# recovery from the archive (recoveryTarget.targetTime, the point in time in
+# the form PostgreSQL reads, UTC) or a named Backup;
 # status.restored names it: <name>-restore-<8 hex>, or, past 40 characters,
 # the first 23 characters of <name> and a hash that covers the whole name, so
 # its recovery Job (<restored>-1-full-recovery) keeps a name a label can carry. Images are pinned by digest; the map below
@@ -111,7 +112,7 @@ spec:
                   {{- else }}
                   source: origin
                   {{- with .pointInTime }}
-                  recoveryTarget: {targetTime: {{ . | quote }}}
+                  recoveryTarget: {targetTime: {{ dateInZone "2006-01-02 15:04:05.000000-07" (toDate "2006-01-02T15:04:05.999999999Z07:00" .) "UTC" | quote }}}
                   {{- end }}
                   {{- end }}
               {{- if and (not .snapshot) $spec.backupBucket }}

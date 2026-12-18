@@ -12,7 +12,8 @@
 # the map below names the release each digest was read from. A governed
 # restore (spec.restore, written by the Pacto provider adapter) creates a
 # new database beside this one, never over it: a CloudNativePG Cluster
-# bootstrapped by recovery from the archive (recoveryTarget.targetTime) or
+# bootstrapped by recovery from the archive (recoveryTarget.targetTime, in the
+# form PostgreSQL reads, UTC) or
 # a named Backup, or an RDS instance restored to a point in time or from a
 # snapshot. status.restored names it.
 apiVersion: apiextensions.crossplane.io/v1
@@ -230,7 +231,7 @@ spec:
                   {{- else }}
                   source: origin
                   {{- with .pointInTime }}
-                  recoveryTarget: {targetTime: {{ . | quote }}}
+                  recoveryTarget: {targetTime: {{ dateInZone "2006-01-02 15:04:05.000000-07" (toDate "2006-01-02T15:04:05.999999999Z07:00" .) "UTC" | quote }}}
                   {{- end }}
                   {{- end }}
               {{- if and (not .snapshot) $spec.backupBucket }}
