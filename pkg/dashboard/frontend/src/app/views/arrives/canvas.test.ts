@@ -119,10 +119,12 @@ describe('the canvas model (#452 Lane M)', () => {
     const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' } } };
     const ed2 = at({ envs: ['test', 'prod'], declared: ['test'], gws: doms });
     expect((ed2.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
-    expect(ed2.set_environment_values, 'prod has its own address').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.apps.example.io' } }]);
+    expect(ed2.set_environment_values, 'prod has its own address, by the one host rule').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.prod.apps.example.io' } }]);
     expect(ed2.add_environments, 'an environment the contract lacks is declared with its values file').toEqual([{ name: 'prod', file: 'environments/prod.yaml' }]);
     const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' } } } });
-    expect([same.set_environment_values, same.add_environments], 'one address everywhere: set once').toEqual([undefined, undefined]);
+    // cold test 10 C16: one base domain in every environment still gives each environment its own host (<service>.<env>.<base>)
+    expect((same.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
+    expect(same.set_environment_values, 'never one host shared by test and prod').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.prod.apps.example.io' } }]);
     c2.edges[0].hosts = { prod: 'rpc.example.io' };
     expect(at({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).set_environment_values, 'an address edited for one environment').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'rpc.example.io' } }]);
     expect(changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now).toEqual([]);
@@ -507,6 +509,8 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'schedule', kind: 'any', def: '0 2 * * *' },
     ] as never });
     expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, as volume snapshots, retention 30 days');
+    // cold test 10 C11: the method picked speaks over the default, so the intro never says volume snapshots beside the database's own
+    expect(youGet(bk, { method: 'databaseNative', extensions: {} })).toBe("a backup every day at 02:00 UTC, with the database's own backups, retention 30 days");
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
   });
 
@@ -595,7 +599,8 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(connectWarn({ name: 'edge', envs: [] }, { name: 'pay', envs: ['test'] }), 'unread: no warning').toBe('');
     // r5 B4: each environment's public address, from the gateway's base domain there; a gateway with none blocks
     const gw = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'test', 'prod'], domains: { dev: 'dev.example.io', test: '', prod: 'apps.example.io' } };
-    expect(addressesOf('pay', gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.apps.example.io' }]);
+    expect(addressesOf('pay', gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }]);
+    expect(addressesOf('pay', gw, ['dev']), 'a base domain that names the environment is not named twice').toEqual([{ env: 'dev', host: 'pay.dev.example.io' }]);
     expect(addressesOf('pay', gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
     expect(domainCheck('The route to pay', gw, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'GatewayHasNoBaseDomain', block: true, text: 'edge has no base domain in test: ask team bookings to set one.', href: '#/services/edge' });
     expect(domainCheck('r', { ...gw, domains: undefined }, { name: 'pay', envs: ['test'] }), 'unread: no finding').toBeNull();
@@ -606,6 +611,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(routeStatus('web', { ...eg, envs: ['dev', 'test'] }, ['test', 'prod'], 'pay.example.io')).toEqual({ tone: 'warn', word: 'Serves test only', what: 'routes web through it at https://pay.example.io/: serves test, not prod, where edge does not run' });
     expect(routeStatus('web', { ...eg, envs: ['test', 'prod'] }, ['test', 'prod'], 'pay.example.io')).toMatchObject({ tone: 'ok', word: 'Route', what: 'routes web through it at https://pay.example.io/: serves test and prod' });
     expect(routeStatus('web', undefined, ['test'], '').tone, 'unread').toBe('unknown');
+    expect(routeStatus('its api interface', { ...eg, envs: ['test', 'prod'] }, ['test', 'prod'], [{ env: 'test', host: 'pay.test.example.io' }, { env: 'prod', host: 'pay.prod.example.io' }]).what, 'each environment its own address').toBe('routes its api interface through it at https://pay.test.example.io/ in test and https://pay.prod.example.io/ in prod: serves test and prod');
     expect(domainWords({ test: 'apps.example.io', prod: 'apps.example.io' })).toBe('base domain apps.example.io');
     expect(domainWords({ test: 'test.example.io', prod: 'apps.example.io', dev: '' })).toBe('base domain test.example.io in test and apps.example.io in prod, none in dev');
     expect(domainWords({ test: '' })).toBe('no base domain');

@@ -151,14 +151,32 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		v.Unread = "the backups in " + v.Namespace + " could not be read: " + err.Error()
 		return v, nil
 	}
-	mine := []string{claimPrefix(s.Name, bq.Configuration, v.Environment), claimPrefix(s.Name, v.Policy.Configuration, v.Environment)}
-	for _, r := range runs {
-		if len(v.Runs) < MaxBackupRuns && slices.ContainsFunc(mine, func(n string) bool { return strings.Contains(r.Name, n) }) {
-			v.Runs = append(v.Runs, r)
+	v.Runs = BoxRuns(runs, s.Name, v.Environment, bq.Configuration, v.Policy.Configuration)
+	v.Range = backupRange(v.Runs, v.Restore, days, now)
+	sinceCreated(v.Range, q.boxCreated(s, bq.Configuration, v.Environment))
+	return v, nil
+}
+
+// sinceCreated starts r no earlier than created, when the box was first
+// reported: nothing before it existed can come back (cold test 10 C9). A
+// nil range or a zero created leaves r as it is.
+func sinceCreated(r *BackupRange, created time.Time) {
+	if c := created.UTC().Format(time.RFC3339); r != nil && !created.IsZero() && r.From < c {
+		r.From = c
+	}
+}
+
+// boxCreated is when configuration box of s was first reported in env: the
+// earliest provider report on it there, zero when none is.
+func (q *Query) boxCreated(s *ServiceRecord, box, env string) time.Time {
+	var at time.Time
+	for i := range q.snap.Provisioning {
+		r := &q.snap.Provisioning[i]
+		if r.ServiceKey == s.Key && r.Kind == "configuration" && r.Name == box && r.Environment == env && (at.IsZero() || r.ObservedAt.Before(at)) {
+			at = r.ObservedAt
 		}
 	}
-	v.Range = backupRange(v.Runs, v.Restore, days, now)
-	return v, nil
+	return at
 }
 
 // notDelivered names rev's version and the one running in env when that
@@ -303,6 +321,29 @@ func backupRange(runs []BackupRun, restore []string, days int32, now time.Time) 
 	}
 	return r
 }
+
+// BoxRuns is the backup inventory of a data box: the runs of runs, at most
+// MaxBackupRuns, whose name holds <service>-<configuration>-<env> of one of
+// configurations (the box and the backup policy attached to it). The
+// Backups answer, and so the restore dialog, and the restore gate read a
+// box's backups through this one rule.
+func BoxRuns(runs []BackupRun, service, env string, configurations ...string) []BackupRun {
+	mine := make([]string, len(configurations))
+	for i, c := range configurations {
+		mine[i] = claimPrefix(service, c, env)
+	}
+	out := []BackupRun{}
+	for _, r := range runs {
+		if len(out) < MaxBackupRuns && slices.ContainsFunc(mine, func(n string) bool { return strings.Contains(r.Name, n) }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// ValueStrings is every string in values, a configuration's values, in key
+// order: the configuration names a box's values attach.
+func ValueStrings(values any) []string { return valueStrings(values) }
 
 // claimPrefix is how the resource name of the claim of service's
 // configuration in env starts (delivery.ResourceName): a DNS label.

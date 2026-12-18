@@ -67,6 +67,21 @@ export function domainsFrom(cfgs: readonly { name: string; values: Record<string
   const domainIn = (env: string) => Object.keys(once).map((cfg) => { const own = ds.filter((x) => x.configuration === cfg); return own.length ? own.map((x) => wild(x.values?.[env])).find(Boolean) ?? '' : once[cfg]; }).find(Boolean) ?? '';
   return Object.fromEntries(envs.map((e) => [e, domainIn(e)]));
 }
+// The routes of a service's published revision through a gateway (cold test 10 C16): each with the interface it routes
+// and its declared host in each environment, the environment's own value where its values file sets one, else the one set
+// once. null when Pacto could not read the revision.
+export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
+export async function routesOf(service: string): Promise<RouteFacts[] | null> {
+  const [cfgs, d] = await Promise.all([boxesOf(service), serviceOf(service).catch(() => null)]);
+  if (!cfgs) return null;
+  const diffs = (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
+  const hostOf = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'object' && v && 'host' in v ? String((v as { host: unknown }).host ?? '') : '');
+  return cfgs.filter((x) => x.gateway).map((x) => {
+    const own = diffs.filter((f) => f.configuration === x.name && /host/i.test(f.path + JSON.stringify(f.values ?? {})));
+    const byEnv = Object.fromEntries(own.flatMap((f) => Object.entries(f.values ?? {}).map(([e, v]) => [e, hostOf(v)] as const)).filter(([, h]) => h));
+    return { gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv };
+  });
+}
 // the environments a service's published revision declares (its values files), null unread
 export const declaredOf = async (service: string): Promise<string[] | null> => { const r = await revisionOf(service); return r ? (r.environments?.items ?? []).map((e) => e.name) : null; };
 // What attaches to what among a service's configurations (r4 C12; a target's values name what attaches to it, as the
@@ -98,6 +113,20 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
   const attached = (cfgs ?? []).filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering }));
   return { service, ...c, envs, backups, env: at, blocked, attached, status };
 }
+// What a restore of a box can start from (cold test 10 B2), from the one backup inventory the restore gate also reads
+// (fleet.BoxRuns): a backup only when one succeeded, a point in time when its offering restores one; from: the default
+// choice, '' when neither is possible (why says so). runs null: not read yet, so nothing is offered.
+export function restoreChoices(box: string, runs: readonly { status?: string }[] | null, restore: readonly string[] | null): { backup: boolean; pit: boolean; from: 'snapshot' | 'pitr' | ''; why: string } {
+  if (!runs || !restore) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
+  const backup = runs.some((r) => r.status === 'succeeded'), pit = restore.includes('pointInTime');
+  return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : `There is no backup to restore from: ${box} has no backup yet and cannot return to a moment. Back it up first.` };
+}
+// Where a box runs (cold test 10 C9, C16): the environments its service's Stages deliver where the version that has the
+// box actually runs, never one that still runs an older version (blocked). Every environment list of the box reads this.
+export const runsIn = (b: Pick<DataBox, 'envs' | 'blocked'>) => b.envs.filter((e) => !b.blocked?.[e]);
+// One row per environment (cold test 10 C9): the first report of each environment, so two reports of one box in one
+// environment never draw it twice.
+export const perEnvironment = <T extends { environment?: string | null }>(rows: readonly T[]): T[] => [...new Map(rows.map((r) => [r.environment ?? '', r] as const).reverse()).values()].reverse();
 // a box shows its Backups section only when a policy is attached and its offering says what it can restore
 export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;
 
@@ -141,6 +170,14 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
       attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · '), tone: live === 'Problem' ? 'err' : bs.tone };
   }));
+}
+// The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
+// each store with where it stands and its backup, worst tone first; null while unread or with no store.
+export function dataSummary(stores: readonly Store[] | null): { text: string; tone: Store['tone'] } | null {
+  if (!stores?.length) return null;
+  const rank = { err: 0, wait: 1, ok: 2 } as const, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
+  const shown = worst.slice(0, 3).map((s) => `${s.name} ${s.status}`), more = stores.length - shown.length;
+  return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
 }
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));

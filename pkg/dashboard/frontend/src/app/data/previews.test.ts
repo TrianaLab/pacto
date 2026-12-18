@@ -85,3 +85,15 @@ describe('cold test 9 B2: the one preview status, from the readiness of its reso
     expect(s.line).toBe('payments failed: the target does not conform to its contract');
   });
 });
+
+// cold test 10 C8: what a preview's changes were published as is read from the fleet, so a reload keeps it
+describe('previewPublished', () => {
+  it('names the release a preview runs a prerelease of once it is the newest published', async () => {
+    const { previewPublished } = await import('./previews.ts');
+    const st = { boxes: [{ kind: 'service', service: 'svc', version: '1.9.0-preview.ab12' }] } as never;
+    expect(previewPublished(st, 'svc', '1.9.0')).toBe('1.9.0');
+    expect(previewPublished(st, 'svc', '1.8.0'), 'not published yet').toBe('');
+    expect(previewPublished(st, 'other', '1.9.0')).toBe('');
+    expect(previewPublished(null, 'svc', '1.9.0')).toBe('');
+  });
+});

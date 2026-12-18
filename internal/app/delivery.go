@@ -572,6 +572,12 @@ type planSources struct {
 	stage *delivery.StageObject
 }
 
+// Backups lists the backups in ns, so the restore gate reads the inventory
+// the restore dialog lists (delivery.BackupSource).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return p.d.Backups(ctx, ns)
+}
+
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
 	if err != nil {

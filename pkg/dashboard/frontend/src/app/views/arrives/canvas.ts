@@ -768,9 +768,11 @@ export function envSuggest(cfg: string, key: string): string {
 // its write-ahead log, said once beside what a backup block adds (the agent help's "no second backup"). Every other
 // default reads with the label and unit the settings form shows (SchemaForm), its value in words.
 const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fileCopy: 'as file copies', databaseNative: "with the database's own backups" };
-export function youGet(o: Pick<Off, 'tune'>): string {
+// cold test 10 C11: vals, the block's own values, speak over the defaults, so the words never contradict what is picked
+export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unknown>> = {}): string {
   const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
-  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
+  const set = Object.fromEntries(o.tune.flatMap((t) => (vals[t.k] == null || vals[t.k] === '' || typeof vals[t.k] === 'object' ? [] : [[t.k, String(vals[t.k])]])));
+  return Object.entries({ ...defaultsOf(o), ...set }).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
     const leaf = k.split('.').pop() ?? k;
     if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
     if (leaf === 'method' && METHOD[v]) return METHOD[v];
@@ -839,10 +841,13 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
 // What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
 export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>> };
+// The one host rule (cold test 10 C16): <service>.<env>.<base>, so no two environments share a host; a base domain that
+// already names the environment (test.apps.example.io) is not named twice. '' with no base domain.
+export const hostFor = (label: string, env: string, base: string) => (!base ? '' : base.split('.').includes(env) ? `${label}.${base}` : `${label}.${env}.${base}`);
 // r5 B4: the public address of a block named label in each environment the service runs in: the one set apart for it,
-// else label under the gateway's base domain there ('' when the gateway has none or it is unread)
+// else the host rule under the gateway's base domain there ('' when the gateway has none or it is unread)
 export const addressesOf = (label: string, gw: GwFacts | undefined, envs: readonly string[], own: Readonly<Record<string, string>> = {}) =>
-  envs.map((env) => ({ env, host: own[env] || (gw?.domains?.[env] ? `${label}.${gw.domains[env]}` : '') }));
+  envs.map((env) => ({ env, host: own[env] || hostFor(label, env, gw?.domains?.[env] ?? '') }));
 // and the finding of a gateway with no base domain where the route would serve: there is no address to publish
 export function domainCheck(route: string, gw: { name: string } & GwFacts, svc: { name: string; envs: readonly string[] }) {
   const miss = gw.domains ? svc.envs.filter((e) => (!gw.envs.length || gw.envs.includes(e)) && !gw.domains![e]) : [];
@@ -875,11 +880,15 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
 // these words (cold test 3, C8).
 // r4 C11: what a published route serves, as the service page says it: the environments the service runs in that the
 // gateway runs in too, its public address, and the ones it does not serve and why; Can't tell until Pacto read both
-export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string): { tone: string; word: string; what: string } {
+// route: what it routes, in words (its interface, never the generated configuration name); envs: where the version that
+// has the route runs (cold test 10 C16); host: its address, one for every environment or each environment's own
+export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string | readonly { env: string; host: string }[]): { tone: string; word: string; what: string } {
   if (!gw || !envs.length || !gw.envs.length) return { tone: 'unknown', word: "Can't tell", what: `routes ${route} through it; Pacto has not read where both run` };
   const serves = envs.filter((e) => gw.envs.includes(e)), not = envs.filter((e) => !serves.includes(e));
   if (!serves.length) return { tone: 'err', word: 'Serves nothing', what: `routes ${route} through it, which runs only in ${andList([...gw.envs])}: it serves none of ${andList([...envs])}` };
-  return { tone: not.length ? 'warn' : 'ok', word: not.length ? `Serves ${andList(serves)} only` : 'Route', what: `routes ${route} through it${host ? ` at https://${host}/` : ''}: serves ${andList(serves)}${not.length ? `, not ${andList(not)}, where ${gw.name} does not run` : ''}` };
+  const hs = typeof host === 'string' ? (host ? serves.map((env) => ({ env, host })) : []) : host.filter((h) => h.host && serves.includes(h.env));
+  const at = !hs.length ? '' : new Set(hs.map((h) => h.host)).size === 1 ? ` at https://${hs[0].host}/` : ` at ${andList(hs.map((h) => `https://${h.host}/ in ${h.env}`))}`;
+  return { tone: not.length ? 'warn' : 'ok', word: not.length ? `Serves ${andList(serves)} only` : 'Route', what: `routes ${route} through it${at}: serves ${andList(serves)}${not.length ? `, not ${andList(not)}, where ${gw.name} does not run` : ''}` };
 }
 // a gateway's base domain in words, as its page says it: one when every environment shares it, else each environment's
 export function domainWords(domains: Readonly<Record<string, string>>): string {

@@ -44,7 +44,11 @@ func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBack
 	if v.Namespace != "" && s.inScope(v.Namespace) == nil {
 		if api, err := s.deliveryFor(ctx); err == nil {
 			if stages, ops, _, err := s.lists(ctx, api, true); err == nil {
-				v.Pending = pendingDataOps(opsOfBox(stages, ops, v.Service, v.Environment, v.Namespace), in.Configuration)
+				confs := []string{in.Configuration}
+				if v.Policy != nil { // Back up now runs the policy attached to the box (cold test 10 C9)
+					confs = append(confs, v.Policy.Configuration)
+				}
+				v.Pending = pendingDataOps(opsOfBox(stages, ops, v.Service, v.Environment, v.Namespace), confs...)
 			}
 		}
 	}
@@ -65,17 +69,19 @@ func opsOfBox(stages []delivery.StageObject, ops []delivery.OperationObject, ser
 	})
 }
 
-// pendingDataOps is the restores and backups of configuration in ops that
-// are not concluded, newest first. An operation that names no configuration
-// is the namespace's one backed-up box, so it counts for any.
-func pendingDataOps(ops []delivery.OperationObject, configuration string) []fleet.PendingOperation {
+// pendingDataOps is the restores and backups in ops of the box's
+// configurations (the box and the backup policy attached to it, which Back
+// up now names) that are not concluded, newest first. An operation that
+// names no configuration is the namespace's one backed-up box, so it counts
+// for any.
+func pendingDataOps(ops []delivery.OperationObject, configurations ...string) []fleet.PendingOperation {
 	var out []fleet.PendingOperation
 	for _, o := range ops {
 		t := strings.TrimPrefix(o.Spec.Type, "delivery.pacto.trianalab.io/")
 		if o.Spec.Type != delivery.TypeRestore && o.Spec.Type != delivery.TypeBackup || o.Status.Phase == delivery.PhaseConcluded {
 			continue
 		}
-		if r := o.Spec.Params.Restore; r != nil && r.Configuration != "" && r.Configuration != configuration {
+		if r := o.Spec.Params.Restore; r != nil && r.Configuration != "" && !slices.Contains(configurations, r.Configuration) {
 			continue
 		}
 		out = append(out, fleet.PendingOperation{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: t, Phase: string(o.Status.Phase),

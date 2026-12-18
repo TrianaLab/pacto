@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -58,6 +59,34 @@ func restoreRefusal(spec OperationSpec) string {
 	return ""
 }
 
+// BackupInventory is the backups in a namespace as a reader lists them,
+// or why it could not (Why, never empty then).
+type BackupInventory struct {
+	Runs []Backup
+	Why  string
+}
+
+// BackupSource is the PlanSources that also lists the backups in a
+// namespace: the restore gate reads the same inventory the restore dialog
+// lists (fleet.BoxRuns over it).
+type BackupSource interface {
+	Backups(ctx context.Context, namespace string) ([]Backup, error)
+}
+
+// ReadBackups is the inventory of namespace through src, nil when src lists
+// no backups.
+func ReadBackups(ctx context.Context, src any, namespace string) *BackupInventory {
+	bs, ok := src.(BackupSource)
+	if !ok {
+		return nil
+	}
+	runs, err := bs.Backups(ctx, namespace)
+	if err != nil {
+		return &BackupInventory{Why: err.Error()}
+	}
+	return &BackupInventory{Runs: runs}
+}
+
 // assembleRestore gathers a restore's input: the revision running in the
 // Stage's environment, read only when the restore names it, and the target
 // namespace as the reader sees it.
@@ -78,6 +107,7 @@ func assembleRestore(ctx context.Context, src PlanSources, in PlanInput, stage S
 	if r := in.Spec.Params.Restore; r != nil && in.Spec.Type == TypeRestore {
 		v := src.Namespace(ctx, cmp.Or(r.TargetNamespace, stage.Metadata.Namespace))
 		in.RestoreTarget = &v
+		in.Backups = ReadBackups(ctx, src, stage.Metadata.Namespace)
 	}
 	return in
 }
@@ -107,11 +137,17 @@ func planRestoreOp(in PlanInput, p *Plan) {
 	if change != nil {
 		what = change.Configuration
 	}
+	gate, pass := GateRestore, "the backup of "+what+" may be restored as asked"
 	if backup {
-		p.Verdicts = append(p.Verdicts, gateVerdict(GateBackup, "a backup of "+what+" may be taken now", notes))
-	} else {
-		p.Verdicts = append(p.Verdicts, gateVerdict(GateRestore, "the backup of "+what+" may be restored as asked", notes),
-			restoreDestructive(change))
+		gate, pass = GateBackup, "a backup of "+what+" may be taken now"
+	}
+	v := gateVerdict(gate, pass, notes)
+	if v.Result == Unknown {
+		v.Cause = keptCause(in)
+	}
+	p.Verdicts = append(p.Verdicts, v)
+	if !backup {
+		p.Verdicts = append(p.Verdicts, restoreDestructive(change))
 	}
 	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown }) {
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
@@ -152,7 +188,7 @@ func keptRequest(in PlanInput, conf, verb string) (string, *request, []note) {
 			return "", nil, []note{{Fail, refusal.ParameterRequired, "name the configuration to " + verb + ": one of " + strings.Join(kept, ", "),
 				"several configurations of " + short(in.Spec.Params.To) + " keep a backup"}}
 		case len(unknown) > 0 || reqs == nil:
-			return "", nil, []note{{result: Unknown, msg: "Pacto cannot tell which configuration keeps a backup: " + strings.Join(unknown, "; ")}}
+			return "", nil, []note{{result: Unknown, msg: "Pacto could not read the offerings of " + short(in.Spec.Params.To) + ", so it cannot tell which configuration keeps a backup"}}
 		default:
 			return "", nil, []note{{Fail, keptRefusal(verb), "add a configuration whose offering keeps a backup",
 				"no configuration of " + short(in.Spec.Params.To) + " keeps a backup a " + verb + " can act on"}}
@@ -161,11 +197,22 @@ func keptRequest(in PlanInput, conf, verb string) (string, *request, []note) {
 	req := reqs[conf]
 	switch {
 	case req == nil && (len(unknown) > 0 || reqs == nil):
-		return "", nil, []note{{result: Unknown, msg: "Pacto cannot tell the offering of configuration " + conf + ": " + strings.Join(unknown, "; ")}}
+		return "", nil, []note{{result: Unknown, msg: "Pacto could not read the " + verb + " offering of configuration " + conf}}
 	case req == nil:
 		return "", nil, notKept(in, conf, verb)
 	}
 	return conf, req, nil
+}
+
+// keptCause is the raw reason keptRequest could not read the offerings of
+// the running revision, kept apart from the verdict's plain words (its
+// Cause), "" when it read them or never got that far.
+func keptCause(in PlanInput) string {
+	if in.RunningWhy != "" {
+		return ""
+	}
+	_, unknown := provisionRequests(in.To, in.Stage.Environment)
+	return strings.Join(unknown, "; ")
 }
 
 // notKept is why configuration conf of the running revision has no
@@ -234,7 +281,7 @@ func restoreChange(in PlanInput) (*ProvisionChange, []note) {
 	}
 	r.Configuration = conf
 	r.TargetNamespace = cmp.Or(r.TargetNamespace, in.Namespace)
-	notes = restoreSourceNotes(req, r, in.Namespace)
+	notes = append(restoreSourceNotes(req, r, in.Namespace), restoreInventoryNotes(in, r)...)
 	c := keptChange(in, ProvisionRestore, conf, req)
 	c.Restore = &r
 	return c, append(notes, restoreTargetNotes(in, c)...)
@@ -262,6 +309,43 @@ func restoreSourceNotes(req *request, r RestoreParams, ns string) []note {
 			"offering " + req.offering + " restores only into the namespace the backup came from (" + ns + ")"})
 	}
 	return notes
+}
+
+// restoreInventoryNotes judges whether the backup a restore asks for
+// exists, from the inventory the restore dialog lists (fleet.BoxRuns): a
+// named snapshot must be a completed backup of the box, and a restore that
+// names neither a snapshot nor a point in time needs one completed backup.
+// A point in time is judged against the offering only; an inventory not
+// read is not judged, and one that could not be read is unknown.
+func restoreInventoryNotes(in PlanInput, r RestoreParams) []note {
+	if in.Backups == nil || r.PointInTime != "" {
+		return nil
+	}
+	if in.Backups.Why != "" {
+		return []note{{result: Unknown, msg: "Pacto could not read the backups of " + r.Configuration + ", so it cannot tell whether one exists"}}
+	}
+	runs := make([]fleet.BackupRun, 0, len(in.Backups.Runs))
+	for _, b := range Completed(in.Backups.Runs) {
+		runs = append(runs, fleet.BackupRun{Name: b.Name, Kind: b.Kind, At: b.Taken, Status: fleet.BackupSucceeded})
+	}
+	// the box and the configurations its values attach (its backup policy), as fleet.Backups reads them
+	confs, cfgs := []string{r.Configuration}, in.To.Bundle.Contract.Configurations
+	box := cfgs[slices.IndexFunc(cfgs, func(x contract.Configuration) bool { return x.Name == r.Configuration })]
+	for _, v := range fleet.ValueStrings(box.Values) {
+		if v != r.Configuration && slices.ContainsFunc(cfgs, func(x contract.Configuration) bool { return x.Name == v }) {
+			confs = append(confs, v)
+		}
+	}
+	mine := fleet.BoxRuns(runs, in.Stage.Service.Name, in.Stage.Environment, confs...)
+	switch {
+	case len(mine) == 0:
+		return []note{{Fail, refusal.RestoreNotAllowed, "back it up first, or restore a point in time",
+			"no backup to restore from: " + r.Configuration + " has no completed backup in " + in.Stage.Environment}}
+	case r.Snapshot != "" && !slices.ContainsFunc(mine, func(b fleet.BackupRun) bool { return b.Name == r.Snapshot }):
+		return []note{{Fail, refusal.RestoreNotAllowed, "pick one of the completed backups of " + r.Configuration,
+			"no backup " + r.Snapshot + " to restore from: it is not a completed backup of " + r.Configuration}}
+	}
+	return nil
 }
 
 // restoreTargetNotes judges where c restores to and fills what it replaces:

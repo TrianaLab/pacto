@@ -195,9 +195,22 @@ type refResolver struct {
 	byRef map[string]*contract.Bundle
 }
 
+// ResolveBundle reads ref as a registry would (cold test 10 B4): byRef keys
+// each bundle by repository and digest, so a ref the builder pins as
+// <repo>:<version>@<digest> resolves by its digest, and one that names only
+// a tag resolves to the bundle of that repository at that version.
 func (r refResolver) ResolveBundle(ctx context.Context, ref string) (*contract.Bundle, error) {
 	if b := r.byRef[ref]; b != nil {
 		return b, nil
+	}
+	repo, tag, digest := contract.SplitOCIRef(ref)
+	if b := r.byRef[repo+"@"+digest]; digest != "" && b != nil {
+		return b, nil
+	}
+	for k, b := range r.byRef {
+		if strings.HasPrefix(k, repo+"@") && tag != "" && b.Contract != nil && b.Contract.Service.Version == tag {
+			return b, nil
+		}
 	}
 	return r.src.ResolveBundle(ctx, ref)
 }

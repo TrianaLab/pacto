@@ -593,6 +593,8 @@ type demoFolder struct {
 	// promoter delivers them (readyIn); nil stages nothing
 	asked  map[string][]block.Change
 	staged func(service string) bool
+	// replaying says boot.js is replaying the browser's writes into this engine (previewWait)
+	replaying func() bool
 }
 
 func (f *demoFolder) fold() error {

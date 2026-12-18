@@ -29,9 +29,12 @@ func TestFleetBackupsRoute(t *testing.T) {
 	// leaves the runs as they are
 	held := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: v.Namespace, Name: "shop-restore-1"}}
 	held.Spec.Type, held.Status.Phase = delivery.TypeRestore, delivery.PhaseHeld
-	api.ops = []delivery.OperationObject{held}
+	// cold test 10 C9: Back up now names the policy attached to the box, and its record is listed on the box too
+	now := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: v.Namespace, Name: "shop-backup-1"}}
+	now.Spec.Type, now.Status.Phase, now.Spec.Params.Restore = delivery.TypeBackup, delivery.PhaseHeld, &delivery.RestoreParams{Configuration: v.Policy.Configuration}
+	api.ops = []delivery.OperationObject{held, now}
 	getJSON(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &v)
-	if len(v.Pending) != 1 || v.Pending[0].Name != "shop-restore-1" || v.Pending[0].Type != "restore" {
+	if len(v.Pending) != 2 || v.Pending[0].Name != "shop-restore-1" || v.Pending[0].Type != "restore" || v.Pending[1].Type != "backup" {
 		t.Fatalf("pending = %+v", v.Pending)
 	}
 	api.opsErr = errors.New("down")

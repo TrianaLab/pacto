@@ -14,9 +14,9 @@
   import { serviceNames } from '../../data/api/entity.ts';
   import { attention, deliverHref } from '../../data/attention.svelte.ts';
   import { canChange, session } from '../../../lib/session.svelte.ts';
-  import { plural, withQ, addDataHref, localStamp, decisionHref } from '../../kit/kit.ts';
+  import { plural, withQ, addDataHref, localStamp, decisionHref, andList } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
-  import { showsBackups, addBackupHref, type DataBox } from '../../data/api/databox.ts';
+  import { showsBackups, addBackupHref, runsIn, perEnvironment, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
@@ -24,7 +24,8 @@
   const env = $derived(route.query.get('env') || box?.env || box?.envs[0] || box?.backups?.environment || '');
   // where it stands in each environment and what the app receives there, as its provider reports it (r4 C12)
   const PHW: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
-  const live = $derived((box?.status?.provisioning ?? []).filter((p) => !p.entry || p.entry === name));
+  const live = $derived(perEnvironment((box?.status?.provisioning ?? []).filter((p) => !p.entry || p.entry === name)));
+  const where = $derived(box ? runsIn(box) : []);
   const b = $derived(box?.backups ?? null);
   // with no data box, who owns the service decides whether Add data is offered (null: not read yet)
   let owner = $state<string | null>(null);
@@ -52,7 +53,7 @@
   <PageHeader title={name} />
   <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={owner !== null && canChange(owner) ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
 {:else}
-  <PageHeader title={name} purpose="{box.offering} that {svc} uses{box.envs.length ? `, in ${box.envs.join(', ')}` : ''}." />
+  <PageHeader title={name} purpose="{box.offering} that {svc} uses{where.length ? `, in ${andList(where)}` : ''}." />
   <section class="card db-what" aria-labelledby="db-what-h"><h2 class="h4" id="db-what-h">What it is</h2>
     <p>A <a href="#/offerings/{encodeURIComponent(box.offering)}">{box.offering}</a> that <a href="#/services/{encodeURIComponent(svc)}">{svc}</a> asked for, named {name}.</p>
     {#if live.length}<ul class="rows" data-db-status>{#each live as p, i (i)}{@const w = PHW[p.phase] ?? ['unknown', "Can't tell"]}<li data-db-env-status={p.environment ?? ''}><span class="t1">{p.environment ? `In ${p.environment}` : 'Status'}</span><span class="r"><span class="g g-{w[0]}" aria-hidden="true">{w[0] === 'ok' ? '✓' : w[0] === 'err' ? '✕' : w[0] === 'wait' ? '○' : '?'}</span> {w[1]}</span><span class="s">{#if p.secret}{svc} receives its connection details in the Secret <span class="mono">{p.secret}</span>{:else}{svc} receives its connection details once the provider reports it{/if}{p.reason ? ` · ${p.reason}` : ''}</span></li>{/each}</ul>
@@ -65,7 +66,7 @@
       {#if asked.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each asked as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${x.by.replace(/@.*$/, '')}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{x.phase === 'Held' ? waitsOn(x) : 'running'}</span></li>{/each}</ul>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
-      {#if box.envs.length > 1}<p class="actions" data-db-envs>Act in {#each box.envs as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} why={e === ndEnv ? '' : box.blocked?.[e] ?? ''} aria-current={e === ndEnv ? 'page' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
+      {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === ndEnv ? 'page' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
       <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy!.configuration} /><Act class="btn" why={ndWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act><Act class="btn" aria-haspopup="dialog" why={ndWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>

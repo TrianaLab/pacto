@@ -68,7 +68,7 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted';
 // measured and threshold: the value the gate read and the one it needs, in words ('12%', 'at least 25%')
 // said: the measured gate's sentence ('Only 12% of the error budget remains; this gate needs at least 25%')
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
-export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
+export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
 // the state of a check that predates the record: its tri and wait mark
 export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
 const TRI_STATE: Record<Tri, GateState> = { OK: 'pass', Problem: 'fail', "Can't tell": 'unknown' };
@@ -100,7 +100,8 @@ const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCa
 // a check Pacto cannot tell holds the change until a person accepts it: every Can't tell says where (cold test 6 C1,
 // cold test 8 C2: in the Approve dialog, never a step of its own)
 const HOLDS = '. You accept it in the Approve dialog';
-// the check's own words: a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
+// the check's own words (the failed call behind it, its cause, kept beside them for the row's data-cause and title, cold
+// test 10 B4): a readiness check reads its score against this Stage's minimum ("Readiness 50 of 80")
 export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label = gateLabel(v.gate)): Check {
   const tri = checkTri(v.result);
   const c = v.citation;
@@ -109,14 +110,14 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   const m = v.gate === 'pacto.errorbudget' && min != null ? budgetRecord(tri === "Can't tell" ? null : num(c?.remaining), min) : null;
   if (m) {
     const { sentence, ...rec } = m;
-    return { gate: v.gate, label, ...rec, tri, state: TRI_STATE[tri], text: `${label}: ${sentence}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence };
+    return { gate: v.gate, label, ...rec, tri, state: TRI_STATE[tri], ...(v.cause ? { cause: v.cause } : {}), text: `${label}: ${sentence}${tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence };
   }
   // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
   const rd = v.gate === 'pacto.readiness' && sc != null && msc != null ? readinessRecord(sc, msc) : null;
   const head = rd ? `Readiness ${sc} of ${msc}` : label;
   const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
   const rec = rd ? { measured: rd.measured, threshold: rd.threshold, ...(rd.remedy ? { remedy: rd.remedy } : {}) } : {};
-  return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, text: `${head}: ${tri}${why ? ', ' + why : ''}${v.cause ? ` (cause: ${v.cause})` : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(v.message) } : {}) };
+  return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${head}: ${tri}${why ? ', ' + why : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(v.message) } : {}) };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
 export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));

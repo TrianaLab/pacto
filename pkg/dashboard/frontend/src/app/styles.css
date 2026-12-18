@@ -2213,9 +2213,12 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 @media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-1); }
-.cb-pvrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
+.cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
+.cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } /* cold test 10 C8: every line of the row runs full width, never a squeezed column */
+/* the status line and its actions stay in view at the bottom of the room while the canvas scrolls (cold test 10 C8) */
+.cb-pvhead { position: sticky; inset-block-end: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
-.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-1); flex: none; }
 .cb-pvsaid { flex: 1 1 100%; margin: 0; color: var(--c-ok); }
 .cb-follow { margin: 0; font-size: var(--text-sm); }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }

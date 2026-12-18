@@ -96,3 +96,12 @@ export function previewStatus(st: PState | null): PreviewStatus {
   const logs = resources.filter((r) => r.kind === 'service' && r.namespace).map((r) => `kubectl -n ${r.namespace} logs -l app.kubernetes.io/name=${r.name} --tail=100`);
   return { state, line, resources, open: url ? { kind: 'route', href: url, label: 'Open app' } : { kind: 'status', label: 'Open status and logs' }, logs };
 }
+
+// The version a preview's changes were published as (cold test 10 C8): the release its service box runs a prerelease of
+// (<version>-preview.<id>) once that release is the service's newest published version, '' before. Read from the fleet, so
+// a reload, the builder and the service page say the same.
+export function previewPublished(st: PState | null, service: string, newest: string | undefined): string {
+  const v = st?.boxes?.find((b) => b.kind === 'service' && b.service === service)?.version ?? '';
+  const base = v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : '';
+  return base && base === newest ? base : '';
+}
