@@ -16,9 +16,17 @@
 // Build, Offerings and Data sources pages draw. Two seeds of one flow (a golden path or offering by another name) share
 // their states (ROUTE folds the name), so the second walks only what the first did not reach.
 // A part takes every n-th (flow, mode) pair (SHARD=i/n) and walks each on PG_WALKERS pages that share its queue of edges.
+// A flow too big for one part (a (flow, mode) of path-graph-seed.json, its known state graph) is shared by every part
+// instead: a part takes the seed's edges whose hash falls in its slice (hash % n == i), replays the shortest known path
+// to each edge's state from a clean seed and takes the edge; the other parts' edges are theirs, never counted here. A
+// state the seed does not know (the product changed) is walked whole by the part that reached it, so nothing drops.
 // Output: ART/paths.txt (paths-<i>of<n>.txt per part): every transition and its outcome, the unvisited edges and the
-// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:).
+// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:); ART/paths-graph*.json:
+// the states and edges the part reached, which PG_MERGE folds into the seed.
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
+//        PG_MERGE=<dir of a run's artifacts> node e2e-functional/path-graph.mjs   the seed: its own graph and every paths-graph*.json
+//        under dir, each state by its shortest path, the (flow, mode) pairs of PG_SEED_MIN (150) edges or more (PG_MERGE_FRESH=1: without the old seed)
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import * as ENV from './env.mjs';
@@ -35,6 +43,25 @@ const DONE_H = /step=done|step=[5-7]\b|js=|[?&]signed=/i;
 const ROUTE = (h) => { const [p, q = ''] = h.replace(/^#/, '').split('?'); const keep = /^(step|goal|tab|mode|view|lens|focus)$/;
   const qs = q.split('&').filter(Boolean).map((kv) => { const [k, v = ''] = kv.split('='); return k === 'n' ? '' : keep.test(k) ? `${k}=${k === 'focus' ? decodeURIComponent(v).split(/[:%]/)[0] : v}` : k; }).filter(Boolean).sort();
   return p.replace(/^\/(golden-paths|offerings)\/[^/]+\//, '/$1/*/') + (qs.length ? '?' + qs.join('&') : ''); };
+
+// ---- the seed graph: (flow, mode) -> { paths: [[seed, path]], edges: [[sig, action, path index]] }: each edge with the
+// shortest path that reached it (a control inside a fold is reached through the fold, so a state's own path is not enough) ----
+const SEED_F = path.join(ENV.HERE, 'path-graph-seed.json');
+const SEEDG = fs.existsSync(SEED_F) ? JSON.parse(fs.readFileSync(SEED_F, 'utf8')) : {};
+const mini = (a) => ({ kind: a.kind, key: a.key, nth: a.nth || 0, dk: a.dk || '', label: a.label || '', ...(a.opt ? { opt: a.opt } : {}) });
+const mineOf = (s) => parseInt(crypto.createHash('sha1').update(s).digest('hex').slice(0, 8), 16) % SN === SH;
+const GRAPH = {}; // what this part reached, as the seed holds it: (flow, mode) -> {edges: {k: [sig, action, seed, path]}}
+if (process.env.PG_MERGE) { const D = process.env.PG_MERGE; const all = {};
+  const add = (k, es) => { const o = all[k] ??= {}; for (const x of es) { const ek = `${x[0]} :: ${x[1].key}`; if (!o[ek] || o[ek][3].length > x[3].length) o[ek] = x; } };
+  if (!process.env.PG_MERGE_FRESH) for (const [k, g] of Object.entries(SEEDG)) add(k, g.edges.map(([sig, a, i]) => [sig, a, ...g.paths[i]]));
+  const files = fs.readdirSync(D, { recursive: true }).filter((f) => /paths-graph[^/]*\.json$/.test(f));
+  for (const f of files) for (const [k, g] of Object.entries(JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')))) add(k, Object.values(g.edges));
+  const out = []; const MIN = +(process.env.PG_SEED_MIN || 150);
+  for (const k of Object.keys(all).sort()) { const es = Object.values(all[k]).sort((x, y) => (x[0] + x[1].key < y[0] + y[1].key ? -1 : 1));
+    console.log(`${es.length >= MIN ? 'seed' : 'skip'} ${k}: ${new Set(es.map((x) => x[0])).size} states, ${es.length} edges`); if (es.length < MIN) continue;
+    const ps = new Map(); for (const x of es) { const pk = JSON.stringify([x[2], x[3]]); if (!ps.has(pk)) ps.set(pk, ps.size); }
+    out.push(`${JSON.stringify(k)}: {"paths": [\n${[...ps.keys()].map((pk) => '  ' + pk).join(',\n')}\n], "edges": [\n${es.map((x) => '  ' + JSON.stringify([x[0], x[1], ps.get(JSON.stringify([x[2], x[3]]))])).join(',\n')}\n]}`); }
+  fs.writeFileSync(SEED_F, `{\n${out.join(',\n')}\n}\n`); console.log(`${SEED_F}: ${out.length} (flow, mode) pairs from ${files.length} files`); process.exit(0); }
 
 // ---- seeds ----
 const ww = fs.readFileSync(path.join(ENV.HERE, 'wizard-walk.mjs'), 'utf8');
@@ -122,9 +149,12 @@ const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter(
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
-async function walk(B, seed, mode) {
+// pre: this part's slice of a seeded flow's edges (the seed's states and paths); null walks the flow from its seed
+async function walk(B, seed, mode, pre = null) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
-  const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0;
+  const E = edgesOf(mode); const mine = pre ? [...pre] : []; let states = 0; let softMiss = 0; let softHit = 0;
+  const G = GRAPH[`${ROUTE(seed)}|${mode}`] ??= { edges: {} };
+  const rec = (s, pth) => { if (!s || s.done) return; for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (!G.edges[k] || G.edges[k][3].length > pth.length) G.edges[k] = [s.sig, mini(a), seed, pth.map(mini)]; } };
   const F = (where, what) => { const [pth, hash = ''] = where.split(' @ '); const own = /^(raw-code|dead-end): /.test(what); const k = `${tag} | ${ROUTE(hash)} | ${own ? '' : pth.split(' > ').pop() + ' | '}${what}`;
     if (!FAILS.has(k)) FAILS.set(k, `${k} | via ${seed} ${pth}`); };
   const SOFT = !early; // before the data settles is a cold start: a fresh document every time
@@ -133,32 +163,34 @@ async function walk(B, seed, mode) {
   const walker = async () => { const p = await B.page({ live }); let start = null;
   const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
-    if (fresh) { await p.open(seed, { early }); if (!early) await p.settle(); if (!start) start = (await senseKeep(p)).fp; }
+    if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
     // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
     // replay never loses its way on a control that was only still drawing
     for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); } return true; };
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
-    if (s.done) return; let n = 0;
+    if (s.done) return; rec(s, pth); let n = 0;
     for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++; }
     if (n) states++; };
   return { p, replay, seen }; };
   const w0 = await walker();
   try {
     if (!(await w0.replay([]))) throw new Error('the seed did not open');
-    await w0.seen(await senseKeep(w0.p), []);
-    const step = async ({ p, replay, seen }, e) => { const { a, path: pth } = e; const w2 = [...pth, a].map(desc).join(' > ');
+    { const s0 = await senseKeep(w0.p); rec(s0, []); await w0.seen(s0, []); }
+    const step = async ({ p, replay, seen }, e) => { let { a } = e; const pth = e.path; let w2 = [...pth, a].map(desc).join(' > ');
       if (Date.now() > DEADLINE) { e.st = 'unvisited'; e.why = 'the part ran out of time'; return; }
       transitions++;
-      if (a.dis) { e.st = 'taken'; // a disabled control is a leaf: it says why, or it fails
-        if (a.why) lines.push(`${seed} | ${tag} | ${w2} | disabled, says why: ${a.why.slice(0, 80)}`); else { lines.push(`${seed} | ${tag} | ${w2} | FAIL disabled, says nothing`); F(`${w2} @ ${e.hash}`, `${a.kind} "${a.label}" is disabled and says nothing about why`); }
-        return; }
+      const disabled = () => { e.st = 'taken'; // a disabled control is a leaf: it says why, or it fails
+        if (a.why) lines.push(`${seed} | ${tag} | ${w2} | disabled, says why: ${a.why.slice(0, 80)}`); else { lines.push(`${seed} | ${tag} | ${w2} | FAIL disabled, says nothing`); F(`${w2} @ ${e.hash}`, `${a.kind} "${a.label}" is disabled and says nothing about why`); } };
+      if (a.dis && !e.seeded) return disabled(); /* a seeded edge reads its control on the page it replays to */
       // replay to the edge's state; a soft reset that lands elsewhere, or a control the replay lost, gets one fresh document
-      let b = null;
+      let b = null; const offers = (s) => (e.seeded ? actsOf(s).some((x) => x.key === a.key || (a.dk && x.dk === a.dk)) : has(s, a));
       // a replay that lost a control on its path gets a fresh document once; then the edge is unvisited, never left todo
-      for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !has(s, a); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (has(s, a)) b = s; }
+      for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (offers(s)) b = s; }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
+      rec(b, pth);
+      if (e.seeded) { const now = actsOf(b); e.a = a = now.find((x) => x.key === a.key) || now.find((x) => x.dk === a.dk); e.hash = b.hash; w2 = [...pth, a].map(desc).join(' > '); if (a.dis) return disabled(); }
       const e0 = p.errs.length; const url0 = p.url();
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
       if (ok === null) return;
@@ -198,13 +230,21 @@ if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).j
 // mode's edges. The pairs run mode by mode, so each part holds flows of every mode: walked flow-first with SN a multiple of
 // the four modes, every part had one mode only, and the settled ones (the whole graph) carried all the work
 const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
-const pairs = MODES.flatMap((m) => flows.map((f) => [f, m]));
-const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m]));
+const pairs = MODES.flatMap((m) => flows.map((f) => [f, m])).filter(([f, m]) => !SEEDG[`${f}|${m}`]);
+const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m, null]));
+// every seeded (flow, mode): this part's slice of its edges, by the seed each state's path starts from; the rest are the
+// other parts' (st 'other': registered so no walker here takes them again, counted by the part that owns them)
+for (const m of MODES) for (const f of flows) { const g = SEEDG[`${f}|${m}`]; if (!g) continue; const E = edgesOf(m); const by = new Map();
+  for (const [sig, a, i] of g.edges) { const k = `${sig} :: ${a.key}`; const [sd, pth] = g.paths[i]; if (E.has(k)) continue;
+    const e = { k, sig, hash: '', path: pth, a, st: 'other', seed: sd, seeded: true }; E.set(k, e);
+    if (mineOf(`${f}|${m}|${k}`)) { e.st = 'todo'; (by.get(sd) || by.set(sd, []).get(sd)).push(e); } }
+  for (const [s, pre] of by) units.push([s, m, pre]); }
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
-await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
+await Promise.all(units.map(([s, m, pre]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}${pre ? ` (${pre.length} seeded edges)` : ''}\n`); return walk(B, s, m, pre).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
 clearInterval(beat);
 await B.close();
-const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].map((e) => ({ ...e, m })));
+const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].filter((e) => e.st !== 'other').map((e) => ({ ...e, m })));
+fs.writeFileSync(path.join(ENV.ART, SN > 1 ? `paths-graph-${SH}of${SN}.json` : 'paths-graph.json'), JSON.stringify(GRAPH));
 for (const e of all) if (e.st === 'todo') e.why ??= 'never taken (its walker ended first)';
 const unvisited = all.filter((e) => e.st !== 'taken');
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');

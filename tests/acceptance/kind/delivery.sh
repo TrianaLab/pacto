@@ -1212,7 +1212,9 @@ section "the promoter counts what it concluded and says so in Events"
 PROMOTER_POD="$(kubectl -n "$DNS" get pods -l app.kubernetes.io/component=delivery-promoter -o jsonpath='{.items[0].metadata.name}')"
 METRICS="$(kubectl get --raw "/api/v1/namespaces/${DNS}/pods/${PROMOTER_POD}:8080/proxy/metrics")" || fail "the promoter serves no metrics on port 8080"
 grep -q '^pacto_delivery_operations_total{.*type="delivery.pacto.trianalab.io/promote"' <<<"$METRICS" || fail "no concluded promote is counted: $(grep pacto_delivery <<<"$METRICS")"
-grep -q '^pacto_delivery_stage_frozen{namespace="prod",stage="payments"} 1' <<<"$METRICS" || fail "the frozen prod Stage is not in the frozen gauge"
+# the gauge moves when the promoter next reconciles the Stage, which can trail the frozen status another writer set: poll
+frozen_gauge() { kubectl get --raw "/api/v1/namespaces/${DNS}/pods/${PROMOTER_POD}:8080/proxy/metrics" | grep -q '^pacto_delivery_stage_frozen{namespace="prod",stage="payments"} 1'; }
+eventually 30 frozen_gauge || fail "the frozen prod Stage is not in the frozen gauge"
 # Events are recorded asynchronously and best effort: poll, never read once.
 has_event() { kubectl -n "$1" get events --field-selector "involvedObject.kind=$2,reason=$3" -o name | grep -q .; }
 eventually 20 has_event prod Stage Frozen || fail "the prod Stage froze without an Event"
