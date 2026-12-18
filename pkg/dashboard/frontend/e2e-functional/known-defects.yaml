@@ -216,6 +216,9 @@ asymmetry:
   # eu-prod's newest Audit log objects are the demo's data: since the starter catalog seed (13b-2) its newest is no publish,
   # so its section draws no Chain (no published versions, no ghost) and a digest row copies its digest (a toast)
   - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^(cluster|x-sources-cluster) (missing button:(<published versions>|subject hidden by the filters)|effect button:<data rows> \(baseline nav\+text\+ctl\+scroll\+focus, real toast\))$' }
+  # Build's newest Audit log objects are the demo's data: since its history names only services with a service page (#678)
+  # the newest chain has no referrer whose subject the filter leaves out, so it draws no ghost
+  - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^build missing button:subject hidden by the filters$' }
   # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
   - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) main.*)$' }
   # Build builds, Offerings consumes (#600 M16 phase 13b-2): an offering's Build page (#/build/offer/<name>) is new, so the
