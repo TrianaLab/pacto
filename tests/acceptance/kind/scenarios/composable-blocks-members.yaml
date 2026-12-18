@@ -156,7 +156,7 @@ templates:
       - {name: edge-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "edge.obs.${DOMAIN}", issuer: e2e-ca}}
   # obs-platform: the golden path's eleven configurations with this run's
   # hosts, CA and identity provider; allow admits checkout in each member
-  # environment.
+  # environment (and extra, entries one version adds before checkout's).
   stack-values: |
     environments: []
     configurations:
@@ -168,7 +168,7 @@ templates:
           database: grafana-db
           storage: telemetry
           ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}
-          ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: [payments/checkout, "payments/checkout@${ENV}", payments/checkout@qa]}
+          ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: [${extra:-}payments/checkout, "payments/checkout@${ENV}", payments/checkout@qa]}
       - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
       - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
       - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
@@ -294,7 +294,7 @@ macros:
       with: {svc: "${STACK}", env: staging, ns: "${APP_NS}"}
       as: break-glass
     - use: stack-deliver
-      with: {ver: 1.0.0}
+      with: {ver: 1.0.0, extra: "payments/refunds, "}
     - platformJQ:
         run: [kubectl, -n, "${NS}", exec, deploy/pacto-evidence, --, wget, -qO-, "http://127.0.0.1:8686/api/evidence/v1/targets"]
         filter: '[.provisioning[] | select(.service == $$s and .phase == "Ready" and (.producerKeyId // "") != "") | .name] | unique | length == 11'
@@ -310,9 +310,11 @@ macros:
     - run: [kubectl, -n, "${APP_NS}", get, deploy, -l, app.kubernetes.io/name=opentelemetry-collector, -o, 'jsonpath={.items[0].metadata.labels.app\.kubernetes\.io/instance}']
       save: {var: STACK_BASE, regex: '^(\S+)-ingest$'}
     - pass: obs-platform 1.0.0 runs in staging, its ingest at ${OTLP}
-  # stack-deliver ver: obs-platform ver published and provisioned in staging.
+  # stack-deliver ver extra: obs-platform ver published and provisioned in
+  # staging.
   stack-deliver:
     - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
+      with: {extra: "${extra}"}
     - use: stack-init
       with: {ver: "${ver}"}
     - use: publish
@@ -710,10 +712,11 @@ steps:
       - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
         save: M_UID
       - envRequest: {created: {environment: qa}}
-      # The stack trusts the environments that exist when it is provisioned:
-      # obs-platform 1.1.0 is provisioned again with pr-482 and qa there.
+      # The stack trusts the environments that exist when its lgtm is
+      # provisioned: obs-platform 1.1.0 drops refunds from allow, so lgtm is
+      # provisioned again with pr-482 and qa there.
       - use: stack-deliver
-        with: {ver: 1.1.0}
+        with: {ver: 1.1.0, extra: ""}
       - wait:
           timeout: 300s
           check:
