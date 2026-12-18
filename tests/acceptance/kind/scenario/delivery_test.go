@@ -48,6 +48,17 @@ const deliverAction = `      - deliver: {service: shop, environment: staging, na
       - pass: provision ${OP}
 `
 
+// kubeconfigOf is the KUBECONFIG a call reads (the last one set).
+func kubeconfigOf(c Cmd) string {
+	kc := ""
+	for _, e := range c.Env {
+		if v, ok := strings.CutPrefix(e, "KUBECONFIG="); ok {
+			kc = v
+		}
+	}
+	return kc
+}
+
 func TestDeliver(t *testing.T) {
 	f := deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`))
 	tr := newRawRunner(t, strings.Replace(steps(deliverAction), "steps:", deliveryVars+"steps:", 1), f, registry())
@@ -69,6 +80,31 @@ func TestDeliver(t *testing.T) {
 	}
 	if tag := strings.Join(f.call(t, "oras tag").Argv, " "); !strings.HasSuffix(tag, "/acme/apps/shop-staging@sha256:d1 0.1.0") {
 		t.Errorf("tag %s", tag)
+	}
+
+	// On a named cluster every call of the delivery reads that cluster's kubeconfig.
+	f = deliveryFake().on("config view", ok(`{"clusters":[{"cluster":{}}],"users":[{"user":{}}]}`))
+	onB := strings.Replace(deliverAction, "        save: OP\n", "        cluster: b\n        save: OP\n", 1)
+	tr = newRawRunner(t, strings.Replace(steps(onB), "steps:", deliveryVars+"clusters: {b: /kc-b}\nsteps:", 1), f, registry())
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	for _, c := range f.calls {
+		if c.Argv[0] == "kubectl" && kubeconfigOf(c) != "/kc-b" {
+			t.Errorf("%v reads %s", c.Argv, kubeconfigOf(c))
+		}
+	}
+	for _, bad := range []string{"{b: /kc-b}", "{b: '${NOPE}'}"} {
+		body := strings.Replace(steps(strings.Replace(onB, "cluster: b", "cluster: '${C:-b}'", 1)), "steps:", deliveryVars+"clusters: "+bad+"\nsteps:", 1)
+		if bad == "{b: /kc-b}" {
+			body = strings.Replace(body, "'${C:-b}'", "'${C:-c}'", 1)
+		}
+		if fl := newRawRunner(t, body, deliveryFake(), registry()).failure(t); fl == nil {
+			t.Errorf("cluster %s: no failure", bad)
+		}
+	}
+	if fl := newRawRunner(t, strings.Replace(steps(strings.Replace(onB, "cluster: b", "cluster: '${NOPE}'", 1)), "steps:", deliveryVars+"clusters: {b: /kc-b}\nsteps:", 1), deliveryFake(), registry()).failure(t); fl == nil {
+		t.Error("an undefined cluster: no failure")
 	}
 
 	noProv := strings.Replace(deliverAction, `contract: "oci://reg/acme/shop@sha256:c1"}`, `noProvision: true, approver: dave}`, 1)

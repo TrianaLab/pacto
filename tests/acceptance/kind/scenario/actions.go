@@ -247,6 +247,25 @@ func (r *Runner) command(ctx context.Context, s *scope, argv []string, pacto boo
 	return Cmd{Argv: args, Env: all, Dir: head[0]}, nil
 }
 
+// onCluster is s with KUBECONFIG naming the kubeconfig of cluster, so a
+// step whose every command reads the default cluster runs on cluster; s
+// itself for none.
+func (r *Runner) onCluster(s *scope, cluster string) (*scope, error) {
+	name, err := s.Expand(cluster)
+	if err != nil || name == "" {
+		return s, err
+	}
+	path, ok := r.sc.Clusters[name]
+	if !ok {
+		return nil, fmt.Errorf("no cluster %s (clusters names the kubeconfig of each)", name)
+	}
+	kc, err := s.Expand(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.with(map[string]string{"KUBECONFIG": kc}), nil
+}
+
 // kubectl runs kubectl with args (already expanded) on the default cluster
 // or cluster.
 func (r *Runner) kubectl(ctx context.Context, s *scope, cluster, stdin string, args ...string) Result {

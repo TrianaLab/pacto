@@ -192,7 +192,7 @@ type Sign struct {
 // artifact is tagged, the Stage publishes it, the promote concludes
 // Succeeded (Approver answering each hold) and, unless NoProvision, the
 // provision Operation concludes Succeeded/Unverified. Saves the provision
-// (or the promote) Operation.
+// (or the promote) Operation. The action's cluster runs it on that cluster.
 type Deliver struct {
 	Service     string `yaml:"service"`
 	Environment string `yaml:"environment"`

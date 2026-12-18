@@ -298,6 +298,10 @@ func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 // Stage and saves the provision (or promote) Operation.
 func (r *Runner) deliver(ctx context.Context, s *scope, a Action) error {
 	d := a.Deliver
+	s, err := r.onCluster(s, a.Cluster)
+	if err != nil {
+		return err
+	}
 	f, err := s.expandAll([]string{d.Service, d.Environment, d.Namespace, d.Version, d.Artifact, d.Contract, d.Repository, d.Approver})
 	if err != nil {
 		return err
