@@ -37,9 +37,9 @@
 </script>
 
 <PageHeader title="Build">{#snippet actions()}{#if !actor().agent}<CreateMenu />{/if}{/snippet}</PageHeader>
-<!-- one permission sentence (flow audit C1), said before any edit: what a person outside team platform changes here is a request -->
-{#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <p class="purpose">Shape the platform your teams use. Edits stay drafts until you publish.</p>
+<!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
+{#if !actor().agent && !canChange(PLATFORM)}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to do?">
   <li><a class="card bk-job" href="#/build/path" data-bk-job="path"><b>Path to production</b>{#if !published}<span class="tag acc">Start here</span>{/if}<span class="more">Where services run, the order they move through and the gates on each step.</span><span class="bk-n" data-bk-count="path">{map ? `${plural(map.rungs.length, 'environment')} · ${plural(map.ladders.length, 'ladder')}, the orders a version moves through them` : `environments ${unk}`}</span></a></li>

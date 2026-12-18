@@ -24,4 +24,10 @@ it('opens a menu above its button when the room under it is too short for the li
   d.removeAttribute('open'); await new Promise((r) => setTimeout(r, 0)); l.style.position = 'absolute';
   d.setAttribute('open', ''); await new Promise((r) => setTimeout(r, 0));
   expect([l.style.top, l.style.maxBlockSize, l.style.overflowY]).toEqual(['8px', '784px', 'auto']);
+  // a menu opened on a button below the window (its open attribute set, as the crawler does) still opens in the window
+  Object.defineProperty(l, 'offsetHeight', { value: 200, configurable: true });
+  b.getBoundingClientRect = () => ({ top: 1500, bottom: 1530, left: 200, right: 300, width: 100, height: 30, x: 200, y: 1500, toJSON: () => ({}) });
+  d.removeAttribute('open'); await new Promise((r) => setTimeout(r, 0)); l.style.position = 'absolute';
+  d.setAttribute('open', ''); await new Promise((r) => setTimeout(r, 0));
+  expect(l.style.top).toBe(`${800 - 8 - 200}px`);
 });

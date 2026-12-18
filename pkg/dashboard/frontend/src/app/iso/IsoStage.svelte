@@ -54,7 +54,7 @@
   let vb = $state<number[]>([0, 0, 100, 100]);
   // top: where the drawing starts below the controls, however they wrap; the Legend and side panels start there too
   let k = $state(1), tx = $state(0), ty = $state(0), top = $state(52);
-  let lod = $state('');
+  let lod = $state('lod-far'); // until the scene is framed (two frames after it draws) its labels and signposts wait, never a moment at a size nobody set
   let dragging = $state(false);
   let hot = $state<number | null>(null);
   let tip = $state<{ n: INode; x: number; y: number } | null>(null);
