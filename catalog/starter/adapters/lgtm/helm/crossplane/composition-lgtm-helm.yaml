@@ -64,7 +64,9 @@
 # Grafana (and the stack's own pods) reach Loki, Tempo and Mimir. Grafana
 # has one organisation per tenant, each with data sources pinned to that
 # tenant, and maps a user to an organisation by the group pacto:<tenant>
-# in the ID token's groups claim.
+# in the ID token's groups claim. Grafana provisions no organisation, so a
+# native sidecar writes each tenant's into Grafana's database before Grafana
+# starts (on the first start, once Grafana has made its tables).
 #
 # The status reports endpoints.otlp, https://<ingest route host>:443, and
 # endpoints.ui, https://<ui route host> when the UI is exposed, else the
@@ -218,6 +220,22 @@ spec:
             {{- $orgMapping = append $orgMapping (printf "pacto\\:%s:%d:Viewer" $tenant $org) }}
             {{- end }}
             {{- if $jwt }}{{ $jwt = merge (dict "org_attribute_path" "groups" "org_mapping" (join " " $orgMapping)) $jwt }}{{ end }}
+            {{- /* Grafana refuses to start when a provisioned data source names an organisation that does not exist, and provisions no organisation itself: a native sidecar writes each tenant's organisation (id and name) into Grafana's database once Grafana has made its tables, and before every later start */}}
+            {{- $orgRows := list }}
+            {{- range $i, $tenant := $tenants }}{{ $orgRows = append $orgRows (printf "(%d, 0, '%s', now(), now())" (add $i 2) $tenant) }}{{ end }}
+            {{- $orgsSQL := printf "insert into org (id, version, name, created, updated) values %s on conflict do nothing" (join ", " $orgRows) }}
+            {{- $pgEnv := list }}
+            {{- range $k, $v := dict "PGHOST" "host" "PGPORT" "port" "PGDATABASE" "dbname" "PGUSER" "user" "PGPASSWORD" "password" }}
+            {{- $pgEnv = append $pgEnv (dict "name" $k "valueFrom" (dict "secretKeyRef" (dict "name" $databaseSecret "key" $v))) }}
+            {{- end }}
+            {{- $orgInit := list }}
+            {{- if $tenants }}
+            {{- /* ponytail: an organisation keeps the id it was first written with; a tenant that moves to another index keeps its old organisation, so reorder-proof mapping needs org names in org_mapping */}}
+            {{- $orgInit = list (dict "name" "organisations" "image" "ghcr.io/cloudnative-pg/postgresql:17.11@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e"
+                  "restartPolicy" "Always" "env" $pgEnv
+                  "command" (list "sh" "-c" (printf "while ! psql -qtAc \"select 1 from org limit 1\" >/dev/null 2>&1; do sleep 2; done; psql -v ON_ERROR_STOP=1 -qc \"%s\" && touch /tmp/done; exec sleep infinity" $orgsSQL))
+                  "startupProbe" (dict "periodSeconds" 2 "failureThreshold" 150 "exec" (dict "command" (list "sh" "-c" "test -f /tmp/done || ! psql -qtAc 'select 1 from org limit 1'"))) ) }}
+            {{- end }}
             {{- $releases := dict }}
             {{- $_ := set $releases "grafana" (dict "chart" "grafana" "values" (dict
                   "fullnameOverride" (printf "%s-grafana" $base)
@@ -226,6 +244,7 @@ spec:
                   "serviceAccount" (dict "create" false)
                   "testFramework" (dict "enabled" false)
                   "persistence" (dict "enabled" false)
+                  "extraInitContainers" $orgInit
                   "envValueFrom" (dict
                     "DB_HOST" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "host"))
                     "DB_PORT" (dict "secretKeyRef" (dict "name" $databaseSecret "key" "port"))

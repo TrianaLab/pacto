@@ -411,7 +411,8 @@ func TestLGTMNetworkPolicyIsDefaultDeny(t *testing.T) {
 
 // TestLGTMGrafanaOrganisationPerTenant: Grafana keeps one organisation per
 // tenant, each with Loki, Tempo and Mimir data sources pinned to it by
-// X-Scope-OrgID, and maps the ID token group pacto:<tenant> to it.
+// X-Scope-OrgID, maps the ID token group pacto:<tenant> to it and writes
+// each organisation before Grafana provisions its data sources.
 func TestLGTMGrafanaOrganisationPerTenant(t *testing.T) {
 	text := lgtmText(t)
 	containsAll(t, text,
@@ -419,7 +420,13 @@ func TestLGTMGrafanaOrganisationPerTenant(t *testing.T) {
 		`$pin := dict "httpHeaderName1" "X-Scope-OrgID"`,
 		`$secure := dict "httpHeaderValue1" $tenant`,
 		`"org_attribute_path" "groups" "org_mapping" (join " " $orgMapping)`,
-		`"datasources" $datasources`)
+		`"datasources" $datasources`,
+		// Grafana provisions no organisation and refuses a data source of a
+		// missing one: a native sidecar writes them into its database.
+		`insert into org (id, version, name, created, updated) values %s on conflict do nothing`,
+		`(printf "(%d, 0, '%s', now(), now())" (add $i 2) $tenant)`,
+		`"restartPolicy" "Always"`,
+		`"extraInitContainers" $orgInit`)
 	if n := strings.Count(text, `"orgId" $org`); n != 3 {
 		t.Errorf("%d of the 3 data sources of a tenant name its organisation", n)
 	}
