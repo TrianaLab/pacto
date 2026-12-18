@@ -1250,6 +1250,13 @@ func (d *demoDelivery) Replaying(on bool) {
 	d.replaying = on
 }
 
+// isReplaying says boot.js is replaying the browser's writes now.
+func (d *demoDelivery) isReplaying() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.replaying
+}
+
 func (d *demoDelivery) step(f func()) {
 	if !d.at.IsZero() || d.later == nil || d.replaying {
 		f() // replaying the story or the browser's writes, or no waiting asked for

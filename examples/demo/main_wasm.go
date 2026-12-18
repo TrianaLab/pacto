@@ -184,6 +184,7 @@ func main() {
 	tab.onRequest = folder.readyLater
 	// A person's preview from the canvas: its vcluster and every box read ready a few seconds later (source_preview.go).
 	tab.onPreview = folder.previewLater
+	folder.replaying = d.isReplaying
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
@@ -238,11 +239,6 @@ func main() {
 	select {} // keep the Go runtime alive so __pactoServe stays callable
 }
 
-// demoReadyAfter is how long the platform's adapter takes, in the tab, to
-// create what a person's request asked for (#600 M16 phase 12b: the
-// "Request infrastructure" demo watches its request go Creating, then Ready).
-const demoReadyAfter = 4 * time.Second
-
 // readyLater is the adapter's turn after a person's request c published
 // rev: for a service with no Stage, demoReadyAfter later it reports what the
 // request added Ready and the tab refolds; a service with Stages turns Ready
@@ -276,11 +272,7 @@ func (f *demoFolder) previewLater(rev fleet.RawRevision) {
 		turn()
 		return
 	}
-	// counted from when the person asked (writeNow): a preview boot.js replays is ready at once once that long passed
-	wait := max(0, demoReadyAfter-time.Since(writeNow()))
-	if len(previewEnvs(rev)) == 0 {
-		wait = 0
-	}
+	wait := previewWait(rev, f.replaying != nil && f.replaying())
 	go func() {
 		time.Sleep(wait)
 		turn()
