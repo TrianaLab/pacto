@@ -195,6 +195,7 @@ enums:
 # another concept, each with why.
 distinct:
   "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
+  "api Fleet.PendingOperation.type": "what a pending operation on a data box asked for (restore, backup), read from its operation record: the two data operations a data box page lists as not done yet, not every operation type a person can plan"
   "api Delivery.ProvisionChange.action": "what one resource change does (create, update, replace, delete, restore, backup); a restore or a backup operation carries one change of its own name"
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
