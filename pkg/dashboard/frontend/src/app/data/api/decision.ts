@@ -2,6 +2,7 @@
 // the Delivery views that draw them import this module.
 import { actorWord } from '../../../lib/format.ts';
 import { checkCount } from '../verdict.ts';
+import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
@@ -102,10 +103,14 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
   const fail = checks.find((c) => c.tri === 'Problem');
   const owners = plan?.floor?.owners ?? [];
+  // cold test 10 B5: who approves, from the approval rule itself (the teams asked, never the person who asked)
+  const teams = teamsOf(owners, q), agentAsked = s.actorClass === 'agent' || !!op.spec.onBehalfOf;
+  const rule = approvalLine(teams, { agent: agentAsked, asker: refusal === 'OwnChange' ? 'you' : actorWord(op.spec.actor.user) });
   const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && v.result === 'Fail')?.citation;
   const waits = !waiting ? '' : rd?.score != null && rd.minScore != null ? `Waiting because readiness is ${rd.score} and ${where0} requires ${rd.minScore}.`
     : fail ? `Waiting because a gate does not pass. ${fail.text}.${fail.remedy ? ` ${fail.remedy}.` : ''}`
-    : `Waiting for ${mayDecide ? 'you' : 'a person'} because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`;
+    : mayDecide ? `Waiting for you because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`
+    : `Waiting until ${rule}.`;
   // inside the undo window no second decision is offered
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates, ...(left != null ? { left } : {}) });
   const acts: [string, string][] = [];
@@ -120,7 +125,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: dd === 'approved' ? `${what} is approved: it moves into ${where0} once the Undo window closes` : dd === 'rejected' ? `${what} is rejected: it stays out of ${where0}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : cw.impact,
-    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone || dlvDone(key) === 'withdrawn', op,
+    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone || dlvDone(key) === 'withdrawn', op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
 }

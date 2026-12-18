@@ -7,11 +7,12 @@
   // happens after Approve and the machine strings under Details. Approve, Reject and Withdraw go through the kit's
   // confirm and undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it.
   import Crumb from '../../kit/Crumb.svelte';
-  import { localStamp, withQ } from '../../kit/kit.ts';
+  import { localStamp, withQ, decisionHref } from '../../kit/kit.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
   import Checklist from '../../kit/Checklist.svelte';
+  import Approvers from '../../kit/Approvers.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
@@ -41,6 +42,7 @@
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="ovm-i" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
+{#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} what={D.title} href={decisionHref(D.ns, D.name)} /></section>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more">the same list appears in the confirm step</span></h2><Checklist checks={D.checks} count={D.count} /></section>{/if}
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}

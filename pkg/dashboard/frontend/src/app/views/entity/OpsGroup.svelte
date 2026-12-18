@@ -55,6 +55,8 @@
   import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
   import { resolve, detail } from '../../data/api/entity.ts';
   import { readCaller } from '../../data/api/delivery.ts';
+  import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
+  import Approvers from '../../kit/Approvers.svelte';
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
   // frozen: whether the Stage is frozen, so Freeze and Unfreeze are never both offered (Freeze when it is not, Unfreeze when it
@@ -66,7 +68,7 @@
   const off = (o: Op) => frozen != null && ((o[0] === 'pause' && frozen) || (o[0] === 'resume' && !frozen));
   // a page that has not read the service (Delivery's environment card) reads its consumers here, as the service page does
   let read = $state<number | undefined>(undefined);
-  $effect(() => { if (given != null) return; const s = svc; read = undefined; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) read = d.service.dependents?.total; }, () => {}); });
+  $effect(() => { if (given != null) return; const s = svc; read = undefined; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) { read = d.service.dependents?.total; owner = d.entity.owner ?? ''; } }, () => {}); });
   const consumers = $derived(given ?? read);
 
   type Op = (typeof DAY2)[number];
@@ -79,6 +81,10 @@
   let cand = $state<{ to: string; version: string; ok: boolean; why: string } | null>(null);
   // an agent names the person who asked it before it may propose (delivery onBehalfOf)
   let agent = $state(false);
+  // who is signed in, so the approvers listed are the others
+  let me = $state('');
+  // the service's owner team, read with its consumers: whom a request is asked of until its plan names the teams
+  let owner = $state('');
   // the service's Stages in other environments, to pick from when it has none in env; at is the environment the dialog acts in
   let others = $state<{ namespace: string; stage: string; environment: string }[]>([]);
   let tiers = $state<Record<string, string>>({});
@@ -144,8 +150,12 @@
     promote: ` --to ${cand?.to || '<digest>'}${f.behalf ? ` --on-behalf-of ${f.behalf}` : ''}`,
   } as Record<string, string>)[o[0]] ?? '';
   const cmdOf = (o: Op) => opCmd(o[3], stage?.stage, extra(o));
-  // who may run it, from the type's approval floor (delivery day2Floor and break-glass's)
-  const policy = (o: Op) => o[0] === 'break-glass' ? 'operation policy: a person asks; always a person other than the requester approves' : o[0] === 'resume' ? 'operation policy: only a person resumes; agents may prepare' : `operation policy: agents may prepare; a person other than the agent approves${prod ? ', and production waits for an approval where the Stage asks for one' : ''}`;
+  // cold test 10 B5: who may run it, from the approval rule itself (data/approvalRule.ts): the plan's floor and the teams
+  // it asks once planned; before that an agent's request and an emergency access always wait for a person, and a person's
+  // own request runs at once unless its plan asks a person
+  const teams = $derived(plan ? teamsOf(plan.floor?.owners, plan.question) : owner ? [owner] : []);
+  const asks = (o: Op) => (plan ? !!(plan.floor?.human || plan.question) : agent || o[0] === 'break-glass');
+  const policy = (o: Op) => `operation policy: ${asks(o) ? approvalLine(teams, { agent }) : plan ? 'nobody else approves; it runs once sent' : `you run it at once, unless its plan asks a person: then ${approvalLine(teams)}${prod ? '. Production waits for an approval where the Stage asks for one' : ''}`}`;
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
     cmd: cmdOf(o), mcp: 'pacto_delivery_operation_plan',
@@ -164,7 +174,7 @@
     const u = r?.offers?.find((x) => x.action === 'undo');
     const pr = r?.offers?.find((x) => x.action === 'promote');
     cand = r && pr ? { to: r.candidate ?? '', version: r.candidateVersion ?? '', ok: pr.available && !!r.candidate, why: pr.reason } : null;
-    void readCaller().then((c) => { agent = c?.class === 'agent'; });
+    void readCaller().then((c) => { agent = c?.class === 'agent'; me = c?.user ?? ''; });
     undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
     looked = true;
@@ -261,8 +271,8 @@
           if (!n) { toast(`Not proposed: Pacto did not record the ${o[1].toLowerCase()}. Try again.`, { act: ['Dismiss', () => {}] }); return; }
           void refreshAttention(); window.dispatchEvent(new Event('pacto:refresh')); // the page reads the record now, not at the next poll
           // who asked never decides it (OwnChange): it waits in the To decide of someone else in the team asked
-          const who = r.operation?.status?.question?.match(/Asked of: ([^.?]+)/)?.[1]?.trim();
-          toast(`${o[1]} of ${svc} in ${where} ${ph === 'Held' ? `waits for someone else${who ? ` in team ${who}` : ''} to approve it` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: decisionHref(r.operation?.metadata?.namespace ?? ns, n), ms: 8000 });
+          const asked = teamsOf(r.operation?.status?.plan?.floor?.owners, r.operation?.status?.question ?? '');
+          toast(`${o[1]} of ${svc} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: decisionHref(r.operation?.metadata?.namespace ?? ns, n), ms: 8000 });
         },
         fail: (e) => toast(`Not proposed: ${whyText(e)}`, 6000),
       }));
@@ -273,7 +283,7 @@
 {#snippet ferr(k: string)}{#if err[k]}<p class="ferr"><b>{k === 'pitr' ? 'ParameterOutOfRange' : 'ParameterRequired'}</b> {err[k]}</p>{/if}{/snippet}
 {#snippet dlg()}{#if op}
   <h2 tabindex="-1">{op[1]} <span class="more">{svc} in {at}</span></h2><p>{op[2]}.</p>
-  <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who may run it</dt><dd>{policy(op)}</dd><dt>how it runs</dt><dd>{level === 'observe' ? 'Pacto shows the command and the prompt here; it runs nothing' : runs(op) ? op[0] === 'rollback' ? 'Pacto checks the undo of the change the Stage runs now, then sends it as you' : 'Pacto checks it on the Stage first, then sends it as you' : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
+  <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who may run it</dt><dd>{policy(op)}{#if teams.length && level !== 'observe'}<Approvers {teams} {me} />{/if}</dd><dt>how it runs</dt><dd>{level === 'observe' ? 'Pacto shows the command and the prompt here; it runs nothing' : runs(op) ? op[0] === 'rollback' ? 'Pacto checks the undo of the change the Stage runs now, then sends it as you' : 'Pacto checks it on the Stage first, then sends it as you' : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
     {#if runs(op) || op[0] === 'rollback'}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>Pacto sees no Stage of {svc} in {env}; pick one of its Stages <select data-opf="stage" onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; delete err.stage; } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}{@render ferr('undoes')}</dd>{/if}
     <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>
   {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {top}: the contract allows {REPLICAS[0]} to {REPLICAS[1]}; {quota}</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>

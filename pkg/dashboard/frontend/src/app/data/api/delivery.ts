@@ -20,6 +20,7 @@ import { actorWord } from '../../../lib/format.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds } from './drafts.ts';
+import { approvalLine } from '../approvalRule.ts';
 
 type Env = DeliveryEnvironments;
 type Row = NonNullable<Env['environments']>[number];
@@ -545,6 +546,8 @@ export type DecisionM = {
   // waits: why it waits, in one sentence ('Waiting for you because prod needs a person from team payments-leads to
   // approve'); '' once it no longer waits
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
+  // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
+  asked?: { teams: string[]; line: string; me: string };
   facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
@@ -687,7 +690,7 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
-  if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
+  if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', cap(approvalLine(h.owners ?? [], { asker: 'the person who asked' }))]);
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
   if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const g = l && Object.entries(l.gates).find(([k]) => /prod/i.test(k.split('>')[1] ?? ''))?.[1].find((x) => x.type === 'readiness'); if (g) facts.push(['Readiness gate', `${GATE_ST[g.state] ?? g.state}: ${g.rule} (production only)`]); }

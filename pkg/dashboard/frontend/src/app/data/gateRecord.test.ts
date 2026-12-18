@@ -13,7 +13,7 @@ import { ui } from '../ui.svelte.ts';
 let apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { for (const a of apps) unmount(a); apps = []; document.body.innerHTML = ''; });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
-const put = (C: Parameters<typeof mount>[0], props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };
+const put = (C: any, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };
 // the strip's words beside its mark
 const chipSaid = (d: Element) => { const c = d.querySelector('.lad-gate')!; return c.textContent!.replace(c.querySelector('.g')!.textContent!, '').trim(); };
 const rows = (d: Element) => [...d.querySelectorAll('[data-check]')].map((li) => [li.getAttribute('data-check'), li.getAttribute('data-state'), li.querySelector('.t1')!.textContent!.trim()]);

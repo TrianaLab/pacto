@@ -209,7 +209,7 @@ describe('the day-2 operations dialog', () => {
         document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
         await settle();
         await vi.advanceTimersByTimeAsync(10_001);
-        if ('metadata' in op) { expect(ui.toast).toMatch(/waits for someone else in team billing to approve it/); expect(ui.tx.href).toBe('#/delivery/decisions/payments/restore-7'); }
+        if ('metadata' in op) { expect(ui.toast).toMatch(/waits until someone in team billing other than you approves\./); expect(ui.tx.href).toBe('#/delivery/decisions/payments/restore-7'); }
         else { expect(ui.toast).toMatch(/^Not proposed/); expect(ui.tx.href).toBeUndefined(); }
       } finally { vi.useRealTimers(); }
     });
