@@ -468,6 +468,7 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
 export const readModel = async (scoped = false) => {
   const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);
+  lastRows = all;
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
   last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)] });
@@ -512,6 +513,9 @@ export function needsYou(M: DlvModel): DlvModel {
 }
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
+// every Stage row the model read, so the one gate evaluator reads a Stage's error budget wherever it is asked from
+let lastRows: DeliveryEnvironments['environments'] = [];
+const leftOf = (ns: string, stage: string) => lastRows?.find((r) => r.namespace === ns && r.stage === stage)?.errorBudget?.remaining;
 export const lastModel = () => last;
 // who the apiserver says is signed in: the signer every decision names; null when it cannot be read
 let caller: DeliveryCaller | null = null;
@@ -654,11 +658,13 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[] };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
-export const setHeld = (h: Pending[]) => { held = h; };
+// a new inbox read keeps the step gates and the Stage's error budget a decision page read for a change (cold test 10 B1:
+// dropping them sent the confirm dialog to a second reading of the gates)
+export const setHeld = (h: Pending[]) => { const was = new Map(held.map((x) => [`${x.namespace}/${x.name}`, x])); held = h.map((x) => { const w = was.get(`${x.namespace}/${x.name}`); return w && !x.gates ? { ...x, ...(w.gates ? { gates: w.gates } : {}), ...(w.left != null ? { left: w.left } : {}) } : x; }); };
 export const remember = (h: Pending) => { held = [...held.filter((x) => x.namespace !== h.namespace || x.name !== h.name), h]; };
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
@@ -701,32 +707,56 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 // The decision's checklist, from the verdict source: the decision page and its confirm step both draw exactly this list,
 // the gates on its step with the operation's own release check results (changeGates; a digest in a check's words reads
 // as the version it names).
-export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate[] = []): Check[] {
+// cold test 10 B1: this is the ONE gate evaluator. The decision page, its confirm dialog, the service's strip (through the
+// record it leaves, gateRecordOf) and the finished record all read a change's gates from here, so no two of them can say
+// a gate passes and fails at once. gs: the raw gates on the change's step as the map reads them; left: the error budget
+// the change's own Stage read, when it read one.
+// the step's gates for this one change: the step's error budget gate reads this change's Stage's own budget; a step gate
+// this change's own plan did not judge (no error budget or waves verdict among the ones the promoter wrote for its Stage)
+// is another Stage's on the step: it stays in the list the service's strip counts, and it never holds this change
+const OWN: Record<string, [string, string]> = { budget: ['pacto.errorbudget', 'the Stage of this change sets no error budget gate'], waves: ['pacto.waves', 'the Stage of this change moves in one wave'] };
+function ownGates(gs: readonly Gate[], vs: readonly { gate: string }[], left?: number | null): Gate[] {
+  return gs.map((g) => {
+    const min = g.type === 'budget' && left != null ? Number(g.rule.match(/(\d+)%/)?.[1]) : NaN;
+    if (Number.isFinite(min)) return { ...g, state: left! >= min ? 'clear' : 'holding', measured: left! };
+    const own = OWN[g.type];
+    return own && vs.length && !vs.some((v) => v.gate === own[0]) ? { ...g, state: 'clear', rule: own[1] } : g;
+  });
+}
+// the gate records of the change waiting on each service's step, as the one evaluator last answered them: the service's
+// strip draws these where a change of the service waits, so it says what the decision page and its dialog say
+const gateRec = new Map<string, Check[]>();
+export const gateRecordOf = (svc: string, env: string): Check[] | null => gateRec.get(`${svc}\n${env}`) ?? null;
+export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate[] = [], left?: number | null, at?: { svc: string; env: string }): Check[] {
   const op = A?.operation; if (!op) return [];
   const plan = op.status.plan; const ver = plan?.toVersion || '';
+  const vs = A.explanation?.verdicts ?? plan?.verdicts ?? [];
   // one approver for the header, the gate and the dialog (cold test 6, C1): the teams the plan's floor names decide
   const who = plan?.floor?.owners ?? [];
   // cold test 8 C1: the operation's own record answers once a person decided it: the approval reads who approved and when,
   // and a gate they accepted reads accepted by them, never the step's hourglass or Can't tell after it moved
   const said = (d: string) => (op.status.approvals ?? []).filter((a) => a.decision === d);
   const whoWhen = (as: { by: string; authTime?: string }[]) => `${as.map((a) => actorWord(a.by)).join(', ')}${as[0].authTime ? ' at ' + localStamp(as[0].authTime) : ''}`;
-  const approved = said('approve'), accepted = said('accept-unknown'), moved = op.status.outcome === 'Succeeded';
-  return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
+  const approved = said('approve'), accepted = said('accept-unknown');
+  const out = changeGates(ownGates(gs, vs, left), vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
     .map((c): Check => {
       if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
       if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
       // cold test 9 B1: a gate a person decided past (an unknown accepted, a failing budget approved) reads accepted by them,
       // with what it measured, never as a pass
-      const past = c.tri === "Can't tell" ? accepted.length ? accepted : moved ? approved : [] : c.tri === 'Problem' && moved ? approved : [];
-      if (!c.wait && past.length) return { ...c, tri: 'OK', state: 'accepted', by: actorWord(past[0].by), remedy: undefined, text: `${c.label}: ${c.tri === 'Problem' ? (c.why ? c.why[0].toUpperCase() + c.why.slice(1) : 'it did not pass') : 'Pacto could not tell'}, accepted by ${whoWhen(past)}` };
+      // cold test 10 B1: once a person approved past it the gate reads accepted by them at once, moved or not
+      const past = c.tri === "Can't tell" ? accepted.length ? accepted : approved : c.tri === 'Problem' ? approved : [];
+      if (!c.wait && past.length) return { ...c, tri: 'OK', state: 'accepted', by: whoWhen(past), remedy: undefined, text: `${c.label}: ${c.tri === 'Problem' ? (c.why ? c.why[0].toUpperCase() + c.why.slice(1) : 'it did not pass') : 'Pacto could not tell'}, accepted by ${whoWhen(past)}` };
       return c;
     });
+  if (at) { const k = `${at.svc}\n${at.env}`; if (op.status.phase === 'Held' && !op.status.outcome) gateRec.set(k, out); else gateRec.delete(k); }
+  return out;
 }
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const p = parse(id); const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
   const sp = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!sp || !p || p.verb === 'withdraw') return sp;
-  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : []);
+  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;
 }

@@ -1,0 +1,78 @@
+// cold test 10 B1: the decision page said a gate passes while its confirm dialog said it does not. One gate evaluator
+// (decisionChecklist) feeds the page, the dialog, the service's strip and the finished record: this renders all four for
+// one decision and asserts they say the same state and text for every gate.
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import { decisionOf } from './api/decision.ts';
+import { decisionPlan, modelOf, setHeld } from './api/delivery.ts';
+import DlvDecision from '../views/delivery/DlvDecision.svelte';
+import ActionConfirm from '../kit/ActionConfirm.svelte';
+import SvcLadder from '../views/entity/SvcLadder.svelte';
+import { ui } from '../ui.svelte.ts';
+
+let apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { for (const a of apps) unmount(a); apps = []; document.body.innerHTML = ''; });
+const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const put = (C: Parameters<typeof mount>[0], props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };
+// the strip's words beside its mark
+const chipSaid = (d: Element) => { const c = d.querySelector('.lad-gate')!; return c.textContent!.replace(c.querySelector('.g')!.textContent!, '').trim(); };
+const rows = (d: Element) => [...d.querySelectorAll('[data-check]')].map((li) => [li.getAttribute('data-check'), li.getAttribute('data-state'), li.querySelector('.t1')!.textContent!.trim()]);
+
+// test → prod, where another service's Stage runs an error budget gate that holds (the step's budget gate is holding)
+const STEP = [{ type: 'check', state: 'clear', rule: 'The contract check passes', stages: 2 }, { type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', stages: 1 }, { type: 'person', state: 'holding', rule: 'A person from team payments approves', stages: 2 }];
+const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: [],
+  ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['test', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'test', to: 'prod', stages: 2, gates: STEP }] }],
+  environments: [{ environment: 'test', namespace: 'test', service: 'hooks', stage: 'hooks', version: '1.9.0' }, { environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks', version: '1.8.0', held: 1 }] } as never;
+const op = (verdicts: object[], status: object = { phase: 'Held' }) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'hooks', actor: { user: 'promoter' } },
+  status: { plan: { toVersion: '1.9.0', verdicts, floor: { owners: ['payments'] } }, ...status } }, actions: ['approve', 'reject'], environment: 'prod' }) as never;
+const strip = () => put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: modelOf(ENV, null).ladders[0].gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
+
+async function surfaces(A: never) {
+  const M = modelOf(ENV, null);
+  const page = put(DlvDecision, { D: decisionOf(A, M, ENV, null), id: 'hooks-1-9-0' });
+  // the inbox read replaces the held list after the page read it (the round 10 cause): the dialog still says the same
+  setHeld([{ namespace: 'prod', name: 'hooks-1-9-0', service: 'hooks', stage: 'hooks', toVersion: '1.9.0', to: 'prod', type: 'delivery.pacto.trianalab.io/promote', owners: ['payments'] }]);
+  const sp = await decisionPlan('approve:prod/hooks-1-9-0', async () => A);
+  ui.dialog = { kind: 'x' } as never;
+  const dialog = put(ActionConfirm, { id: 'approve:prod/hooks-1-9-0', plan: sp });
+  const lad = strip();
+  await settle();
+  return { page, dialog, lad };
+}
+
+describe('cold test 10 B1: one gate evaluator for the page, the dialog, the strip and the record', () => {
+  it('a step gate only another Stage runs passes everywhere for this change, and no surface says it does not pass', async () => {
+    const { page, dialog, lad } = await surfaces(op([{ gate: 'pacto.contract', result: 'Pass' }]));
+    const p = rows(page);
+    const b = p.find(([g]) => g === 'budget')!;
+    expect(b.slice(0, 2)).toEqual(['budget', 'pass']);
+    expect(b[2]).toMatch(/^Progressive rollout.*: OK, the Stage of this change sets no error budget gate$/);
+    expect(rows(dialog)).toEqual(p);
+    expect(dialog.querySelector('[data-gates-said]')!.textContent).toBe(page.querySelector('[data-gates-said]')!.textContent);
+    const chip = lad.querySelector('.lad-gate')!;
+    expect(chipSaid(lad)).toBe(page.querySelector('[data-gates-said]')!.textContent);
+    for (const [, , t] of p) expect(chip.getAttribute('title')).toContain(t);
+    for (const d of [page, dialog, lad]) expect(d.textContent).not.toMatch(/does not pass/);
+    expect(dialog.querySelector('[data-accept-gate]'), 'nothing to accept').toBeNull();
+  });
+  it('a failing gate fails on every surface in one sentence, and the finished record says who accepted it and when', async () => {
+    const budget = { gate: 'pacto.errorbudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } };
+    const { page, dialog, lad } = await surfaces(op([{ gate: 'pacto.contract', result: 'Pass' }, budget]));
+    const said = 'Progressive rollout.*: Only 12% of the error budget remains; this gate needs at least 25%';
+    const p = rows(page);
+    expect(p.find(([g]) => g === 'budget')!.slice(0, 2)).toEqual(['budget', 'fail']);
+    expect(p.find(([g]) => g === 'budget')![2]).toMatch(new RegExp(`^${said}\\. It passes on its own`));
+    expect(rows(dialog)).toEqual(p);
+    expect(chipSaid(lad)).toBe(page.querySelector('[data-gates-said]')!.textContent);
+    expect(dialog.querySelector('[data-accept-gate="budget"]')).not.toBeNull();
+    // the record once alice approved past it and it moved: accepted by her at the time she signed, never a pass
+    for (const a of apps) unmount(a); apps = []; document.body.innerHTML = '';
+    const done = op([{ gate: 'pacto.contract', result: 'Pass' }, budget], { phase: 'Concluded', outcome: 'Succeeded', approvals: [{ by: 'alice@example.com', decision: 'approve', name: 'a', authTime: '2026-12-18T12:30:00Z' }] });
+    const rec = put(DlvDecision, { D: decisionOf(done, modelOf(ENV, null), ENV, null), id: 'hooks-1-9-0' });
+    await settle();
+    const b = rows(rec).find(([g]) => g === 'budget')!;
+    expect(b[1]).toBe('accepted');
+    expect(b[2]).toMatch(new RegExp(`^${said}, accepted by alice@example\\.com at 2026-12-18 \\d\\d:30$`));
+    expect(rec.querySelector('[data-gates-said]')!.textContent).toMatch(/1 accepted by alice@example\.com at /);
+  });
+});

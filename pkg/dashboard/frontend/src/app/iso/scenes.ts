@@ -7,7 +7,7 @@ import { pack, blocks, nameUnits, ladderStack, kindOfOffering, type Group, type 
 import { detailHref, withQ, complianceTone, plural, domainName } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import { byEnvOrder, type Gate } from '../data/api/delivery.ts';
+import { byEnvOrder, gateRecordOf, type Gate } from '../data/api/delivery.ts';
 import { checkCount, changeGates, gatesTone, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
@@ -48,7 +48,8 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
       held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown),
-      gate: gs.length ? (({ checks }) => ({ checks, count: checkCount(gs), tone: gatesTone(checks) }))({ checks: changeGates(gs) }) : null,
+      // a change of the service waiting here reads its gates from the one evaluator's record (cold test 10 B1)
+      gate: gs.length ? (({ checks }) => ({ checks, count: checkCount(gs), tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs) }) : null,
       clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === 'this cluster' ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };

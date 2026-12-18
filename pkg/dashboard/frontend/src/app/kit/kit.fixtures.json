@@ -201,7 +201,7 @@
  },
  "toastact": {
   "call": "(toastAct('Approved <x>', 'approve:a&b'), document.getElementById('toast').innerHTML)",
-  "html": "Approved &lt;x&gt; <button type=\"button\" class=\"btn sm\" data-undo=\"approve:a&amp;b\">Undo</button>"
+  "html": "Approved &lt;x&gt;. Sends in 10 s, or as soon as you leave. <button type=\"button\" class=\"btn sm\" data-undo=\"approve:a&amp;b\">Undo</button>"
  },
  "contactlinks": {
   "call": "contactLinks('pay<ments')",

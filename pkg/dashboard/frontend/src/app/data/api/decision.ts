@@ -81,18 +81,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // the step's error budget gate reads the worst Stage on the step; this change's own Stage answers for it when the
   // promoter read its budget (another service's low budget on the same step never holds this one)
   const left = row?.errorBudget?.remaining;
-  // cold test 9 B1: a step gate this change's own plan did not judge (no error budget or waves verdict among the ones the
-  // promoter wrote for its Stage) is another Stage's on the step: it stays in the list the service's strip counts, and it
-  // never holds this change
-  const vs = A.explanation?.verdicts ?? plan?.verdicts ?? [];
-  const OWN: Record<string, [string, string]> = { budget: ['pacto.errorbudget', 'the Stage of this change sets no error budget gate'], waves: ['pacto.waves', 'the Stage of this change moves in one wave'] };
-  const gates = stepGatesOf(M.ladders, where0, mv?.ladder).map((g) => {
-    const min = g.type === 'budget' && left != null ? Number(g.rule.match(/(\d+)%/)?.[1]) : NaN;
-    if (Number.isFinite(min)) return { ...g, state: left! >= min ? 'clear' : 'holding', measured: left! };
-    const own = OWN[g.type];
-    return own && vs.length && !vs.some((v) => v.gate === own[0]) ? { ...g, state: 'clear', rule: own[1] } : g;
-  });
-  const checks = decisionChecklist(A, gates);
+  // the one gate evaluator (decisionChecklist) judges the step's gates for this change, as its confirm dialog does
+  const gates = stepGatesOf(M.ladders, where0, mv?.ladder);
+  const checks = decisionChecklist(A, gates, left, { svc, env: where0 });
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push(['Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? `Pacto after ${lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1] ?? 'the step before'} passed` : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
@@ -113,7 +104,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : fail ? `Waiting because a gate does not pass. ${fail.text}.${fail.remedy ? ` ${fail.remedy}.` : ''}`
     : `Waiting for ${mayDecide ? 'you' : 'a person'} because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`;
   // inside the undo window no second decision is offered
-  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates });
+  if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type, gates, ...(left != null ? { left } : {}) });
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
