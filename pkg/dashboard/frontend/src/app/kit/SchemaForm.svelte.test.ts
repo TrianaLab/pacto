@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, listError, listOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -16,6 +16,43 @@ const held = (v: Record<string, string>) => { const s = $state(v); return s; };
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('SchemaForm', () => {
+  // builder round 10 B6: every value type a schema declares maps to a control that sends a value the schema takes; an
+  // array was one text box that refused a single ID, JSON and a comma list alike
+  it('everyTypeHasAWorkingControl: a list of values is a list editor with add and remove, sent as an array', async () => {
+    const schema: JsonSchema = { type: 'object', required: ['securityGroups', 'region'], properties: {
+      region: { type: 'string', pattern: '^[a-z]{2}(-[a-z]+)+-[0-9]$' }, instances: { type: 'integer', minimum: 1, maximum: 5 }, ratio: { type: 'number' },
+      multiAz: { type: 'boolean' }, size: { type: 'string', enum: ['small', 'large'] }, extra: { type: 'object' },
+      securityGroups: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', pattern: '^sg-[0-9a-f]{8,17}$' } } } };
+    const vals = held({});
+    const el = show({ schema, vals, check: null, unchecked: '' });
+    for (const l of leaves(schema)) expect(el.querySelector(`[name="p.${l.k}"]`), l.k).not.toBeNull();
+    expect(el.querySelector('[data-sfstate]')).toBeNull();
+    // every required field at once, before any plan; the free-form object waits under Advanced
+    expect([...el.querySelectorAll('.sf-f')].slice(0, 2).map((f) => f.querySelector('[name]')?.getAttribute('name'))).toEqual(['p.region', 'p.securityGroups']);
+    expect(el.querySelector('[data-sf-adv] [name="p.extra"]')).not.toBeNull();
+    const item = () => [...el.querySelectorAll<HTMLInputElement>('[data-sf-item="securityGroups"]')];
+    expect(item().length).toBe(1);
+    item()[0].value = 'sg-0123abcd'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    el.querySelector<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.click(); flushSync();
+    item()[1].value = 'sg-4567abcd'; item()[1].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(el.querySelector<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.disabled).toBe(true);
+    expect(valuesOf(schema, vals)).toEqual({ securityGroups: ['sg-0123abcd', 'sg-4567abcd'] });
+    el.querySelectorAll<HTMLButtonElement>('[data-sf-remove="securityGroups"]')[0].click(); flushSync();
+    expect(valuesOf(schema, vals)).toEqual({ securityGroups: ['sg-4567abcd'] });
+    item()[0].value = 'nope'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(el.querySelector('[data-sf-live="securityGroups"]')?.textContent).toContain('security group ID');
+  });
+  it('listError names the field and its count in words; listOf reads JSON or a typed list', () => {
+    const s: JsonSchema = { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } };
+    expect(listError('adapterValues.securityGroups', s, '[]')).toBe('Enter 1 to 5 security groups.');
+    expect(listError('securityGroups', s, '["a"]')).toBe('');
+    expect(listOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
+    expect(valuesOf({ properties: { n: { type: 'array', items: { type: 'integer' } } } }, { n: '["1","2"]' })).toEqual({ n: [1, 2] });
+  });
+  it('plainRefusal words a binding path by its field and environment, never the raw path', () => {
+    expect(plainRefusal({ code: 'ParameterNotDeclared', path: 'adapters.prod.values.region', message: 'adapters.prod.values.region is no platform field of an adapter the offering binds there' }, labelOf)).toBe('Region in prod is no platform field of an adapter the offering binds there.');
+    expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'adapterValues.securityGroups', message: 'adapterValues.securityGroups: use at least 1 items' }, labelOf)).toBe('Security groups: use at least 1 item.');
+  });
   it('offers no control for a field its schema deprecates (cold test 2, C10)', () => {
     expect(leaves({ type: 'object', properties: { backup: { type: 'boolean', deprecated: true }, class: { type: 'string' } } }).map((l) => l.k)).toEqual(['class']);
   });
