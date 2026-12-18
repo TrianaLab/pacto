@@ -109,12 +109,12 @@ routes:
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
         aboveFold: true
+      # the security lens leads with what it is about: its advisories open at the fold, the To do list under them
       - id: needs-you
         heading: h2:To do
-        aboveFold: true
+        aboveFold: false
       - id: open-advisories
         heading: h2:Open advisories advisories in the running revisions
-        aboveFold: false
       - id: exceptions
         heading: h2:Exceptions in force exception
         aboveFold: false
@@ -458,6 +458,8 @@ routes:
       - id: every-service-owns
         heading: h2:Every service it owns
         aboveFold: false
+      - id: metrics
+        heading: h2:Metrics last days
       - id: audit-log
         heading: h2:Audit log events about payments, newest
         aboveFold: false
@@ -490,6 +492,8 @@ routes:
         aboveFold: true
       - id: services
         heading: h2:Services that run here
+      - id: metrics
+        heading: h2:Metrics last days
       - id: audit-log
         heading: h2:Audit log events about eu-prod, newest
     actions:
@@ -503,6 +507,8 @@ routes:
       - id: domains-serve-rely
         heading: h2:Which domains does payments serve and rely on?
         aboveFold: true
+      - id: metrics
+        heading: h2:Metrics last days
       - id: audit-log
         heading: h2:Audit log events about payments, newest
     actions:

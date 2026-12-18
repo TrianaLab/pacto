@@ -6102,7 +6102,7 @@
       "properties": {
         "scanMaxAge": {
           "default": "168h",
-          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h.",
+          "description": "How old a scan may be before the check waits for a person, a Go duration such as 168h.",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
           "type": "string"
         },
