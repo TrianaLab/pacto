@@ -192,7 +192,7 @@
     <div class="actions"><button type="button" class="btn primary" disabled={planning} onclick={preview}>Preview the impact</button><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button></div>
     {#if planErr}<p class="ferr" role="alert">{planErr}</p>{/if}
     {#if plan}<section class="set-plan" aria-labelledby="pv-h"><h3 class="h4" id="pv-h">What changes when you apply</h3>
-      {#each plan.refusals ?? [] as r (r.code + r.path)}<p class="ferr"><b>{r.code}</b> {r.message}</p>{/each}
+      {#each plan.refusals ?? [] as r (r.code + r.path)}<p class="ferr" data-code={r.code}>{r.message}</p>{/each}
       {#if plan.changed?.length}<p class="more">The plan changes {plan.changed.join(', ')}.</p>{/if}
       {#if plan.level}<p class="callout info">Pacto's write scale moves from <b>{plan.level.from}</b> to <b>{plan.level.to}</b>.{#each plan.level.adds ?? [] as a (a)} Adds {a}.{/each}{#each plan.level.stops ?? [] as st (st)} Stops {st}.{/each}</p>{/if}
       {#if plan.ownedBy || gitops}<p class="callout info" data-testid="settings-gitops">{plan.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them{plan.gitOpsPath ? `; ${plan.gitOpsPath}` : ''}.</p>{/if}

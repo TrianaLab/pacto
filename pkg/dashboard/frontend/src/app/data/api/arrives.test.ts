@@ -500,6 +500,14 @@ describe('the arrives-with routes (M10)', () => {
     // Your own (build-23): I have a chart reads where it lives and continues with the helm wrap it names
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
     flushSync();
+    // No, build it here says why Pacto cannot offer it and moves on to what Pacto found (dead-end, path coverage)
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click();
+    flushSync();
+    (document.body.querySelector('[data-cfown-found]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
+    flushSync();
     (document.body.querySelector('[data-cfownmode="have"]') as HTMLButtonElement).click();
     flushSync();
     const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;

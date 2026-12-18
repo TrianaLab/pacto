@@ -40,3 +40,16 @@ it('opens Review and publish only once the choices pass: the stepper says why an
   expect(rev.querySelector('[aria-disabled=true]')!.getAttribute('title')).toMatch(/^Fix this before you continue: /);
   expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBe('true');
 });
+
+it('says what an endpoint needs in words and keeps the refusal code in data-code (raw-code, path coverage)', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
+  const r = route('#/sources/connect?kind=opencost&step=2&ep=ftp://nope');
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
+  await settle();
+  const e = g.querySelector('#src-ep-e')!;
+  expect(e.getAttribute('data-code')).toBe('ParameterOutOfRange');
+  expect(e.textContent).toBe('Use an https:// URL.');
+});

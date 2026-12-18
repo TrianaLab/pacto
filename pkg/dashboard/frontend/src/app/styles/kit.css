@@ -429,8 +429,8 @@ a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCA
 /* The one legend (kit/Legend, maintainer feedback 10): a wrapping grid of pairs, the sample left in a box of one width,
    the label right on one line, every pair on one baseline, with the token gaps between columns and rows */
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--c-text-2); }
-.legend > li { display: inline-flex; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
-.legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; }
+.legend > li { display: inline-flex; align-items: flex-start; gap: var(--sp-2); min-inline-size: 0; } /* the sample stands on the first line, so a label that wraps on a phone keeps it beside its first words */
+.legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; min-block-size: 1lh; } .legend-s > .g { inline-size: auto; min-inline-size: 1.15em; white-space: nowrap; } /* a sample glyph with its count (⧗ 3) takes the width it needs */
 .legend .legend-l { min-inline-size: 0; white-space: normal; } /* a long label wraps on a narrow screen instead of widening the page (the older .legend span rule keeps it on one line) */
 .learn { display: inline-flex; align-items: center; min-block-size: 24px; font-size: var(--text-xs); } /* "Learn more" in the header status row (kit/LearnMore): a 24px target on its short line (WCAG 2.5.8) */
 .pg-skip { margin-inline-end: var(--sp-1); color: var(--c-text-3); } /* kit/Table: the pages a pager skips, inside the next page button */
