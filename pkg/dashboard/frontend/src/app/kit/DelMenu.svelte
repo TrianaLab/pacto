@@ -20,7 +20,7 @@
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
   import { refusalOf, personLine, type Refusal as RefusalT } from '../data/errors.ts';
   import Refusal from './Refusal.svelte';
-  import { cliOf, delOwner, asksOf, askLabel, delTitle, type DelItem } from './del.ts';
+  import { cliOf, delOwner, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
   // instead, so no destructive item shows to them.
@@ -94,9 +94,9 @@
 </script>
 
 {#snippet dlg()}{#if x && !mayRemove(x)}
-  <h2 tabindex="-1">{#if x.heading}{x.heading}{:else}{x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x}{@const h = x.heading ?? x.label}{@const r = refused()}
-  <h2 tabindex="-1">{#if x.heading}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2><ol class="del-steps">{#each ['Plan', 'Impact', x.sensitive ? 'Second person' : 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
+  <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2><ol class="del-steps">{#each ['Plan', 'Impact', x.sensitive ? 'Second person' : 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
   <h3 class="h4">{x.usesLabel} <span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more">{busy() ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}

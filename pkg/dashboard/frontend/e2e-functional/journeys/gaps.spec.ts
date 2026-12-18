@@ -407,7 +407,8 @@ test.describe('UC-SECURITY-LENS', () => {
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
-    await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    // the verdicts read in words; each keeps its refusal code in data-code, as every refusal does since refusals in words
+    await expect(view(page).locator('[data-code=VulnerabilityBlocksPromotion], [data-code=SbomMissing]').first(), 'the affected services with their verdicts').toBeVisible({ timeout: 3000 });
     await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
     await navigates(page, () => view(page).getByRole('link', { name: 'Download a VEX document' }).first().click({ timeout: 3000 }));

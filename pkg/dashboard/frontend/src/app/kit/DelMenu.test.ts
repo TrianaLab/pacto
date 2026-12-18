@@ -195,5 +195,7 @@ describe('delTitle', () => {
     const { delTitle } = await import('./del.ts');
     expect(delTitle({ label: 'Remove from the fleet', heading: 'Remove ap-dev from the fleet', name: 'ap-dev' })).toBe('Remove ap-dev from the fleet');
     expect(delTitle({ label: 'Delete offering', name: 'dns-record' })).toBe('Delete offering dns-record');
+    // a heading that does not name the item takes the name after it
+    expect(delTitle({ label: 'Delete', heading: 'Delete producer', name: 'cloudnative-pg' })).toBe('Delete producer cloudnative-pg');
   });
 });

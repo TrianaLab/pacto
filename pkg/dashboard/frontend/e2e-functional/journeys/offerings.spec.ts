@@ -234,6 +234,11 @@ test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] happy: offering a found template asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
     await open(page, '#/build/golden-paths');
     await view(page).locator('[data-bk-gp-found] a.btn').first().click();
+    // the link opens the picker on the template's card (path coverage G1, G6: every way into what Pacto found lands on the
+    // same draft); its card opens the Declare dialog
+    const card = view(page).locator('[data-cfpick^="found|"]:focus');
+    await expect(card, 'the picker opens on the found template').toBeVisible({ timeout: 8000 });
+    await card.click();
     const d = page.getByRole('dialog');
     // a golden path has nothing to fill in, so the dialog plans as it opens
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });

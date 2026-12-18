@@ -7,6 +7,7 @@
   import { readDrafts, draftHref, draftKindsAt } from '../data/api/drafts.ts';
   import { cached } from '../data/core.ts';
   import { live } from '../../lib/live.svelte.ts';
+  import { actorWord } from '../../lib/format.ts';
   import { localStamp, plural } from './kit.ts';
   import { W } from './words.ts';
   let { kind = '', name = '', build = false, page = '' }: { kind?: string; name?: string; build?: boolean; page?: string } = $props();
@@ -18,5 +19,5 @@
 </script>
 
 {#if mine.length}<section class="card pend-drafts" aria-labelledby="pd-h-{hid}"><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more">{mine.length}{ans?.nextCursor ? ' on the first page of drafts' : ''}</span></h2>
-  <ul class="rows">{#each mine as d (d.id)}<li><span class="t1">{d.kind}{d.name ? ' ' + d.name : ''}: an agent's draft to review</span><span class="r"><button type="button" class="btn sm primary" data-act="draft-publish:{d.id}">Review and publish</button> <button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s">{d.id}, planned by {d.author} and never applied; a person signs it before {localStamp(d.expiresAt)}</span></li>{/each}</ul>
+  <ul class="rows">{#each mine as d (d.id)}<li><span class="t1">{d.kind}{d.name ? ' ' + d.name : ''}: an agent's draft to review</span><span class="r"><button type="button" class="btn sm primary" data-act="draft-publish:{d.id}">Review and publish</button> <button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s">{d.id}, planned by <span title={d.author}>{actorWord(d.author)}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span></li>{/each}</ul>
   {#if build && mine.length > 8}<p class="more">{plural(mine.length, 'draft')} wait here; Needs you lists them too.</p>{/if}</section>{/if}

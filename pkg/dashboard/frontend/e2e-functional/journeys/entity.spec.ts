@@ -464,7 +464,7 @@ test.describe('UC-SECURITY-LENS', () => {
     // the security lens is its own section on Home now (#600 M16): its open advisories and the exceptions in force
     await expect(view(page).locator('#sec-list')).toContainText('Open advisories');
     await open(page, '#/vulnerabilities/CVE-2026-48213');
-    await expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    await expect(view(page).locator('[data-code=VulnerabilityBlocksPromotion], [data-code=SbomMissing]').first(), 'a verdict with its refusal code').toBeVisible({ timeout: 3000 });
     await expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 });
   });
   // an advisory once drew What to do under its model; it keeps the actions in the rail beside the model, as every page does

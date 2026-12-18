@@ -299,7 +299,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const c = [P(p.x, p.y, z), P(p.x + p.w, p.y, z), P(p.x + p.w, p.y + p.d, z), P(p.x, p.y + p.d, z)], [a0, b0, a1, b1] = aabb([...c, ...(flat(p) ? [] : [P(p.x + p.w, p.y + p.d, z - p.h!)])]);
     const top = q[0][1], bot = q[2][1];
     return { cls: `iso-sign${flat(p) ? '' : ' step'}${p.cls ? ' ' + p.cls : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`, tf: `translate(${f1(q[0][0])},${f1(top)})${k !== 1 ? ` scale(${+k.toFixed(3)})` : ''}`, w: f1(w), h: SIGN_H, text: full,
-      ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}V${f1(sy < top ? top : bot)}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies OSign; };
+      ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}V${f1(sy < top ? top : bot)}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${chip ? ` ${chip}` : ''}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies OSign; }; // the name carries the chip it shows (axe label-content-name-mismatch)
   const PS = plats.map((p, i) => [p, i, flat(p) ? depth(p) : Infinity] as const).sort((a, b) => a[2] - b[2] || a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p, , dep]): OPlat => {
     const z0 = p.z || 0, h = p.h ?? 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - h); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
     const chip = p.chip ?? (p.count != null ? fmt0(p.count) : ''), full = p.label + (p.chip == null && p.count != null ? ` · ${fmt0(p.count)}` : '');
