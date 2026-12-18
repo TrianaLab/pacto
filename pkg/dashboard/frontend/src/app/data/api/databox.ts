@@ -171,6 +171,14 @@ export async function storesOf(service: string): Promise<Store[] | null> {
       attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · '), tone: live === 'Problem' ? 'err' : bs.tone };
   }));
 }
+// The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
+// each store with where it stands and its backup, worst tone first; null while unread or with no store.
+export function dataSummary(stores: readonly Store[] | null): { text: string; tone: Store['tone'] } | null {
+  if (!stores?.length) return null;
+  const rank = { err: 0, wait: 1, ok: 2 } as const, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
+  const shown = worst.slice(0, 3).map((s) => `${s.name} ${s.status}`), more = stores.length - shown.length;
+  return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
+}
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
 // Where a box stands across its environments, worst first: Problem, Creating, Ready; '' when no report names it
