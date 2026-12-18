@@ -59,6 +59,8 @@ asymmetry:
   # the catalog door (#/build/catalog) is a page the baseline predates: its controls are asserted by the UC-OFFER-AUTHOR journeys
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build-catalog (extra|missing) ' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
+  # a golden path's planner takes no starter catalog start (round 9 B4): its wizard has no Starters tab and no link to one
+  - { spec: UC-GP-CREATE, asserts: 'data-cftab', match: '^x-gp-step\d missing (tab:Starters #|button:Start from a starter)$' }
   # a domain's latest changes now include operation records (every operation leaves one), so its newest row may be one
   - { spec: UC-OWNERS, asserts: 'the domain lists its latest changes', match: '^domain missing button:<published versions>$' }
   # one overflow menu is open at a time: a service's Ask items are read inside its Ask for this change menu
