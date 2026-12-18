@@ -506,12 +506,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 // index reads the organization index of registry: q.Registry is a prefix
 // (host/path) the blocks are pushed under, and a push of host/path/<name>
 // keeps its entry in the index of a repository under it, so it reads the
-// candidates such a push writes to. No registry is NoRegistry and an index
-// that could not be read at all RegistryUnreadable (cold test 5, C21).
+// candidates such a push writes to. An index that could not be read at all
+// is RegistryUnreadable (cold test 5, C21); List refuses no registry first.
 func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
-	if registry == "" {
-		return nil, refusal.New(refusal.NoRegistry, "registry", "the blocks are listed from a registry's organization index: pass --registry <host/path>")
-	}
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
