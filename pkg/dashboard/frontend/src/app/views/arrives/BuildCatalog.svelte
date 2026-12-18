@@ -48,7 +48,7 @@
 
 <Crumb parts={[['Build', '#/build'], [door.t]]} level={2} />
 <PageHeader title={door.t}>{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</a><a class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</a>{/snippet}</PageHeader>
-<p class="purpose">What teams can use. Offer something to every team, or save a ready service as a golden path new services start from. Open an offering to see how it is made, one level down.</p>
+<p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings and golden paths are unknown, not none.</div>
 {:else}
   <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offered.length}</span></h2>

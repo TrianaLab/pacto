@@ -552,6 +552,8 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const go = view(page).locator('[data-bk-plane-go="source"]');
     await expect(go).toHaveText('Connect a data source', { timeout: 5000 });
     await expect(go).toHaveAttribute('href', '#/sources/connect?step=1');
+    // the platform page also links Agent permissions beside it (the platform door holds both)
+    await expect(view(page).locator('[data-bk-plane-go="agent"]')).toHaveText('Agent permissions');
     await expect(view(page).locator('[data-bk-plane]')).not.toContainText('four short steps');
   });
 });

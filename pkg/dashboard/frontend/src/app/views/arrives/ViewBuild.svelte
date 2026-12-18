@@ -41,7 +41,7 @@
 </script>
 
 <PageHeader title="Build" />
-<p class="purpose">What do you want to build? Each door opens the same builder. Edits stay drafts until you publish.</p>
+<p class="purpose">Each door opens one builder. Edits stay drafts until you publish.</p>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to build?">
   {#each BUILD_DOORS as d (d.id)}<li><a class="card bk-job" href={d.h} data-bk-door={d.id}><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span><span class="more" data-bk-lv={d.id}>{d.lv}</span><span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span></a></li>{/each}

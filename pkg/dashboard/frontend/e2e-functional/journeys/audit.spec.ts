@@ -226,6 +226,8 @@ test.describe('UC-APPROVE', () => {
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
     expect(t, 'the dialog title is words, not a raw id').not.toMatch(/^[a-z-]+:[a-z0-9-]+/);
     for (const s of ['Impact', 'Consumers', 'Signer']) await expect(d, `the dialog has a ${s} row`).toContainText(s, { timeout: 1000 });
+    // cold test 8 C2: the dialog names the environment the change enters, never the Stage's object name
+    await expect(d.locator('.dlg-facts dt', { hasText: /^Environment$/ }), 'the dialog has an Environment row').toBeVisible();
   });
 });
 

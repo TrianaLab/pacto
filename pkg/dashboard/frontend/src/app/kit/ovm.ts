@@ -11,8 +11,10 @@ export function installOvm() {
     const l = (d._l || d.querySelector<HTMLElement>('.ovm-l')) as L | null; if (!l) return;
     if (!d.hasAttribute('open')) { if (d._l) { l.removeAttribute('style'); btn(d).after(l); d._l = null; } return; }
     if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); }
-    const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth;
-    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', top: `${r.bottom + 4}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
+    const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, h = l.offsetHeight;
+    // under its button; above it when the window has no room below, so every item stays on screen
+    const top = r.bottom + 4 + h <= vh - 8 || r.top - 4 - h < 8 ? Math.max(8, Math.min(r.bottom + 4, vh - 8 - h)) : r.top - 4 - h;
+    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', top: `${top}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
   };
   const shut = (d: D) => { d.removeAttribute('open'); place(d); };
   const closeAll = (except?: D) => { document.querySelectorAll<D>('.ovm[open]').forEach((d) => { if (d !== except) shut(d); }); document.querySelectorAll<L>('body > .ovm-l').forEach((l) => { if (l._d && l._d !== except) shut(l._d); }); };

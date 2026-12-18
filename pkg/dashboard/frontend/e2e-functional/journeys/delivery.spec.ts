@@ -45,6 +45,10 @@ test.describe('UC-PROMOTE', () => {
     await expect(view(page).locator('#mq-h')).toContainText('To decide');
     await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
     await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
+    // cold test 8: a step's checks read one total, the split only in words (never "6 +1")
+    const marks = view(page).locator('summary[data-checks]');
+    await expect(marks.first(), 'a step shows its checks').toBeVisible();
+    expect((await marks.evaluateAll((S) => S.map((e) => e.getAttribute('data-checks') ?? ''))).filter((t) => !/^\d+$/.test(t)), 'a step reads one check total').toEqual([]);
     const act = view(page).locator('[data-act]').first();
     await expect(act, 'Delivery offers an action a person can take').toBeVisible();
     await act.click();
