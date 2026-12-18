@@ -54,7 +54,7 @@
   import { attention, todoOf, nextOf } from '../../data/attention.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf, attachmentsOf, gatewayFacts, type GatewayFacts } from '../../data/api/databox.ts';
+  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
@@ -107,7 +107,10 @@
     const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? PH[c.phase] ?? ['unknown', "Can't tell"]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), ...routeStatus(r.route, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, m.stages ?? [], r.host) }));
+    // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
+    // words; a route of a version not delivered anywhere yet says so
+    const runs = [...new Set(m.targets.filter((t) => t.env && t.version === m.version).map((t) => t.env))];
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })))) }; });
     return [...cl, ...ds, ...rt];
   });
 
@@ -148,11 +151,11 @@
   // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
   // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
   // attTo: each target offering with the names of what attaches to it; attOn: the offerings that attach to another (r4 C12)
-  let gw = $state(false), via = $state<{ gateway: string; route: string; host: string }[]>([]), attTo = $state(new Map<string, string[]>()), attOn = $state(new Set<string>());
+  let gw = $state(false), via = $state<RouteFacts[]>([]), attTo = $state(new Map<string, string[]>()), attOn = $state(new Set<string>());
   // each gateway's facts (where it runs, its base domains): the routes' status here, and a gateway's own base domain (r5 B4)
   let gwOf = $state<Record<string, GatewayFacts>>({});
   const readGw = (g: string) => { if (!gwOf[g]) void gatewayFacts(g).then((f) => { if (f) gwOf[g] = f; }); };
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name, host: x.values.host ?? '' })); via.forEach((r) => readGw(r.gateway)); ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); }); });
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); void routesOf(n).then((r) => { if (n !== m.name) return; via = r ?? []; via.forEach((x) => readGw(x.gateway)); }); }); });
   const callers = $derived(callersOf(m));
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it

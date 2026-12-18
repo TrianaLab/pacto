@@ -154,9 +154,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
     await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
     await expect(view(page).locator('[data-cb-pubaddr]')).toBeVisible({ timeout: 15_000 });
-    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-cb-addr="${env}"] input`), `an editable address in ${env}`).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-cb-addr="${env}"] input`), `an editable address in ${env}, its own by the one host rule (cold test 10 C16)`).toHaveValue(`${SVC}.${env}.apps.example.io`, { timeout: 15_000 });
     const d = await review(page);
-    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' })).toContainText(`https://${SVC}.apps.example.io/`);
+    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' })).toContainText(`https://${SVC}.test.apps.example.io/`);
     await d.locator('summary', { hasText: 'Show the change' }).click();
     await expect(d, 'never a host with no domain').not.toContainText(`${SVC}.edge-gateway`);
     // and the gateway's own page says its base domain
@@ -169,7 +169,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'http-route');
     await named(page, 'http-route').click();
     await view(page).locator('.cb-side select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
-    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
     await view(page).locator('.cb-side select[name="p.visibility"]').selectOption('public', { force: true });
     const d = await review(page);
     await expect(d.locator('[data-cf-who]')).toContainText('who do not need to sign');

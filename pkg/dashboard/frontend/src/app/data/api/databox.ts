@@ -67,6 +67,21 @@ export function domainsFrom(cfgs: readonly { name: string; values: Record<string
   const domainIn = (env: string) => Object.keys(once).map((cfg) => { const own = ds.filter((x) => x.configuration === cfg); return own.length ? own.map((x) => wild(x.values?.[env])).find(Boolean) ?? '' : once[cfg]; }).find(Boolean) ?? '';
   return Object.fromEntries(envs.map((e) => [e, domainIn(e)]));
 }
+// The routes of a service's published revision through a gateway (cold test 10 C16): each with the interface it routes
+// and its declared host in each environment, the environment's own value where its values file sets one, else the one set
+// once. null when Pacto could not read the revision.
+export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
+export async function routesOf(service: string): Promise<RouteFacts[] | null> {
+  const [cfgs, d] = await Promise.all([boxesOf(service), serviceOf(service).catch(() => null)]);
+  if (!cfgs) return null;
+  const diffs = (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
+  const hostOf = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'object' && v && 'host' in v ? String((v as { host: unknown }).host ?? '') : '');
+  return cfgs.filter((x) => x.gateway).map((x) => {
+    const own = diffs.filter((f) => f.configuration === x.name && /host/i.test(f.path + JSON.stringify(f.values ?? {})));
+    const byEnv = Object.fromEntries(own.flatMap((f) => Object.entries(f.values ?? {}).map(([e, v]) => [e, hostOf(v)] as const)).filter(([, h]) => h));
+    return { gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv };
+  });
+}
 // the environments a service's published revision declares (its values files), null unread
 export const declaredOf = async (service: string): Promise<string[] | null> => { const r = await revisionOf(service); return r ? (r.environments?.items ?? []).map((e) => e.name) : null; };
 // What attaches to what among a service's configurations (r4 C12; a target's values name what attaches to it, as the
