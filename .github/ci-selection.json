@@ -207,6 +207,27 @@
           "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
         ]
       },
+      "composable-blocks-retire": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "cmd/pacto/**",
+          "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
+          "tests/acceptance/kind/fixtures/environments/**",
+          "tests/acceptance/kind/fixtures/starter-catalog/**",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/composable-blocks-retire.yaml",
+          "tests/acceptance/kind/scenarios/profiles/platform-starter.yaml"
+        ]
+      },
       "crossplane-provisioning": {
         "go": [
           "cmd/pacto",
@@ -1466,6 +1487,12 @@
         "name": "composable-blocks",
         "scenarios": [
           "composable-blocks"
+        ]
+      },
+      {
+        "name": "composable-blocks-retire",
+        "scenarios": [
+          "composable-blocks-retire"
         ]
       },
       {

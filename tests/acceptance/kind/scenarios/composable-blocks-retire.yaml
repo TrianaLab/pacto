@@ -1,0 +1,489 @@
+# Composable building blocks (#452), the retire half of composable-blocks
+# (spec section 10, step 9) on its own cluster, so each scenario fits its
+# runner's hour: obs-platform from the observability-stack golden path
+# admits checkout; checkout publishes its use of the stack and then drops
+# it; removing lgtm then plans grafana-db, backups and telemetry Orphan with
+# DATA_KEPT; a restore of grafana-db runs beside it once a person approves;
+# retiring the stack keeps their data until a person approves delete-data.
+# composable-blocks proves BlockInUse while the use stands.
+name: composable-blocks-retire
+summary: once nothing uses the LGTM stack, removing it keeps the stack's database and buckets (DATA_KEPT), a restore of its database runs beside it on a person's approval, and the data goes only once a person approves delete-data
+profile: platform-starter
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-composable-retire}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5901"
+  LOCAL_EV_PORT: "5902"
+  STACK: obs-platform
+  UI_HOST: grafana.obs.${DOMAIN}
+  INGEST_HOST: otlp.obs.${DOMAIN}
+  POLICY_REPO: acme/delivery-policy
+  STACK_XR_KINDS: lgtms.${GROUP},postgresqls.${GROUP},buckets.${GROUP},routes.${GROUP},grpcroutes.${GROUP},tlscertificates.${GROUP},dnsrecords.${GROUP},oidcauths.${GROUP}
+
+templates:
+  # provider-helm, which installs the stack's charts (lgtm-helm's setup):
+  # pinned by digest, running as the ServiceAccount provider-helm, which may
+  # manage what the charts create in the stack's namespace.
+  provider-helm: |
+    apiVersion: pkg.crossplane.io/v1
+    kind: Provider
+    metadata: {name: provider-helm}
+    spec:
+      runtimeConfigRef: {name: provider-helm}
+      # v1.5.0
+      package: xpkg.crossplane.io/crossplane-contrib/provider-helm@sha256:8d728a9e5243ab0033a0edca3f897e015d8d118aae65388d691c40f867ca68fe
+    ---
+    apiVersion: pkg.crossplane.io/v1beta1
+    kind: DeploymentRuntimeConfig
+    metadata: {name: provider-helm}
+    spec:
+      serviceAccountTemplate:
+        metadata: {name: provider-helm}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: provider-helm-admin, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+    subjects: [{kind: ServiceAccount, name: provider-helm, namespace: ${NS}}]
+  provider-helm-config: |
+    apiVersion: helm.m.crossplane.io/v1beta1
+    kind: ClusterProviderConfig
+    metadata: {name: default}
+    spec: {credentials: {source: InjectedIdentity}}
+  # carol, the person who answers each hold: she may plan deliveries and
+  # edit both team namespaces, so the chart's aggregated -edit role lets her
+  # record an Approval there.
+  approver: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}, {apiGroup: rbac.authorization.k8s.io, kind: User, name: dave}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}, {apiGroup: rbac.authorization.k8s.io, kind: User, name: dave}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${OTHER_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  # The shared gateway: one public Gateway every route of the stack attaches to.
+  # Its own listener serves edge.obs.DOMAIN with the certificate edge-cert;
+  # each route of the stack adds a listener for its host with its own.
+  shared-gateway-values: |
+    configurations:
+      - {name: gateway, ref: "${ref:gateway}", configuration: provisioning, required: true,
+         values: {class: public, tls: {certificate: edge-cert}, listeners: [{protocol: https, port: 443, hostname: "edge.obs.${DOMAIN}"}]}}
+      - {name: edge-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "edge.obs.${DOMAIN}", issuer: e2e-ca}}
+  # obs-platform's configurations: the golden path's eleven with this run's
+  # hosts, CA and identity provider, and none of its per-environment hosts; allow names checkout in each
+  # environment kind once the owner admits it (allow).
+  stack-values: |
+    environments: []
+    configurations:
+      - name: lgtm
+        ref: "${ref:lgtm}"
+        configuration: provisioning
+        required: true
+        values:
+          database: grafana-db
+          storage: telemetry
+          ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}
+          ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: ${allow}}
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${ui_host}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # obs-platform with nothing: the stack retired.
+  stack-retired: |
+    environments: []
+    configurations: []
+  # obs-platform without lgtm: its parts only.
+  stack-parts: |
+    environments: []
+    configurations:
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${ui_host}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # checkout: a collector that sends to obs-platform by workload identity.
+  checkout: |
+    pactoVersion: "2.6"
+    service:
+      name: checkout
+      version: ${ver}
+      domain: payments
+      owner: {team: team-b}
+    configurations:
+      - name: telemetry
+        ref: "${ref:observability}"
+        configuration: provisioning
+        required: true
+        values: {${backend} samplingRatio: 1, extensions: {otelCollector: {caConfigMap: e2e-ca}}}
+  # The Stage of svc in env in namespace ns, applied by Flux from the
+  # registry (the pointer, the deployer account and the Kustomization), with
+  # no workload: the provision is the whole delivery.
+  stage: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${svc}
+      namespace: ${ns}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-${env}}
+    spec: {interval: 1m, url: "oci://${REG_HOST}/acme/apps/${svc}", insecure: true, ref: {tag: unreleased}}
+    ---
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${svc}-deployer, namespace: ${ns}}
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${svc}, namespace: ${ns}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${svc}}
+      path: ./
+      prune: true
+      targetNamespace: ${ns}
+      serviceAccountName: ${svc}-deployer
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}-${env}, namespace: ${ns}}
+    spec:
+      service: {name: ${svc}, domain: "${domain:-}"}
+      environment: ${env}
+      applyRef: {kind: OCIRepository, name: ${svc}}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+
+macros:
+  # publish svc ver dir: push the contract in dir, then its deploy artifact
+  # (no workload: the Stage's provision is the delivery) at
+  # acme/apps/svc:held-ver, both signed by the organization's CI; saves
+  # C_svc_ver and D_svc_ver.
+  publish:
+    - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${dir}"]
+      save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
+      because: pushing ${svc}:${ver} resolves a digest
+    - run: [echo, "${C_${svc}_${ver}}"]
+      save: {var: "CD_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}'}
+    - artifact:
+        ref: ${LREG}/acme/apps/${svc}:held-${ver}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files: {kustomization.yaml: "resources: []\n"}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_${svc}_${ver}}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${svc}_${ver}
+    - sign:
+        refs: ["acme/${svc}@${CD_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
+  # stack ver allow ui_host: obs-platform ver with allow and the Grafana host.
+  stack:
+    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
+      with: {allow: "${allow}", ui_host: "${ui_host}"}
+    - use: stack-publish
+      with: {ver: "${ver}"}
+  # stack-without-lgtm ver: obs-platform ver with its parts and no lgtm.
+  stack-without-lgtm:
+    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-parts}
+      with: {ui_host: "${UI_HOST}"}
+    - use: stack-publish
+      with: {ver: "${ver}"}
+  # stack-publish ver: pacto init obs-platform ver from the golden path with
+  # WORK/stack-ver.yaml, then publish it.
+  stack-publish:
+    - pacto: [init, "${STACK}", --from, "${ref:observability-stack}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/stack-${ver}.yaml", --set, "service.version=${ver}", --set, service.domain=platform]
+      dir: ${WORK}/${STACK}-${ver}
+      because: pacto init ${STACK} ${ver} --from observability-stack succeeds
+    - use: publish
+      with: {svc: "${STACK}", ver: "${ver}", dir: "${WORK}/${STACK}-${ver}/${STACK}"}
+  # collector ver backend: checkout ver with the values backend names
+  # ("backend: X, auth: {...}," or an endpoint of its own).
+  collector:
+    - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
+      with: {ver: "${ver}", backend: "${backend}"}
+    - use: publish
+      with: {svc: checkout, ver: "${ver}", dir: "${WORK}/checkout-${ver}"}
+  # deliver svc ver ns env: svc ver promoted in env (namespace ns) with no
+  # provision wait; the scenario judges the provision.
+  deliver:
+    - deliver: {service: "${svc}", environment: "${env}", namespace: "${ns}", version: "${ver}", artifact: "${D_${svc}_${ver}}",
+        repository: "acme/apps/${svc}", contract: "${C_${svc}_${ver}}", noProvision: true}
+
+setup:
+  - name: catalog
+    title: the starter catalog copied and the delivery policy signed
+    context: {phase: setup}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      # The delivery policy a security owner signs with a role: policy key.
+      - keys:
+          dir: ${KEYS}
+          ed25519: [policy]
+          trust:
+            path: ${WORK}/policy-trust.yaml
+            keys: [{name: security, role: policy, key: policy}]
+      # The publisher policy: the organization's CI on main, the rule the
+      # chart derives from ghcr.io/acme, which a delivery policy replaces.
+      - signedPolicy:
+          ref: ${LREG}/${POLICY_REPO}:policy
+          key: ${KEYS}/policy.key
+          predicateType: delivery.pacto.trianalab.io/policy/v1
+          predicate: |
+            publishers:
+              - name: acme CI on main
+                issuer: https://token.actions.githubusercontent.com
+                subject: '^https://github\.com/(?i:acme)/[^/]+/\.github/workflows/[^@]+@refs/heads/main$'
+                repository: '^https://github\.com/(?i:acme)/[^/]+$'
+                ref: refs/heads/main
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "delivery.publishers.policy=${REG_HOST}/${POLICY_REPO}:policy",
+          --set-file, "delivery.publishers.policySigners=${WORK}/policy-trust.yaml", --wait, --timeout, 300s]
+        because: helm upgrade with the signed delivery policy rolls out
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter is Ready with the delivery policy
+      - apply: {template: approver}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${OTHER_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: carol may record an Approval in ${APP_NS} and ${OTHER_NS}
+      - pass: the starter catalog ${PACK} is copied
+
+  - name: providers
+    title: provider-helm installs the stack's charts and the chart's external-dns serves DNSEndpoints
+    context: {phase: setup}
+    do:
+      - apply: {template: provider-helm}
+      - run: [kubectl, wait, provider.pkg.crossplane.io/provider-helm, --for=condition=Healthy, --timeout=300s]
+        because: provider-helm reads Healthy
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, get, crd, releases.helm.m.crossplane.io]
+            because: provider-helm serves the namespaced Release
+      - apply: {template: provider-helm-config}
+      # external-dns with the in-memory provider: it reads every DNSEndpoint
+      # and records it under the run's domain, which is all a dns-record
+      # resource waits for; the hosts are reached by address.
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, platform.externalDNS.install=true,
+          --set, platform.externalDNS.provider=inmemory, --set, "platform.externalDNS.extraArgs[0]=--inmemory-zone=${DOMAIN}", --wait, --timeout, 300s]
+        because: helm upgrade with platform.externalDNS (provider inmemory) rolls out
+      - wait:
+          timeout: 600s
+          check:
+            run: [kubectl, -n, "${NS}", get, helmreleases.helm.toolkit.fluxcd.io, pacto-operator-external-dns, -o, 'jsonpath={.status.conditions[?(@.type=="Ready")].status}']
+            expect: {equals: "True"}
+            because: the HelmRelease pacto-operator-external-dns reads Ready
+      - run: [kubectl, get, crd, dnsendpoints.externaldns.k8s.io]
+        because: external-dns serves the DNSEndpoint API
+      - pass: provider-helm and external-dns (provider inmemory) run
+
+steps:
+  - name: gateway
+    title: the shared gateway the stack's routes attach to
+    context: {step: gateway}
+    do:
+      - write: {path: "${WORK}/shared-gateway-values.yaml", template: shared-gateway-values}
+      - pacto: [init, shared-gateway, --from, "${ref:shared-gateway}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+          --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/shared-gateway-values.yaml", --set, service.version=1.0.0, --set, service.domain=platform]
+        dir: ${WORK}/shared-gateway-1.0.0
+        because: pacto init shared-gateway --from the shared-gateway golden path succeeds
+      - use: publish
+        with: {svc: shared-gateway, ver: 1.0.0, dir: "${WORK}/shared-gateway-1.0.0/shared-gateway"}
+      - apply: {template: stage}
+        with: {svc: shared-gateway, env: staging, ns: "${APP_NS}"}
+        as: break-glass
+      - use: deliver
+        with: {svc: shared-gateway, ver: 1.0.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: shared-gateway-staging, contract: "${C_shared-gateway_1.0.0}"}
+      - pass: shared-gateway runs in staging
+
+  - name: stack
+    title: obs-platform from the golden path, admitting checkout, runs in staging
+    context: {step: create}
+    do:
+      - use: stack
+        with: {ver: 1.0.0, allow: "[payments/checkout]", ui_host: "${UI_HOST}"}
+      - apply: {template: stage}
+        with: {svc: "${STACK}", env: staging, ns: "${APP_NS}"}
+        as: break-glass
+      - use: deliver
+        with: {svc: "${STACK}", ver: 1.0.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_1.0.0}"}
+        save: STACK_OP
+      - get: {kind: operation, name: "${STACK_OP}", namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.plan.provision.changes[*].name}", matches: '^(\S+ ){10}\S+$'}]}
+        because: the stack's provision plans 11 changes
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${STACK_OP}", -o, json]
+          filter: '[.status.plan.provision.changes[] | select(.partOf == "lgtm")] | length == 10'
+        because: ten of the stack's changes are parts of lgtm
+      # The Evidence Server keeps only reports a trusted producer key signed.
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", exec, deploy/pacto-evidence, --, wget, -qO-, "http://127.0.0.1:8686/api/evidence/v1/targets"]
+          filter: '[.provisioning[] | select(.service == $$s and .phase == "Ready" and (.producerKeyId // "") != "") | .name] | unique | length == 11'
+          args: {s: "${STACK}"}
+          wait: 900s
+        because: every change of the stack reads Ready in a signed provisioning report
+      - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, "jsonpath={.items[0].status.endpoints.otlp}"]
+        expect: {equals: "https://${INGEST_HOST}:443"}
+        save: OTLP
+        because: the stack reports endpoints.otlp at its ingest host
+      - pass: obs-platform 1.0.0 runs in staging, its ingest at ${OTLP}
+
+  - name: backups
+    title: the Grafana database archives WAL to backups
+    context: {step: backups}
+    do:
+      # The CloudNativePG Cluster takes the name of the PostgreSQL resource.
+      - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db", -o, "jsonpath={.items[0].metadata.name}"]
+        save: GRAFANA_DB
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_DB}", -o, json]
+          filter: 'any(.status.conditions[]?; .type == "ContinuousArchiving" and .status == "True")'
+          wait: 600s
+        because: the Grafana database archives WAL objects to the bucket backups
+      - pass: the Grafana database ${GRAFANA_DB} archives WAL objects to backups
+
+  - name: retire
+    title: once checkout drops backend the stack's data is kept, restores and goes only on a person's approval
+    context: {step: retire}
+    do:
+      # checkout used the stack (1.0.1) and drops backend (1.1.0): the
+      # revision obs-platform's removal reads names it no more.
+      - use: collector
+        with: {ver: 1.0.1, backend: "backend: obs-platform, auth: {mode: workloadIdentity},"}
+      # checkout drops backend and names an endpoint of its own, so nothing
+      # uses obs-platform's stack.
+      - use: collector
+        with: {ver: 1.1.0, backend: "endpoint: \"https://otlp.collector.${DOMAIN}:443\", auth: {mode: header},"}
+      - use: stack-without-lgtm
+        with: {ver: 2.0.1}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 2.0.1, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.1}", approver: carol}
+      - check:
+          all:
+            - get: {kind: "postgresqls.${GROUP}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db"}
+              expect: {json: [{path: "{.items[0].metadata.name}", empty: false}]}
+          because: the Grafana database is kept once lgtm is removed
+      # dave asks for a restore of grafana-db to now; carol approves it and
+      # the restored database runs beside the original.
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
+      - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
+        save: NOW
+      - pacto: [delivery, propose, -n, "${APP_NS}", --stage, "${STACK}-staging", --type, restore, --configuration, grafana-db, --point-in-time, "${NOW}",
+          --reason, the kind run restores the Grafana database, --output-format, json]
+        as: person:dave:${APP_NS}
+        env: {PACTO_EVIDENCE_SOURCE_URL: "http://127.0.0.1:${LOCAL_EV_PORT}"}
+        save: {var: RESTORE_OP, path: "{.operation.metadata.name}"}
+        because: dave proposes the restore of grafana-db to ${NOW}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: "${RESTORE_OP}", namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: the restore ${RESTORE_OP} waits for a person
+      - pacto: [delivery, approve, "${RESTORE_OP}", -n, "${APP_NS}", --keyless=false, --decision, approve, --note, the kind run approves the restore]
+        as: person:carol:${APP_NS}
+        because: carol approves the restore ${RESTORE_OP}
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: operation, name: "${RESTORE_OP}", namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.phase}/{.status.outcome}", equals: Concluded/Succeeded}]}
+            because: the restore ${RESTORE_OP} concludes Succeeded
+      - wait:
+          timeout: 900s
+          check:
+            run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.restored}"]
+            expect: {matches: ['^[a-z0-9-]{1,41}-restore-[0-9a-f]{8}$']}
+            because: grafana-db names the database its restore created
+      - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.restored}"]
+        save: RESTORED
+      - run: [kubectl, -n, "${APP_NS}", wait, --for=condition=Ready, "clusters.postgresql.cnpg.io/${RESTORED}", --timeout=900s]
+        because: the restored database ${RESTORED} reads Ready
+      # The stack retired: its stateful parts are deleted Orphan with
+      # DATA_KEPT, and their data goes only once a person approves.
+      - write: {path: "${WORK}/stack-3.0.0.yaml", template: stack-retired}
+      - use: stack-publish
+        with: {ver: 3.0.0}
+      - use: deliver
+        with: {svc: "${STACK}", ver: 3.0.0, ns: "${APP_NS}", env: staging}
+      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_3.0.0}", approver: carol}
+        save: RETIRE_OP
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operation, "${RETIRE_OP}", -o, json]
+          filter: >-
+            ([.status.plan.provision.changes[] | select(.action == "delete" and .deletionPolicy == "Orphan") | .configuration] | sort) == ["backups", "grafana-db", "telemetry"]
+            and ([.status.plan.provision.notes[] | select(.code == "DATA_KEPT") | .configuration] | sort) == ["backups", "grafana-db", "telemetry"]
+        because: the retire plans grafana-db, backups and telemetry Orphan, each with DATA_KEPT
+      - retired: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, operation: "${RETIRE_OP}"}
+      - deleteKept: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, configurations: [grafana-db, backups, telemetry],
+          proposer: dave, approver: carol, evidenceURL: "http://127.0.0.1:${LOCAL_EV_PORT}"}
+      - pass: once checkout drops backend lgtm goes and grafana-db stays, restores and its data goes only on a person's approval
+
+diagnostics:
+  - run: [kubectl, get, "${STACK_XR_KINDS}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, pods, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, get, releases.helm.m.crossplane.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/instance, --all-containers, --prefix, --previous, --tail=15, --max-log-requests=40]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, events, --sort-by=.lastTimestamp]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=opentelemetry-collector, --tail=100]
+    expect: {exit: any}
+

@@ -41,10 +41,9 @@
 #      ProvisionTooLarge and an offering with a configurations[].ref
 #      is OfferingClaimsDirectly;
 #   8. impact: obs-platform without lgtm names checkout by its use;
-#   9. retire: removing lgtm while checkout uses it is BlockInUse; once
-#      checkout drops backend lgtm goes and grafana-db stays; a restore of
-#      grafana-db runs beside it; retiring the stack keeps grafana-db,
-#      backups and telemetry (DATA_KEPT) until a person approves delete-data.
+#   9. retire: removing lgtm while checkout uses it is BlockInUse. The rest
+#      of step 9 (DATA_KEPT, restore, delete-data) runs on its own cluster in
+#      composable-blocks-retire, so each scenario fits its runner's hour.
 name: composable-blocks
 summary: one LGTM stack from the observability-stack golden path admits collectors in a namespace, a vcluster and a member cluster environment, each in its own tenant, and refuses everything the allow lists and hosts do not admit
 profile: platform-starter
@@ -60,7 +59,6 @@ vars:
   LOCAL_MIMIR_PORT: "5895"
   LOCAL_GW_PORT: "5896"
   LOCAL_DEX_PORT: "5897"
-  LOCAL_EV_PORT: "5898"
   MEMBER: pacto-composable-member
   MEMBER_KUBECONFIG: ${WORK}/kubeconfig-${MEMBER}
   # The member's API server names itself as the issuer of its tokens at the
@@ -265,10 +263,6 @@ templates:
       - {name: ingest-dns-2, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "otlp-2.obs.${DOMAIN}", type: A, gateway: shared-gateway}}
       - {name: ui-login-2, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
          values: {identityProvider: dex, route: ui-route-2, claims: [{name: groups, values: [observability]}]}}
-  # obs-platform with nothing: the stack retired.
-  stack-retired: |
-    environments: []
-    configurations: []
   # obs-platform without lgtm: its parts only.
   stack-parts: |
     environments: []
@@ -369,12 +363,6 @@ macros:
   stack:
     - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
       with: {allow: "${allow}", ui_host: "${ui_host}"}
-    - use: stack-publish
-      with: {ver: "${ver}"}
-  # stack-without-lgtm ver: obs-platform ver with its parts and no lgtm.
-  stack-without-lgtm:
-    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-parts}
-      with: {ui_host: "${UI_HOST}"}
     - use: stack-publish
       with: {ver: "${ver}"}
   # stack-publish ver: pacto init obs-platform ver from the golden path with
@@ -1007,9 +995,9 @@ steps:
       - use: refused-at-ingest
         with: {kind: cluster, cluster: b, ns: "${OTHER_NS}", tenant: "${T_MEMBER}"}
 
-  - name: retire
-    title: lgtm in use is BlockInUse; once checkout drops backend the stack's data is kept
-    context: {step: retire}
+  - name: impact
+    title: lgtm in use is BlockInUse, and impact of the stack without it names checkout
+    context: {step: impact}
     do:
       - write: {path: "${WORK}/stack-2.0.0.yaml", template: stack-parts}
         with: {ui_host: "${UI_HOST}"}
@@ -1026,78 +1014,7 @@ steps:
           filter: 'any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))'
         dir: ${WORK}
         because: pacto impact of obs-platform without lgtm names checkout through its service_reference use
-      # checkout drops backend and names an endpoint of its own, so nothing
-      # uses obs-platform's stack.
-      - use: collector
-        with: {ver: 1.1.0, backend: "endpoint: \"https://otlp.collector.${DOMAIN}:443\", auth: {mode: header},"}
-      - use: deliver
-        with: {svc: checkout, ver: 1.1.0, ns: "${OTHER_NS}", env: staging}
-      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.1.0}"}
-      - use: stack-without-lgtm
-        with: {ver: 2.0.1}
-      - use: deliver
-        with: {svc: "${STACK}", ver: 2.0.1, ns: "${APP_NS}", env: staging}
-      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.1}", approver: carol}
-      - check:
-          all:
-            - get: {kind: "postgresqls.${GROUP}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db"}
-              expect: {json: [{path: "{.items[0].metadata.name}", empty: false}]}
-          because: the Grafana database is kept once lgtm is removed
-      # dave asks for a restore of grafana-db to now; carol approves it and
-      # the restored database runs beside the original.
-      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
-      - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
-        save: NOW
-      - pacto: [delivery, propose, -n, "${APP_NS}", --stage, "${STACK}-staging", --type, restore, --configuration, grafana-db, --point-in-time, "${NOW}",
-          --reason, the kind run restores the Grafana database, --output-format, json]
-        as: person:dave:${APP_NS}
-        env: {PACTO_EVIDENCE_SOURCE_URL: "http://127.0.0.1:${LOCAL_EV_PORT}"}
-        save: {var: RESTORE_OP, path: "{.operation.metadata.name}"}
-        because: dave proposes the restore of grafana-db to ${NOW}
-      - wait:
-          timeout: 180s
-          check:
-            get: {kind: operation, name: "${RESTORE_OP}", namespace: "${APP_NS}"}
-            expect: {json: [{path: "{.status.phase}", equals: Held}]}
-            because: the restore ${RESTORE_OP} waits for a person
-      - pacto: [delivery, approve, "${RESTORE_OP}", -n, "${APP_NS}", --keyless=false, --decision, approve, --note, the kind run approves the restore]
-        as: person:carol:${APP_NS}
-        because: carol approves the restore ${RESTORE_OP}
-      - wait:
-          timeout: 600s
-          check:
-            get: {kind: operation, name: "${RESTORE_OP}", namespace: "${APP_NS}"}
-            expect: {json: [{path: "{.status.phase}/{.status.outcome}", equals: Concluded/Succeeded}]}
-            because: the restore ${RESTORE_OP} concludes Succeeded
-      - wait:
-          timeout: 900s
-          check:
-            run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.restored}"]
-            expect: {matches: ['^[a-z0-9-]{1,41}-restore-[0-9a-f]{8}$']}
-            because: grafana-db names the database its restore created
-      - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.restored}"]
-        save: RESTORED
-      - run: [kubectl, -n, "${APP_NS}", wait, --for=condition=Ready, "clusters.postgresql.cnpg.io/${RESTORED}", --timeout=900s]
-        because: the restored database ${RESTORED} reads Ready
-      # The stack retired: its stateful parts are deleted Orphan with
-      # DATA_KEPT, and their data goes only once a person approves.
-      - write: {path: "${WORK}/stack-3.0.0.yaml", template: stack-retired}
-      - use: stack-publish
-        with: {ver: 3.0.0}
-      - use: deliver
-        with: {svc: "${STACK}", ver: 3.0.0, ns: "${APP_NS}", env: staging}
-      - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_3.0.0}", approver: carol}
-        save: RETIRE_OP
-      - platformJQ:
-          run: [kubectl, -n, "${APP_NS}", get, operation, "${RETIRE_OP}", -o, json]
-          filter: >-
-            ([.status.plan.provision.changes[] | select(.action == "delete" and .deletionPolicy == "Orphan") | .configuration] | sort) == ["backups", "grafana-db", "telemetry"]
-            and ([.status.plan.provision.notes[] | select(.code == "DATA_KEPT") | .configuration] | sort) == ["backups", "grafana-db", "telemetry"]
-        because: the retire plans grafana-db, backups and telemetry Orphan, each with DATA_KEPT
-      - retired: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, operation: "${RETIRE_OP}"}
-      - deleteKept: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, configurations: [grafana-db, backups, telemetry],
-          proposer: dave, approver: carol, evidenceURL: "http://127.0.0.1:${LOCAL_EV_PORT}"}
-      - pass: removing lgtm while checkout uses it is BlockInUse; once checkout drops backend lgtm goes and grafana-db stays, restores and its data goes only on a person's approval
+      - pass: removing lgtm while checkout uses it is BlockInUse, and impact of the stack without it names checkout by its use
 
 diagnostics:
   - pacto: [impact, "${C_obs-platform_1.2.0}", "${WORK}/${STACK}-2.0.0/${STACK}", --output-format, json, --local, "",
