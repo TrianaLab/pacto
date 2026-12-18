@@ -414,7 +414,7 @@
       {/if}
     {/if}
     {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
-    {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty">Reading the fleet…</p>{/if}
+    {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>
   </div>

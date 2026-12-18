@@ -923,7 +923,7 @@
   <CodeBtn {code} />
 </header>
 
-{#if !read}<p class="empty" role="status">Reading the platform…</p>
+{#if !read}<p class="empty" role="status" aria-busy="true">Reading the platform…</p>
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
