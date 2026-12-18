@@ -405,6 +405,8 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
     await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
     await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
+    // its latest changes: a published version or an operation record, newest first (operations leave a record too)
+    await expect(view(page).getByRole('button', { name: /^[a-z0-9-]+@/ }).first(), 'the domain lists its latest changes').toBeVisible();
   });
   test('[UC-OWNERS] edge: unknown team, person and domain are said so; the owned services page', async ({ page }) => {
     await unknownEntity(page, '#/owners/no-such-team-e2e');

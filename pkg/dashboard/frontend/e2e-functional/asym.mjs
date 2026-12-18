@@ -112,9 +112,10 @@ const fold = (key0) => {
   if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
   // a block's published version row names its version, its date, signer and
-  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them)
+  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them); a block
+  // the page links nowhere keeps its name unmasked, so the name may be any block's
   // (the date reads in the reader's zone: GMT+1 where the baseline was recorded, UTC on CI, so the zone is never the key)
-  if (k === 'button' && !key.includes(' > ') && /^\*@(?!settings-)[a-z*.-]*#published · /.test(l)) return 'button:<published versions>';
+  if (k === 'button' && !key.includes(' > ') && /^(\*|[a-z][a-z0-9-]*)@(?!settings-)[a-z*.-]*#published · /.test(l)) return 'button:<published versions>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
   // a chip linking an offering by its catalog name is a row of the fleet's offerings
   if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';
