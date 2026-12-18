@@ -37,13 +37,14 @@ const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(','
 const [SH, SN] = shardOf();
 const DEADLINE = Date.now() + (+process.env.PG_DEADLINE || 50) * 60000; // a part's wall clock: what is left then stays unvisited, and fails
 // a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
-const DONE_H = /step=done|step=[5-7]\b|js=|[?&]signed=/i;
+// (a service's declare walk is done once it declared: the page it shows then is the service's, with its own view toggles)
+const DONE_H = /step=done|step=[5-7]\b|js=|[?&]signed=|^#\/services\/[^?]+\?(?:.*&)?declared=/i;
 // a state's route: the hash path with an entity's name folded where a flow is the same for every entity (a golden path's or
-// offering's create flow), and the query's keys with the values of the keys that pick a screen (step, goal, tab, mode,
+// offering's create flow, a service's builder: its Other services open the same builder on each of 120 services), and the query's keys with the values of the keys that pick a screen (step, goal, tab, mode,
 // view, lens); every other value (a pick, a name, a cluster) is the reader's choice, not another screen
 const ROUTE = (h) => { const [p, q = ''] = h.replace(/^#/, '').split('?'); const keep = /^(step|goal|tab|mode|view|lens|focus)$/;
   const qs = q.split('&').filter(Boolean).map((kv) => { const [k, v = ''] = kv.split('='); return k === 'n' ? '' : keep.test(k) ? `${k}=${k === 'focus' ? decodeURIComponent(v).split(/[:%]/)[0] : v}` : k; }).filter(Boolean).sort();
-  return p.replace(/^\/(golden-paths|offerings)\/[^/]+\//, '/$1/*/') + (qs.length ? '?' + qs.join('&') : ''); };
+  return p.replace(/^\/(golden-paths|offerings)\/[^/]+\//, '/$1/*/').replace(/^\/(services|build\/service)\/[^/]+/, '/$1/*') + (qs.length ? '?' + qs.join('&') : ''); };
 
 // ---- the seed graph: (flow, mode) -> { paths: [[seed, path]], edges: [[sig, action, path index]] }: each edge with the
 // shortest path that reached it (a control inside a fold is reached through the fold, so a state's own path is not enough) ----
