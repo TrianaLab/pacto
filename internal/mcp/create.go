@@ -208,6 +208,10 @@ type EditInput struct {
 	AddConfigProperties []ConfigProperty `json:"add_config_properties"`
 	SetMetadata         map[string]any   `json:"set_metadata"`
 	RemoveMetadata      []string         `json:"remove_metadata"`
+	// SetPublish sets fields of the publish section (bundle, deploy,
+	// artifacts, sign); a null field removes it (cold test 9, B7: nothing
+	// set publish.deploy, which pacto init --delivery needs).
+	SetPublish map[string]any `json:"set_publish"`
 
 	// SetBindings replaces bindings.yaml (contract.BindingsFile), where the
 	// running service's pieces are on a Kubernetes platform; empty removes
@@ -440,6 +444,22 @@ func hasIdentity(deps []DependencyInput) bool {
 	return slices.ContainsFunc(deps, func(d DependencyInput) bool { return d.Identity != "" })
 }
 
+// setsPublish reports whether input sets a publish field, which
+// pactoVersion 2.1 added.
+func setsPublish(input EditInput) bool {
+	return slices.ContainsFunc(slices.Collect(maps.Values(input.SetPublish)), func(v any) bool { return v != nil })
+}
+
+// unbuiltArtifact reports whether input sets a publish artifact with no
+// build, which pactoVersion 2.5 allows (publish detects it).
+func unbuiltArtifact(input EditInput) bool {
+	arts, _ := input.SetPublish["artifacts"].([]any)
+	return slices.ContainsFunc(arts, func(a any) bool {
+		m, _ := a.(map[string]any)
+		return m["build"] == nil
+	})
+}
+
 // editMinVersion is the oldest pactoVersion that has every field input sets,
 // or "" when any version has them. Removing a field needs no newer version.
 func editMinVersion(input EditInput) string {
@@ -447,13 +467,13 @@ func editMinVersion(input EditInput) string {
 	case needs26(input):
 		return "2.6"
 	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies),
-		slices.ContainsFunc(input.AddInterfaces, func(i InterfaceInput) bool { return i.Port > 0 }):
+		slices.ContainsFunc(input.AddInterfaces, func(i InterfaceInput) bool { return i.Port > 0 }), unbuiltArtifact(input):
 		return "2.5"
 	case needs24(input):
 		return "2.4"
 	case len(input.AddEnvironments) > 0:
 		return "2.3"
-	case hasExternal(input.AddDependencies):
+	case hasExternal(input.AddDependencies), setsPublish(input):
 		return "2.1"
 	}
 	return ""
@@ -802,6 +822,9 @@ func applyEdits(m map[string]any, input EditInput) ([]string, error) {
 	// Metadata
 	if len(input.SetMetadata) > 0 || len(input.RemoveMetadata) > 0 {
 		changes = append(changes, applyMetadataEdits(m, input.SetMetadata, input.RemoveMetadata)...)
+	}
+	if len(input.SetPublish) > 0 {
+		changes = append(changes, applyPublishEdits(m, input.SetPublish)...)
 	}
 
 	return changes, nil
@@ -1403,6 +1426,32 @@ func ensureConfigSection(m map[string]any) {
 			"required": true,
 		},
 	}
+}
+
+// applyPublishEdits sets each field of set in the publish section, a nil
+// value removing it, and removes the section once it holds nothing; the
+// contract check after the edit judges the result.
+func applyPublishEdits(m map[string]any, set map[string]any) []string {
+	pub, _ := m["publish"].(map[string]any)
+	if pub == nil {
+		pub = map[string]any{}
+	}
+	var changes []string
+	for _, k := range slices.Sorted(maps.Keys(set)) {
+		if set[k] == nil {
+			delete(pub, k)
+			changes = append(changes, "removed publish."+k)
+			continue
+		}
+		pub[k] = set[k]
+		changes = append(changes, "set publish."+k)
+	}
+	if len(pub) > 0 {
+		m["publish"] = pub
+	} else {
+		delete(m, "publish")
+	}
+	return changes
 }
 
 func applyMetadataEdits(m map[string]any, set map[string]any, remove []string) []string {
