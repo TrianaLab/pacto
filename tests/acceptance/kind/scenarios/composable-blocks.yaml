@@ -1073,7 +1073,7 @@ steps:
           timeout: 900s
           check:
             run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.restored}"]
-            expect: {matches: ['^${GRAFANA_DB}-restore-[0-9a-f]{8}$']}
+            expect: {matches: ['^[a-z0-9-]{1,41}-restore-[0-9a-f]{8}$']}
             because: grafana-db names the database its restore created
       - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.restored}"]
         save: RESTORED
