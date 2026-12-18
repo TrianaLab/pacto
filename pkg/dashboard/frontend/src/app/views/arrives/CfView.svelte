@@ -231,7 +231,7 @@
     {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span> <a href={cfHref(k, e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message}<span class="cf-code" data-code={e.code}></span></p>{/each}</div>{/if}
     <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span><span class="cf-nav-r"><span class="more">Version {d.version}</span><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>Publish {nm}</button></span></div>
   {/if}
-  {#if builds && at < 4}<div class="cf-nav"><span class="cf-nav-l">{#if at > 1}<a class="btn" href={cfHref(k, at - 1)}>Back to {CF_STEPS[at - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><button type="button" class="btn primary" data-cfnext={at} onclick={next}>Continue to {CF_STEPS[at].toLowerCase()}</button></span></div>{/if}
+  {#if builds && at < 4}<div class="cf-nav"><span class="cf-nav-l">{#if at > 1}<a class="btn" href={cfHref(k, at - 1)}>Back to {CF_STEPS[at - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act class="btn primary" data-cfnext={at} why={errs.find((e) => e.step === at)?.msg ?? ''} onclick={next}>Continue to {CF_STEPS[at].toLowerCase()}</Act></span></div>{/if}
 {/if}
 </div>
 {#if builds && !published}

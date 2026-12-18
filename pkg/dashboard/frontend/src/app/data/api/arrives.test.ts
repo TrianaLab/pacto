@@ -274,6 +274,15 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app); document.body.innerHTML = ''; sessionStorage.clear();
   });
 
+  it('keeps the offer flow\'s Continue disabled with its reason until something is picked (path coverage, root cause 2)', () => {
+    sessionStorage.clear();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } }); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Pick what to offer.');
+    unmount(app); document.body.innerHTML = ''; sessionStorage.clear();
+  });
+
   // flow audit C1 and C2: a view-only person reads one sentence and gets no control that changes agent access; the agent
   // access flow reads as a page of Settings > Agents, the one agent-access path
   it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
