@@ -113,7 +113,8 @@
   const publish = () => flow.publish();
   const sig = $derived(JSON.stringify(cfChange(d)));
   let planned = '';
-  $effect(() => { if (builds && at === 4 && !errs.length && sig !== planned) { planned = sig; void preview(); } });
+  // a draft that changed since its plan drops that plan, so no refusal of another draft stays on the rail
+  $effect(() => { if (sig === planned) return; if (builds && at === 4 && !errs.length) { planned = sig; void preview(); } else if (planned) { planned = ''; flow.reset(); } });
   const pErrs = $derived(flow.errs);
   const canPublish = $derived(flow.ready);
 
@@ -125,7 +126,7 @@
   // what the plan refused, each at the step and field its path names (cfStepOf): the summary counts them as things to fix,
   // never as checks that wait for choices (round 9 B4)
   const planErrs = $derived(pErrs.map((e) => ({ ...cfStepOf(e.path), code: e.code, msg: e.message })));
-  const railErrs = $derived([...shownErrs, ...planErrs]);
+  const railErrs = $derived([...shownErrs.map((e) => ({ ...e, plan: false })), ...planErrs.map((e) => ({ ...e, plan: true }))]);
 
   const nm = $derived(d.name || '<name>');
   const code = $derived<CodeSpec | null>(builds ? { title: `${k === "golden-path" ? "golden path" : kind} ${d.name || "draft"}`, ref: `pacto block plan ${kind}`, cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
@@ -246,7 +247,7 @@
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto renders it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
     <section class="cf-p"><h2 class="h4">Available in</h2><p>{#if k === 'offer'}<span class="more">the environments you pick in Where and who</span>{:else}<span class="more">the ladders its services follow</span>{/if}</p><p class="more">{d.owner ? `owned by ${d.owner}` : `all teams${teams ? ` (${teams.length})` : ''}`}</p></section>
-    <section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={railErrs.length ? 'bad' : 'ok'}>{#if railErrs.length}<span class="g g-err" aria-hidden="true">✕</span> {plural(railErrs.length, 'thing')} to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {checks.length - bad.length} of {checks.length} pass{bad.length ? `; ${plural(bad.length, 'check')} ${bad.length === 1 ? 'waits' : 'wait'} for your choices` : ''}{/if}</p>{#if railErrs.length}<ul class="cf-res">{#each railErrs as e, i (i)}<li><button type="button" class="linkish" data-cfjump="{e.step}|{e.f}" onclick={() => { setSheet(false); if (e.step !== at) location.hash = cfHref(k, e.step); queueMicrotask(() => document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${e.f}"], [data-cftab][aria-selected="true"]`)?.focus()); }}>{e.msg}</button></li>{/each}</ul>{/if}</section>
+    <section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={railErrs.length ? 'bad' : 'ok'}>{#if railErrs.length}<span class="g g-err" aria-hidden="true">✕</span> {plural(railErrs.length, 'thing')} to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {checks.length - bad.length} of {checks.length} pass{bad.length ? `; ${plural(bad.length, 'check')} ${bad.length === 1 ? 'waits' : 'wait'} for your choices` : ''}{/if}</p>{#if railErrs.length}<ul class="cf-res">{#each railErrs as e, i (i)}{@const jump = () => { setSheet(false); if (e.step !== at) location.hash = cfHref(k, e.step); queueMicrotask(() => document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${e.f}"], [data-cftab][aria-selected="true"]`)?.focus()); }}<li>{#if !e.plan}<button type="button" class="linkish" data-cfjump="{e.step}|{e.f}" onclick={jump}>{e.msg}</button>{:else}{e.msg}{#if e.step < 4}{' '}<button type="button" class="linkish" data-cfjump="{e.step}|{e.f}" onclick={jump}>Go to step {e.step}</button>{/if}{/if}</li>{/each}</ul>{/if}</section>
     <div class="cf-rail-a"><AgentPrompt {spec} /><span class="more">The whole draft, for an agent. The same YAML is under Code at the top.</span></div>
   </aside>
 {:else if other && !published}{@const ob = other.checks.filter((c) => !c[1]).length}
