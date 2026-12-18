@@ -16,7 +16,7 @@
 // Build, Offerings and Data sources pages draw. Two seeds of one flow (a golden path or offering by another name) share
 // their states (ROUTE folds the name), so the second walks only what the first did not reach.
 // A part takes every n-th (flow, mode) pair (SHARD=i/n) and walks each on PG_WALKERS pages that share its queue of edges.
-// A flow too big for one part (a (flow, mode) of path-graph-seed.json, its known state graph) is shared by every part
+// A flow too big for one part (a (flow, mode) of path-graph-seed.json.gz, its known state graph) is shared by every part
 // instead: a part takes the seed's edges whose hash falls in its slice (hash % n == i), replays the shortest known path
 // to each edge's state from a clean seed and takes the edge; the other parts' edges are theirs, never counted here. A
 // state the seed does not know (the product changed) is walked whole by the part that reached it, so nothing drops.
@@ -29,6 +29,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, FLOW } from './paths-lib.mjs';
 
@@ -46,8 +47,8 @@ const ROUTE = (h) => { const [p, q = ''] = h.replace(/^#/, '').split('?'); const
 
 // ---- the seed graph: (flow, mode) -> { paths: [[seed, path]], edges: [[sig, action, path index]] }: each edge with the
 // shortest path that reached it (a control inside a fold is reached through the fold, so a state's own path is not enough) ----
-const SEED_F = path.join(ENV.HERE, 'path-graph-seed.json');
-const SEEDG = fs.existsSync(SEED_F) ? JSON.parse(fs.readFileSync(SEED_F, 'utf8')) : {};
+const SEED_F = path.join(ENV.HERE, 'path-graph-seed.json.gz'); // gzipped: thousands of edges, each with its path
+const SEEDG = fs.existsSync(SEED_F) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(SEED_F)).toString('utf8')) : {};
 const mini = (a) => ({ kind: a.kind, key: a.key, nth: a.nth || 0, dk: a.dk || '', label: a.label || '', ...(a.opt ? { opt: a.opt } : {}) });
 const mineOf = (s) => parseInt(crypto.createHash('sha1').update(s).digest('hex').slice(0, 8), 16) % SN === SH;
 const GRAPH = {}; // what this part reached, as the seed holds it: (flow, mode) -> {edges: {k: [sig, action, seed, path]}}
@@ -61,7 +62,7 @@ if (process.env.PG_MERGE) { const D = process.env.PG_MERGE; const all = {};
     console.log(`${es.length >= MIN ? 'seed' : 'skip'} ${k}: ${new Set(es.map((x) => x[0])).size} states, ${es.length} edges`); if (es.length < MIN) continue;
     const ps = new Map(); for (const x of es) { const pk = JSON.stringify([x[2], x[3]]); if (!ps.has(pk)) ps.set(pk, ps.size); }
     out.push(`${JSON.stringify(k)}: {"paths": [\n${[...ps.keys()].map((pk) => '  ' + pk).join(',\n')}\n], "edges": [\n${es.map((x) => '  ' + JSON.stringify([x[0], x[1], ps.get(JSON.stringify([x[2], x[3]]))])).join(',\n')}\n]}`); }
-  fs.writeFileSync(SEED_F, `{\n${out.join(',\n')}\n}\n`); console.log(`${SEED_F}: ${out.length} (flow, mode) pairs from ${files.length} files`); process.exit(0); }
+  fs.writeFileSync(SEED_F, zlib.gzipSync(`{\n${out.join(',\n')}\n}\n`, { level: 9 })); console.log(`${SEED_F}: ${out.length} (flow, mode) pairs from ${files.length} files`); process.exit(0); }
 
 // ---- seeds ----
 const ww = fs.readFileSync(path.join(ENV.HERE, 'wizard-walk.mjs'), 'utf8');
