@@ -194,9 +194,10 @@ const SEEDS = [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes
 if (!SEEDS.length) { console.log('FAIL path-graph: no seed to walk (a walk of nothing proves nothing)'); process.exit(1); }
 if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
 // a part takes every SN-th (flow, mode) pair: the seeds of one flow (ROUTE) walk a mode in one part, so they share that
-// mode's edges, and a big flow's four modes spread over four parts
+// mode's edges. The pairs run mode by mode, so each part holds flows of every mode: walked flow-first with SN a multiple of
+// the four modes, every part had one mode only, and the settled ones (the whole graph) carried all the work
 const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
-const pairs = flows.flatMap((f) => MODES.map((m) => [f, m]));
+const pairs = MODES.flatMap((m) => flows.map((f) => [f, m]));
 const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m]));
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
 await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));

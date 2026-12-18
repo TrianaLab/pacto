@@ -642,8 +642,8 @@ jobs:
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
-  # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 48 parts of its
-  # own (leg paths, one (flow, mode) pair in every 48th, two pages walking each), each under its 45-minute deadline. The `required` aggregate needs it.
+  # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 96 parts of its
+  # own (leg paths, one (flow, mode) pair in every 96th, two pages walking each), each under its 45-minute deadline. The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
@@ -778,54 +778,102 @@ jobs:
           - { leg: detectors, shard: 14, of: 16 }
           - { leg: detectors, shard: 15, of: 16 }
           - { leg: detectors, shard: 16, of: 16 }
-          - { leg: paths, shard: 1, of: 48 }
-          - { leg: paths, shard: 2, of: 48 }
-          - { leg: paths, shard: 3, of: 48 }
-          - { leg: paths, shard: 4, of: 48 }
-          - { leg: paths, shard: 5, of: 48 }
-          - { leg: paths, shard: 6, of: 48 }
-          - { leg: paths, shard: 7, of: 48 }
-          - { leg: paths, shard: 8, of: 48 }
-          - { leg: paths, shard: 9, of: 48 }
-          - { leg: paths, shard: 10, of: 48 }
-          - { leg: paths, shard: 11, of: 48 }
-          - { leg: paths, shard: 12, of: 48 }
-          - { leg: paths, shard: 13, of: 48 }
-          - { leg: paths, shard: 14, of: 48 }
-          - { leg: paths, shard: 15, of: 48 }
-          - { leg: paths, shard: 16, of: 48 }
-          - { leg: paths, shard: 17, of: 48 }
-          - { leg: paths, shard: 18, of: 48 }
-          - { leg: paths, shard: 19, of: 48 }
-          - { leg: paths, shard: 20, of: 48 }
-          - { leg: paths, shard: 21, of: 48 }
-          - { leg: paths, shard: 22, of: 48 }
-          - { leg: paths, shard: 23, of: 48 }
-          - { leg: paths, shard: 24, of: 48 }
-          - { leg: paths, shard: 25, of: 48 }
-          - { leg: paths, shard: 26, of: 48 }
-          - { leg: paths, shard: 27, of: 48 }
-          - { leg: paths, shard: 28, of: 48 }
-          - { leg: paths, shard: 29, of: 48 }
-          - { leg: paths, shard: 30, of: 48 }
-          - { leg: paths, shard: 31, of: 48 }
-          - { leg: paths, shard: 32, of: 48 }
-          - { leg: paths, shard: 33, of: 48 }
-          - { leg: paths, shard: 34, of: 48 }
-          - { leg: paths, shard: 35, of: 48 }
-          - { leg: paths, shard: 36, of: 48 }
-          - { leg: paths, shard: 37, of: 48 }
-          - { leg: paths, shard: 38, of: 48 }
-          - { leg: paths, shard: 39, of: 48 }
-          - { leg: paths, shard: 40, of: 48 }
-          - { leg: paths, shard: 41, of: 48 }
-          - { leg: paths, shard: 42, of: 48 }
-          - { leg: paths, shard: 43, of: 48 }
-          - { leg: paths, shard: 44, of: 48 }
-          - { leg: paths, shard: 45, of: 48 }
-          - { leg: paths, shard: 46, of: 48 }
-          - { leg: paths, shard: 47, of: 48 }
-          - { leg: paths, shard: 48, of: 48 }
+          - { leg: paths, shard: 1, of: 96 }
+          - { leg: paths, shard: 2, of: 96 }
+          - { leg: paths, shard: 3, of: 96 }
+          - { leg: paths, shard: 4, of: 96 }
+          - { leg: paths, shard: 5, of: 96 }
+          - { leg: paths, shard: 6, of: 96 }
+          - { leg: paths, shard: 7, of: 96 }
+          - { leg: paths, shard: 8, of: 96 }
+          - { leg: paths, shard: 9, of: 96 }
+          - { leg: paths, shard: 10, of: 96 }
+          - { leg: paths, shard: 11, of: 96 }
+          - { leg: paths, shard: 12, of: 96 }
+          - { leg: paths, shard: 13, of: 96 }
+          - { leg: paths, shard: 14, of: 96 }
+          - { leg: paths, shard: 15, of: 96 }
+          - { leg: paths, shard: 16, of: 96 }
+          - { leg: paths, shard: 17, of: 96 }
+          - { leg: paths, shard: 18, of: 96 }
+          - { leg: paths, shard: 19, of: 96 }
+          - { leg: paths, shard: 20, of: 96 }
+          - { leg: paths, shard: 21, of: 96 }
+          - { leg: paths, shard: 22, of: 96 }
+          - { leg: paths, shard: 23, of: 96 }
+          - { leg: paths, shard: 24, of: 96 }
+          - { leg: paths, shard: 25, of: 96 }
+          - { leg: paths, shard: 26, of: 96 }
+          - { leg: paths, shard: 27, of: 96 }
+          - { leg: paths, shard: 28, of: 96 }
+          - { leg: paths, shard: 29, of: 96 }
+          - { leg: paths, shard: 30, of: 96 }
+          - { leg: paths, shard: 31, of: 96 }
+          - { leg: paths, shard: 32, of: 96 }
+          - { leg: paths, shard: 33, of: 96 }
+          - { leg: paths, shard: 34, of: 96 }
+          - { leg: paths, shard: 35, of: 96 }
+          - { leg: paths, shard: 36, of: 96 }
+          - { leg: paths, shard: 37, of: 96 }
+          - { leg: paths, shard: 38, of: 96 }
+          - { leg: paths, shard: 39, of: 96 }
+          - { leg: paths, shard: 40, of: 96 }
+          - { leg: paths, shard: 41, of: 96 }
+          - { leg: paths, shard: 42, of: 96 }
+          - { leg: paths, shard: 43, of: 96 }
+          - { leg: paths, shard: 44, of: 96 }
+          - { leg: paths, shard: 45, of: 96 }
+          - { leg: paths, shard: 46, of: 96 }
+          - { leg: paths, shard: 47, of: 96 }
+          - { leg: paths, shard: 48, of: 96 }
+          - { leg: paths, shard: 49, of: 96 }
+          - { leg: paths, shard: 50, of: 96 }
+          - { leg: paths, shard: 51, of: 96 }
+          - { leg: paths, shard: 52, of: 96 }
+          - { leg: paths, shard: 53, of: 96 }
+          - { leg: paths, shard: 54, of: 96 }
+          - { leg: paths, shard: 55, of: 96 }
+          - { leg: paths, shard: 56, of: 96 }
+          - { leg: paths, shard: 57, of: 96 }
+          - { leg: paths, shard: 58, of: 96 }
+          - { leg: paths, shard: 59, of: 96 }
+          - { leg: paths, shard: 60, of: 96 }
+          - { leg: paths, shard: 61, of: 96 }
+          - { leg: paths, shard: 62, of: 96 }
+          - { leg: paths, shard: 63, of: 96 }
+          - { leg: paths, shard: 64, of: 96 }
+          - { leg: paths, shard: 65, of: 96 }
+          - { leg: paths, shard: 66, of: 96 }
+          - { leg: paths, shard: 67, of: 96 }
+          - { leg: paths, shard: 68, of: 96 }
+          - { leg: paths, shard: 69, of: 96 }
+          - { leg: paths, shard: 70, of: 96 }
+          - { leg: paths, shard: 71, of: 96 }
+          - { leg: paths, shard: 72, of: 96 }
+          - { leg: paths, shard: 73, of: 96 }
+          - { leg: paths, shard: 74, of: 96 }
+          - { leg: paths, shard: 75, of: 96 }
+          - { leg: paths, shard: 76, of: 96 }
+          - { leg: paths, shard: 77, of: 96 }
+          - { leg: paths, shard: 78, of: 96 }
+          - { leg: paths, shard: 79, of: 96 }
+          - { leg: paths, shard: 80, of: 96 }
+          - { leg: paths, shard: 81, of: 96 }
+          - { leg: paths, shard: 82, of: 96 }
+          - { leg: paths, shard: 83, of: 96 }
+          - { leg: paths, shard: 84, of: 96 }
+          - { leg: paths, shard: 85, of: 96 }
+          - { leg: paths, shard: 86, of: 96 }
+          - { leg: paths, shard: 87, of: 96 }
+          - { leg: paths, shard: 88, of: 96 }
+          - { leg: paths, shard: 89, of: 96 }
+          - { leg: paths, shard: 90, of: 96 }
+          - { leg: paths, shard: 91, of: 96 }
+          - { leg: paths, shard: 92, of: 96 }
+          - { leg: paths, shard: 93, of: 96 }
+          - { leg: paths, shard: 94, of: 96 }
+          - { leg: paths, shard: 95, of: 96 }
+          - { leg: paths, shard: 96, of: 96 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
