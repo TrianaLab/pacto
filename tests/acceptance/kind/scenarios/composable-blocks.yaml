@@ -983,12 +983,14 @@ steps:
     title: signals from the member cluster environment arrive under payments.checkout.qa
     context: {step: signals, environment: cluster}
     do:
-      # The member reaches the shared gateway's address through a hub node,
-      # whose kube-proxy serves it, as a routed network between two
-      # clusters would (from the member's pods the address is otherwise
-      # unreachable: no route to host).
-      - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${CLUSTER}-control-plane"]
-        save: {var: HUB_NODE_IP, regex: '^(\S+)'}
+      # The member reaches the shared gateway's address through the hub node
+      # its proxy runs on, whose kube-proxy serves it, as a routed network
+      # between two clusters would (from the member's pods the address is
+      # otherwise unreachable: no route to host).
+      - get: {kind: pods, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].status.hostIP}", empty: false}]}
+        save: {var: HUB_NODE_IP, path: "{.items[0].status.hostIP}"}
+        because: the shared gateway's proxy runs on a hub node
       - run: [docker, exec, "${MEMBER}-control-plane", ip, route, replace, "${GW_IP}/32", via, "${HUB_NODE_IP}"]
         because: the member routes the shared gateway's address ${GW_IP} through the hub node ${HUB_NODE_IP}
       - use: signals-direct
