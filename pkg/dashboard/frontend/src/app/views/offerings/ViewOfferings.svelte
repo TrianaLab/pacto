@@ -61,6 +61,8 @@
 
 <PageHeader title="Offerings" asOf={catalog.asOf || undefined} />
 <p class="purpose">Add a database, cache or queue to a service, or start a new service.</p>
+<!-- the way to offer something sits under the purpose, where a platform team looks first (cold test 9, C18) -->
+<p class="more off-foot">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), req.total, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
@@ -79,4 +81,3 @@
   {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and {fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared: <span class="mono">pacto fleet entities --kind offering</span></p>{/if}</details>{/if}
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
-<p class="more off-foot">An offering is a database, cache or queue the platform team runs that you can add to a service. Platform team? <a href="#/build/catalog">Manage offerings in Build</a></p>
