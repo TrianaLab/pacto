@@ -31,7 +31,7 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import * as ENV from './env.mjs';
-import { browser, pool, finish, routes, shardOf, FLOW } from './paths-lib.mjs';
+import { browser, pool, finish, routes, shardOf, FLOW, KD } from './paths-lib.mjs';
 
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
@@ -250,11 +250,17 @@ const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].filter((e
 fs.writeFileSync(path.join(ENV.ART, SN > 1 ? `paths-graph-${SH}of${SN}.json` : 'paths-graph.json'), JSON.stringify(GRAPH));
 for (const e of all) if (e.st === 'todo') e.why ??= 'never taken (its walker ended first)';
 const unvisited = all.filter((e) => e.st !== 'taken');
+// the states another PR owns (known-defects.yaml jobs: path-graph owned:, a regex over a state's route): an edge left there
+// is one of that job's counted findings, not a hard failure; every other state's edges must all be taken
+const OWNED = new RegExp((KD.jobs || []).find((j) => j.job === 'path-graph')?.owned || '(?!)');
+const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const hardU = unvisited.filter((e) => !ownedU.includes(e));
+const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,
-  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# unvisited edges: ${unvisited.length}`, '# seed | mode | path | outcome', ...lines, '',
+  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
   '# unvisited edges (mode | state | control | why | seed path)', ...unvisited.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why} | ${e.seed} ${e.path.map(desc).join(' > ')}`), '',
   '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
 console.log(`paths: ${out} (${all.length} edges, ${transitions} transitions, ${unvisited.length} unvisited)`);
-if (unvisited.length) { for (const e of unvisited.slice(0, 40)) console.log(`FAIL unvisited edge: ${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why}`); console.log(`FAIL path-graph: ${unvisited.length} unvisited edges (coverage is whole at 0)`); }
-finish('path-graph', [...FAILS.values()].sort(), `${units.length} seed walks, ${all.length} edges, ${transitions} transitions, ${unvisited.length} unvisited`, SH, unvisited.length > 0);
+if (hardU.length) { for (const e of hardU.slice(0, 40)) console.log(`FAIL unvisited edge: ${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why}`); console.log(`FAIL path-graph: ${hardU.length} unvisited edges (coverage is whole at 0)`); }
+for (const f of hardL) console.log(`FAIL failing leaf outside the owned states: ${f}`);
+finish('path-graph', [...ownedL, ...ownedU.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | unvisited: ${e.why}`)], `${units.length} seed walks, ${all.length} edges, ${transitions} transitions, ${hardU.length} unvisited (${ownedU.length} in owned states), ${hardL.length} failing leaves outside them`, SH, hardU.length > 0 || hardL.length > 0);
