@@ -133,7 +133,7 @@ spec:
             apiVersion: rds.aws.m.upbound.io/v1beta1
             kind: Instance
             metadata:
-              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              name: {{ $r := printf "%s-restore-%s" $name (sha256sum (toJson .) | trunc 8) }}{{ if gt (len $r) 50 }}{{ $r = printf "%s-restore-%s" (trimSuffix "-" (trunc 33 $name)) (sha256sum (printf "%s/%s" $name (toJson .)) | trunc 8) }}{{ end }}{{ $r }}
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: restored
@@ -211,7 +211,7 @@ spec:
             apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
             metadata:
-              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              name: {{ $r := printf "%s-restore-%s" $name (sha256sum (toJson .) | trunc 8) }}{{ if gt (len $r) 50 }}{{ $r = printf "%s-restore-%s" (trimSuffix "-" (trunc 33 $name)) (sha256sum (printf "%s/%s" $name (toJson .)) | trunc 8) }}{{ end }}{{ $r }}
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: restored
@@ -250,7 +250,7 @@ spec:
             status:
               secretName: {{ $name }}-app
               {{- with $spec.restore }}
-              restored: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              restored: {{ $r := printf "%s-restore-%s" $name (sha256sum (toJson .) | trunc 8) }}{{ if gt (len $r) 50 }}{{ $r = printf "%s-restore-%s" (trimSuffix "-" (trunc 33 $name)) (sha256sum (printf "%s/%s" $name (toJson .)) | trunc 8) }}{{ end }}{{ $r }}
               {{- end }}
             {{- end }}
     - step: ready

@@ -7,7 +7,9 @@
 # class gives. A governed restore (spec.restore, written by the Pacto
 # provider adapter) creates a new Cluster beside this one, bootstrapped by
 # recovery from the archive (recoveryTarget.targetTime) or a named Backup;
-# status.restored names it. Images are pinned by digest; the map below
+# status.restored names it: <name>-restore-<8 hex>, or, past CloudNativePG's
+# 50-character Cluster name, the first 33 characters of <name> and a hash
+# that covers the whole name. Images are pinned by digest; the map below
 # names the release each digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
@@ -90,7 +92,7 @@ spec:
             apiVersion: postgresql.cnpg.io/v1
             kind: Cluster
             metadata:
-              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              name: {{ $r := printf "%s-restore-%s" $name (sha256sum (toJson .) | trunc 8) }}{{ if gt (len $r) 50 }}{{ $r = printf "%s-restore-%s" (trimSuffix "-" (trunc 33 $name)) (sha256sum (printf "%s/%s" $name (toJson .)) | trunc 8) }}{{ end }}{{ $r }}
               labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: restored
@@ -127,7 +129,7 @@ spec:
             status:
               secretName: {{ $name }}-app
               {{- with $spec.restore }}
-              restored: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              restored: {{ $r := printf "%s-restore-%s" $name (sha256sum (toJson .) | trunc 8) }}{{ if gt (len $r) 50 }}{{ $r = printf "%s-restore-%s" (trimSuffix "-" (trunc 33 $name)) (sha256sum (printf "%s/%s" $name (toJson .)) | trunc 8) }}{{ end }}{{ $r }}
               {{- end }}
     - step: ready
       functionRef: {name: crossplane-contrib-function-auto-ready}
