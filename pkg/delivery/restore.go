@@ -297,7 +297,15 @@ func restoreDestructive(c *ProvisionChange) Verdict {
 		return gateVerdict(GateDestructive, "the restore replaces no object", nil)
 	}
 	return gateVerdict(GateDestructive, "", []note{{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person",
-		"restoring into " + c.Restore.TargetNamespace + " replaces " + strings.Join(c.Replaces, ", ")}})
+		restoreReplaces(c)}})
+}
+
+// restoreReplaces names what a destructive restore replaces by its target
+// first, the configuration's data (cold test 10 C10), then the objects it
+// lists.
+func restoreReplaces(c *ProvisionChange) string {
+	return "restoring into " + c.Restore.TargetNamespace + " replaces the data of " + cmp.Or(c.Configuration, "its configuration") +
+		" (" + strings.Join(c.Replaces, ", ") + ")"
 }
 
 // restoreQuestion asks a person about the restore and why Pacto cannot

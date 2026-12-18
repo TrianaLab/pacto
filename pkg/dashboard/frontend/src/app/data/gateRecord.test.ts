@@ -103,3 +103,19 @@ describe('cold test 10 B3: Withdraw has its own plan, and a withdrawn decision k
     expect(page.textContent).not.toMatch(/not found/i);
   });
 });
+
+describe('cold test 10 C10: a one-off operation is no promotion', () => {
+  it('a restore draws no ladder and words its impact from its own target', async () => {
+    const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-2' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' }, params: { restore: { configuration: 'postgresql' } } },
+      status: { phase: 'Held', question: 'Asked of: payments', plan: { verdicts: [] } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
+    const D = decisionOf(A, modelOf(ENV, null), ENV, null);
+    expect(D.where).toEqual([]);
+    expect(D.impact).toBe('Restore hooks in prod acts on postgresql; no version moves, so its consumers keep calling the version that runs.');
+    expect(D.plan[0]).toBe('Restore hooks in prod runs once someone in team payments other than you approves');
+    const page = put(DlvDecision, { D, id: 'hooks-restore-2' });
+    await settle();
+    expect(page.textContent).not.toContain('Where is it now?');
+    // a promotion keeps its ladder
+    expect(decisionOf(op([]), modelOf(ENV, null), ENV, null).where.map((s) => s.name)).toEqual(['test', 'prod']);
+  });
+});

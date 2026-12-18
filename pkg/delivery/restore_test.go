@@ -45,6 +45,10 @@ func TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects(t *testing.T) {
 		!strings.Contains(d.Message, "StatefulSet/invoices, PersistentVolumeClaim/data-invoices-0") {
 		t.Fatalf("destructive = %+v", d)
 	}
+	// cold test 10 C10: what it replaces is named by the restore's target first, the configuration's data
+	if c := p.Provision.Changes[0]; c.Configuration == "" || !strings.HasPrefix(d.Message, "restoring into team-billing replaces the data of "+c.Configuration+" (") {
+		t.Fatalf("destructive message = %q", d.Message)
+	}
 	if v := verdictOf(t, p, GateRestore); v.Result != Pass {
 		t.Fatalf("restore = %+v", v)
 	}
