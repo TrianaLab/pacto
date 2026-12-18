@@ -24,7 +24,7 @@ test.describe('cold test round 7', () => {
     const d = page.locator('[role=dialog]');
     await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
-    const t = new Date(Date.now() - 864e5); t.setMinutes(0, 0, 0);
+    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // a day before the demo's clock (one fixed epoch, C5), never the runner's
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     await d.getByRole('button', { name: /^Restore$/ }).click();
@@ -86,7 +86,7 @@ test.describe('cold test round 7', () => {
     const dl = page.locator('[role=dialog]');
     await expect(dl).toContainText('Restore payments-webhooks in prod', { timeout: 20_000 });
     await dl.locator('input[data-opf=from][value=pitr]').check();
-    const t = new Date(Date.now() - 864e5); t.setMinutes(0, 0, 0);
+    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // a day before the demo's clock (one fixed epoch, C5), never the runner's
     const pad = (n: number) => String(n).padStart(2, '0');
     await dl.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     await dl.getByRole('button', { name: /^Restore$/ }).click();
