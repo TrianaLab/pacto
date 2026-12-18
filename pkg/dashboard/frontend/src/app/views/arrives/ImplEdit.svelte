@@ -16,6 +16,9 @@
   import CanonEdit from './CanonEdit.svelte';
   import { adapterChoices, bindingEdit, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
+  import PlanFields from '../../kit/PlanFields.svelte';
+  import { planFields, filled, unfielded, refusalsOf } from '../../kit/planFields.ts';
+  import type { Refusal } from '../../data/errors.ts';
 
   // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
   // environment (#600 M15l D6): the one binding editor, whichever page the row is on
@@ -25,34 +28,41 @@
 
   let env = $state(''), ref = $state('');
   let plan = $state<BlockPlan | null>(null);
-  let refused = $state<{ code: string; message: string } | null>(null);
+  // every refusal of the last plan; a value it requires that this dialog draws no field for becomes a field (kit/planFields,
+  // round 9 B6: changing to awsRds required adapterValues.region and the dialog had no region field)
+  let refusals = $state<Refusal[]>([]);
+  let extra = $state<Record<string, string>>({});
+  const fields = $derived(planFields(refusals, [env ? `adapters.${env}.ref` : 'adapter'], extra));
+  const shown = $derived(unfielded(refusals, fields));
+  const refused = $derived(shown[0] ?? null);
   let busy = $state(false);
   let done = $state<{ ref: string; draft: boolean } | null>(null);
-  const edit = $derived(bindingEdit(env, ref));
+  const edit = $derived({ ...bindingEdit(env, ref), ...filled(extra) });
   const cli = $derived(`pacto block plan offering/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
   function open(e: string, b?: Binding) {
-    env = e; ref = b?.ref ?? ''; plan = null; refused = null; done = null;
+    env = e; ref = b?.ref ?? ''; plan = null; refusals = []; extra = {}; done = null;
     void adapterChoices(impl.interface.name).then((c) => (choices = c));
     openDialog({ kind: 'custom', label: `Change the adapter of ${name} in ${e || 'every environment'}`, body: dlg });
   }
   $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
   async function preview() {
-    busy = true; plan = null; refused = null;
-    try { const p = await api.blockPlan({ kind: 'offering', name, edit: $state.snapshot(edit) }); const r = p.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; else plan = p; }
-    catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    busy = true; plan = null; refusals = [];
+    try { const p = await api.blockPlan({ kind: 'offering', name, edit: $state.snapshot(edit) }); refusals = refusalsOf(p, null); if (!refusals.length) plan = p; }
+    catch (e) { refusals = refusalsOf(null, refusalOf(e)); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
     try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)); }
-    catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
+    catch (e) { refusals = refusalsOf(null, refusalOf(e)); plan = null; } finally { busy = false; }
   }
   const spec = $derived(promptOf({ kind: 'adapter binding', name, goal: `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the adapter binding of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the binding with pacto_block_plan and the offering edit paths.', 'Check each adapter conforms and the portability lines it reports.', 'Stop before publishing: a person signs the binding.'] }));
 </script>
 
 {#snippet dlg()}
   <h2 tabindex="-1">Change the adapter <span class="more">{name} · {env || 'every environment'}</span></h2>
-  <div class="form">{#if choices.length}<label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} onchange={(e) => { ref = e.currentTarget.value; plan = null; refused = null; }}><option value="">{env ? 'the default adapter' : 'pick an adapter'}</option>{#each choices as c (c.ref)}<option value={c.ref}>{c.label}</option>{/each}</select></label>{/if}<label class="fld"><span>{choices.length ? 'Or a reference' : 'Adapter reference'}</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={() => { plan = null; refused = null; }} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></div>
+  <div class="form">{#if choices.length}<label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; plan = null; refusals = []; }}><option value="">{env ? 'the default adapter' : 'pick an adapter'}</option>{#each choices as c (c.ref)}<option value={c.ref}>{c.label}</option>{/each}</select></label>{/if}<label class="fld"><span>{choices.length ? 'Or a reference' : 'Adapter reference'}</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={() => { plan = null; refusals = []; }} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></div>
+  <PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />
   {#if env}<p class="more">Leave it empty to drop this environment's override: it then uses the default adapter.</p>{/if}
   {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>
   {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}</p>

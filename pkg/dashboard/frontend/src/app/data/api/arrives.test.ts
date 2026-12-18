@@ -694,7 +694,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfTabs('offer')).toEqual(['found', 'starter', 'iface', 'own']);
     for (const g of ['offer', 'golden-path']) for (const t of cfTabs(g)) {
       const picks = t === 'found' ? cfFound(g, CAT as never) : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
-      for (const p of picks) expect(starts[g === 'offer' ? 'offering' : 'golden-path'], `${g} ${t}`).toContain(Object.keys(cfChange({ ...cfNew(g), name: 'x', pick: p }).start ?? {})[0]);
+      for (const p of picks) expect(starts[g === 'offer' ? 'offering' : 'golden-path'], `${g} ${t}`).toContain(Object.keys((cfChange({ ...cfNew(g), name: 'x', pick: p }) as { start?: object }).start ?? {})[0]);
     }
     expect([cfStepOf('start'), cfStepOf('start.inferred'), cfStepOf(''), cfStepOf('version'), cfStepOf('owner'), cfStepOf('adapters.prod.ref'), cfStepOf('somewhere.else')].map((x) => x.step)).toEqual([1, 1, 1, 2, 3, 3, 4]);
     const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
