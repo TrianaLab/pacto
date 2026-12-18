@@ -30,7 +30,7 @@
   import { plural, withQ, q, andList, localStamp, offWhy } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask } from '../../data/core.ts';
-  import { keepPreview, keptPreview, dropPreview, discardPreview } from '../../data/previews.ts';
+  import { keepPreview, keptPreview, dropPreview, discardPreview, previewStatus, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
@@ -730,7 +730,7 @@
   $effect(() => { const kp = scope ? keptPreview(scope) : null; const name = qp.get('preview') || kp?.environment; if (!name || name === pvLink || pv?.environment === name) return; pvLink = name; const mine = kp?.environment === name ? kp : null; untrack(() => void api.blockPreviewState(name).then((st) => {
     if (!st) return;
     pv = { environment: name, expires: st.expires, changeSet: mine?.changeSet ?? '', steps: st.refs.map((ref) => ({ ref, kind: 'service', name: '', status: 'published' })) } as unknown as BlockPreview;
-    pst = st; pvState = st.ready ? 'ready' : 'starting'; mode = 'preview'; pvChanges = mine?.changes ?? []; pvRuns = mine?.runs ?? [];
+    pst = st; pvState = previewStatus(st).state; mode = 'preview'; pvChanges = mine?.changes ?? []; pvRuns = mine?.runs ?? [];
     const first = st.boxes.find((b) => b.kind === 'service')?.service;
     if (!scope && first) scope = first;
   }, (e: unknown) => { const r = refusalOf(e); if (r.code === 'NoRegistry' || r.code === 'NotFound') dropPreview(name); pvErr = r.code === 'NoRegistry' || r.code === 'NotFound' ? { code: 'NotFound', message: `The temporary environment ${name} has ended or was discarded: nothing runs there now.` } : r; })); });
@@ -741,7 +741,7 @@
     const st = await api.blockPreviewState(env0).catch(() => null);
     if (pv?.environment !== env0) return; // discarded or replaced meanwhile
     pst = st;
-    if (st) { pvState = st.ready ? 'ready' : 'starting'; return; }
+    if (st) { pvState = previewStatus(st).state; return; }
     const l = await api.fleetEntities({ kinds: ['environment'], text: env0, limit: 5 }).catch(() => null);
     const e = l?.entities?.find((x) => x.label === env0 || x.key.endsWith(env0));
     if (pv?.environment === env0) pvState = e ? e.status || 'provisioning' : 'requested';
@@ -802,16 +802,19 @@
   const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again.', ready: pvState === 'ready', same: sameAsPv, removes: pv.environment, publish: publishPreviewed } : null);
   const left$ = $derived(pv?.expires ? Math.max(0, Math.round((+new Date(pv.expires) - now) / 1000)) : 0);
   const leftWords = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left` : s >= 60 ? `${Math.floor(s / 60)} min left` : `${s} s left`);
-  const appUrl = $derived(pst?.boxes?.find((b) => b.url)?.url ?? '');
+  // cold test 9 B2: the one preview status, from the readiness of each of its resources (previewStatus): the status line,
+  // each resource while it starts and the open action (the route, else its status and logs, opened here)
+  const pvStatus = $derived(pst ? previewStatus(pst) : null);
+  let pvOpen = $state(false);
+  const appUrl = $derived(pvStatus?.open.kind === 'route' ? pvStatus.open.href : '');
   // C11: a preview has an address only through a route of the service; every preview is read through its status and
   // logs, in the namespace its target reports (the preview's state, never a name made up here)
   const routed = $derived(!!me && (c.edges.some((e) => e.kind === 'route' && e.from === me.id) || c.nodes.some((n) => n.kind === 'offering' && ownerOf(c, n.id) === me.id && offs.find((o) => o.n === n.offering)?.fam === 'route')));
-  const pvBox = $derived(pst?.boxes?.find((b) => b.kind === 'service' && b.namespace && (b.service === scope || !scope)));
-  const pvCli = $derived(pv ? `pacto fleet entity environment ${pv.environment}${pvBox ? ` && kubectl -n ${pvBox.namespace} logs -l app.kubernetes.io/name=${pvBox.service} --tail=100` : ''}` : '');
+  const pvCli = $derived(pv ? [`pacto fleet entity environment ${pv.environment}`, ...(pvStatus?.logs ?? [])].join(' && ') : '');
   // M6: the bottom bar's hint follows the state it speaks of (no change yet, a change ready to try, starting, ready),
   // shown on the Try door and while a preview runs; a message of an action said since comes first
   let tryDoor = $state(false);
-  const tryHint = $derived(pv ? (pvState === 'ready' ? `The temporary environment ${pv.environment} is ready: try it, then publish or discard it.` : `The temporary environment ${pv.environment} is starting.`)
+  const tryHint = $derived(pv ? (pvState === 'ready' ? `The temporary environment ${pv.environment} is ready: try it, then publish or discard it.` : pvStatus?.state === 'failed' ? `The temporary environment ${pv.environment} did not start: ${pvStatus.line}.` : `The temporary environment ${pv.environment} is ${pvStatus?.line ?? 'starting'}.`)
     : !tryDoor || !scope ? '' : sentences.length ? 'Your change is ready: select Try in a temporary environment to run it there before you publish.'
     : 'Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.');
   const boxOf = (n: CNode) => pst?.boxes?.find((b) => (n.kind === 'service' ? b.kind === 'service' && b.service === n.name : b.configuration === n.name && b.service === node(c, ownerOf(c, n.id) ?? '')?.name));
@@ -981,8 +984,8 @@
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
     <!-- the preview has its own row: its status, the time left and every control always fit -->
     {#if pv}<div class="cb-pvrow" role="region" aria-label="Preview" data-cb-pv={pvState}>
-      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvState || 'requested'}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvRuns.length}<p class="more" data-cb-pvruns>It runs {plural(pvRuns.length, 'change')}: {pvRuns.join('; ')}.</p>{/if}{#if pvChanges.length && !sameAsPv && !pvBusy}<p class="callout warn" data-cb-pvstale>{#if draftNow.length}Your draft changed after it started, so it no longer runs what you see. <button type="button" class="btn sm" data-cb-pvupdate="1" onclick={tryAgain}>Update the temporary environment to my draft</button>{:else if published.ver}Published as {published.ver}. This temporary environment is no longer needed: <button type="button" class="btn sm" data-cb-pvdone="1" onclick={discard}>Discard</button>{:else}Your draft has none of these changes now, so it no longer runs what you see. Discard it when you are done.{/if}</p>{/if}{#if pvState === 'ready' && !appUrl}<p class="more" data-cb-noapp>Nothing to open: {scope} has no route in this change, so it has no address. Check it through its status and logs below, or add an HTTP route to open it in a browser.</p>{/if}<p class="more" data-cb-pvlogs>Its status and logs, from a terminal (an agent reads them with <code class="mono">pacto_fleet_get</code>):</p><pre class="code cv-call" data-cb-pvcli>{pvCli}</pre>{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
-      <span class="cb-pvacts">{#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{/if}<button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" disabled={extBusy} aria-busy={extBusy ? 'true' : undefined} onclick={extend}>{extBusy ? 'Extending…' : 'Extend 2 h'}</button><button type="button" class="btn sm" data-cb-discard="1" title="Retire the preview's environment" onclick={discard}>Discard</button></span>
+      <p class="cb-pvst"><b>Temporary environment {pv.environment}</b>: {pvStatus?.line ?? (pvState || 'requested')}{left$ ? ` · ${leftWords(left$)}` : ''}{pv.expires ? ` (ends ${clock(pv.expires)})` : ''}{pst?.owner ? ` · started by ${pst.owner}` : ''}.</p><p class="more" data-cb-modewhy>Draft shows what you are changing; Temporary environment shows the same blocks as they run there.</p>{#if pvRuns.length}<p class="more" data-cb-pvruns>It runs {plural(pvRuns.length, 'change')}: {pvRuns.join('; ')}.</p>{/if}{#if pvChanges.length && !sameAsPv && !pvBusy}<p class="callout warn" data-cb-pvstale>{#if draftNow.length}Your draft changed after it started, so it no longer runs what you see. <button type="button" class="btn sm" data-cb-pvupdate="1" onclick={tryAgain}>Update the temporary environment to my draft</button>{:else if published.ver}Published as {published.ver}. This temporary environment is no longer needed: <button type="button" class="btn sm" data-cb-pvdone="1" onclick={discard}>Discard</button>{:else}Your draft has none of these changes now, so it no longer runs what you see. Discard it when you are done.{/if}</p>{/if}{#if pvStatus && (pvStatus.state !== 'ready' || pvOpen)}<div class="cb-pvres" data-cb-pvstatus role="group" aria-label="Status of each resource"><ul class="rows">{#each pvStatus.resources as r (r.kind + r.name)}<li data-cb-pvres={r.name} data-state={r.state}><span class="g g-{r.state === 'ready' ? 'ok' : r.state === 'failed' ? 'err' : 'unknown'}" aria-hidden="true">{r.state === 'ready' ? '✓' : r.state === 'failed' ? '✕' : '⧗'}</span> {r.kind === 'service' ? 'Service' : 'Offering'} {r.name}: {resourceWord(r.state)}{r.why && r.state !== 'ready' ? `, ${r.why}` : ''}{r.namespace ? ` (namespace ${r.namespace})` : ''}</li>{:else}<li>No resource has reported yet: Pacto reads them again every few seconds.</li>{/each}</ul>{#if pvOpen && !appUrl}<p class="more" data-cb-noapp>{scope} has no route in this change, so it has no address to open in a browser: its status is above and its logs are read with the command below. Add an HTTP route to open it in a browser.</p>{/if}</div>{/if}<p class="more" data-cb-pvlogs>Its status and logs, from a terminal (an agent reads them with <code class="mono">pacto_fleet_get</code>):</p><pre class="code cv-call" data-cb-pvcli>{pvCli}</pre>{#if pvSaid}<p class="cb-pvsaid" role="status" data-cb-pvsaid>{pvSaid}</p>{/if}
+      <span class="cb-pvacts">{#if appUrl}<a class="btn sm" href={appUrl} target="_blank" rel="noopener" data-cb-openapp="1">Open app</a>{:else}<button type="button" class="btn sm" data-cb-openstatus="1" aria-expanded={pvOpen || pvStatus?.state !== 'ready'} onclick={() => (pvOpen = !pvOpen)}>{pvOpen ? 'Close status and logs' : 'Open status and logs'}</button>{/if}<button type="button" class="btn sm" data-cb-extend="1" title="Keep the preview two more hours" disabled={extBusy} aria-busy={extBusy ? 'true' : undefined} onclick={extend}>{extBusy ? 'Extending…' : 'Extend 2 h'}</button><button type="button" class="btn sm" data-cb-discard="1" title="Retire the preview's environment" onclick={discard}>Discard</button></span>
     </div>{/if}
   </section>
 

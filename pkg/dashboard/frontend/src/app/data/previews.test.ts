@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const state = vi.fn(), discard = vi.fn();
 vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string) => discard(r, c) }, ApiError: class extends Error {} }));
-const { keepPreview, keptPreview, dropPreview, previewsOf, discardPreview } = await import('./previews.ts');
+const { keepPreview, keptPreview, dropPreview, previewsOf, discardPreview, previewStatus } = await import('./previews.ts');
 
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
 const NOW = +new Date('2026-12-14T16:00:00Z');
@@ -58,5 +58,30 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     expect(discard).toHaveBeenLastCalledWith(['oci://r/x:1.0.0-preview.y@sha256:b'], undefined);
     state.mockResolvedValue({ refs: [] });
     await expect(discardPreview('preview-z')).rejects.toThrow('has ended or was discarded');
+  });
+});
+
+describe('cold test 9 B2: the one preview status, from the readiness of its resources', () => {
+  const box = (o: object) => ({ service: 'payments', kind: 'service', state: 'ready', ...o });
+  it('is starting while any resource is, and says how many are ready and why each one waits', () => {
+    const s = previewStatus({ environment: 'preview-a', ready: false, boxes: [box({ namespace: 'preview-a-payments' }), box({ kind: 'offering', configuration: 'cache', state: 'provisioning', why: 'the provider reports Provisioning' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
+    expect(s.state).toBe('starting');
+    expect(s.line).toBe('starting: 1 of 2 resources ready');
+    expect(s.resources[1]).toMatchObject({ name: 'cache', state: 'provisioning', why: 'the provider reports Provisioning' });
+    // no route: the open action is its status and logs, with the log command of each service it runs
+    expect(s.open).toEqual({ kind: 'status', label: 'Open status and logs' });
+    expect(s.logs).toEqual(['kubectl -n preview-a-payments logs -l app.kubernetes.io/name=payments --tail=100']);
+  });
+  it('is ready only when the environment and every resource are, and opens the route when the change has one', () => {
+    const s = previewStatus({ environment: 'preview-a', ready: true, boxes: [box({}), box({ kind: 'offering', configuration: 'web', url: 'https://payments.preview-a.example/' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
+    expect(s.state).toBe('ready');
+    expect(s.open).toEqual({ kind: 'route', href: 'https://payments.preview-a.example/', label: 'Open app' });
+    // every box ready but the environment not yet: still starting, never ready because it was just asked
+    expect(previewStatus({ environment: 'preview-a', ready: false, boxes: [box({})], connections: [], refs: [], owner: '', ttlLeft: 0 } as never).state).toBe('starting');
+  });
+  it('names a failed resource and why', () => {
+    const s = previewStatus({ environment: 'preview-a', ready: false, boxes: [box({ state: 'failed', why: 'the target does not conform to its contract' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
+    expect(s.state).toBe('failed');
+    expect(s.line).toBe('payments failed: the target does not conform to its contract');
   });
 });
