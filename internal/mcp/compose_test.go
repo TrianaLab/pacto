@@ -248,8 +248,12 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 	}
 	// Over HTTP the block tools only plan new contracts: the server writes nothing.
 	blocks := capabilitiesOf(t, Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true}})
-	if blocks["writes"] != false {
-		t.Errorf("http plan-only blocks write: %v", blocks["writes"])
+	if blocks["writes"] != false || blocks["writesReason"] != "this server exposes no write tool to you" {
+		t.Errorf("http plan-only blocks write: %v %v", blocks["writes"], blocks["writesReason"])
+	}
+	// One writes field, with the reason (flow audit B14).
+	if _, ok := caller["writes"]; ok || !strings.Contains(got["writesReason"].(string), "delivery propose and cancel for you") {
+		t.Errorf("caller = %v, writesReason = %v", caller, got["writesReason"])
 	}
 	t.Run("unreadable policy", capabilitiesUnreadablePolicy)
 	t.Run("remote callers", capabilitiesRemoteCallers)

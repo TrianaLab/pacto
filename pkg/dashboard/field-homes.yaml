@@ -290,6 +290,7 @@ api:
     "consumedOfferings.phaseConsumers": {today: "parent: ServiceEntity", home: {page: service, section: offerings}}
     "consumedOfferings.phases": {today: "parent: ServiceEntity", home: {page: service, section: offerings}}
     "consumedOfferings.range": {today: "parent: ServiceEntity", home: {page: service, section: offerings}}
+    "consumedOfferings.services": {today: "none", home: {page: service, section: offerings}}
     "consumedOfferings.total": {today: "parent: ServiceEntity", home: {page: service, section: offerings}}
     "consumedOfferings.truncated": {today: "parent: ServiceEntity", home: {page: service, section: offerings}}
     "contractCompleteness": {container: its fields have their own entries}
@@ -1518,6 +1519,7 @@ api:
     "consumers.phaseConsumers": {today: "parent: OfferingEntity", home: {page: offering, section: consumers}}
     "consumers.phases": {today: "parent: OfferingEntity", home: {page: offering, section: consumers}}
     "consumers.range": {today: "parent: OfferingEntity", home: {page: offering, section: consumers}}
+    "consumers.services": {today: "none", home: {page: offering, section: header}}
     "consumers.total": {today: "OfferingEntity / Consumers", home: {page: offering, section: consumers}}
     "consumers.truncated": {today: "OfferingEntity / Consumers", home: {page: offering, section: consumers}}
     "hiddenConsumers": {today: "OfferingEntity", home: {page: offering, section: consumers}}
@@ -1600,6 +1602,7 @@ api:
     "requirements.phaseConsumers": {today: "parent: ServiceEntity", home: {page: golden-path, section: requirements}}
     "requirements.phases": {today: "parent: ServiceEntity", home: {page: golden-path, section: requirements}}
     "requirements.range": {today: "parent: ServiceEntity", home: {page: golden-path, section: requirements}}
+    "requirements.services": {today: "none", home: {page: golden-path, section: requirements}}
     "requirements.total": {today: "ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
     "requirements.truncated": {today: "ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
     "signature": {container: its fields have their own entries}

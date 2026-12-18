@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -53,10 +55,24 @@ var personas = map[string]story.Persona{
 	story.Sam.Name:      story.Sam,
 	story.Lena.Name:     story.Lena,
 	storyAlice.Name:     storyAlice,
+	viewer.Name:         viewer,
+}
+
+// viewer is the demo's view-only person (B7): signed in, on no team, with
+// no update right anywhere. Every page reads for her; every change is
+// refused NotAllowed, as the cluster's access review answers it.
+var viewer = story.Persona{Name: "val", User: "val@example.com", Groups: []string{"pacto-viewers"}}
+
+// viewOnly refuses p's change: the viewer may change nothing.
+func viewOnly(p story.Persona) error {
+	if p.Name != viewer.Name {
+		return nil
+	}
+	return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, p.User+" may view and change nothing here; ask a person on the owning team")
 }
 
 // displayNames are the names the simulated identity provider gives.
-var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", story.Sam.Name: "Sam", story.Lena.Name: "Lena", storyAlice.Name: "Alice"}
+var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", story.Pat.Name: "Pat", story.Sam.Name: "Sam", story.Lena.Name: "Lena", storyAlice.Name: "Alice", viewer.Name: "Val"}
 
 type stream struct {
 	recs       []delivery.StoredRecord
@@ -120,6 +136,11 @@ type demoDelivery struct {
 	decided func(o *delivery.OperationObject, by string, decision delivery.Decision) error
 	// proposed records who asked for an operation, as decided records who decided it
 	proposed func(o *delivery.OperationObject, by string) error
+	// recorded is told, under the lock, of each operation a person or an
+	// agent asked for when it waits for a person (action held) and when it
+	// concludes (its type, or refused); the Audit log records it
+	// (demoAuditStore.operation), so every operation leaves a record.
+	recorded func(o *delivery.OperationObject, svc, action string, at time.Time) error
 
 	// ladderBy and ladderAt are who confirmed the open ladder proposal in
 	// the dashboard and when; empty until someone does.
@@ -1117,6 +1138,9 @@ func (d *demoDelivery) surroundings(b *story.Beat, req delivery.Request) {
 // ── the promoter, in miniature ──────────────────────────────────────────
 
 func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*delivery.OperationObject, delivery.Plan, error) {
+	if err := viewOnly(actor); err != nil {
+		return nil, delivery.Plan{}, err
+	}
 	p, spec, err := d.plan(req, actor)
 	if err != nil {
 		return nil, p, err
@@ -1164,6 +1188,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 		d.conclude(o, delivery.Rejected, "")
 	case delivery.PredictHeld:
 		o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhaseHeld, p.Question, stamp(t)
+		d.record(o, "held")
 	case delivery.PredictWaits:
 		o.Status.Phase, o.Status.Reason = delivery.PhasePending, strings.Join(p.Conflicts, "; ")
 	default:
@@ -1387,7 +1412,26 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 			o.Status.Record = &delivery.RecordRef{Digest: id, Seq: in.Chain.Seq, Kind: delivery.RecordOperation}
 		}
 	}
+	action := path.Base(o.Spec.Type)
+	if outcome == delivery.Rejected {
+		action = "refused"
+	}
+	d.record(o, action)
 	d.replanHeld()
+}
+
+// record tells recorded of o's action, as the recorder indexes an operation
+// record (pkg/deliveryrecord): the promoter's own moves stay out, as the
+// Stage history shows them.
+func (d *demoDelivery) record(o *delivery.OperationObject, action string) {
+	if d.recorded == nil || o.Status.ActorClass == delivery.ClassController {
+		return
+	}
+	svc := o.Spec.Stage
+	if st := d.stage(o.Metadata.Namespace, o.Spec.Stage); st != nil {
+		svc = cmp.Or(st.Spec.Service.Name, svc)
+	}
+	_ = d.recorded(o, svc, action, d.clock()) // the demo store never fails a write
 }
 
 // replanHeld plans every held change again and, when what must move first
@@ -1634,6 +1678,9 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	defer d.changed()
+	if err := viewOnly(personas[d.persona]); err != nil {
+		return "", err
+	}
 	o := d.op(ns, name)
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
 		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, name+" is not waiting for a decision")
@@ -1703,6 +1750,9 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := viewOnly(personas[d.persona]); err != nil {
+		return err
+	}
 	i := slices.IndexFunc(d.ops, func(o *delivery.OperationObject) bool { return o.Metadata.Namespace == ns && o.Metadata.Name == name })
 	switch {
 	case i < 0:
@@ -1820,10 +1870,14 @@ func (d *demoDelivery) accessOf(p story.Persona, ns string, w delivery.WorkloadR
 	return a
 }
 
-// Can: the demo has no RBAC on delivery objects, so every persona may ask
-// for anything; the promoter's own rules and the update rights of
-// WorkloadAccess still shape what is offered.
-func (d *demoDelivery) Can(context.Context, string, string, string) (bool, error) { return true, nil }
+// Can: the demo has no RBAC on delivery objects, so every persona but the
+// view-only one may ask for anything; the promoter's own rules and the update
+// rights of WorkloadAccess still shape what is offered.
+func (d *demoDelivery) Can(context.Context, string, string, string) (bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.persona != viewer.Name, nil
+}
 
 // Trust: the demo installation's rule for ghcr.io/trianalab and the pins
 // people confirmed, beside what its Stages' registry watch judged.
@@ -1952,6 +2006,9 @@ func (d *demoDelivery) ConfirmLadder(ctx context.Context, digest string) (string
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if err := viewOnly(personas[d.persona]); err != nil {
+		return "", err
+	}
 	d.ladderBy, d.ladderAt = d.caller().User, stamp(d.now())
 	d.changed()
 	return recordID("ladder:" + d.ladderAt), nil

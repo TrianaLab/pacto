@@ -71,6 +71,7 @@ func (f *fakeBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage,
 type echoPlanner struct {
 	published []block.Approval
 	err       error
+	pubErr    error
 }
 
 func (e *echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -89,6 +90,9 @@ func (e *echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error
 }
 
 func (e *echoPlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if e.pubErr != nil {
+		return block.Ref{}, e.pubErr
+	}
 	e.published = append(e.published, a)
 	return block.Ref{Repo: "reg.io/acme/" + p.Name, Version: "draft-1"}, nil
 }
@@ -385,6 +389,33 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	}
 	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other", "on_behalf_of": "ana"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
+	}
+}
+
+// TestBlockPublishUnsignedAgent: a publish the engine refuses because the
+// agent holds no signer answers SignerUnavailable at intent_digest with the
+// plan a person publishes, never BlockSignatureUnverified (flow audit B14).
+func TestBlockPublishUnsignedAgent(t *testing.T) {
+	pl := &echoPlanner{pubErr: refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published")}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	s := catalogSession(t, server)
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"})
+	r := structuredRefusal(t, res)
+	sc, _ := json.Marshal(res.StructuredContent)
+	if r == nil || r.Code != refusal.SignerUnavailable || r.Path != "intent_digest" || r.MCP != "" || !strings.Contains(r.CLI, "--plan plan.json") ||
+		!strings.Contains(string(sc), `"intentDigest":"sha256:orders"`) {
+		t.Fatalf("%s", sc)
+	}
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana"}))
+	if steps, _ := m["steps"].([]any); !strings.Contains(fmt.Sprint(steps), "SignerUnavailable") {
+		t.Fatalf("%v", m)
+	}
+	if _, ok := unsignedAgent(errors.New("boom"), block.Plan{}); ok {
+		t.Fatal("a plain error is no unsigned agent")
 	}
 }
 
@@ -1202,19 +1233,21 @@ func TestBlockGetInputSchemaReadsTheInstallation(t *testing.T) {
 	}
 }
 
-// TestRefusalNamesOnlyServedTools (cold test 8 B2): a refusal whose catalog
-// MCP step names a tool this server does not serve (NotPublished's
-// pacto_publish_plan, served by the publish server) drops it, so its next
-// step is never a tool missing from tools/list; one the handler set to a
-// served tool keeps it.
+// TestRefusalNamesOnlyServedTools (cold test 8 B2, flow audit B16): a
+// refusal whose catalog MCP step names a tool this server does not serve
+// (NotPublished's pacto_publish_plan, served by the publish server) keeps the
+// step and says where that tool is served, so the agent is never sent to a
+// tool missing from its tools/list without being told; one the handler set to
+// a served tool keeps it as it is.
 func TestRefusalNamesOnlyServedTools(t *testing.T) {
 	for err, want := range map[error]string{
-		refusal.New(refusal.NotPublished, "name", "none"):                                       "",
-		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`): `pacto_block_list {"q":"x"}`,
+		refusal.New(refusal.NotPublished, "name", "none"):                                       "pacto_publish_plan is not served here",
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`): "",
 	} {
 		s := blockServer(t, true, &echoPlanner{err: err})
 		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
-		if r := structuredRefusal(t, res); r == nil || r.MCP != want {
+		r := structuredRefusal(t, res)
+		if r == nil || (want == "") == strings.Contains(r.Message, "is not served here") || (want != "" && !strings.Contains(r.Message, want)) {
 			t.Errorf("%v: %+v", err, r)
 		}
 	}
@@ -1250,5 +1283,30 @@ func TestCatalogToolsAreServed(t *testing.T) {
 		if tool := mcpTool.FindString(e.MCP); tool != "" && !all[tool] {
 			t.Errorf("%s: %s is served by no server", e.Code, tool)
 		}
+	}
+}
+
+// TestBlockPlanCallerNext: a pacto_block_plan refusal names the argument,
+// not the CLI flag, and its next step is the caller's own call plus the
+// argument it lacks (flow audit B16).
+func TestBlockPlanCallerNext(t *testing.T) {
+	r := callerNext(refusal.New(refusal.OwnerRequired, "--owner", "no owner"), map[string]any{"kind": "service", "name": "orders"})
+	if r.Path != "owner" || r.MCP != `pacto_block_plan {"kind":"service","name":"orders","owner":"<owner>"}` {
+		t.Fatalf("%s %s", r.Path, r.MCP)
+	}
+	r = callerNext(refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "x"), map[string]any{"kind": "service"})
+	if r.Path != "--sign-key" || strings.HasPrefix(r.MCP, "pacto_block_plan {\"kind\":\"service\"}") {
+		t.Fatalf("%+v", r)
+	}
+	if r = callerNext(refusal.New(refusal.OwnerRequired, "edit", "x"), map[string]any{"kind": "service"}); r.Path != "edit" || r.MCP != `pacto_block_plan {"kind":"service"}` {
+		t.Fatalf("%+v", r)
+	}
+	boom := errors.New("boom")
+	if err := planRefusal(boom, nil); err != boom { //nolint:errorlint // the same error back
+		t.Fatal(err)
+	}
+	res := blockCall(t, blockServer(t, true, &echoPlanner{}), "pacto_block_plan", map[string]any{"kind": "nope"})
+	if r := structuredRefusal(t, res); r == nil || !res.IsError {
+		t.Fatalf("%s", contentText(res))
 	}
 }

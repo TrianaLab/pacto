@@ -1052,7 +1052,13 @@ type UsageFigures struct {
 // Failed are tallied over EVERY use, never the bounded Items, so a figure can
 // draw proportions from them.
 type OfferingUsesPreview struct {
-	Total     int           `json:"total"`
+	// Total counts the rows: one per consumer, provider and relationship
+	// type, so a service that uses two providers or uses one two ways
+	// counts more than once.
+	Total int `json:"total" doc:"The rows: one per consumer, provider and relationship type. Count services with services"`
+	// Services counts the distinct consumer services over every row: the
+	// one count of who uses the offering.
+	Services  int           `json:"services" doc:"The distinct services that use the offering, over every row: the count 'Used by' and 'N services request it' read"`
 	Count     int           `json:"count"`
 	Truncated bool          `json:"truncated"`
 	Items     []OfferingUse `json:"items"`
@@ -1104,8 +1110,9 @@ func offeringUsesPreview(uses []OfferingUse) OfferingUsesPreview {
 	it, total, trunc := boundSlice(uses, MaxDetailPreview)
 	out := OfferingUsesPreview{Total: total, Count: len(it), Truncated: trunc, Items: it}
 	failed := map[string]EntityRef{}
-	inPhase := map[string]bool{}
+	inPhase, services := map[string]bool{}, map[string]bool{}
 	for _, u := range uses {
+		services[u.Consumer.Key] = true
 		switch u.RangeStatus {
 		case RangeSatisfied:
 			out.Range.Satisfied++
@@ -1127,6 +1134,7 @@ func offeringUsesPreview(uses []OfferingUse) OfferingUsesPreview {
 			}
 		}
 	}
+	out.Services = len(services)
 	out.PhaseConsumers.ReadyUnsigned = readyUnsignedConsumers(uses)
 	refs := make([]EntityRef, 0, len(failed))
 	for _, k := range slices.Sorted(maps.Keys(failed)) {

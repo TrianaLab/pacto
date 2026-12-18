@@ -40,7 +40,7 @@ func editTool() *mcpsdk.Tool {
 			"version":                      {Type: "string", Description: "New service version"},
 			"owner":                        {Type: "string", Description: "The team that owns the service, as a bare team name such as 'billing': usually the team label on its workloads"},
 			"domain":                       {Type: "string", Description: "The business domain the service belongs to, as a lowercase slug such as 'payments'. Sets service.domain; needs pactoVersion 2.4"},
-			"offering":                     {Type: "string", Description: "The kind of platform offering the service provides to other teams, as a lowercase slug such as 'postgresql' or 'shared-config'. Sets service.offering; needs pactoVersion 2.4"},
+			"offering":                     {Type: "string", Description: "The kind of platform offering the service provides to other teams, as a lowercase slug such as 'postgresql' or 'shared-config'. Sets service.offering, which makes this service a provider of that offering; needs pactoVersion 2.4. To use an offering, add it with add_configuration_refs"},
 			"summary":                      {Type: "string", Description: "One line that says what the service is for. Sets service.summary; needs pactoVersion 2.4"},
 			"add_interfaces":               {Type: "string", Description: "JSON array of interfaces to add: [{name, type, visibility?, port?}]"},
 			"remove_interfaces":            {Type: "string", Description: "JSON array of interface names to remove: [\"name1\", \"name2\"]"},
