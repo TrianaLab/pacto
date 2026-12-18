@@ -622,8 +622,12 @@ jobs:
           go-version-file: go.mod
       - name: Warm the module cache (retried)
         run: bash release/scripts/retry.sh go mod download
+      # gencatalogpack check renders every Composition: the render images are
+      # pulled here, retried, as in the dry run.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          render-images: 'true'
       - name: Install crane
         uses: ./.github/actions/setup-crane
       - name: Install ORAS
