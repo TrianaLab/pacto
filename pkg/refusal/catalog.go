@@ -755,7 +755,7 @@ var catalog = []Entry{
 	{Code: LifecycleInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle request and it does not validate", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
 	{Code: LifecycleNotFound, Family: FamilyDelivery, Meaning: "Pacto checked for the lifecycle named and found none", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
 	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
-	{Code: DeliveryNotInstalled, Family: FamilyDelivery, Meaning: "Pacto checked the cluster for delivery and it is not installed", Next: "install delivery on the cluster", MCP: status},
+	{Code: DeliveryNotInstalled, Family: FamilyDelivery, Meaning: "Pacto checked the cluster for delivery and it is not installed", Next: "install pacto-operator with delivery.enabled=true", MCP: "pacto_capabilities"},
 	{Code: ClusterUnreachable, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and could not reach it", Next: "retry once the cluster answers", MCP: status},
 	{Code: ClusterUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the clusters this dashboard reads and the one named is not among them", Next: "pacto cluster list", MCP: "pacto_fleet_clusters"},
 	{Code: ClusterNeedsStage, Family: FamilyDelivery, Meaning: "Pacto checked the read and a cluster read names one Stage", Next: "pass the namespace and the Stage with the cluster", MCP: status},

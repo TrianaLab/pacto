@@ -22,6 +22,12 @@ func TestEveryBuilderTaskHasACLIPathInHelp(t *testing.T) {
 	if !strings.Contains(root.Long, pactomcp.ToolFamilyModes()) {
 		t.Errorf("pacto --help names no tool family modes:\n%s", root.Long)
 	}
+	// Each kind the agent of cold test 10 (B8) looked for is found by its word.
+	for _, kind := range []string{"database", "backup", "certificate", "route", "preview", "temporary environment"} {
+		if !strings.Contains(strings.ToLower(root.Long), kind) {
+			t.Errorf("pacto --help names no %s", kind)
+		}
+	}
 	for _, task := range block.Tasks() {
 		for name, long := range map[string]string{"pacto": root.Long, "pacto block": blockCmd.Long} {
 			if !strings.Contains(long, task.Name+" (") || !strings.Contains(long, task.CLI) {

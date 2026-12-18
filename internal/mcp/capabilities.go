@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 const capabilitiesInstructions = "Call pacto_capabilities to learn which modes this server serves, " +
@@ -68,8 +69,9 @@ type capabilityTask struct {
 
 // deliveryAbsent is what deliveryReason says when the delivery tools are
 // served and the cluster has no Pacto delivery.
-const deliveryAbsent = "this server serves the delivery tools, but the cluster it reaches has no Pacto delivery installed " +
-	"(delivery.enabled on the pacto-operator chart), so every delivery tool answers that it is not installed"
+// It is the sentence every delivery tool refuses with (refusal.DeliveryAbsent).
+const deliveryAbsent = "this server serves the delivery tools, but " + refusal.DeliveryAbsentMessage +
+	", so every delivery tool that reads the cluster refuses " + string(refusal.DeliveryNotInstalled)
 
 // registryUnknown is what pacto_capabilities says of a registry this
 // server does not know.

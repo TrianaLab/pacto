@@ -444,3 +444,13 @@ func TestMCPTextLeadsWithTheToolCall(t *testing.T) {
 		t.Errorf("a refusal whose call is its command: %q", plain.MCPText())
 	}
 }
+
+// TestDeliveryAbsent (cold test 10, C27): the one not-installed refusal
+// carries the one sentence and points at pacto_capabilities, not at a
+// delivery tool that would refuse the same way.
+func TestDeliveryAbsent(t *testing.T) {
+	r := DeliveryAbsent("cluster")
+	if r.Code != DeliveryNotInstalled || r.Path != "cluster" || r.Message != DeliveryAbsentMessage || r.MCP != "pacto_capabilities" || !strings.Contains(r.CLI, "delivery.enabled=true") {
+		t.Fatalf("%+v", r)
+	}
+}

@@ -166,6 +166,17 @@ func New(code Code, path, message string) *Refusal {
 	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
 }
 
+// DeliveryAbsentMessage is the one sentence every surface (the dashboard,
+// the CLI, every delivery tool and pacto_capabilities) gives for a cluster
+// that does not serve delivery (cold test 10, C27).
+const DeliveryAbsentMessage = "this cluster does not serve delivery.pacto.trianalab.io: install pacto-operator with delivery.enabled=true"
+
+// DeliveryAbsent is the refusal of a delivery call to a cluster that does
+// not serve delivery, at path.
+func DeliveryAbsent(path string) *Refusal {
+	return New(DeliveryNotInstalled, path, DeliveryAbsentMessage)
+}
+
 // genericOf is the entry whose next step an uncatalogued code of a family
 // takes; a family not listed takes its first entry's. A provision record of a
 // newer writer reads its operation's explanation, never the offerings list,

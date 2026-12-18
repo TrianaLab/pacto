@@ -28,3 +28,16 @@ func TestTaskIndexes(t *testing.T) {
 		}
 	}
 }
+
+// TestPreviewTaskIsATask (cold test 10, B8): the preview step an edit
+// chains is the preview task the indexes list.
+func TestPreviewTaskIsATask(t *testing.T) {
+	p := PreviewTask()
+	found := false
+	for _, task := range Tasks() {
+		found = found || task == p
+	}
+	if !found || p.Tool != "pacto_block_publish" {
+		t.Fatalf("preview task %+v", p)
+	}
+}

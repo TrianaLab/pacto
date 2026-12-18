@@ -425,7 +425,8 @@ func TestDeliveryNotInstalledAndRefusals(t *testing.T) {
 	f := &fakeDelivery{caller: person()}
 	base := startDelivery(t, f, a.auth(false, true), false, nil)
 	code, body := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
-	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" {
+	// The one sentence the CLI, every delivery tool and pacto_capabilities give too (cold test 10, C27).
+	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" || body["message"] != refusal.DeliveryAbsentMessage {
 		t.Fatalf("not installed: %d %v", code, body)
 	}
 	// A cluster that cannot be asked is not a cluster without delivery: the

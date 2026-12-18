@@ -230,22 +230,37 @@ const askPerson = "<ask the person>"
 // with only the argument r's path names added, when the call left it out
 // and t takes it: a missing registry is the same plan with registry
 // "<ask the person>", never a different change (cold test 5, B6). The path
-// may name the CLI flag (--registry, --on-behalf-of). Every code goes
-// through here; a refusal about anything else keeps its catalog step.
+// may name the CLI flag (--registry, --on-behalf-of); the refusal is then at
+// the argument (registry), as the agent names it (cold test 10, C28). Every
+// code goes through here; a refusal about anything else keeps its catalog
+// step.
 func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
-	arg := strings.ReplaceAll(strings.TrimPrefix(r.Path, "--"), "-", "_")
+	arg := argOf(r.Path)
 	if args[arg] != nil || !takes(t, arg) {
 		return r
 	}
+	c := *r
+	c.Path, c.MCP = arg, callWith(t.Name, args, arg)
+	return &c
+}
+
+// argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
+func argOf(path string) string {
+	return strings.ReplaceAll(strings.TrimPrefix(path, "--"), "-", "_")
+}
+
+// callWith is the call of tool with args plus arg set to askPerson.
+func callWith(tool string, args map[string]any, arg string) string {
 	call := maps.Clone(args)
+	if call == nil {
+		call = map[string]any{}
+	}
 	call[arg] = askPerson
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // the placeholder reads as written
 	_ = enc.Encode(call)     // decoded JSON arguments always re-encode
-	c := *r
-	c.MCP = t.Name + " " + strings.TrimSpace(b.String())
-	return &c
+	return tool + " " + strings.TrimSpace(b.String())
 }
 
 // takes says t's input schema declares the argument arg.

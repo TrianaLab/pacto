@@ -8,6 +8,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestEveryBuilderTaskIsReachable (cold test 9, B7): every builder task
@@ -77,6 +78,45 @@ func TestToolFamilyModesNameEveryFamily(t *testing.T) {
 	}
 }
 
+// TestEveryToolIsServedByItsDocumentedMode (cold test 10, B8): every tool
+// of every family, the block tools included, is listed by the server the
+// flags pacto --help and pacto_capabilities name for it build, so no tool is
+// reachable only by guessing.
+func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
+	full := composedModes(t, true)
+	full.Bundle, full.Transport = nil, "stdio"
+	cat, _ := platformCatalog(t)
+	servers := map[string]*mcpsdk.Server{
+		"":             mustNew("test", Authoring{}, defaultModes()),
+		"--fleet":      mustNew("test", Authoring{}, full),
+		"--publish":    NewPublishServer("test", nil, Authoring{}),
+		"--root <ref>": NewCatalogServer("test", cat),
+		"<bundle-ref>": mustNew("test", Authoring{}, composedModes(t, true)),
+		"-t http --fleet --drafts-registry <registry>": mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Fleet: full.Fleet,
+			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}}),
+	}
+	servers["--delivery"] = servers["--fleet"]
+	if modeOf("pacto_nope") != "" || callWith("t", nil, "x") != `t {"x":"<ask the person>"}` {
+		t.Error("a tool no family lists has no mode, and a call with no arguments names only the one asked for")
+	}
+	text := ToolFamilyModes()
+	for _, f := range toolFamilies {
+		for _, tool := range f.tools {
+			mode := modeOf(tool)
+			srv, ok := servers[mode]
+			if !ok {
+				t.Fatalf("%s: %q is no documented pacto mcp mode", tool, mode)
+			}
+			if !servedNames(context.Background(), srv)(tool) {
+				t.Errorf("%s: pacto mcp %s does not serve it", tool, mode)
+			}
+			if _, own := toolModes[tool]; own && !strings.Contains(text, tool+": pacto mcp "+mode) {
+				t.Errorf("pacto --help does not name the mode of %s:\n%s", tool, text)
+			}
+		}
+	}
+}
+
 // TestCapabilitiesAnswersTasks: pacto_capabilities lists every builder
 // task with whether this server serves its tool, and the tool families.
 func TestCapabilitiesAnswersTasks(t *testing.T) {
@@ -105,7 +145,7 @@ func TestCapabilitiesSayWhyDeliveryIsOff(t *testing.T) {
 	m.Bundle = nil
 	m.Delivery.Installed = func(context.Context) (bool, error) { return false, nil }
 	got := capabilitiesOf(t, Authoring{}, m)
-	if got["delivery"] != false || got["deliveryReason"] != deliveryAbsent {
+	if got["delivery"] != false || got["deliveryReason"] != deliveryAbsent || !strings.Contains(deliveryAbsent, refusal.DeliveryAbsentMessage) {
 		t.Errorf("delivery %v, deliveryReason %v", got["delivery"], got["deliveryReason"])
 	}
 }
