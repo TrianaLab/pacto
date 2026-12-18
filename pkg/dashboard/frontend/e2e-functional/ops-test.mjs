@@ -23,7 +23,7 @@ await p.fill('[data-opf="replicas"]', '3'); await p.fill('[data-opf="reason"]', 
 // the operation is proposed after the 10 s undo window; its toast then names what it became
 const t = await p.waitForFunction(() => { const x = document.querySelector('#toast')?.textContent?.trim() || ''; return /Open its record|Not proposed/.test(x) && x; }, null, { timeout: 20000 }).then((h) => h.jsonValue(), async () => (await p.textContent('#toast'))?.trim() || '');
 // round 7: the toast says what the operation became and links its record (decisionHref)
-ok(/^Scale of payments-worker in prod (is running|waits for someone else( in team [\w-]+)? to approve it|is requested)\. Open its record\./.test(t), `the operation lands on the Stage as a signed record (${t})`);
+ok(/^Scale of payments-worker in prod (is running|waits until (someone in team [\w-]+|a person) other than (you|the agent and the person it acts for) approves|is requested)\. Open its record\./.test(t), `the operation lands on the Stage as a signed record (${t})`);
 
 await p.go('#/delivery?focus=env:prod');
 ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .env-stages a[href^="#/stages/"]').count() > 0, 'the Delivery environment zoom borrows no service for Operations: it lists its Stages, each holding its own');

@@ -34,12 +34,12 @@ test.describe('cold test round 7', () => {
     const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
     await expect(link, 'the toast links to the operation record').toBeVisible({ timeout: 30_000 });
     // who asked never decides it (OwnChange): someone else in the team asked does
-    await expect(page.locator('#toast')).toContainText('waits for someone else in team billing to approve it');
+    await expect(page.locator('#toast')).toContainText('waits until someone in team billing other than you approves');
     const href = await link.getAttribute('href');
     // the data page lists it at once, read from the same record, and links to it
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();
     await expect(asked, 'the data page reads the record').toContainText(/Restore asked for by alice/, { timeout: 30_000 });
-    await expect(asked).toContainText('waits for someone else in team billing to approve it');
+    await expect(asked).toContainText('waits until someone in team billing other than you approves');
     await expect(asked.locator('a')).toHaveAttribute('href', href!);
     // the record opens (To decide lists it for the team asked: src/app/data/attention.test.ts)
     await asked.locator('a').click();
@@ -90,7 +90,7 @@ test.describe('cold test round 7', () => {
     await dl.getByRole('button', { name: /^Restore$/ }).click();
     const link = page.locator('#toast a[href^="#/delivery/decisions/prod/"]');
     await expect(link, 'the record is written on the Stage, in namespace prod').toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('#toast'), 'who asked never decides it').toContainText('waits for someone else in team payments to approve it');
+    await expect(page.locator('#toast'), 'who asked never decides it').toContainText('waits until someone in team payments other than you approves');
     const href = await link.getAttribute('href');
     // the box runs in namespace payments; its data page still reads the record from the Stage's namespace
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();
