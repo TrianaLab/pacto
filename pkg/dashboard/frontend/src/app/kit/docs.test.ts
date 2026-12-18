@@ -1,6 +1,6 @@
 // "Learn more" links never break (release C backlog, maintainer 2026-12-17 12:15): every docs section a screen links to
 // exists in docs/ (a heading's slug or an explicit {#id}), or is one the docs cut (#652) still has to create, listed in
-// PENDING_652; and every level section of "Offer a building block to teams" has a screen linking to it.
+// PENDING_652; and every level section of "Offer to teams" has a screen linking to it.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -35,11 +35,11 @@ const PENDING_652 = new Set<string>([
   'investigate-a-problem.md#metrics',
   'investigate-a-problem.md#vulnerabilities',
   'multi-cluster.md#clusters',
-  'offer-a-building-block.md#adapter',
-  'offer-a-building-block.md#golden-path',
-  'offer-a-building-block.md#interface',
-  'offer-a-building-block.md#offering',
-  'offer-a-building-block.md#producer-and-scope',
+  'offer-to-teams.md#adapter',
+  'offer-to-teams.md#golden-path',
+  'offer-to-teams.md#interface',
+  'offer-to-teams.md#offering',
+  'offer-to-teams.md#producer-and-scope',
 ]);
 const key = (r: DocRef) => `${r.page}#${r.anchor}`;
 const all = () => [...new Set([...routeDocs(), ...Object.values(LEVELS), GOLDEN_PATH].map(key))].sort();
@@ -50,9 +50,9 @@ describe('docs links', () => {
     expect(missing.filter((k) => !PENDING_652.has(k)), 'a Learn more link points at a missing docs section').toEqual([]);
     expect([...PENDING_652].filter((k) => !missing.includes(k)), 'now in the docs: drop it from PENDING_652').toEqual([]);
   });
-  it('link every level of "Offer a building block to teams" from a screen', () => {
+  it('link every level of "Offer to teams" from a screen', () => {
     const linked = new Set(routeDocs().map(key));
-    const levels = Object.values(LEVELS).filter((r) => r.page === 'offer-a-building-block.md');
+    const levels = Object.values(LEVELS).filter((r) => r.page === 'offer-to-teams.md');
     expect(levels.length).toBe(4);
     expect(levels.filter((r) => !linked.has(key(r))).map(key)).toEqual([]);
   });
@@ -60,7 +60,7 @@ describe('docs links', () => {
     expect(docsFor('#/offerings/postgresql?x=1')).toBe(LEVELS.offering);
     expect(docsFor('#/build/offer/postgresql')).toBe(LEVELS.offering);
     expect(docsFor('#/nowhere').page).toBe('how-pacto-works.md');
-    expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/offer-a-building-block/#adapter');
-    expect(docsHref(LEVELS.adapter, 'dev')).toBe('https://pacto.run/latest/offer-a-building-block/#adapter');
+    expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/offer-to-teams/#adapter');
+    expect(docsHref(LEVELS.adapter, 'dev')).toBe('https://pacto.run/latest/offer-to-teams/#adapter');
   });
 });

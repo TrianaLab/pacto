@@ -1,7 +1,7 @@
 // "Learn more" (release C backlog, maintainer 2026-12-17 12:15): every screen and every builder level links to its exact
 // section of the docs, versioned to the installed release. The dashboard never embeds the docs. The pages are the reader
 // jobs of the docs cut (#652); docs.test.ts fails when a section named here is missing from docs/ and not listed as one
-// #652 still has to create, and when a level of "Offer a building block to teams" has no screen linking to it.
+// #652 still has to create, and when a level of "Offer to teams" has no screen linking to it.
 export type DocRef = { page: string; anchor: string; about: string };
 const ref = (page: string, anchor: string, about: string): DocRef => ({ page, anchor, about });
 
@@ -9,12 +9,12 @@ const ref = (page: string, anchor: string, about: string): DocRef => ({ page, an
 // section of its docs page, in the builder's order.
 export const LEVELS = {
   service: ref('developers.md', 'service', 'describing a service'),
-  offering: ref('offer-a-building-block.md', 'offering', 'offerings'),
-  interface: ref('offer-a-building-block.md', 'interface', 'interfaces'),
-  adapter: ref('offer-a-building-block.md', 'adapter', 'adapters'),
-  producer: ref('offer-a-building-block.md', 'producer-and-scope', 'producers and their scope'),
+  offering: ref('offer-to-teams.md', 'offering', 'offerings'),
+  interface: ref('offer-to-teams.md', 'interface', 'interfaces'),
+  adapter: ref('offer-to-teams.md', 'adapter', 'adapters'),
+  producer: ref('offer-to-teams.md', 'producer-and-scope', 'producers and their scope'),
 } as const;
-export const GOLDEN_PATH = ref('offer-a-building-block.md', 'golden-path', 'golden paths');
+export const GOLDEN_PATH = ref('offer-to-teams.md', 'golden-path', 'golden paths');
 
 // a route's first segment (Build's second) to its section; a route not named here reads its area's page
 const BY_ROUTE: Record<string, DocRef> = {
