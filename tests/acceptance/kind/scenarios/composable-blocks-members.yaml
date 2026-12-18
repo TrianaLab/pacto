@@ -938,8 +938,8 @@ steps:
           run: [cat, "${WORK}/mcp-impact.out"]
           filter: >-
             select(.id == 2) | (.result.structuredContent // (.result.content[0].text | fromjson))
-            | any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))
-        because: pacto_impact of obs-platform without lgtm names checkout in the member through its service_reference use
+            | any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")) and ((.targets // []) | length > 0))
+        because: pacto_impact of obs-platform without lgtm names checkout, running in the member (its only target), through its service_reference use
       - pass: pacto_impact over the hub and the member names checkout by its use of obs-platform
 
 diagnostics:
