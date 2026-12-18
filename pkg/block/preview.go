@@ -68,9 +68,7 @@ func PreviewID(reviewed []Plan, now time.Time) string {
 		for _, p := range reviewed {
 			h.Write([]byte("\n" + p.IntentDigest))
 		}
-		if round > 0 { // ponytail: only an id semver refuses is hashed again
-			h.Write([]byte("\n" + strconv.Itoa(round)))
-		}
+		h.Write([]byte(strings.Repeat("\n", round))) // nothing on the first round: only an id semver refuses is hashed again
 		round++
 		return hex.EncodeToString(h.Sum(nil))[:8]
 	})
