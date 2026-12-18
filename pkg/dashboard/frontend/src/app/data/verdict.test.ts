@@ -140,6 +140,9 @@ describe('the gates that apply to a change', () => {
     expect(cs[3].wait, 'a person\'s approval waits, never a problem').toBe(true);
     expect(cs.length).toBe(checkCount(STEP).platform + checkCount(STEP).services);
     expect(gatesTone(cs)).toBe('wait');
+    // a gate the step holds for another Stage (an error budget below its minimum there) is no problem of this change
+    const [b] = changeGates([{ type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', stages: 2 }] as never);
+    expect(b.tri).toBe("Can't tell");
     expect(gatesTone(changeGates(STEP.slice(0, 2)))).toBe('ok');
     expect(gatesTone(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }]))).toBe('warn');
     expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50 of 75: Problem');

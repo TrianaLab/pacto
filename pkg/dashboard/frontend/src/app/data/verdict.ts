@@ -161,7 +161,9 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type);
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
-    const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
+    // a step's gate holding with no verdict of this change holds another Stage's change on the step (its state is the
+    // fleet's): for this change it cannot tell, never a problem it does not have
+    const wait = g.type === 'person' && g.state === 'holding', tri = wait || g.state === 'holding' ? "Can't tell" : stateTri(g.state);
     const rule = ruleForChange(g.rule ?? '');
     return { gate: g.type, label, tri, text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}) };
   });
