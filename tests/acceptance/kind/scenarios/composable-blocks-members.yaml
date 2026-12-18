@@ -867,8 +867,11 @@ steps:
     title: pacto_impact over both clusters names checkout in the member when obs-platform drops lgtm
     context: {step: impact}
     do:
+      # Pacto resources ship inside a published version: the platform team
+      # applies this one by break-glass, as a delivered version's would be.
       - apply: {template: checkout-pacto}
         cluster: b
+        as: break-glass
       - wait:
           timeout: 300s
           check:
