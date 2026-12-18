@@ -799,6 +799,13 @@ steps:
       - run: [kubectl, apply, -f, "${WORK}/hub-trust-b.json"]
         cluster: b
         because: the member's ${DNS}/${HUB_TRUST} now holds the hub adapter's trust
+      # The kubelet refreshes a mounted Secret within a minute or so; a
+      # restart reads the new trust at once.
+      - run: [kubectl, -n, "${DNS}", rollout, restart, deploy/pacto-operator-delivery]
+        cluster: b
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        cluster: b
+        because: the member's promoter runs with the hub adapter's trust mounted
       - pacto: [delivery, approve, "${HELD_OP}", -n, "${OTHER_NS}", --keyless=false, --decision, reject, --note, "the hub's trust arrives"]
         as: person:carol:${OTHER_NS}
         cluster: b
