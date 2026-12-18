@@ -21,8 +21,8 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/graph"
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/graph"
 	"github.com/trianalab/pacto/v5/pkg/ignore"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
