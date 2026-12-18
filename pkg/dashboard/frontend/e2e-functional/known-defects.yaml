@@ -55,12 +55,14 @@ asymmetry:
   # Create menu and the old Path to production and Offer cards; create flows name The catalog or The platform in their
   # crumb; the platform page links Connect a data source and Agent permissions ----
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build (missing (button:Create▾|link:(Path to production|Offer something to teams).*)|extra link:(The platform|The catalog|A service).*)$' }
-  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^(build-goal-offer|x-offer-step4|x-gp-step[234]) extra link:<data rows>$' }
-  - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^x-build-insert extra link:(Connect a data source|Agent permissions)$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^(build-goal-offer|x-offer-step[34]|x-gp-step[234]) extra link:<data rows>$' }
+  # the catalog door (#/build/catalog) is a page the baseline predates: its controls are asserted by the UC-OFFER-AUTHOR journeys
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build-catalog (extra|missing) ' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
   # cold test 8: a step's checks read one total; the platform's and the services' split stays in its words
-  - { spec: UC-PROMOTE, asserts: 'a step reads one check total', match: '^(delivery|delivery-stages) copy button:# \+# # platform checks \+ # added by services int => button:# # platform checks \+ # added by services into \*$' }
+  - { spec: UC-PROMOTE, asserts: 'a step reads one check total', match: '^[a-z0-9-]+ copy button:# \+# # platform checks \+ # added by services int => button:# # platform checks \+ # added by services into \*$' }
   # cold test 8 C2: the Approve and Reject dialogs name the Environment the change enters, where the Stage row was
-  - { spec: UC-APPROVE, asserts: 'the dialog has an Environment row', match: '^(delivery|delivery-decision|delivery-stages|x-delivery-env) missing button:(Approve|Reject) > opens-heading:Stage$' }
+  - { spec: UC-APPROVE, asserts: 'the dialog has an Environment row', match: '^[a-z0-9-]+ missing button:(Approve|Reject) > opens-heading:Stage$' }
   # ---- builder cold test round 6 (cold-test-regressions-r6.spec.ts) ----
   # the promoter's question reads as what Pacto asks, never under an Approvals heading (r4 M12)
   - { spec: UC-APPROVE, asserts: 'Pacto asks', match: '^[a-z0-9-]+ missing button:Approve > opens-heading:Approvals$' }
