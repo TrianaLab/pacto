@@ -8,7 +8,7 @@
   // interface's and each adapter's own actions through act and foot.
   import type { Snippet } from 'svelte';
   import { detailHref, plural } from '../../kit/kit.ts';
-  import { confOf, providedBy, type Implementation, type Provided } from '../../data/api/canonical.ts';
+  import { confOf, confWords, providedBy, type Implementation, type Provided } from '../../data/api/canonical.ts';
   import Station from '../../kit/Station.svelte';
 
   let { impl, name, asks = '', act, foot, none, accounts }: { impl: Implementation; name: string; asks?: string; act?: Snippet<[Provided]>; foot?: Snippet; none?: Snippet; accounts?: Snippet } = $props();
@@ -19,8 +19,11 @@
 
 <section class="sec" id="off-impl" data-impl="1" aria-labelledby="impl-h"><h2 class="h4" id="impl-h">How it is built <span class="more">1 interface · {plural(nodes.length, 'adapter')} · everyone reads this; {act ? 'only the owner changes it' : 'its owner changes it in Build'}</span></h2>
   {#if impl.unread}<p class="callout warn" role="note">Pacto could not read the producers file ({impl.unread}), so the adapters are unknown.</p>{/if}
-  <ul class="rows" data-impl-adapters="1">{#each nodes as a (a.key)}{@const c = confOf(a.conf.state)}<li><div class="flow"><Station name="{impl.interface.name}{impl.interface.version ? ` ${impl.interface.version}` : ''}" sub="What teams ask for{asks ? `: ${asks}` : ''}" state={impl.interface.read ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name={a.adapter || a.ref} sub="How it is provided: {a.where}" state={c[0]} /><span class="arrow"></span><Station name={a.target || 'unknown'} sub="Writes" state={a.target ? 'ok' : 'unknown'} /></div>
-    <span class="s" data-bind-at={a.key}>{#if a.conf.reason}<span title="The conformance kit's own words">{a.conf.reason}</span>{/if}{#if act}{a.conf.reason ? ' · ' : ''}{@render act(a)}{/if}</span></li>{:else}<li class="more">{impl.unread ? 'The adapters are unknown.' : 'No adapter is bound yet.'} {@render none?.()}</li>{/each}</ul>
+  <!-- each row opens its detail: the reference, the environments, what it writes, the values set beside it and its proof
+       in plain words (builder round 10 C26: the boxes looked interactive and were not) -->
+  <ul class="rows" data-impl-adapters="1">{#each nodes as a (a.key)}{@const c = confOf(a.conf.state)}{@const vs = Object.entries(a.values)}<li><details class="impl-d" data-impl-row={a.key}><summary aria-label="{a.adapter || a.ref}{a.version ? ` ${a.version}` : ''}, {a.where}: details"><span class="flow"><Station name="{impl.interface.name}{impl.interface.version ? ` ${impl.interface.version}` : ''}" sub="What teams ask for{asks ? `: ${asks}` : ''}" state={impl.interface.read ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name="{a.adapter || a.ref}{a.version ? ` ${a.version}` : ''}" sub="How it is provided: {a.where}" state={c[0]} /><span class="arrow"></span><Station name={a.target || 'unknown'} sub="Writes" state={a.target ? 'ok' : 'unknown'} /></span></summary>
+    <dl class="kv impl-kv"><dt>Proof</dt><dd data-conf={a.conf.state}>{confWords(a.conf.state)}{a.conf.reason ? ` (${a.conf.reason})` : ''}.</dd><dt>Serves</dt><dd>{a.where}</dd><dt>Writes</dt><dd>{a.target || 'unknown: Pacto does not hold the adapter'}</dd>{#if vs.length}<dt>Platform values</dt><dd data-impl-values>{vs.map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join('; ')}</dd>{/if}<dt>Reference</dt><dd class="mono impl-ref">{a.ref}</dd></dl></details>
+    <span class="s" data-bind-at={a.key}><span data-conf-word={a.conf.state}>{c[2]}</span>{#if act} · {@render act(a)}{/if}</span></li>{:else}<li class="more">{impl.unread ? 'The adapters are unknown.' : 'No adapter is bound yet.'} {@render none?.()}</li>{/each}</ul>
   <p class="more" id="off-accounts" data-accounts={accs.join(' ') || 'any'}>Cloud accounts its claims may reach: {accs.length ? accs.join(', ') : 'every account its producers\' identities name'}. {@render accounts?.()}</p>
   <p class="more">Services that ask for <b>{impl.interface.name}</b> get the same thing on every platform; an adapter provides it here.{impl.interface.read ? '' : ' Pacto does not hold the interface, so its version is unknown.'} {@render foot?.()}</p>
   <div class="folds"><Fold title="Which users could move to another adapter">{#snippet summary()}{P.portable} portable, {P.nonPortable} not portable{/snippet}

@@ -181,3 +181,15 @@ it('disables every How it is built editor with the reason when the person may no
     expect(t.querySelector('[data-blocked]')!.textContent).toBe('Only team infra-data changes how this offering is built.');
   } finally { session.data = was; }
 });
+
+// builder round 10 C26: one row per environment override, each box opening its detail, the status in plain words
+it('draws one row per environment override whose boxes open their detail, with the proof in plain words', () => {
+  const t = at(Impl as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref', ref: 'oci://r/cnpg@sha256:b', version: '1.1.1' }, { ...impl.adapters[1], conformance: { state: 'notConformant', reason: 'render or live leg failed' }, values: { region: 'eu-west-1' } }] }, name: 'postgresql' });
+  const rows = [...t.querySelectorAll<HTMLDetailsElement>('[data-impl-row]')];
+  expect(rows.map((r) => r.querySelector('summary')!.getAttribute('aria-label'))).toEqual(['cloudnativepg, every environment, except test, prod: details', 'cloudnativepg 1.1.1, test only: details', 'aws-rds, prod only: details']);
+  rows[2].querySelector('summary')!.click(); flushSync();
+  expect(rows[2].open).toBe(true);
+  expect(rows[2].querySelector('[data-conf]')!.textContent).toBe('Not proven: its conformance test failed (render or live leg failed).');
+  expect(rows[2].querySelector('[data-impl-values]')!.textContent).toBe('region: eu-west-1');
+  expect(t.querySelectorAll('[data-conf-word]')[2].textContent).toBe('not conformant');
+});

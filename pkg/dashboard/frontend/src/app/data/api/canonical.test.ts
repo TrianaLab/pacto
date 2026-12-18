@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const entities = vi.fn();
 const detail = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key) } }));
-const { readInterfaces, readCanonical, groupsOf, facetsOf, bindingEdit, confOf, providedBy, choicesOf, platformFields, bindingValues } = await import('./canonical.ts');
+const { readInterfaces, readCanonical, groupsOf, facetsOf, bindingEdit, confOf, providedBy, choicesOf, platformFields, bindingValues, confWords } = await import('./canonical.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-12-07T09:00:00Z', completeness, limitations: [] });
@@ -70,8 +70,10 @@ describe('interfaces and adapters', () => {
   it('draws one node per adapter with the environments it serves and what it writes (How it is built)', () => {
     const b = (adapter: string, environment = '', target = '') => ({ ...binding(adapter, environment), target });
     const n = providedBy({ adapters: [b('cloudnativepg', '', 'postgresql.cnpg.io/v1/Cluster'), b('aws-rds', 'prod', 'rds.aws/v1/Instance'), b('cloudnativepg', 'staging', 'postgresql.cnpg.io/v1/Cluster')] as never });
-    expect(n.map((x) => [x.adapter, x.where, x.target])).toEqual([['cloudnativepg', 'every environment, except prod', 'postgresql.cnpg.io/v1/Cluster'], ['aws-rds', 'prod only', 'rds.aws/v1/Instance']]);
-    expect(n[0].envs, 'Change adapter edits the default and each override it serves').toEqual(['', 'staging']);
+    // one row per environment override (builder round 10 C26): staging on cloudnativepg is its own row, never folded in
+    expect(n.map((x) => [x.adapter, x.where, x.target])).toEqual([['cloudnativepg', 'every environment, except prod, staging', 'postgresql.cnpg.io/v1/Cluster'], ['aws-rds', 'prod only', 'rds.aws/v1/Instance'], ['cloudnativepg', 'staging only', 'postgresql.cnpg.io/v1/Cluster']]);
+    expect(n.map((x) => x.envs), 'each row\'s Change adapter edits its own environment').toEqual([[''], ['prod'], ['staging']]);
+    expect(providedBy({ adapters: [{ ...b('a'), class: 'large', at: 'adapterByClass.large' }] as never })[0]).toMatchObject({ where: 'class large, every environment', envs: [] });
     expect(providedBy({ adapters: [b('a'), b('a', '', '')] as never }), 'the same adapter twice is one node').toHaveLength(1);
   });
 });
@@ -99,5 +101,11 @@ describe('platformFields and bindingValues (builder round 10 B6)', () => {
     expect(platformFields(null)).toEqual({ type: 'object', properties: {} });
     expect(bindingValues('prod', { region: 'eu-west-1' })).toEqual({ 'adapters.prod.values.region': 'eu-west-1' });
     expect(bindingValues('', { securityGroups: ['sg-1'] })).toEqual({ 'adapterValues.securityGroups': ['sg-1'] });
+  });
+});
+
+describe('confWords (builder round 10 C26)', () => {
+  it('says each conformance state in plain words', () => {
+    expect(['conformant', 'notConformant', 'unknown', undefined].map(confWords)).toEqual(['Proven to provide the interface', 'Not proven: its conformance test failed', 'Not proven yet: Pacto reads no conformance proof for it', 'Not proven yet: Pacto reads no conformance proof for it']);
   });
 });
