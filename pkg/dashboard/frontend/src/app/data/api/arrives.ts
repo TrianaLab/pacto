@@ -386,8 +386,6 @@ export const readEnvOfferings = (): Promise<Record<string, string> | null> => so
   return l.partial || l.nextCursor ? null : out;
 })));
 export const PINNED = /^[^@\s]+@sha256:[a-f0-9]{64}$/;
-// the cluster label keys Delivery can group targets by: those of the candidates the hub matched to a member (inferred)
-export const readLabelKeys = (): Promise<string[]> => readClusters().then((j) => [...new Set([...(clusterLabels(j)?.values() ?? [])].flatMap(Object.keys))].sort(), () => []);
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 // What a golden path bundles: the offerings its current revision's dependencies request, each with
 // the dependency that requests it (the path its next version drops); null when Pacto could not read the revision.

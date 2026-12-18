@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 var previewNow = time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
@@ -53,6 +54,18 @@ func TestPreviewEntry(t *testing.T) {
 	}
 	if PreviewID(a, previewNow.Add(time.Millisecond)) == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, previewNow) == id {
 		t.Fatal("another start or other plans name the same preview")
+	}
+}
+
+// TestPreviewIDIsSemver: an id of digits alone with a leading zero is no
+// semver pre-release identifier, so another is made.
+func TestPreviewIDIsSemver(t *testing.T) {
+	ids := []string{"01503642", "0150364a"}
+	if id := semverID(func() string { id := ids[0]; ids = ids[1:]; return id }); id != "0150364a" {
+		t.Errorf("got %s, want the second id", id)
+	}
+	if _, err := semver.Parse(PreviewVersion("1.0.0", "", "0150364a", false), semver.Strict); err != nil {
+		t.Error(err)
 	}
 }
 

@@ -82,7 +82,6 @@ export function impactEvent(svc: Svc, event: EventKind, o: { revision?: string; 
   const subject = o.offering ? { offeringKey: svc.key } : { serviceKey: svc.key };
   return cached(`chg:imp:${event}:${o.offering ? 'o' : 's'}:${svc.key}:${o.revision ?? ''}:${offset}`, () => api.fleetImpactByIdentity({ ...subject, event, ...(o.revision ? { revision: o.revision } : {}), limit: IMPACT_PAGE, offset }));
 }
-export const impactUnavailable = (svc: Svc, offset = 0) => impactEvent(svc, 'unavailable', {}, offset);
 // The platform offering an address names (#/changes?offering=<name>), as the offering list keys it; null when none does.
 export async function resolveOffering(name: string): Promise<Svc | null> {
   const page = await cached(`chg:off:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch(() => null);

@@ -35,6 +35,7 @@
 
 <script lang="ts">
   import { whyText } from '../../data/errors.ts';
+  import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
   import { readEnvironments } from '../../data/api/fleet.ts';
   // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
@@ -251,7 +252,7 @@
         if (!undo?.ok) throw new Error(undo?.why || `The Stage ${stage!.stage} runs no change Pacto can roll back: nothing to undo.`);
         const [ns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage!.namespace, undo.op];
         const u = await api.deliveryUndo(ns, name, stage!.stage);
-        if (!u.plan) throw new Error(u.note || 'There is nothing to undo: the Stage no longer runs this change.');
+        if (!u.plan) throw new Error(u.note || NOTHING_TO_UNDO);
         plan = u.plan as DeliveryPlan;
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
       } else { body = req(o); plan = await api.deliveryPlan(body as never); }

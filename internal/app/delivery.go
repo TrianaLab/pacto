@@ -338,14 +338,6 @@ func (d *Delivery) classPolicy(ctx context.Context) (delivery.ClassPolicy, error
 	return d.Policy, err
 }
 
-func anySlice(ss []string) []any {
-	out := make([]any, len(ss))
-	for i, s := range ss {
-		out[i] = s
-	}
-	return out
-}
-
 func getInto[T any](ctx context.Context, ri dynamic.ResourceInterface, name string, into *T) error {
 	u, err := ri.Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -1347,7 +1339,7 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 			"ownerReferences": []any{map[string]any{"apiVersion": d.gvr(DeliveryGroup, "operations").GroupVersion().String(), "kind": "Operation",
 				"name": name, "uid": op.Metadata.UID}}},
 		"spec": map[string]any{"operation": name, "operationUID": op.Metadata.UID, "intentDigest": op.Spec.IntentDigest,
-			"decision": string(decision), "note": note, "by": caller.User, "groups": anySlice(caller.Groups)},
+			"decision": string(decision), "note": note, "by": caller.User, "groups": anyOf(caller.Groups)},
 	}}
 	if caller.AuthTime != "" { // a login the cluster cannot date is not dated
 		obj.Object["spec"].(map[string]any)["authTime"] = caller.AuthTime

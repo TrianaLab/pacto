@@ -61,12 +61,29 @@ const previewExpires = "set_environment_expires"
 // start read or run again (a host that replays its writes) names the same
 // preview, and its environment, revisions and end never change.
 func PreviewID(reviewed []Plan, now time.Time) string {
-	h := sha256.New()
-	h.Write([]byte(now.UTC().Format(time.RFC3339Nano)))
-	for _, p := range reviewed {
-		h.Write([]byte("\n" + p.IntentDigest))
+	round := 0
+	return semverID(func() string {
+		h := sha256.New()
+		h.Write([]byte(now.UTC().Format(time.RFC3339Nano)))
+		for _, p := range reviewed {
+			h.Write([]byte("\n" + p.IntentDigest))
+		}
+		if round > 0 { // ponytail: only an id semver refuses is hashed again
+			h.Write([]byte("\n" + strconv.Itoa(round)))
+		}
+		round++
+		return hex.EncodeToString(h.Sum(nil))[:8]
+	})
+}
+
+// semverID is the first id next makes that a semver pre-release identifier
+// takes: one of digits alone with a leading zero ("01503642") is not.
+func semverID(next func() string) string {
+	for {
+		if id := next(); id[0] != '0' || strings.Trim(id, "0123456789") != "" {
+			return id
+		}
 	}
-	return hex.EncodeToString(h.Sum(nil))[:8]
 }
 
 // PreviewEnvironment is the name of preview id's environment.

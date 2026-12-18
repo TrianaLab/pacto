@@ -7,7 +7,7 @@ import { plural, q, pathOf } from './kit.ts';
 import { routeEntity } from './selection.ts';
 import { CI_STEP } from './vocab.ts';
 import { showParam, scope, SCOPE } from './scope.ts';
-import { copyText, type AgentTool, type PromptSpec } from '../ui.svelte.ts';
+import type { AgentTool, PromptSpec } from '../ui.svelte.ts';
 import type { Check } from '../data/verdict.ts';
 import type { Delta } from '../data/changeFlow.ts';
 
@@ -41,7 +41,6 @@ const myTeam = () => scope.teams[0] || 'your team';
 export const apComp = () => promptCtx.completeness || 'unknown: Pacto has not answered how complete this is';
 export const apCodes = (...txt: string[]) => [...new Set(txt.join(' ').match(/\b[A-Z][A-Z_]{5,}\b/g) || [])];
 export const connJSON = (scope: string, origin = location.origin) => `{\n  "mcpServers": {\n    "pacto": { "type": "http", "url": "${origin}/mcp${scope ? '?scope=' + scope : ''}" }\n  }\n}`;
-export const apCopy = copyText;
 
 export function apText(s: Spec) {
   const L0 = [`Use the Pacto MCP tools (server \`pacto\`, ${s.scope || (s.person ? 'read-only' : 'authoring')} scope is enough) for this.`, '', '## Goal', s.goal + '.']; const L = s.payoff ? L0.concat('', '## Payoff', s.payoff.replace(/\.?$/, '.')) : L0;
@@ -189,15 +188,6 @@ export const ownerPolicySpec = (team: string): Spec => ({ kind: 'owner', name: t
 export const envSpec = (v: Svc, e: Env, del?: boolean): Spec => (del ? { person: true, personAct: `delete the environment ${e.name}`, kind: 'environment', name: `${v.name} · ${e.name}`, goal: `Prepare the decision: delete the environment ${e.name} of ${v.name}`, ev: [`${e.lifetime}${e.expires ? `, ${e.expired ? 'expired' : 'expires'} ${e.expires}` : ''}`, `Owner ${e.owner.team || 'none'}`], codes: e.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto fleet get service:${v.name}`, mcp: 'pacto_fleet_get', steps: ['List the targets still running in it and who uses them.', 'Draft the reason to delete or keep it.', `Hand it to ${actor()}, who deletes it.`] }
   : { kind: 'environment', name: `${v.name} · ${e.name}`, goal: `Renew or expire the environment ${e.name} of ${v.name}`, ev: [`${e.lifetime}${e.expires ? `, ${e.expired ? 'expired' : 'expires'} ${e.expires}` : ''}`, `Owner ${e.owner.team || 'none'}${e.owner.dri ? `, dri ${e.owner.dri}` : ''}`], codes: e.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto fleet get service:${v.name}`, mcp: 'pacto_fleet_get, pacto_edit, pacto_check',
     steps: ['Ask whether anything still runs in it (targets, owner).', `If it is still used, move environments[].expires forward with pacto_edit; if not, propose removing the entry.`, 'Verify with pacto_check and open a pull request.'] });
-
-// A Stage of one service: held, it is the hold's prompt; otherwise plan the promotion of the next version (o.next, the
-// newest version that is not held) from what runs.
-export function stageSpec(v: Svc, env: string, held: boolean, runVer: string, o: { next?: string; heldText?: string } = {}): Spec {
-  if (held) return probSpec({ v, pk: 'held:' + v.name, text: `${v.name} ${o.heldText || 'is held'}`, dim: 'deps', sev: 'err' });
-  const next = o.next || v.version || '<version>';
-  return { kind: 'Stage', name: `${v.name} · ${env}`, goal: `Plan and request the promotion of ${v.name} ${next} to ${env}`, ev: [`Running ${runVer} in ${env}`, `Owned by ${apTeam(v)}`], codes: [], cmd: `pacto impact ${v.name}@${runVer}..${next}`, mcp: 'pacto_impact, pacto_delivery_status',
-    steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] };
-}
 
 // The agent context (pacto skills, docs/llms.txt), which every host serves beside the dashboard: pacto dashboard
 // answers GET /llms.txt and the WASM demo ships the file in its folder, so the link answers offline too.
