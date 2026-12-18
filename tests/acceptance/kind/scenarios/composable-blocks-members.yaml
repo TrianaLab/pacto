@@ -262,9 +262,15 @@ templates:
       contractRef: {oci: "${C_checkout_1.0.1}"}
 
 macros:
-  # publish svc ver dir: the contract in dir and its deploy artifact, both
-  # signed by the organization's CI; saves C_svc_ver and D_svc_ver.
+  # publish svc ver dir: push, then both signed by the organization's CI.
   publish:
+    - use: push
+      with: {svc: "${svc}", ver: "${ver}", dir: "${dir}"}
+    - sign:
+        refs: ["acme/${svc}@${CD_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
+  # push svc ver dir: the contract in dir and its deploy artifact; saves
+  # C_svc_ver, CD_svc_ver (its digest) and D_svc_ver.
+  push:
     - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${dir}"]
       save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
       because: pushing ${svc}:${ver} resolves a digest
@@ -278,8 +284,6 @@ macros:
           delivery.pacto.trianalab.io/contract: ${C_${svc}_${ver}}
           org.opencontainers.image.source: ${SOURCE}
       save: D_${svc}_${ver}
-    - sign:
-        refs: ["acme/${svc}@${CD_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
   # stack-init ver: pacto init obs-platform ver from the golden path with
   # WORK/stack-ver.yaml.
   stack-init:
@@ -325,7 +329,7 @@ macros:
   collector:
     - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
       with: {ver: "${ver}"}
-    - use: publish
+    - use: push
       with: {svc: checkout, ver: "${ver}", dir: "${WORK}/checkout-${ver}"}
   # b-platform: the member's own platform install, from the hub's values
   # with its own keys and MetalLB pool.
@@ -673,7 +677,7 @@ steps:
         with: {ver: 1.0.0}
       - use: collector
         with: {ver: 1.0.1}
-      - pass: checkout 1.0.0 and 1.0.1 publish with backend obs-platform@staging, signed by the organization's CI
+      - pass: checkout 1.0.0 and 1.0.1 publish with backend obs-platform@staging
 
   - name: environments
     title: the vcluster environment pr-482 reads the hub's Evidence Server and the member cluster is the environment qa
@@ -692,7 +696,13 @@ steps:
               - {name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}
               - {name: qa, lifetime: temporary, expiresIn: 180m, offering: "oci://${REG_HOST}/acme/environment-existing:1.0.0@${EXISTING}",
                  values: "{class: existing-cluster, uid: \"${MEMBER_UID}\", oidcIssuer: \"${MEMBER_ISSUER}\", issuerCAData: \"${MEMBER_CA_DATA}\", memberSigner: none}"}
-      - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0], refs: ["acme/environment-existing@${EXISTING}"]}}
+      # One signing run vouches for checkout's versions too: each run's
+      # private Sigstore root is the one the members verify against, so the
+      # hub's copy for the vcluster and the member's both hold this run's.
+      - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0], refs: ["acme/environment-existing@${EXISTING}",
+          "acme/checkout@${CD_checkout_1.0.0}", "acme/apps/checkout@${D_checkout_1.0.0}", "acme/checkout@${CD_checkout_1.0.1}", "acme/apps/checkout@${D_checkout_1.0.1}"]}}
+      - run: [cp, "${KEYS}/trusted_root.json", "${WORK}/checkout-root.json"]
+        because: the run's trusted root that verifies checkout's signatures is kept for the member cluster
       - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust,
           "hub.evidenceURL=http://${EVIDENCE_IP}:8686", "hub.evidenceTrustSecret=${HUB_TRUST}"]}}
       - platformJQ:
@@ -735,7 +745,7 @@ steps:
           sh, "${NS}", "${HUB_TRUST}", "${DNS}"]
         cluster: b
         because: the member's ${DNS}/${HUB_TRUST} holds the member's own adapter key
-      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set-file, "delivery.publishers.trustedRoot=${KEYS}/trusted_root.json",
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set-file, "delivery.publishers.trustedRoot=${WORK}/checkout-root.json",
           --set, "delivery.evidenceURLs[0]=http://${EVIDENCE_IP}:8686", --set, "delivery.evidenceTrust.existingSecret=${HUB_TRUST}",
           --set, delivery.evidenceTrust.configKey=trust.yaml, --wait, --timeout, 300s]
         cluster: b
