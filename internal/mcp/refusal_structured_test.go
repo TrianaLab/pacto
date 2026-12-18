@@ -126,7 +126,7 @@ func TestEveryToolRefusalIsStructured(t *testing.T) {
 			if miss := checkNextSteps(r); miss != "" {
 				t.Errorf("%s/%s: %s: %+v", world, name, miss, r)
 			}
-			if resultText(t, res) != r.Text() {
+			if resultText(t, res) != r.MCPText() {
 				t.Errorf("%s/%s: first text block is not the refusal's text", world, name)
 			}
 		}

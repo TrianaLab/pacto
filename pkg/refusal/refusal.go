@@ -292,6 +292,18 @@ func (r *Refusal) Text() string {
 	return strings.Join(append(lines, "  Next: "+r.CLI), "\n")
 }
 
+// MCPText is r as an MCP tool answers it (cold test 9, M17): Text with the
+// next step an agent takes, the tool call, first, and the command a
+// person runs after it, so an agent never reads a CLI flag as its own step.
+// A refusal with no tool call, or one the same as its command, is Text.
+func (r *Refusal) MCPText() string {
+	if r.MCP == "" || r.MCP == r.CLI {
+		return r.Text()
+	}
+	text := strings.TrimSuffix(r.Text(), "  Next: "+r.CLI)
+	return text + "  Next: " + r.MCP + "\n  On the CLI: " + r.CLI
+}
+
 // transportCodes are the codes whose message carries the error of a
 // registry or cluster call, which names what answered at an address.
 var transportCodes = []Code{RegistryUnreadable, ClusterUnreachable, ExportClusterUnreachable}

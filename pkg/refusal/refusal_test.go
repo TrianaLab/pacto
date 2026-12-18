@@ -428,3 +428,19 @@ func TestHideCausesReplacesEveryVerdictCause(t *testing.T) {
 		t.Fatal("a value JSON cannot hold is kept")
 	}
 }
+
+// TestMCPTextLeadsWithTheToolCall (cold test 9, M17): an MCP answer's next
+// step is the tool call, with the command a person runs after it; a
+// refusal with no call, or the same one, reads as Text.
+func TestMCPTextLeadsWithTheToolCall(t *testing.T) {
+	r := New(NoRegistry, "registry", "no registry").WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<ask the person>"}`)
+	got := r.MCPText()
+	if !strings.HasSuffix(got, "  Next: pacto_block_list {\"registry\":\"<ask the person>\"}\n  On the CLI: pacto block list --registry <host/path>") ||
+		strings.Count(got, "Next:") != 1 {
+		t.Errorf("MCPText:\n%s", got)
+	}
+	plain := New(NoRegistry, "registry", "no registry").WithCLI("x").WithMCP("x")
+	if plain.MCPText() != plain.Text() {
+		t.Errorf("a refusal whose call is its command: %q", plain.MCPText())
+	}
+}
