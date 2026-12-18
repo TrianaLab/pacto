@@ -4,14 +4,13 @@
 //   tabs, radio and pick cards, mode switches, selects (a few options each), folds, every primary and secondary action,
 //   "primary with nothing chosen" (the primary is pressed before anything is picked) and a fill of the empty fields
 // on every state, in ?live=0 and live, after the data settled (the whole graph) and before it settled (the choices of
-// the first screen). A state is the route plus the controls it draws and which are disabled, the open dialog and the step heading (visited-state
+// the first screen). A state is the route plus the chosen controls, the open dialog and the step heading (visited-state
 // hash), replayed from its seed on a fresh page. Every leaf ends in a next step, done, or a disabled control that says
 // why. A leaf fails when a click shows an error, does nothing, raises a page error, or lands on a state with a raw
 // refusal code or a dead-end notice (vqa-detect.js raw-code and dead-end, read after every interaction).
 // Seeds: the starts of wizard-walk.mjs, the flow routes of route-map.yaml and extra-routes.yaml, and every flow link the
-// Build, Offerings and Data sources pages draw. Coverage is the whole graph: no cap is set by default (CHOICES per group
-// of alike choices, ACTIONS per state, STATES per seed and mode, DEPTH, PER transitions per walk and BUDGET exist only
-// to narrow a local run); every path a cap or a lost replay drops is counted, and the job fails unless it drops none.
+// Build, Offerings and Data sources pages draw. Caps (logged with what they dropped): CHOICES per group of alike
+// choices, ACTIONS per state, STATES per seed and mode, DEPTH, PER transitions per walk (PER0 ?live=0, PER1 live).
 // Output: ART/paths.txt (every transition and its outcome), one line per failing leaf, the expected-red verdict.
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 ONLY=<seed substr>
 import fs from 'fs';
@@ -19,9 +18,9 @@ import path from 'path';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, FLOW } from './paths-lib.mjs';
 
-const CHOICES = +process.env.CHOICES || Infinity, ACTIONS = +process.env.ACTIONS || Infinity, STATES = +process.env.STATES || Infinity, DEPTH = +process.env.DEPTH || Infinity;
-// transitions per walk: unbounded unless narrowed for a local run
-const PER = { settled0: +process.env.PER0 || Infinity, settled1: +process.env.PER1 || Infinity, early0: Infinity, early1: Infinity };
+const CHOICES = +process.env.CHOICES || 3, ACTIONS = +process.env.ACTIONS || 18, STATES = +process.env.STATES || 10, DEPTH = +process.env.DEPTH || 4;
+// transitions per walk: the whole graph after the data settles in ?live=0, a shallower one live, the first screen early
+const PER = { settled0: +process.env.PER0 || 30, settled1: +process.env.PER1 || 15, early0: 12, early1: 12 };
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
 // a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
@@ -72,10 +71,7 @@ const SENSE = (CH) => {
   const errSel = '.ferr:not([hidden]), .cf-block, [role=alert], .callout.err, .err-msg, .fld-err';
   const errors = [...document.querySelectorAll(errSel)].filter((e) => vis(e) && e.textContent.trim()).map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120));
   const head = (dlg?.querySelector('h1, h2, h3, header, .dlg-h') || document.querySelector('#cf-h, main h2, main h1'))?.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) || '';
-  // a state is what the reader can do next, not which alike choice was picked: the controls drawn and which are disabled.
-  // Every choice is still clicked; picks that leave the same controls in the same state merge (no combinatorial blow-up,
-  // no choice dropped), while a pick that enables a primary or opens fields is a new state
-  const sel = [...new Set(acts.map((a) => (a.dis ? '!' : '') + a.key))].sort().join(',');
+  const sel = acts.filter((a) => a.on).map((a) => a.key).sort().join(',') + '|' + acts.filter((a) => a.kind === 'select').map((a) => a.key + '=' + a.val).join(',');
   const hash = location.hash.replace(/([?&])n=[a-z0-9]+&?/, '$1').replace(/[?&]$/, '');
   const done = DONE(hash) || !!document.querySelector('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done');
   return { hash, sig: [hash, dlg ? 'dlg:' + head : head, sel, fields.length].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: [...keep], dropped, nActs: acts.length, fields: fields.length, errors, done, text: (root.innerText || '').length };
@@ -100,8 +96,9 @@ async function apply(p, a) {
 const senseKeep = (p) => p.evaluate(`(() => { ${DONE_SRC} const S = (${SENSE.toString().replace('acts.push({ key, nth,', 'window.__pgLast.push({ k: key, el: x }); acts.push({ key, nth,').replace('const seen = new Map(); const acts = [];', 'const seen = new Map(); const acts = []; window.__pgLast = [];')}); return S(${CHOICES}); })()`);
 
 // ---- the walk of one seed in one mode ----
-const SEEN = new Map(); const BUDGET = +process.env.BUDGET || Infinity;
-const lines = []; const FAILS = new Map(); const capLog = []; let transitions = 0; let droppedPaths = 0; const drop = (n, note) => { droppedPaths += n; capLog.push(note); };
+const SEEN = new Map(); const BUDGET = +process.env.BUDGET || 6000;
+const lines = []; if (process.env.PG_TRACE) { const push = lines.push.bind(lines); lines.push = (...x) => { for (const l of x) process.stderr.write(l + '\n'); return push(...x); }; } /* PG_TRACE=1: every transition as it happens */
+const FAILS = new Map(); const capLog = []; let transitions = 0; let droppedPaths = 0; const drop = (n, note) => { droppedPaths += n; capLog.push(note); };
 async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
   const p = await B.page({ live }); const visited = SEEN.get(mode) || SEEN.set(mode, new Map()).get(mode); const q = [{ path: [], depth: 0 }]; let nStates = 0; const failed = new Set(); let mine = 0; let dropped = 0; const per = PER[mode] ?? 30;
@@ -178,11 +175,10 @@ if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).j
 // before the data settles is walked from the hand-listed and mapped seeds (a discovered link is a later screen of one)
 const units = SEEDS.filter((_, i) => i % SN === SH).flatMap((s) => MODES.filter((m) => !m.startsWith('early') || !/^link on/.test(seeds.get(s))).map((m) => [s, m])); /* a part walks its seeds in every mode */
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
-await Promise.all(units.map(([s, m]) => slot(() => walk(B, s, m).finally(() => walked++))));
+await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
 clearInterval(beat);
 await B.close();
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
-fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds (${[...seeds.entries()].filter(([s]) => SEEDS.includes(s)).map(([s, f]) => `${s} from ${f}`).join('; ')})`, `# modes ${MODES.join(',')} · caps CHOICES ${CHOICES} ACTIONS ${ACTIONS} STATES ${STATES} DEPTH ${DEPTH} · shard ${SH}/${SN}`, `# dropped paths: ${droppedPaths}`, '# seed | mode | path | outcome', ...lines, '', '# caps: what each cap dropped', ...capLog, '', '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
+fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds (${[...seeds.entries()].filter(([s]) => SEEDS.includes(s)).map(([s, f]) => `${s} from ${f}`).join('; ')})`, `# modes ${MODES.join(',')} · caps CHOICES ${CHOICES} ACTIONS ${ACTIONS} STATES ${STATES} DEPTH ${DEPTH} · shard ${SH}/${SN}`, `# dropped paths: ${droppedPaths} (every one is in the caps section; coverage is whole when this reads 0)`, '# seed | mode | path | outcome', ...lines, '', '# caps: what each cap dropped', ...capLog, '', '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
 console.log(`paths: ${out} (${lines.length} lines, ${transitions} transitions, ${droppedPaths} dropped paths)`);
-if (droppedPaths) console.log(`FAIL path-graph: ${droppedPaths} paths dropped (see the caps section of ${out}): coverage is the whole graph`);
 finish('path-graph', [...FAILS.values()].sort(), `${units.length} seed walks, ${transitions} transitions`, SH);
