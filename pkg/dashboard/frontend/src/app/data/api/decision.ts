@@ -78,7 +78,13 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const long = prose(A.explanation?.summary || s.message || '');
   const facts: [string, string][] = [...(long ? [['Why', long] as [string, string]] : []), ['Consumers', cw.fact]];
   const q = s.question || plan?.question || '';
-  const gates = stepGatesOf(M.ladders, where0, mv?.ladder);
+  // the step's error budget gate reads the worst Stage on the step; this change's own Stage answers for it when the
+  // promoter read its budget (another service's low budget on the same step never holds this one)
+  const left = row?.errorBudget?.remaining;
+  const gates = stepGatesOf(M.ladders, where0, mv?.ladder).map((g) => {
+    const min = g.type === 'budget' && left != null ? Number(g.rule.match(/(\d+)%/)?.[1]) : NaN;
+    return Number.isFinite(min) ? { ...g, state: left! >= min ? 'clear' : 'holding' } : g;
+  });
   const checks = decisionChecklist(A, gates);
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
@@ -162,7 +168,8 @@ export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: Deliv
   };
 }
 export async function readDecision(id: string): Promise<DecisionM | null> {
-  const { model, inbox, env } = await readModel();
+  const { model, inbox, env: env0 } = await readModel();
+  let env = env0;
   if (id.startsWith('ladder-')) { const l = inbox?.ladder; if (!l?.proposal?.length || ladderId(l) !== id) return null; await readCaller(); return ladderDecision(l, callerNow()); }
   // a concluded change leaves the inbox and the map: the namespace it was last read in, else the History page that lists it
   const at = locate(id, env, inbox) ?? (nsOf.has(id) ? { ns: nsOf.get(id)!, name: id } : await inHistory(id));
@@ -171,6 +178,10 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   if (!A?.operation) return null;
   const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
   const item = inbox?.held?.find((x) => x.namespace === at.ns && x.name === at.name) ?? null;
+  // the change's own Stage row, for its error budget: the first page of environments may not hold it
+  const st0 = A.operation.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
+  const own = env.environments?.find(mine) ?? (st0 ? (await api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).catch(() => null))?.environments?.find(mine) : undefined);
+  if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
   const D0 = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item });
   // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
   const D = D0 && !(A.operation.status.plan?.floor?.consumers?.length || item?.consumers?.length) ? decisionOf(A, model, env, blame, { callers: await fleetCallers(D0.svc), caller: callerNow(), trust, item }) : D0;

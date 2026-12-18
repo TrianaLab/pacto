@@ -51,7 +51,7 @@ test.describe('UC-BACKUP', () => {
     // the backups to pick from are the box's own succeeded runs
     await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/postgresql|velero|CNPG|Velero/i, { timeout: 10_000 });
     await d.locator('input[data-opf=from][value=pitr]').check(); clicks++;
-    const t = new Date(Date.now() - 864e5); t.setMinutes(0, 0, 0);
+    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`); clicks++;
     await d.getByRole('button', { name: /^Restore$/ }).click(); clicks++;

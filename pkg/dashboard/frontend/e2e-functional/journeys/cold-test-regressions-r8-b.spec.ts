@@ -54,7 +54,7 @@ test.describe('cold test round 8', () => {
     const d = page.locator('[role=dialog]');
     await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
-    const t = new Date(Date.now() - 864e5); t.setMinutes(0, 0, 0);
+    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     await d.getByRole('button', { name: /^Restore$/ }).click();
