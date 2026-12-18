@@ -19,9 +19,13 @@ import (
 
 // composedOf is what the provider's newest current report on configuration
 // in env, about the object namespace/name, says the resource composes, nil
-// with none. The object names the service: its name is the service's
-// (ResourceName), whatever domain the report derived from its revision.
-func composedOf(snap *fleet.FleetSnapshot, object, env, configuration string) []string {
+// with none: the snapshot's reports, else the signed reports the plan reads
+// beside it (reports), which keep a report about an older revision of the
+// service the snapshot no longer holds, as an unchanged resource's report
+// stays the one of the revision that last changed it. The object names the
+// service: its name is the service's (ResourceName), whatever domain the
+// report derived from its revision.
+func composedOf(snap *fleet.FleetSnapshot, reports []fleet.RawProvisioning, object, env, configuration string) []string {
 	if snap == nil {
 		return nil
 	}
@@ -36,10 +40,24 @@ func composedOf(snap *fleet.FleetSnapshot, object, env, configuration string) []
 			newest = r
 		}
 	}
-	if newest == nil {
+	if newest != nil {
+		return slices.Clone(newest.Composed)
+	}
+	var raw *fleet.RawProvisioning
+	for i := range reports {
+		r := &reports[i]
+		if objectOf(r.ExternalRef) != object || r.Kind != "configuration" || r.Name != configuration || r.Environment != env ||
+			!r.Verified || r.Outcome != string(evidence.Observed) || snap.ReportStale(r.ObservedAt) {
+			continue
+		}
+		if raw == nil || r.ObservedAt.After(raw.ObservedAt) {
+			raw = r
+		}
+	}
+	if raw == nil {
 		return nil
 	}
-	return slices.Clone(newest.Composed)
+	return slices.Clone(raw.Composed)
 }
 
 // keptText is what the delete c keeps: the objects it lists, else every

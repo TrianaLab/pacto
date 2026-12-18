@@ -472,7 +472,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		side := cmp.Or(to[name], from[name])
 		c.Kind = changeKind(in.Snapshot, side.provider)
 		if c.Action == ProvisionDelete && c.DeletionPolicy == DeletionOrphan {
-			c.Kept = composedOf(in.Snapshot, c.Namespace+"/"+c.Name, in.Environment, name)
+			c.Kept = composedOf(in.Snapshot, in.Reports, c.Namespace+"/"+c.Name, in.Environment, name)
 			p.Notes = append(p.Notes, keptNote(in, c))
 		}
 		if b := side.binding; b.NamesProducer() {
