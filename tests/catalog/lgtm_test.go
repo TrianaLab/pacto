@@ -344,13 +344,15 @@ func TestLGTMIngestStripsClientTenantHeader(t *testing.T) {
 // validated against that issuer with the ingest host as audience, and the
 // pair routes to its tenant only when both issuer and subject match; a
 // cluster with no issuer is named in IngestTrusted False, and with no pair
-// the ingest runs no pod. Each issuer's discovery document is verified
-// with the certificate authority the same ConfigMap lists for its cluster.
+// the ingest runs no pod. Each provider names its JWKS URL, so the ingest
+// starts with no discovery request and an unreachable issuer fails only
+// its own tokens; each issuer is verified over TLS with the certificate
+// authority the same ConfigMap lists for its cluster.
 func TestLGTMIngestMapsEachPairToItsTenant(t *testing.T) {
 	containsAll(t, lgtmText(t),
 		`members: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-members, namespace: pacto-operator-system}`,
 		`$issuer := toString (get $issuers (toString .cluster))`,
-		`dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss"`,
+		`dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss" "jwks_url" (printf "%s/openid/v1/jwks" (trimSuffix "/" .issuer))`,
 		`$issuerCAs = default (dict) (fromYaml (dig "resource" "data" "issuerCAs" "{}" (index . 0)))`,
 		`$_ := set $p "issuer_ca_path" (printf "/etc/pacto/issuer-ca/%s.crt" .cluster)`,
 		`attributes[\"pacto.ingest.issuer\"] == %q and attributes[\"pacto.ingest.subject\"] == %q" .issuer .subject`,
@@ -361,6 +363,29 @@ func TestLGTMIngestMapsEachPairToItsTenant(t *testing.T) {
 	trust := core["properties"].(map[string]any)["ingest"].(map[string]any)["properties"].(map[string]any)["trust"].(map[string]any)
 	if trust["maxItems"] != float64(delivery.MaxIngestTrust) {
 		t.Errorf("ingest.trust maxItems %v, the planner writes at most %d", trust["maxItems"], delivery.MaxIngestTrust)
+	}
+}
+
+// TestLGTMIngestRefusesUnmatchedPairs: a valid token no pair matches
+// goes to each routing connector's default pipeline, which exports with no
+// processor (so the answer stays synchronous), no queue, no retry and no
+// credentials to a loopback receiver that requires a token; its
+// Unauthenticated answer is the client's. The loopback receiver runs in
+// one sink pipeline per signal, so it serves every signal.
+func TestLGTMIngestRefusesUnmatchedPairs(t *testing.T) {
+	text := lgtmText(t)
+	containsAll(t, text,
+		`"default_pipelines" (list (printf "%s/refused" $signal))`,
+		`$_ := set $pipelines (printf "%s/refused" $signal) (dict "receivers" (list (printf "routing/%s" $signal)) "exporters" (list "otlp_grpc/refuse"))`,
+		`$_ := set $pipelines (printf "%s/refuse-sink" $signal) (dict "receivers" (list "otlp/refuse") "exporters" (list "nop"))`,
+		`$_ := set $exporters "otlp_grpc/refuse" (dict "endpoint" "127.0.0.1:4319" "tls" (dict "insecure" true) "sending_queue" (dict "enabled" false) "retry_on_failure" (dict "enabled" false))`,
+		`$_ := set $receivers "otlp/refuse" (dict "protocols" (dict "grpc" (dict "endpoint" "127.0.0.1:4319" "auth" (dict "authenticator" "oidc"))))`,
+		`"receivers" $receivers`)
+	if regexp.MustCompile(`"%s/refused" \$signal\) \(dict[^\n]*"processors"`).MatchString(text) {
+		t.Error("the refused pipelines run a processor: a batch makes the refusal asynchronous")
+	}
+	if regexp.MustCompile(`"otlp_grpc/refuse" \(dict[^\n]*"headers"`).MatchString(text) {
+		t.Error("the refuse exporter sends credentials")
 	}
 }
 

@@ -45,13 +45,20 @@
 # its issuer with the token audience the ingest host. A validated (issuer,
 # subject) pair is routed to its tenant's pipelines, whose exporters set
 # X-Scope-OrgID to the tenant; the receiver keeps no client metadata, so a
-# client-sent X-Scope-OrgID never reaches Loki, Tempo or Mimir, and a token
-# no pair matches is dropped. A cluster with no issuer listed is named in
-# condition IngestTrusted False; with no pair the ingest runs no pod. The
-# ingest verifies each issuer's discovery document with the certificate
-# authority the same ConfigMap lists for its cluster (key issuerCAs, by
-# cluster uid), which the Composition copies into ConfigMap <base>-issuer-ca
-# beside the ingest, one file <uid>.crt per cluster.
+# client-sent X-Scope-OrgID never reaches Loki, Tempo or Mimir. A valid
+# token no pair matches is refused with gRPC status Unauthenticated: each
+# routing connector's default pipeline exports, synchronously and with no
+# credentials, to a loopback receiver that requires a token, and its
+# Unauthenticated answer travels back to the client. A cluster with no
+# issuer listed is named in condition IngestTrusted False; with no pair the
+# ingest runs no pod. The ingest fetches each issuer's keys from
+# <issuer>/openid/v1/jwks, where a Kubernetes API server serves them, on
+# first use and not at start, so an unreachable issuer fails only its own
+# cluster's tokens and never the collector. It verifies each issuer over
+# TLS with the certificate authority the same ConfigMap lists for its
+# cluster (key issuerCAs, by cluster uid), which the Composition copies
+# into ConfigMap <base>-issuer-ca beside the ingest, one file <uid>.crt per
+# cluster.
 # NetworkPolicies deny every other ingress to the stack's pods: only the
 # gateway's pods reach the ingest and Grafana, and only the ingest and
 # Grafana (and the stack's own pods) reach Loki, Tempo and Mimir. Grafana
@@ -293,18 +300,26 @@ spec:
                     "common" (dict "storage" (dict "backend" "s3" "s3" (dict "bucket_name" "${BUCKET}" "endpoint" $s3Direct "insecure" $s3Insecure "access_key_id" "${AWS_ACCESS_KEY_ID}" "secret_access_key" "${AWS_SECRET_ACCESS_KEY}")))
                     "blocks_storage" (dict "storage_prefix" "mimir")
                     "limits" (dict "compactor_blocks_retention_period" (printf "%dh" (mul (default 30 $retention.metrics) 24))))))) }}
-            {{- /* the ingest collector: one OIDC provider per trusted issuer; a routing connector per signal sends each validated pair to its tenant's pipelines, whose exporters set X-Scope-OrgID. The authenticated context carries the token's sub as its subject and, read as its only group, its iss: a pair matches on both, so a matching subject minted on another trusted cluster is dropped. ponytail: iss rides the groups claim because the authenticator exposes no other claim; a claims attribute replaces it when the extension has one. */}}
+            {{- /* the ingest collector: one OIDC provider per trusted issuer; a routing connector per signal sends each validated pair to its tenant's pipelines, whose exporters set X-Scope-OrgID. The authenticated context carries the token's sub as its subject and, read as its only group, its iss: a pair matches on both, so a matching subject minted on another trusted cluster is refused. ponytail: iss rides the groups claim because the authenticator exposes no other claim; a claims attribute replaces it when the extension has one. Each provider names jwks_url, so the extension starts with no discovery request and fetches keys on demand. ponytail: the JWKS sits at <issuer>/openid/v1/jwks, where every Kubernetes API server (hub, vcluster, member) serves it; an issuer whose JWKS lives elsewhere (a cloud provider's bucket-hosted issuer) needs the operator to list its jwks_uri in pacto-operator-idp-members, read here in place of the derived URL. */}}
             {{- $providers := list }}
             {{- $seenIssuers := dict }}
-            {{- range $pairs }}{{ if not (hasKey $seenIssuers .issuer) }}{{ $_ := set $seenIssuers .issuer true }}{{ $p := dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss" }}{{ if hasKey $issuerCAs .cluster }}{{ $_ := set $p "issuer_ca_path" (printf "/etc/pacto/issuer-ca/%s.crt" .cluster) }}{{ end }}{{ $providers = append $providers $p }}{{ end }}{{ end }}
+            {{- range $pairs }}{{ if not (hasKey $seenIssuers .issuer) }}{{ $_ := set $seenIssuers .issuer true }}{{ $p := dict "issuer_url" .issuer "audience" $ingestHost "username_claim" "sub" "groups_claim" "iss" "jwks_url" (printf "%s/openid/v1/jwks" (trimSuffix "/" .issuer)) }}{{ if hasKey $issuerCAs .cluster }}{{ $_ := set $p "issuer_ca_path" (printf "/etc/pacto/issuer-ca/%s.crt" .cluster) }}{{ end }}{{ $providers = append $providers $p }}{{ end }}{{ end }}
             {{- $exporters := dict "nop" nil }}
             {{- $pipelines := dict }}
             {{- $connectors := dict }}
             {{- range $signal := list "traces" "logs" "metrics" }}
             {{- $table := list }}
             {{- range $pairs }}{{ $table = append $table (dict "condition" (printf "attributes[\"pacto.ingest.issuer\"] == %q and attributes[\"pacto.ingest.subject\"] == %q" .issuer .subject) "pipelines" (list (printf "%s/tenant-%d" $signal .tenant))) }}{{ end }}
-            {{- $_ := set $connectors (printf "routing/%s" $signal) (dict "table" $table "error_mode" "ignore") }}
+            {{- $_ := set $connectors (printf "routing/%s" $signal) (dict "table" $table "error_mode" "ignore" "default_pipelines" (list (printf "%s/refused" $signal))) }}
             {{- $_ := set $pipelines $signal (dict "receivers" (list "otlp") "processors" (list "memory_limiter" "resource/identity") "exporters" (list (ternary (printf "routing/%s" $signal) "nop" (gt (len $pairs) 0)))) }}
+            {{- if $pairs }}
+            {{- /* a valid token no pair matches: exported, with no processor so the answer stays synchronous, to the loopback receiver that requires a token, and its Unauthenticated returns to the client */}}
+            {{- $_ := set $pipelines (printf "%s/refused" $signal) (dict "receivers" (list (printf "routing/%s" $signal)) "exporters" (list "otlp_grpc/refuse")) }}
+            {{- $_ := set $pipelines (printf "%s/refuse-sink" $signal) (dict "receivers" (list "otlp/refuse") "exporters" (list "nop")) }}
+            {{- end }}
+            {{- end }}
+            {{- if $pairs }}
+            {{- $_ := set $exporters "otlp_grpc/refuse" (dict "endpoint" "127.0.0.1:4319" "tls" (dict "insecure" true) "sending_queue" (dict "enabled" false) "retry_on_failure" (dict "enabled" false)) }}
             {{- end }}
             {{- range $i, $tenant := $tenants }}
             {{- $headers := dict "X-Scope-OrgID" $tenant }}
@@ -322,9 +337,13 @@ spec:
             {{- $_ := set (get $receiver "protocols").grpc "auth" (dict "authenticator" "oidc") }}
             {{- $_ := set $extensions "oidc" (dict "providers" $providers) }}
             {{- end }}
+            {{- $receivers := dict "jaeger" nil "zipkin" nil "prometheus" nil "otlp" $receiver }}
+            {{- if $pairs }}
+            {{- $_ := set $receivers "otlp/refuse" (dict "protocols" (dict "grpc" (dict "endpoint" "127.0.0.1:4319" "auth" (dict "authenticator" "oidc")))) }}
+            {{- end }}
             {{- $ingestConfig := dict
                   "extensions" $extensions
-                  "receivers" (dict "jaeger" nil "zipkin" nil "prometheus" nil "otlp" $receiver)
+                  "receivers" $receivers
                   "processors" (dict
                     "resource/identity" (dict "attributes" (list
                       (dict "key" "pacto.ingest.issuer" "action" "delete")
