@@ -792,26 +792,6 @@ steps:
     title: with the hub adapter's trust the member fills checkout's endpoint and its delivered collector sends under payments.checkout.qa
     context: {step: signals, environment: cluster}
     do:
-      # The organization gives the member the hub adapter's trust; the
-      # promoter reads it at its next plan.
-      - run: [kubectl, -n, "${NS}", get, secret, pacto-operator-evidence-managed-trust, -o, json]
-        save: HUB_TRUST_JSON
-      - platformJQ:
-          input: ${HUB_TRUST_JSON}
-          filter: '{apiVersion, kind, type, data, metadata: {name: $$n, namespace: $$ns}}'
-          args: {n: "${HUB_TRUST}", ns: "${DNS}"}
-        save: HUB_TRUST_B
-      - write: {path: "${WORK}/hub-trust-b.json", content: "${HUB_TRUST_B}"}
-      - run: [kubectl, apply, -f, "${WORK}/hub-trust-b.json"]
-        cluster: b
-        because: the member's ${DNS}/${HUB_TRUST} now holds the hub adapter's trust
-      # The kubelet refreshes a mounted Secret within a minute or so; a
-      # restart reads the new trust at once.
-      - run: [kubectl, -n, "${DNS}", rollout, restart, deploy/pacto-operator-delivery]
-        cluster: b
-      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
-        cluster: b
-        because: the member's promoter runs with the hub adapter's trust mounted
       - pacto: [delivery, approve, "${HELD_OP}", -n, "${OTHER_NS}", --keyless=false, --decision, reject, --note, "the hub's trust arrives"]
         as: person:carol:${OTHER_NS}
         cluster: b
@@ -830,6 +810,33 @@ steps:
         as: person:carol:${OTHER_NS}
         cluster: b
         because: carol keeps checkout 1.0.0 unverified, so its promote concludes
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: "${OLD_PROMOTE}", namespace: "${OTHER_NS}"}
+            cluster: b
+            expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+            because: checkout 1.0.0's promote concludes
+      # Only then, with nothing of checkout's waiting on the old trust, the
+      # organization gives the member the hub adapter's trust.
+      - run: [kubectl, -n, "${NS}", get, secret, pacto-operator-evidence-managed-trust, -o, json]
+        save: HUB_TRUST_JSON
+      - platformJQ:
+          input: ${HUB_TRUST_JSON}
+          filter: '{apiVersion, kind, type, data, metadata: {name: $$n, namespace: $$ns}}'
+          args: {n: "${HUB_TRUST}", ns: "${DNS}"}
+        save: HUB_TRUST_B
+      - write: {path: "${WORK}/hub-trust-b.json", content: "${HUB_TRUST_B}"}
+      - run: [kubectl, apply, -f, "${WORK}/hub-trust-b.json"]
+        cluster: b
+        because: the member's ${DNS}/${HUB_TRUST} now holds the hub adapter's trust
+      # The kubelet refreshes a mounted Secret within a minute or so; a
+      # restart reads the new trust at once.
+      - run: [kubectl, -n, "${DNS}", rollout, restart, deploy/pacto-operator-delivery]
+        cluster: b
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        cluster: b
+        because: the member's promoter runs with the hub adapter's trust mounted
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-tempo", local: "${LOCAL_TEMPO_PORT}", remote: "3200"}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-loki", local: "${LOCAL_LOKI_PORT}", remote: "3100"}
       - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-mimir-query-frontend", local: "${LOCAL_MIMIR_PORT}", remote: "8080"}
