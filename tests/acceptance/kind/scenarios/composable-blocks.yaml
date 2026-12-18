@@ -32,11 +32,13 @@
 #      sides send with their admitted ServiceAccount's token as a collector
 #      there sends;
 #   7. negatives: in every environment kind an unadmitted ServiceAccount's
-#      signals reach no tenant (the ingest drops a token no trust pair
-#      names) and its trace is absent under another tenant, a signal is absent
-#      under another tenant and a client's X-Scope-OrgID is ignored, another
-#      team cannot read the stack's database or its Secrets, removing an
-#      allow entry cuts the next export, disagreeing
+#      export is refused Unauthenticated (the ingest refuses a valid token
+#      no trust pair names) and its trace is absent under its tenant and
+#      another, a signal is absent under another tenant and a client's
+#      X-Scope-OrgID is ignored, another team cannot read the stack's
+#      database or its Secrets, removing an allow entry refuses the next
+#      export Unauthenticated, an unreachable member issuer neither stops
+#      the ingest nor the vcluster's signals, disagreeing
 #      hosts are HostsDisagree, a second stack in one service is
 #      ProvisionTooLarge and an offering with a configurations[].ref
 #      is OfferingClaimsDirectly;
@@ -415,21 +417,21 @@ macros:
           because: the ${kind} collector's trace, log line and metric reach Tempo, Loki and Mimir under ${tenant}
     - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-${kind}", expect: absent}
     - pass: "${kind}: checkout's signals arrive under ${tenant} and under no other tenant"
-  # dropped-at-ingest kind cluster ns tenant id sa: the ServiceAccount sa
-  # sends trace id straight to the ingest with its own token; a valid token
-  # whose (issuer, subject) no trust pair names reaches no tenant (the
-  # ingest's routing drops it), so the trace stays absent under tenant
-  # and under every other.
-  dropped-at-ingest:
-    # The ingest accepts the export (the token is valid) and its routing
-    # drops it; a failed send is retried, so the absence below is never a
-    # send that did not happen.
+  # refused-at-ingest cluster ns tenant id sa: the ServiceAccount sa sends
+  # trace id straight to the ingest with its own token; a valid token whose
+  # (issuer, subject) no trust pair names is refused Unauthenticated (the
+  # ingest's routing sends it to its refusing default pipeline), and the
+  # trace stays absent under tenant and under every other.
+  refused-at-ingest:
+    # telemetrygen logs a refused export and exits 0; the send is retried
+    # until the refusal shows, since the ingest may still be rolling out.
     - wait:
         timeout: 180s
         check:
           step: {otlpSend: {cluster: "${cluster}", namespace: "${ns}", serviceAccount: "${sa}", endpoint: "https://${INGEST_HOST}:443", traceID: "${id}",
             image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}}
-          because: the ingest accepts the export of ${sa}'s valid token
+          expect: {exit: any, contains: [Unauthenticated]}
+          because: the ingest refuses the export of ${sa}'s valid token Unauthenticated
     - always:
         for: 60s
         interval: 10s
@@ -438,18 +440,19 @@ macros:
             - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${tenant}", traceID: "${id}", expect: absent}}
             - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${id}", expect: absent}}
           because: the trace ${id} of ${sa}, which no trust pair names, reaches neither ${tenant} nor another tenant
-  # refused-at-ingest kind cluster ns tenant: a ServiceAccount no allow entry
-  # names sends straight to the ingest and reaches no tenant.
-  refused-at-ingest:
+  # intruder-refused kind cluster ns tenant: a ServiceAccount no allow entry
+  # names sends straight to the ingest, is refused Unauthenticated and
+  # reaches no tenant.
+  intruder-refused:
     - wait:
         timeout: 120s
         check:
           run: [sh, -c, "kubectl -n ${ns} get serviceaccount intruder || kubectl -n ${ns} create serviceaccount intruder"]
           cluster: ${cluster}
           because: the ServiceAccount intruder exists in ${ns}
-    - use: dropped-at-ingest
+    - use: refused-at-ingest
       with: {cluster: "${cluster}", ns: "${ns}", tenant: "${tenant}", id: "${RUN}-${kind}-intruder", sa: intruder}
-    - pass: "${kind}: an unadmitted ServiceAccount's signals reach no tenant"
+    - pass: "${kind}: an unadmitted ServiceAccount's export is refused Unauthenticated and reaches no tenant"
   # signals-direct kind cluster ns tenant sa: checkout's admitted
   # ServiceAccount sa in ns of cluster sends a trace, a log line and a
   # metric tagged RUN-kind through the stack's ingest route with its own
@@ -751,11 +754,16 @@ steps:
     title: WAL objects land in backups and no part's variable reaches a workload
     context: {step: backups}
     do:
-      # The CloudNativePG Cluster takes the name of the PostgreSQL resource.
+      # The CloudNativePG Cluster writes the PostgreSQL resource's Secret
+      # <cluster>-app; its name is the resource's, shortened past 50
+      # characters.
       - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", -l, "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db", -o, "jsonpath={.items[0].metadata.name}"]
         save: GRAFANA_DB
+      - run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", "${GRAFANA_DB}", -o, "jsonpath={.status.secretName}"]
+        save: {var: GRAFANA_CLUSTER, regex: '^(\S+)-app$'}
+        because: the Grafana database reports its connection Secret <cluster>-app
       - platformJQ:
-          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_DB}", -o, json]
+          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_CLUSTER}", -o, json]
           filter: 'any(.status.conditions[]?; .type == "ContinuousArchiving" and .status == "True")'
           wait: 600s
         because: the Grafana database archives WAL objects to the bucket backups
@@ -843,7 +851,7 @@ steps:
             step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${T_NS}", traceID: "${RUN}-spoof", expect: found}}
             because: the trace of a client that set X-Scope-OrgID other.tenant lands under ${T_NS}
       - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-spoof", expect: absent}
-      - use: refused-at-ingest
+      - use: intruder-refused
         with: {kind: namespace, cluster: "", ns: "${OTHER_NS}", tenant: "${T_NS}"}
 
   - name: environments
@@ -876,10 +884,9 @@ steps:
         expect: {json: [{path: "{.items[0].status.cluster.issuerCA}", empty: false}]}
         save: {var: VC_ISSUER, path: "{.items[0].status.cluster.oidcIssuer}"}
         because: the vcluster of ${ENV} reports its issuer and the CA it serves it with
-      # The vcluster's issuer serves its discovery document to anyone, as the
-      # member's does, before the stack trusts it.
-      - apply: {template: issuer-discovery}
-        cluster: member
+      # The vcluster offering grants anyone its issuer's discovery document
+      # and JWKS, as the member's platform team does for its cluster: the
+      # hub reads them before the stack trusts the issuer.
       - wait:
           timeout: 180s
           check:
@@ -911,9 +918,9 @@ steps:
           namespace: ${OTHER_NS}
           name: reach-db
           image: ${CURL_IMG}
-          script: '! curl -s --max-time 5 telnet://${GRAFANA_DB}-rw.${APP_NS}.svc:5432'
+          script: '! curl -s --max-time 5 telnet://${GRAFANA_CLUSTER}-rw.${APP_NS}.svc:5432'
         because: the NetworkPolicy keeps team-b's pods away from obs-platform's database
-      # Removing checkout's same-environment entry cuts its next export.
+      # Removing checkout's same-environment entry refuses its next export.
       - use: stack
         with: {ver: 1.2.0, allow: '["payments/checkout@${ENV}", payments/checkout@qa]', ui_host: "${UI_HOST}"}
       - use: deliver
@@ -939,7 +946,7 @@ steps:
             because: the ingest's configuration routes checkout's staging ServiceAccount no longer
       - run: [kubectl, -n, "${APP_NS}", rollout, status, "deploy/${STACK_BASE}-ingest", --timeout=300s]
         because: the ingest rolls out without checkout's staging pair
-      - use: dropped-at-ingest
+      - use: refused-at-ingest
         with: {cluster: "", ns: "${OTHER_NS}", tenant: "${T_NS}", id: "${RUN}-removed", sa: "${COLLECTOR_SA}"}
       # A route whose host its certificate does not name.
       - write: {path: "${WORK}/stack-1.3.0.yaml", template: stack-values}
@@ -965,7 +972,7 @@ steps:
           anyExit: true
           filter: .valid == false and any(.errors[]; .code == "OfferingClaimsDirectly")
         because: an offering with a configurations[].ref is refused OfferingClaimsDirectly
-      - pass: team-b cannot read the stack's data, removing an entry cuts the next export, disagreeing hosts are HostsDisagree, a second stack is ProvisionTooLarge, a claiming offering is OfferingClaimsDirectly
+      - pass: team-b cannot read the stack's data, removing an entry refuses the next export Unauthenticated, disagreeing hosts are HostsDisagree, a second stack is ProvisionTooLarge, a claiming offering is OfferingClaimsDirectly
 
   - name: signals-vcluster
     title: signals from the vcluster environment arrive under payments.checkout.pr-482
@@ -973,7 +980,7 @@ steps:
     do:
       - use: signals-direct
         with: {kind: vcluster, cluster: member, ns: "${OTHER_NS}", tenant: "${T_VC}", sa: "${SA_VC}"}
-      - use: refused-at-ingest
+      - use: intruder-refused
         with: {kind: vcluster, cluster: member, ns: "${OTHER_NS}", tenant: "${T_VC}"}
 
   - name: signals-member
@@ -992,8 +999,37 @@ steps:
         because: the member routes the shared gateway's address ${GW_IP} through the hub node ${HUB_NODE_IP}
       - use: signals-direct
         with: {kind: cluster, cluster: b, ns: "${OTHER_NS}", tenant: "${T_MEMBER}", sa: "${SA_MEMBER}"}
-      - use: refused-at-ingest
+      - use: intruder-refused
         with: {kind: cluster, cluster: b, ns: "${OTHER_NS}", tenant: "${T_MEMBER}"}
+
+  - name: issuer-unreachable
+    title: an unreachable member issuer neither stops the ingest nor the vcluster's signals
+    context: {step: negatives, environment: cluster}
+    do:
+      # The ingest fetches an issuer's keys when a token of it arrives, not
+      # at start: with the member's API server frozen, a restarted ingest
+      # still starts and still admits the vcluster's collector.
+      - run: [docker, pause, "${MEMBER}-control-plane"]
+        because: the member's API server, and with it its issuer, stops answering
+      - run: [kubectl, -n, "${APP_NS}", rollout, restart, "deploy/${STACK_BASE}-ingest"]
+        because: the ingest restarts while the member's issuer is unreachable
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, "deploy/${STACK_BASE}-ingest", --timeout=300s]
+        because: the ingest starts with the member's issuer unreachable
+      - wait:
+          timeout: 180s
+          check:
+            step: {otlpSend: {cluster: member, namespace: "${OTHER_NS}", serviceAccount: "${SA_VC}", endpoint: "https://${INGEST_HOST}:443", traceID: "${RUN}-unreachable",
+              image: "${TELEMETRYGEN_IMG}", address: "${GW_IP}"}}
+            expect: {notContains: ["rpc error", "failed to export", Unauthenticated]}
+            because: the vcluster's ServiceAccount ${SA_VC} exports a trace with the member's issuer unreachable
+      - wait:
+          timeout: 180s
+          check:
+            step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${T_VC}", traceID: "${RUN}-unreachable", expect: found}}
+            because: the vcluster's trace reaches ${T_VC} with the member's issuer unreachable
+      - run: [docker, unpause, "${MEMBER}-control-plane"]
+        because: the member's API server answers again
+      - pass: with the member's issuer unreachable the ingest restarts and the vcluster's trace arrives under ${T_VC}
 
   - name: impact
     title: lgtm in use is BlockInUse, and impact of the stack without it names checkout
@@ -1049,4 +1085,7 @@ diagnostics:
     expect: {exit: any}
 
 teardown:
+  # A failed issuer-unreachable step may leave the member frozen.
+  - run: [docker, unpause, "${MEMBER}-control-plane"]
+    expect: {exit: any}
   - member: {name: "${MEMBER}", teardown: true}
