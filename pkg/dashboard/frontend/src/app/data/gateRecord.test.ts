@@ -76,3 +76,30 @@ describe('cold test 10 B1: one gate evaluator for the page, the dialog, the stri
     expect(rec.querySelector('[data-gates-said]')!.textContent).toMatch(/1 accepted by alice@example\.com at /);
   });
 });
+
+describe('cold test 10 B3: Withdraw has its own plan, and a withdrawn decision keeps its record', () => {
+  const restore = (status: object) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } }, status }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' }) as never;
+  it('plans a restore request that never sat in the held list, titled as a question and confirmed with Withdraw', async () => {
+    setHeld([]);
+    const sp = await decisionPlan('withdraw:prod/hooks-restore-1', async () => restore({ phase: 'Held' }));
+    expect(sp).toMatchObject({ title: 'Withdraw this restore request?', go: 'Withdraw', signed: true });
+    expect(sp!.plan).toContain('Its decision keeps a record, as Withdrawn');
+    ui.dialog = { kind: 'x' } as never;
+    const d = put(ActionConfirm, { id: 'withdraw:prod/hooks-restore-1', plan: sp });
+    await settle();
+    expect(d.querySelector('h2')!.textContent).toBe('Withdraw this restore request?');
+    expect(d.querySelector('[data-confirm]')!.textContent).toBe('Withdraw');
+    expect(d.textContent).not.toMatch(/has no plan/);
+  });
+  it('reads a request concluded Cancelled as Withdrawn, a finished state like the others', async () => {
+    const D = decisionOf(restore({ phase: 'Concluded', outcome: 'Cancelled', reason: 'Cancelled: cancelled before the pointer moved', times: { finished: '2026-12-18T12:40:00Z' } }), modelOf(ENV, null), ENV, null);
+    expect(D.withdrawn).toBe(true);
+    expect(D.status).toMatch(/^Withdrawn at 2026-12-18 \d\d:40: nothing changed on the Stage\.$/);
+    expect(D.acts).toEqual([]);
+    const page = put(DlvDecision, { D, id: 'hooks-restore-1' });
+    await settle();
+    expect(page.querySelector('h1')!.textContent).toBe('Restore hooks in prod');
+    expect(page.querySelector('.del-st')!.textContent).toContain('Withdrawn');
+    expect(page.textContent).not.toMatch(/not found/i);
+  });
+});

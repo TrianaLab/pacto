@@ -51,6 +51,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const what = `${svc}${ver ? ' ' + ver : ''}`;
   const may = new Set(A.actions ?? []);
   const waiting = s.phase === 'Held' && !s.outcome;
+  // cold test 10 B3: a withdrawn request concludes Cancelled and keeps its record, read as Withdrawn
+  const gone = s.outcome === 'Cancelled';
   const st: DecisionM['st'] = waiting ? 'waiting' : s.outcome === 'Succeeded' ? 'done' : s.outcome ? 'failed' : 'moving';
   const accept = may.has('accept-unknown') && !may.has('approve');
   const type = op.spec.type, raise = isRaise(type);
@@ -60,6 +62,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const mayDecide = may.has('approve') || may.has('accept-unknown');
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
+      : gone ? `Withdrawn${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: nothing changed on the Stage.`
       : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'Pacto is moving it'}.`;
   const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
   const path = lad ? lad.path : [where0];
@@ -69,8 +72,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const dd = waiting ? dlvDone(key) : '';
   // where it is, in plain words: the step it waits at (or the Approve just given), the steps it passed, and a step still
   // ahead pending, never a green check (cold test 4, C2)
-  const here = st === 'done' ? 'runs here' : st === 'failed' ? (s.outcome || 'failed').toLowerCase() : dd === 'approved' ? 'approved, starting' : dd === 'rejected' ? 'rejected' : waiting ? (mayDecide ? 'waits for your approval' : 'waits for a person to approve') : (s.phase || 'moving').toLowerCase();
-  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'unknown') : k < ri ? 'ok' : 'pending' }));
+  const here = st === 'done' ? 'runs here' : gone ? 'withdrawn' : st === 'failed' ? (s.outcome || 'failed').toLowerCase() : dd === 'approved' ? 'approved, starting' : dd === 'rejected' ? 'rejected' : waiting ? (mayDecide ? 'waits for your approval' : 'waits for a person to approve') : (s.phase || 'moving').toLowerCase();
+  const where = path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'unknown') : k < ri ? 'ok' : 'pending' }));
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
   const cw = consumerWords(raise, consumers.length || more.callers === undefined ? consumers : more.callers);
   // the figure answers in the map's words; the server's own
@@ -114,10 +117,10 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const from = plan?.from && A.versions?.[plan.from];
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
-    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: dd === 'approved' ? `${what} is approved: it moves into ${where0} once the Undo window closes` : dd === 'rejected' ? `${what} is rejected: it stays out of ${where0}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
+    ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st: dd === 'approved' ? 'moving' : st, status: dd ? `${dd === 'approved' ? 'Approved' : dd === 'rejected' ? 'Rejected' : 'Withdrawn'} by ${actor().name || 'you'}, ${dd === 'approved' ? 'starting' : 'signed'} once the Undo window closes.` : status, waits: dd ? '' : waits, why: dd === 'approved' ? `${what} is approved: it moves into ${where0} once the Undo window closes` : dd === 'rejected' ? `${what} is rejected: it stays out of ${where0}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : `${what}: ${(s.phase || 'pending').toLowerCase()} into ${where0}`, where,
     plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : cw.impact,
-    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
+    facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone || dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
 }
@@ -131,12 +134,17 @@ export function handoverOf(D: Pick<DecisionM, 'st' | 'svc' | 'ver' | 'env' | 'ns
   return { text: `${D.env.charAt(0).toUpperCase()}${D.env.slice(1)} is done; ${envOf(h)} now needs ${h.readOnly ? 'a person\'s approval' : 'your approval'}`, href: decisionHref(h.namespace, h.name) };
 }
 // ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
-async function inHistory(id: string): Promise<{ ns: string; name: string } | null> {
+// gone: the operation as its history entry recorded it, for a cluster that deleted the object once it concluded (a
+// withdrawn request's finalizer concludes it Cancelled, then the apiserver deletes it): its decision page still reads it
+type Found = { ns: string; name: string; gone?: DeliveryOperation };
+async function inHistory(id: string): Promise<Found | null> {
   const seen = new Set<string>();
   for (let offset = 0, i = 0; i < 10; i++) {
     const h = await api.deliveryHistory('', '', { limit: 200, offset }).catch(() => null);
     const sh = h?.histories?.find((x) => x.entries?.some((e) => e.operation === id));
-    if (sh) return { ns: sh.namespace, name: id };
+    const e = sh?.entries?.find((x) => x.operation === id);
+    if (sh && e) return { ns: sh.namespace, name: id, gone: { operation: { metadata: { namespace: sh.namespace, name: id }, spec: { type: e.type, stage: sh.stage, actor: { user: e.actor } },
+      status: { phase: e.phase || 'Concluded', outcome: e.outcome, reason: e.reason, times: { finished: e.finished }, approvals: e.approvals } }, actions: [], versions: h?.versions } as unknown as DeliveryOperation };
     for (const x of h?.histories ?? []) seen.add(x.namespace);
     if (!h?.page?.nextOffset) break;
     offset = h.page.nextOffset;
@@ -170,9 +178,13 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   let env = env0;
   if (id.startsWith('ladder-')) { const l = inbox?.ladder; if (!l?.proposal?.length || ladderId(l) !== id) return null; await readCaller(); return ladderDecision(l, callerNow()); }
   // a concluded change leaves the inbox and the map: the namespace it was last read in, else the History page that lists it
-  const at = locate(id, env, inbox) ?? (nsOf.has(id) ? { ns: nsOf.get(id)!, name: id } : await inHistory(id));
+  let at: Found | null = locate(id, env, inbox) ?? (nsOf.has(id) ? { ns: nsOf.get(id)!, name: id } : await inHistory(id));
   if (!at) return null;
-  const A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
+  let A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
+  // deleted once it concluded: its history entry is its record (a request withdrawn on a cluster)
+  if (!A?.operation && !at.gone) at = await inHistory(id);
+  if (!A?.operation) A = at?.gone ?? null;
+  if (!at) return null;
   if (!A?.operation) return null;
   const [blame, trust] = await Promise.all([(A.operation.spec.stage ? api.deliveryBlame(at.ns, A.operation.spec.stage) : Promise.resolve(null)).catch(() => null), cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null), readCaller()]);
   const item = inbox?.held?.find((x) => x.namespace === at.ns && x.name === at.name) ?? null;

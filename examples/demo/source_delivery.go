@@ -1413,8 +1413,11 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 		}
 	}
 	action := path.Base(o.Spec.Type)
-	if outcome == delivery.Rejected {
+	switch outcome {
+	case delivery.Rejected:
 		action = "refused"
+	case delivery.Cancelled:
+		action = "withdrawn"
 	}
 	d.record(o, action)
 	d.replanHeld()
@@ -1760,7 +1763,10 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 	case d.ops[i].Status.Applied || d.ops[i].Status.Phase == delivery.PhaseConcluded:
 		return dashboard.Refuse(http.StatusConflict, refusal.TooLate, name+" already moved the pointer or concluded")
 	}
-	d.ops = slices.Delete(d.ops, i, i+1)
+	// as the promoter's finalizer does (preApplyExits): the cancelled operation concludes Cancelled and keeps its record,
+	// so the decision page still reads it, as Withdrawn (cold test 10 B3)
+	d.ops[i].Status.Reason = "Cancelled: cancelled before the pointer moved"
+	d.conclude(d.ops[i], delivery.Cancelled, "")
 	d.changed()
 	return nil
 }

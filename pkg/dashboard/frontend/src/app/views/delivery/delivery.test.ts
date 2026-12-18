@@ -589,7 +589,7 @@ describe('Delivery pages', () => {
     expect(del.dataset.act).toBe('withdraw:pay/payments-promote-2');
     expect(document.querySelector('.code-btn')).not.toBeNull();
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
-    expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');
+    expect(document.querySelector('.del-st')!.textContent).toContain('Withdrawn');
     expect(document.querySelector('[data-del]')).toBeNull();
     // a withdrawn day-2 request asks again with changes through its Stage's dialog of the same type (M13c2; operations
     // live on the Stage page only since #600 M16 phase 7)

@@ -695,7 +695,6 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   // the gates that apply to it, as its decision page lists them (decisionPlan adds the operation's own checks)
   const gs = gatesOfHeld(h), checks = isRaise(h.type) ? [] : changeGates(gs);
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
-  if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts, ...(checks.length ? { checks } : {}) };
   if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
   if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts, ...(checks.length ? { checks } : {}) };
   return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
@@ -752,10 +751,22 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   if (at) { const k = `${at.svc}\n${at.env}`; if (op.status.phase === 'Held' && !op.status.outcome) gateRec.set(k, out); else gateRec.delete(k); }
   return out;
 }
+// cold test 10 B3: Withdraw has its own plan, read from the operation itself, so it plans whatever request it is (a
+// restore that never sat in the held list too): 'Withdraw this restore request?', confirmed with Withdraw
+const REQ_W: Record<string, string> = { promote: 'promotion', 'scale-override': 'scale', 'rotate-secret': 'secret rotation', 'break-glass': 'emergency access', freeze: 'freeze', unfreeze: 'unfreeze' };
+export const requestWord = (type: string) => { const t = type.split('/').pop() ?? ''; return REQ_W[t] ?? t.replace(/-/g, ' '); };
+export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
+  const op = A?.operation; if (!op) return null;
+  const kind = requestWord(op.spec.type);
+  return { title: `Withdraw this ${kind} request?`, go: 'Withdraw', plan: ['The request closes and nothing runs', 'Its decision keeps a record, as Withdrawn'], impact: 'Nothing changes where it runs now.',
+    why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: the ${kind} request` };
+}
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
-  const p = parse(id); const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
+  const p = parse(id);
+  if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
+  const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
   const sp = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
-  if (!sp || !p || p.verb === 'withdraw') return sp;
+  if (!sp || !p) return sp;
   const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;
@@ -834,7 +845,7 @@ const prevPlan = actions.plan, prevConfirm = actions.confirm;
 const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
 // a decision opened from a page that did not read Delivery (a team's Needs you) reads the held changes and the
 // caller first, so it plans as on Delivery
-const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
+const heldRead = async (id: string) => { const p = parse(id); if (p && p.verb !== 'withdraw' && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
 // Home's Review lists the new environment to add too: a page that has not read Delivery reads the proposal first
 const ladderRead = async (id: string) => { if (!ladderProposal) await Promise.all([readModel().catch(() => null), readCaller()]); return ladderPlan(id); };
 actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderRead(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? raisePlan(id) : prevPlan(id); };
