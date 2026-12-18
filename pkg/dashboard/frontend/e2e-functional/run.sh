@@ -51,7 +51,8 @@ for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-t
 # the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), next to wizard-walk: every
 # choice of every flow, every entry point of every goal, raw refusal codes and dead-end notices; expected red until the fix
 # batch (known-defects.yaml jobs:)
-for k in 0 1 2 3 4 5 6 7; do J+=("path-graph-$k|SHARD=$k/8 t 'path-graph $k/8' node path-graph.mjs"); done # eight parts: each walks its seeds in both modes within a CI shard's budget
+# path-graph walks every edge of every flow in its own CI leg (FN_LEG=paths, one part a job): PG_PARTS=n adds its n parts
+[ -n "$PG_PARTS" ] && for k in $(seq 0 $((PG_PARTS - 1))); do J+=("path-graph-$k|SHARD=$k/$PG_PARTS t 'path-graph $((k + 1))/$PG_PARTS' node path-graph.mjs"); done
 for t in goal-divergence raw-code dead-end; do J+=("$t|t $t node $t.mjs"); done
 # the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule): the
 # space between neighbours, the rhythm of a list's siblings, focus rings, labels a drawing covers and the tab title;

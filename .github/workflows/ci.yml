@@ -642,12 +642,13 @@ jobs:
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
-  # every journey). The `required` aggregate needs it.
+  # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 24 parts of its
+  # own (leg paths), each under its 45-minute deadline. The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || 45 }}
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 65 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -777,6 +778,30 @@ jobs:
           - { leg: detectors, shard: 14, of: 16 }
           - { leg: detectors, shard: 15, of: 16 }
           - { leg: detectors, shard: 16, of: 16 }
+          - { leg: paths, shard: 1, of: 24 }
+          - { leg: paths, shard: 2, of: 24 }
+          - { leg: paths, shard: 3, of: 24 }
+          - { leg: paths, shard: 4, of: 24 }
+          - { leg: paths, shard: 5, of: 24 }
+          - { leg: paths, shard: 6, of: 24 }
+          - { leg: paths, shard: 7, of: 24 }
+          - { leg: paths, shard: 8, of: 24 }
+          - { leg: paths, shard: 9, of: 24 }
+          - { leg: paths, shard: 10, of: 24 }
+          - { leg: paths, shard: 11, of: 24 }
+          - { leg: paths, shard: 12, of: 24 }
+          - { leg: paths, shard: 13, of: 24 }
+          - { leg: paths, shard: 14, of: 24 }
+          - { leg: paths, shard: 15, of: 24 }
+          - { leg: paths, shard: 16, of: 24 }
+          - { leg: paths, shard: 17, of: 24 }
+          - { leg: paths, shard: 18, of: 24 }
+          - { leg: paths, shard: 19, of: 24 }
+          - { leg: paths, shard: 20, of: 24 }
+          - { leg: paths, shard: 21, of: 24 }
+          - { leg: paths, shard: 22, of: 24 }
+          - { leg: paths, shard: 23, of: 24 }
+          - { leg: paths, shard: 24, of: 24 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -790,11 +815,17 @@ jobs:
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
       - name: Functional checks over the built WASM demo
-        if: matrix.leg != 'detectors'
+        if: matrix.leg != 'detectors' && matrix.leg != 'paths'
         timeout-minutes: 35
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Every edge of every flow over the built WASM demo
+        if: matrix.leg == 'paths'
+        timeout-minutes: 55
+        env:
+          PG_DEADLINE: '45' # what a part has not taken by then stays unvisited, and fails it
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
         if: matrix.leg == 'detectors'
         timeout-minutes: 65
@@ -803,7 +834,7 @@ jobs:
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
-        if: failure()
+        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

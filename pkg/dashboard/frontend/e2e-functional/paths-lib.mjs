@@ -49,8 +49,9 @@ export async function browser() {
 export const pool = (n) => { let a = 0; const q = []; return async (f) => { while (a >= n) await new Promise((r) => q.push(r)); a++; try { return await f(); } finally { a--; q.shift()?.(); } }; };
 
 // finish(job, findings, summary): print every finding and the verdict, exit with its code. A finding is a string.
-// shard: the index of this shard (findings: in the jobs: entry is then one count per shard)
-export function finish(job, findings, summary, shard = 0) {
+// shard: the index of this shard (findings: in the jobs: entry is then one count per shard). hard: a failure no baseline
+// covers (path-graph's unvisited edges): the job fails whatever its findings
+export function finish(job, findings, summary, shard = 0, hard = false) {
   const kd = (KD.jobs || []).find((j) => j.job === job);
   const cap = kd ? (Array.isArray(kd.findings) ? kd.findings[shard] ?? 0 : kd.findings) : 0;
   const n = findings.length;
@@ -58,12 +59,12 @@ export function finish(job, findings, summary, shard = 0) {
     for (const f of findings) console.log('red  ' + f);
     if (n < cap) console.log(`note ${job}: ${n} findings, fewer than the baseline ${cap}: lower findings: in its known-defects.yaml jobs: entry`);
     console.log(`${job}: ${n ? `EXPECTED RED ${n} findings (baseline ${cap}, ${kd.baseline})` : 'ALL PASS (delete its known-defects.yaml jobs: entry)'}${summary ? ' · ' + summary : ''}`);
-    process.exit(0);
+    process.exit(hard ? 1 : 0);
   }
   for (const f of findings) console.log('FAIL ' + f);
   if (kd) console.log(`FAIL ${job}: ${n} findings, more than the baseline ${cap} of ${kd.baseline}`);
-  console.log(n ? `${job.toUpperCase()} FAILS ${n}${summary ? ' · ' + summary : ''}` : `${job}: ALL PASS${summary ? ' · ' + summary : ''}`);
-  process.exit(n ? 1 : 0);
+  console.log(n ? `${job.toUpperCase()} FAILS ${n}${summary ? ' · ' + summary : ''}` : `${job}: ${hard ? 'FAILS' : 'ALL PASS'}${summary ? ' · ' + summary : ''}`);
+  process.exit(n || hard ? 1 : 0);
 }
 
 // the routes of the route map and the extra flow routes: [{id, hash, uc}]
