@@ -509,7 +509,8 @@ func newValidateResult(ref string, opts ValidateOptions, raw []byte, stages ...v
 
 	r := validation.Merged(ordered)
 	res := &ValidateResult{Path: ref, File: file, Valid: r.IsValid(), Errors: r.Errors, Warnings: r.Warnings, Stages: ordered}
-	res.Next = "pacto impact PUBLISHED_REF " + ref
+	// --running judges ref against what runs: a command that runs as printed (flow audit M13)
+	res.Next = "pacto impact --running " + ref
 	if !res.Valid {
 		res.Next = nextFix(res, rerunCommand(ref, opts), !opts.Overrides.IsEmpty())
 	}

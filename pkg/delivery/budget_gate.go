@@ -15,7 +15,7 @@ import (
 // promote another gate already failed plans none: it is refused anyway.
 func errorBudgetGate(ctx context.Context, in PlanInput, p *Plan) {
 	g := in.Stage.Gates.ErrorBudget
-	if g == nil || slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Fail }) {
+	if g == nil || slices.ContainsFunc(p.Verdicts, Verdict.Refuses) {
 		return
 	}
 	v, b := budgetVerdict(ctx, in, g.Min, g.Source)
@@ -31,9 +31,10 @@ func errorBudgetGate(ctx context.Context, in PlanInput, p *Plan) {
 
 // budgetVerdict judges the service's error budget in the Stage's
 // environment, read from source, against min percent: Pass when at least
-// min remains, else Unknown cited ErrorBudgetLow, and Unknown cited
-// ErrorBudgetUnknown when it could not be read. It never passes on a
-// budget no source answered.
+// min remains, else Fail cited ErrorBudgetLow (a known value below its
+// threshold is a Fail, never an Unknown; a person may approve past it, see
+// [Verdict.Refuses]), and Unknown cited ErrorBudgetUnknown when it could not
+// be read. It never passes on a budget no source answered.
 func budgetVerdict(ctx context.Context, in PlanInput, min int, source string) (Verdict, *ErrorBudget) {
 	cite := map[string]string{"min": strconv.Itoa(min)}
 	if in.ErrorBudget == nil {
@@ -52,8 +53,15 @@ func budgetVerdict(ctx context.Context, in PlanInput, min int, source string) (V
 		return Verdict{Result: Unknown, Message: "the remaining error budget is unknown: " + b.Why, Citation: cite}, &b
 	case *b.Remaining < min:
 		cite["code"], cite["remaining"] = string(refusal.ErrorBudgetLow), strconv.Itoa(*b.Remaining)
-		return Verdict{Result: Unknown, Message: fmt.Sprintf("%d%% of the error budget remains, below the %d%% the gate needs", *b.Remaining, min), Citation: cite}, &b
+		return Verdict{Result: Fail, Message: fmt.Sprintf("%d%% of the error budget remains, below the %d%% the gate needs", *b.Remaining, min), Citation: cite}, &b
 	}
 	cite["remaining"] = strconv.Itoa(*b.Remaining)
 	return Verdict{Result: Pass, Message: fmt.Sprintf("%d%% of the error budget remains, at least the %d%% the gate needs", *b.Remaining, min), Citation: cite}, &b
+}
+
+// Refuses reports whether v refuses the change outright: a Fail nobody can
+// approve past. A known error budget below its gate's minimum fails, and the
+// change holds for a person to approve, so it refuses nothing on its own.
+func (v Verdict) Refuses() bool {
+	return v.Result == Fail && v.Citation["code"] != string(refusal.ErrorBudgetLow)
 }

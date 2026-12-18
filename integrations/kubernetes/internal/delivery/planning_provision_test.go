@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestPlanSourcesContractReadsThroughApplyRegistry: a provision's consumer
@@ -142,5 +143,16 @@ func TestPlanSourcesAdapterProofsAndInterfaces(t *testing.T) {
 	}
 	if r := read.Interfaces(context.Background(), s); r.Why != "the platform map could not be read: denied" {
 		t.Fatalf("reader: %+v", r)
+	}
+}
+
+// A known error budget below its gate fails but holds for a person, so the
+// refusal names the gate that refuses, never the budget.
+func TestPlanRefusalSkipsAHeldBudgetFail(t *testing.T) {
+	p := delivery.Plan{Verdicts: []delivery.Verdict{
+		{Gate: delivery.GateErrorBudget, Result: delivery.Fail, Message: "12% left", Citation: map[string]string{"code": string(refusal.ErrorBudgetLow)}},
+		{Gate: delivery.GateImpact, Result: delivery.Fail, Message: "breaks orders"}}}
+	if got := planRefusal(p); got != "GateFailed: "+delivery.GateImpact+": breaks orders" {
+		t.Fatalf("planRefusal = %q", got)
 	}
 }

@@ -1,5 +1,5 @@
 # Declarative adoption, Argo CD half: with a registry the target snapshot asks
-# Argo CD for one hard refresh of an Application whose gate annotation changed.
+# Argo CD for one hard refresh of an Application whose gate changed.
 # That adds patch on applications to the ClusterRole and an admission policy
 # that narrows the operator's account to the refresh annotation and its own
 # mark. Profile observe, controller.watchNamespaces and no registry render
