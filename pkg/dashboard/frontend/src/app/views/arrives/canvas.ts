@@ -547,6 +547,12 @@ export function attachTip(offering: string | undefined, pairs: readonly AttachPa
 // The Add list's search (cold test 2 B5): every word typed is found in the item's name, its group, its interface's
 // category and family, its summary or a synonym of what it is ("database" finds postgresql, "tls" the certificate)
 const SYN: Record<string, string> = { 'offering-database': 'database db sql relational', 'offering-cache': 'cache key value memory', 'offering-queue': 'queue messaging topic events', 'offering-bucket': 'bucket storage object files', certificate: 'tls ssl https cert', backup: 'restore snapshot', gateway: 'ingress traffic', 'http-route': 'route ingress dns host', 'grpc-route': 'route ingress dns host' };
+// nameRank (builder round 10 C15): how closely a name answers the search, for the Add list's order: 0 the name itself, 1
+// a name that starts with it, 2 one that holds it, 3 one found only by its group, summary or synonyms
+export function nameRank(name: string, q: string): number {
+  const n = name.toLowerCase(), w = q.trim().toLowerCase();
+  return !w ? 3 : n === w ? 0 : n.startsWith(w) ? 1 : n.includes(w) ? 2 : 3;
+}
 export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)

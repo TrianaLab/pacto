@@ -155,7 +155,7 @@
 </script>
 
 {#snippet flow(f: Flow, label: string, onpub: () => void)}
-  {#if f.refused && !(f === ci && ciFields.some((x) => x.path === f.all[0]?.path))}<div class="callout err" role="alert" data-code={f.refused.code}>{plainRefusal({ code: f.refused.code, path: f.refused.path ?? '', message: f.refused.message }, labelOf)}{#if f.refused.code === 'BlockPublisherNotTrusted'} <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a> (a person approves it), then plan again.{/if}</div>{/if}
+  {#if f.refused && !(f === ci && ciFields.some((x) => x.path === f.all[0]?.path))}<div class="callout err" role="alert" data-code={f.refused.code}>{plainRefusal({ code: f.refused.code, path: '', message: f.refused.message }, labelOf)}{#if f.refused.code === 'BlockPublisherNotTrusted'} <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a> (a person approves it), then plan again.{/if}</div>{/if}
   {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?type=producer">See it in the Audit log</a></p>
   {:else if f.plan}<details class="md" open><summary>The plan{personLine(f.plan) ? `. ${personLine(f.plan)}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
 {/snippet}
@@ -164,7 +164,7 @@
   {#if cur.mode === 'upgrade'}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
     <h3 class="h4">Impact <span class="more">{uses.length}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
-    {#if ed.refused}<div class="callout err" role="alert" data-code={ed.refused.code}>{plainRefusal({ code: ed.refused.code, path: ed.refused.path ?? '', message: ed.refused.message }, labelOf)}</div>{/if}
+    {#if ed.refused}<div class="callout err" role="alert" data-code={ed.refused.code}>{plainRefusal({ code: ed.refused.code, path: '', message: ed.refused.message }, labelOf)}</div>{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
     <div class="actions">{#if !ed.done}<button type="button" class="btn primary" data-prpub="1" disabled={ed.busy || !ed.plan?.intentDigest} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
