@@ -816,6 +816,8 @@ describe('a service edits its own fields', () => {
     expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['owner', 'domain']);
     expect(Object.keys(serviceSchema(true, false).properties ?? {}), 'a golden path start takes no domain').toEqual(['name', 'owner']);
     expect(serviceSchema(true).properties?.name.pattern).toBe('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$');
+    // a new service's name is required, so the form shows it first, never folded under More settings (round 9)
+    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], ['owner']]);
   });
 });
 

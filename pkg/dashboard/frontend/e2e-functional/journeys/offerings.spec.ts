@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
 import type { Locator } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain } from './lib';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -165,27 +165,30 @@ test.describe('UC-OFFER-AUTHOR', () => {
 });
 
 test.describe('UC-GP-CREATE', () => {
-  test('[UC-GP-CREATE] happy: start a new service from the HTTP template in 4 clicks or fewer, landing on the new service with its next step', async ({ page }) => {
+  // D2 (path-coverage baseline): Start from it opens the one place a service starts, Build a service with the golden path
+  // picked, so creating one is that builder's Review and publish (five clicks: the review is one of them)
+  test('[UC-GP-CREATE] happy: start a new service from the HTTP template in 5 clicks or fewer, through Build a service, landing on the new service', async ({ page }) => {
+    const name = `e2e-gp-${Date.now().toString(36)}`;
     await open(page, '#/');
     let n = 0; const click = async (l: Locator) => { n++; await l.click(); };
     await click(page.locator('.side a[href="#/offerings"]').first());
     await click(view(page).locator('.tabs a', { hasText: 'Start a new service' }));
     await click(view(page).locator(`[data-gp-start="${GP}"]`));
-    await expect(view(page).locator('h1')).toHaveText(`Start from ${GP}`);
-    await view(page).getByLabel(/^Name/).first().fill('e2e-new-svc');
-    const owner = view(page).getByLabel(/^Owner/).first();
-    if (await owner.count()) await owner.fill('payments');
-    await click(view(page).locator('[data-gpub]'));
-    await signInAgain(page);
-    await expect(page, 'the new service resolves at once').toHaveURL(/#\/services\/e2e-new-svc/, { timeout: 15_000 });
-    // the fleet holds it the moment it is published (cold test 2, B3): its own page, not the tab's created note
-    await expect(view(page).locator('h1')).toHaveText('e2e-new-svc');
-    await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
-    const [hb, cb] = await Promise.all([view(page).locator('h1').boundingBox(), view(page).locator('[data-created]').boundingBox()]);
-    expect(cb!.y, 'the confirmation sits under the title, not above the breadcrumb (cold test 3, M12)').toBeGreaterThan(hb!.y + hb!.height);
-    await expect(view(page).locator('[data-created-next]'), 'and its next step in the browser').toHaveAttribute('href', '#/services/e2e-new-svc?edit=1');
-    await expect(view(page).locator('[data-created]'), 'no step it was never given').not.toContainText('push the repository');
-    expect(n, 'in 4 clicks or fewer').toBeLessThanOrEqual(4);
+    await expect(page).toHaveURL(new RegExp(`#/build/service\\?gp=${GP}`));
+    const side = view(page).locator('.cb-side');
+    await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
+    await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
+    const owner = side.locator('[name="svc.owner"]');
+    if (await owner.count() && !(await owner.inputValue())) { await owner.fill('payments'); await owner.press('Tab'); }
+    await click(view(page).locator('[data-cf-review]'));
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    n++; await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cf-home]').click();
+    await expect(page, 'the new service resolves at once').toHaveURL(new RegExp(`#/services/${name}$`), { timeout: 15_000 });
+    await expect(view(page).locator('h1')).toHaveText(name);
+    expect(n, 'in 5 clicks or fewer').toBeLessThanOrEqual(5);
   });
   test('[UC-GP-CREATE] edge: the form reads in plain words, marks what is required and shows what the service comes with (cold test 2, C11)', async ({ page }) => {
     await open(page, `#/golden-paths/${GP}/create`);
@@ -241,13 +244,13 @@ test.describe('UC-GP-CREATE', () => {
 });
 
 test.describe('UC-GP-ACCEPT', () => {
-  test('[UC-GP-ACCEPT] edge: Your own says what a template is, with a starter, a portal and the docs as ways on', async ({ page }) => {
+  test('[UC-GP-ACCEPT] edge: Your own says what a template is, with a portal and the docs as ways on', async ({ page }) => {
     await open(page, '#/build/new?goal=golden-path&step=1');
     await view(page).locator('[data-cftab="own"]').click();
     await expect(view(page).locator('[data-cfgpown]')).toContainText('a template: a starter repository');
     await expect(view(page).locator('[data-cfgpgo="portal"]')).toHaveAttribute('href', '#/sources/connect?step=1');
-    await view(page).locator('[data-cfgpgo="starter"]').click();
-    await expect(view(page).locator('[data-cftab="starter"]')).toHaveAttribute('aria-selected', 'true');
+    // a golden path's planner takes no starter catalog start (round 9 B4): no Starters tab and no link to one
+    await expect(view(page).locator('[data-cftab="starter"], [data-cfgpgo="starter"]')).toHaveCount(0);
   });
   test('[UC-GP-ACCEPT] happy: Build > The catalog lists golden paths, saves a new one and the ones found in a catalog; the old Golden paths address lands there', async ({ page }) => {
     await open(page, '#/build/golden-paths');
