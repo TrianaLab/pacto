@@ -157,26 +157,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	}
 	var writes []string
 	if d := m.Delivery; d != nil {
-		out.Modes = append(out.Modes, "delivery")
-		out.Delivery, out.Caller.ProposesDelivery = true, d.Writes
-		if d.Writes {
-			writes = append(writes, "delivery propose and cancel for you")
-		}
-		in.DeliveryWired, in.DeliveryProbed = true, d.Installed != nil
-		if d.Installed != nil {
-			// As the dashboard: a probe that fails is not proof of absence.
-			// installation keeps the raw answer.
-			in.DeliveryInstalled, in.DeliveryErr = d.Installed(ctx)
-			if d.InstalledAt != nil {
-				in.DeliveryAsOf = d.InstalledAt().UTC()
-			}
-			out.Delivery = in.DeliveryInstalled || in.DeliveryErr != nil
-			if !out.Delivery {
-				out.DeliveryReason = deliveryAbsent
-			}
-		}
-		at := d.CallerAt.UTC()
-		out.Caller.Class, out.Caller.PolicyError, out.Caller.ClassAsOf = &d.Caller.Class, &d.Caller.PolicyErr, &at
+		writes = deliveryCapabilities(ctx, d, &out, &in)
 	}
 	if b := m.Bundle; b != nil {
 		out.Modes = append(out.Modes, "bundle")
@@ -200,6 +181,33 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	served := servedBy(a, m)
 	out.Tasks, out.ToolFamilies = tasksServed(func(t string) bool { return served(t) || slices.Contains(out.Authoring, t) }), ToolFamilyModes()
 	return out, nil
+}
+
+// deliveryCapabilities fills in what the delivery mode d adds to out and in,
+// and returns the writes it exposes to the caller.
+func deliveryCapabilities(ctx context.Context, d *DeliveryMode, out *capabilitiesAnswer, in *fleet.InstallationInput) []string {
+	var writes []string
+	out.Modes = append(out.Modes, "delivery")
+	out.Delivery, out.Caller.ProposesDelivery = true, d.Writes
+	if d.Writes {
+		writes = append(writes, "delivery propose and cancel for you")
+	}
+	in.DeliveryWired, in.DeliveryProbed = true, d.Installed != nil
+	if d.Installed != nil {
+		// As the dashboard: a probe that fails is not proof of absence.
+		// installation keeps the raw answer.
+		in.DeliveryInstalled, in.DeliveryErr = d.Installed(ctx)
+		if d.InstalledAt != nil {
+			in.DeliveryAsOf = d.InstalledAt().UTC()
+		}
+		out.Delivery = in.DeliveryInstalled || in.DeliveryErr != nil
+		if !out.Delivery {
+			out.DeliveryReason = deliveryAbsent
+		}
+	}
+	at := d.CallerAt.UTC()
+	out.Caller.Class, out.Caller.PolicyError, out.Caller.ClassAsOf = &d.Caller.Class, &d.Caller.PolicyErr, &at
+	return writes
 }
 
 // whatToAsk fills in what out tells the caller to ask the person for: the
