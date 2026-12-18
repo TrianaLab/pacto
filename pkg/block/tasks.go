@@ -1,0 +1,135 @@
+package block
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Task is one thing a person or an agent builds, with the one CLI path and
+// the one MCP path that do it. Every surface that indexes what Pacto builds
+// (pacto --help, pacto block --help, the MCP instructions, the agent
+// context and pacto_capabilities) renders Tasks, so a newcomer finds each
+// capability by its task name on whichever surface they read first (cold
+// test 9, B7). A task that names an offering names it by kind, as the
+// catalog lists it (pacto block list --kind offering --q <kind>), never by
+// a block of one installation.
+type Task struct {
+	// Name is the task as a person says it.
+	Name string `json:"task"`
+	// Level is how deep the task goes: 1 service, 2 offering, 3
+	// interface, 4 adapter, 5 producer and scope; 0 is the platform plane.
+	Level int `json:"level"`
+	// CLI is the command that does it.
+	CLI string `json:"cli"`
+	// MCP is the tool call that does it.
+	MCP string `json:"mcp"`
+	// Tool is the MCP tool MCP calls.
+	Tool string `json:"tool"`
+	// Mode is the pacto mcp flag a server needs to serve Tool, "" for
+	// every stdio server.
+	Mode string `json:"mode,omitempty"`
+}
+
+// findOffering is how a task that uses an offering finds it in the
+// catalog, by its kind.
+const findOffering = "find it with pacto_block_list {kind: offering, q: <kind>} or source catalogs; "
+
+// Tasks are every task the builder does, in the order of the levels: the
+// service first, then the platform below it, then the platform plane.
+func Tasks() []Task {
+	return []Task{
+		{Name: "Create a service", Level: 1,
+			CLI:  "pacto block plan service/<name> --start scratch --owner <team> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Add a database, a cache, a bucket or a queue", Level: 1,
+			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]'",
+			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name, ref, values}]}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Add a route, a public or internal address", Level: 1,
+			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"web\",\"ref\":\"<http-route>\",\"values\":{\"host\":\"<host>\",\"visibility\":\"public\",\"gateway\":\"<gateway service>\"}}]'",
+			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name: web, ref: <route offering>, values: {host, visibility, gateway}}]}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Add a TLS certificate", Level: 1,
+			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"tls\",\"ref\":\"<certificate>\",\"values\":{...}}]' --attach tls=<route or empty>",
+			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name: tls, ref, values}], attach: [{attachable: tls, target: <route or \"\">}]}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Add a backup", Level: 1,
+			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"nightly\",\"ref\":\"<backup>\",\"values\":{...}}]' --attach nightly=<database>",
+			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [...], attach: [{attachable: nightly, target: <database>}]}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Preview a change in a temporary environment", Level: 1,
+			CLI:  "pacto block preview --plan plan.json --ttl 4h",
+			MCP:  "pacto_block_publish {intent_digest, preview: {offering: vcluster, values: {class: vcluster-small}}}",
+			Tool: "pacto_block_publish"},
+		{Name: "Declare a temporary environment the service keeps", Level: 1,
+			CLI:  "pacto block plan service/<name> --set 'add_environments=[{\"name\":\"pr-1\",\"lifetime\":\"temporary\",\"expires\":\"<time>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]'",
+			MCP:  "pacto_block_plan {kind: service, name, edit: {add_environments: [{name, lifetime: temporary, expires, offering: {ref, compatibility}}]}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Publish a planned change", Level: 1,
+			CLI:  "pacto block publish --plan plan.json",
+			MCP:  "pacto_block_publish {intent_digest}",
+			Tool: "pacto_block_publish"},
+		{Name: "Deliver a version to an environment", Level: 1,
+			CLI:  "pacto delivery plan --stage <stage> --to <version>",
+			MCP:  "pacto_delivery_operation_plan, then pacto_delivery_operation_propose",
+			Tool: "pacto_delivery_operation_plan", Mode: "--delivery"},
+		{Name: "Offer infrastructure to teams as an offering", Level: 2,
+			CLI:  "pacto block plan offering/<name> --implements <interface> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: offering, name, ...}",
+			Tool: "pacto_block_plan"},
+		{Name: "Define an interface", Level: 3,
+			CLI:  "pacto block plan interface/<name> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: interface, name, ...}",
+			Tool: "pacto_block_plan"},
+		{Name: "Change or add an adapter", Level: 4,
+			CLI:  "pacto block plan adapter/<name> --implements <interface> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: adapter, name, ...}",
+			Tool: "pacto_block_plan"},
+		{Name: "Install a producer and limit its scope", Level: 5,
+			CLI:  "pacto block plan producer/<name> --values-json '{\"package\":\"<ref@digest>\",\"install\":[{\"member\":\"<cluster>\"}]}'",
+			MCP:  "pacto_block_plan {kind: producer, name, values: {package, install}}",
+			Tool: "pacto_block_plan"},
+		{Name: "Add an environment from an offering", Level: 0,
+			CLI:  "pacto block plan environment-offering/<name> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: environment-offering, name}",
+			Tool: "pacto_block_plan"},
+		{Name: "Change a Stage, its gates or its approvals", Level: 0,
+			CLI:  "pacto block plan stage/<name> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: stage, name, ...}",
+			Tool: "pacto_block_plan"},
+	}
+}
+
+// levelNames are the words each level reads as.
+var levelNames = map[int]string{0: "platform plane", 1: "level 1, service", 2: "level 2, offering", 3: "level 3, interface",
+	4: "level 4, adapter", 5: "level 5, producer and scope"}
+
+// LevelName is how a task's level reads.
+func LevelName(level int) string { return levelNames[level] }
+
+// TaskIndexIntro opens every rendering of the task index.
+const TaskIndexIntro = "Building is choosing how deep to go: level 1 is the service, level 2 an offering, level 3 an interface, level 4 an adapter " +
+	"and level 5 a producer and its scope; the platform plane (environments and Stages) is apart. An offering is found by its kind in the " +
+	"catalog (pacto block list --kind offering --q <kind>, or --source catalogs). Every plan writes nothing; publishing a plan is a second step."
+
+// TaskIndexCLI is the task index as pacto --help and pacto block --help
+// print it: each task with its command.
+func TaskIndexCLI() string {
+	var b strings.Builder
+	b.WriteString(TaskIndexIntro + "\n")
+	for _, t := range Tasks() {
+		fmt.Fprintf(&b, "\n  %s (%s):\n    %s\n", t.Name, LevelName(t.Level), t.CLI)
+	}
+	return b.String()
+}
+
+// TaskIndexMCP is the task index as the MCP instructions and the agent
+// context say it: each task with its tool call.
+func TaskIndexMCP() string {
+	parts := make([]string, 0, len(Tasks()))
+	for _, t := range Tasks() {
+		parts = append(parts, t.Name+": "+t.MCP)
+	}
+	return "What you can build, by task: " + strings.Join(parts, "; ") + "."
+}

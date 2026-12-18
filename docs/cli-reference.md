@@ -176,6 +176,54 @@ document, plans a change from a start or an edit, publishes the plan a person
 reviewed and runs a block's conformance suite. pacto validate and pacto init
 --from call the same kernel.
 
+What you can build:
+Building is choosing how deep to go: level 1 is the service, level 2 an offering, level 3 an interface, level 4 an adapter and level 5 a producer and its scope; the platform plane (environments and Stages) is apart. An offering is found by its kind in the catalog (pacto block list --kind offering --q &lt;kind&gt;, or --source catalogs). Every plan writes nothing; publishing a plan is a second step.
+
+  Create a service (level 1, service):
+    pacto block plan service/&lt;name&gt; --start scratch --owner &lt;team&gt; --registry &lt;registry&gt;
+
+  Add a database, a cache, a bucket or a queue (level 1, service):
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]'
+
+  Add a route, a public or internal address (level 1, service):
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"web","ref":"&lt;http-route&gt;","values":{"host":"&lt;host&gt;","visibility":"public","gateway":"<gateway service>"}}]'
+
+  Add a TLS certificate (level 1, service):
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"tls","ref":"&lt;certificate&gt;","values":{...}}]' --attach tls=<route or empty>
+
+  Add a backup (level 1, service):
+    pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"nightly","ref":"&lt;backup&gt;","values":{...}}]' --attach nightly=&lt;database&gt;
+
+  Preview a change in a temporary environment (level 1, service):
+    pacto block preview --plan plan.json --ttl 4h
+
+  Declare a temporary environment the service keeps (level 1, service):
+    pacto block plan service/&lt;name&gt; --set 'add_environments=[{"name":"pr-1","lifetime":"temporary","expires":"&lt;time&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;"}}]'
+
+  Publish a planned change (level 1, service):
+    pacto block publish --plan plan.json
+
+  Deliver a version to an environment (level 1, service):
+    pacto delivery plan --stage &lt;stage&gt; --to &lt;version&gt;
+
+  Offer infrastructure to teams as an offering (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
+
+  Define an interface (level 3, interface):
+    pacto block plan interface/&lt;name&gt; --registry &lt;registry&gt;
+
+  Change or add an adapter (level 4, adapter):
+    pacto block plan adapter/&lt;name&gt; --implements &lt;interface&gt; --registry &lt;registry&gt;
+
+  Install a producer and limit its scope (level 5, producer and scope):
+    pacto block plan producer/&lt;name&gt; --values-json '{"package":"<ref@digest>","install":[{"member":"&lt;cluster&gt;"}]}'
+
+  Add an environment from an offering (platform plane):
+    pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
+
+  Change a Stage, its gates or its approvals (platform plane):
+    pacto block plan stage/&lt;name&gt; --registry &lt;registry&gt;
+
 ```
 pacto block [flags]
 ```

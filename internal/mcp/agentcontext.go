@@ -52,6 +52,27 @@ var toolFamilies = []toolFamily{
 		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},
 }
 
+// familyModes are the pacto mcp flag each family needs; a family missing
+// here is served by every stdio server.
+var familyModes = map[string]string{"Registry writes": "--publish", "Fleet reads": "--fleet", "Delivery": "--delivery",
+	"Catalog": "--root <ref>"}
+
+// ToolFamilyModes is every tool family with the pacto mcp flag that serves
+// it and the one command that serves a whole change, as pacto --help and
+// pacto_capabilities say it (cold test 9, B7).
+func ToolFamilyModes() string {
+	parts := make([]string, len(toolFamilies))
+	for i, f := range toolFamilies {
+		mode := "every pacto mcp over stdio"
+		if m := familyModes[f.name]; m != "" {
+			mode = "pacto mcp " + m
+		}
+		parts[i] = f.name + " (" + mode + ")"
+	}
+	return "Agent tool families and the server that serves them: " + strings.Join(parts, ", ") +
+		". One server does a whole change: " + RestartCommand("<registry>") + "."
+}
+
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they
 // read and write this machine's folders or push with its credentials.
 var remoteOnlyAbsent = []string{"pacto_edit", "pacto_check", "pacto_publish_plan", "pacto_publish", "pacto_block_publish"}
@@ -100,6 +121,7 @@ func AgentContext(s func(string) bool) string {
 	b.WriteString(agentContextIntro)
 	writeRules(&b)
 	writeToolFamilies(&b, s)
+	writeTasks(&b)
 	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
 	writeResources(&b, s)
@@ -178,6 +200,15 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 	}
 	if line := restartLine(s); line != "" {
 		b.WriteString("\n" + line + "\n")
+	}
+}
+
+// writeTasks lists every builder task with its tool call and its CLI
+// command, from the one task registry (cold test 9, B7).
+func writeTasks(b *strings.Builder) {
+	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
+	for _, t := range block.Tasks() {
+		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
 	}
 }
 

@@ -3,12 +3,14 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -48,7 +50,26 @@ type capabilitiesAnswer struct {
 	// RestartAs, on a server that lacks the fleet or delivery, is the one
 	// command to ask the person for (cold test r3 B6).
 	RestartAs string `json:"restartAs,omitempty"`
+	// DeliveryReason says why delivery is false on a server that serves the
+	// delivery tools (cold test 9, M19): the mode is on, the cluster has none.
+	DeliveryReason string `json:"deliveryReason,omitempty"`
+	// Tasks is every task the builder does with the tool that does it and
+	// whether this server serves that tool, and ToolFamilies every tool
+	// family with the pacto mcp flag that serves it (cold test 9, B7).
+	Tasks        []capabilityTask `json:"tasks"`
+	ToolFamilies string           `json:"toolFamilies"`
 }
+
+// capabilityTask is one builder task as pacto_capabilities answers it.
+type capabilityTask struct {
+	block.Task
+	Served bool `json:"servedHere"`
+}
+
+// deliveryAbsent is what deliveryReason says when the delivery tools are
+// served and the cluster has no Pacto delivery.
+const deliveryAbsent = "this server serves the delivery tools, but the cluster it reaches has no Pacto delivery installed " +
+	"(delivery.enabled on the pacto-operator chart), so every delivery tool answers that it is not installed"
 
 // registryUnknown is what pacto_capabilities says of a registry this
 // server does not know.
@@ -150,6 +171,9 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 				in.DeliveryAsOf = d.InstalledAt().UTC()
 			}
 			out.Delivery = in.DeliveryInstalled || in.DeliveryErr != nil
+			if !out.Delivery {
+				out.DeliveryReason = deliveryAbsent
+			}
 		}
 		at := d.CallerAt.UTC()
 		out.Caller.Class, out.Caller.PolicyError, out.Caller.ClassAsOf = &d.Caller.Class, &d.Caller.PolicyErr, &at
@@ -173,6 +197,8 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	}
 	out.Installation = q.Installation(in)
 	whatToAsk(&out, m)
+	served := servedBy(a, m)
+	out.Tasks, out.ToolFamilies = tasksServed(func(t string) bool { return served(t) || slices.Contains(out.Authoring, t) }), ToolFamilyModes()
 	return out, nil
 }
 
@@ -185,6 +211,16 @@ func whatToAsk(out *capabilitiesAnswer, m Modes) {
 	if m.Fleet == nil || m.Delivery == nil {
 		out.RestartAs = RestartCommand(cmp.Or(deref(out.Registry), "<registry>"))
 	}
+}
+
+// tasksServed is every builder task with whether s serves its tool.
+func tasksServed(s func(string) bool) []capabilityTask {
+	tasks := block.Tasks()
+	out := make([]capabilityTask, len(tasks))
+	for i, t := range tasks {
+		out[i] = capabilityTask{Task: t, Served: s(t.Tool)}
+	}
+	return out
 }
 
 // deref is *p, "" for nil.

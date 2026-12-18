@@ -207,7 +207,7 @@ func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
 func instructionsFor(a Authoring, m Modes) string {
 	parts := []string{agentContextSentence(), baseFor(a)}
 	if m.Blocks != nil {
-		parts = append(parts, blockSentence(m.Blocks))
+		parts = append(parts, blockSentence(m.Blocks), block.TaskIndexMCP())
 	}
 	if m.Fleet != nil {
 		parts = append(parts, fleetInstructions)

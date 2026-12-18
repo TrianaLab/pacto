@@ -32,7 +32,10 @@ func newBlockCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 one kernel: pacto block lists and reads published blocks, checks a block's
 document, plans a change from a start or an edit, publishes the plan a person
 reviewed and runs a block's conformance suite. pacto validate and pacto init
---from call the same kernel.`,
+--from call the same kernel.
+
+What you can build:
+` + block.TaskIndexCLI(),
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
 		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockPreviewCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d), newBlockStarterCommand(svc, v, d))
