@@ -301,10 +301,27 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(opt).not.toMatch(/reading/);
     expect(opt).toContain('the backups source did not answer');
   });
-  it('lists only the box\'s own backups, never the namespace\'s others (C3)', async () => {
+  it('lists only the box\'s own backups, never the namespace\'s others (C3); with none, A backup is off and a point in time is the default (cold test 10 B2)', async () => {
+    const { open, plan } = await box([{ name: 'db-0100', kind: 'Backup.postgresql.cnpg.io', status: 'failed' }]);
+    const d = await open('restore');
+    const backup = d.querySelector<HTMLInputElement>('input[value=snapshot]')!;
+    expect(backup.disabled, 'a database with no run yet offers no other database\'s backup').toBe(true);
+    expect(backup.closest('label')!.textContent).toContain('no backup of database yet');
+    expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.checked).toBe(true);
+    expect(d.querySelector('select[data-opf=snap]')).toBeNull();
+    d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
+    expect(plan, 'the point in time still needs a moment').not.toHaveBeenCalled();
+    expect(d.querySelector('.ferr')!.getAttribute('data-code'), 'the code stays out of the words').toBe('ParameterOutOfRange');
+    expect(d.querySelector('.ferr')!.textContent).not.toContain('Parameter');
+  });
+  it('disables Restore with the reason in words when the box has no backup and cannot return to a moment (cold test 10 B2)', async () => {
     const { open } = await box([]);
-    const opts = [...(await open('restore')).querySelectorAll<HTMLOptionElement>('select[data-opf=snap] option')];
-    expect(opts.map((o) => o.textContent), 'a database with no run yet offers no other database\'s backup').toEqual(['no backup of database yet']);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot'], runs: [] } as never);
+    const d = await open('restore');
+    expect(d.querySelector<HTMLInputElement>('input[value=snapshot]')!.disabled).toBe(true);
+    expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.disabled).toBe(true);
+    expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled).toBe(true);
+    expect(d.querySelector('[data-why-disabled]')!.textContent).toMatch(/no backup to restore from/);
   });
 
   it('speaks plain words: no installation level, operation type, gate or cluster object, and the time with its timezone (C6)', async () => {

@@ -151,3 +151,16 @@ func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 		t.Fatalf("delivered: %+v", v)
 	}
 }
+
+// TestBoxRunsAndValueStrings: the one inventory rule the Backups answer and
+// the restore gate share keeps the runs of the named configurations only,
+// and the configuration names a box's values attach are read in key order.
+func TestBoxRunsAndValueStrings(t *testing.T) {
+	runs := []fleet.BackupRun{{Name: "svc-db-prod-0200"}, {Name: "svc-nightly-prod-0300"}, {Name: "other-db-prod-0200"}}
+	if got := fleet.BoxRuns(runs, "svc", "prod", "db", "nightly"); len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if got := fleet.ValueStrings(map[string]any{"b": "nightly", "a": []any{"x"}}); len(got) != 2 || got[0] != "x" {
+		t.Fatalf("got %v", got)
+	}
+}

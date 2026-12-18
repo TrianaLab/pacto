@@ -1066,6 +1066,7 @@ func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.St
 		}
 		in.To = d.Describe(context.Background(), st, st.Status.Pointer)
 		if r := spec.Params.Restore; r != nil && spec.Type == delivery.TypeRestore {
+			in.Backups = &delivery.BackupInventory{Runs: d.backupsIn(in.Namespace)} // the inventory the dialog lists
 			in.RestoreTarget = &delivery.NamespaceView{}
 			if r.TargetNamespace == "" || r.TargetNamespace == in.Namespace {
 				in.RestoreTarget = &delivery.NamespaceView{Exists: true, Objects: []string{"Deployment/" + st.Spec.Service.Name, "PersistentVolumeClaim/" + st.Spec.Service.Name + "-data"}}
@@ -1947,20 +1948,38 @@ func (d *demoDelivery) Quota(_ context.Context, ns string, w delivery.WorkloadRe
 // Backups are the backups of a Stage's namespace a restore can name: this
 // morning's volume snapshot, yesterday's Velero
 // backup and a database base backup three days old, at the demo's clock;
-// subscriptions keeps its own runs (source_backups.go).
+// subscriptions keeps its own runs (source_backups.go). Each Back up now
+// that concluded there adds the backup it took, newest first, so the
+// restore dialog and the restore gate both see it (fleet.BoxRuns).
 func (d *demoDelivery) Backups(_ context.Context, ns string) ([]delivery.Backup, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.backupsIn(ns), nil
+}
+
+// backupsIn is Backups with d.mu held.
+func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
+	var taken []delivery.Backup
+	for _, o := range d.ops {
+		if o.Metadata.Namespace != ns || o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
+			continue
+		}
+		for _, c := range o.Status.Plan.Provision.Changes {
+			at, _ := time.Parse(time.RFC3339, o.Status.Times.Finished)
+			taken = append([]delivery.Backup{{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}}, taken...)
+		}
+	}
 	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
 	if day.After(d.now()) {
 		day = day.Add(-24 * time.Hour)
 	}
 	if ns == backupsNamespace {
-		return demoBackupRuns(day.Add(-4 * time.Hour)), nil
+		return append(taken, demoBackupRuns(day.Add(-4*time.Hour))...)
 	}
-	return []delivery.Backup{
-		{Name: ns + "-data-0600", Kind: "VolumeSnapshot", Taken: day.Format(time.RFC3339)},
-		{Name: ns + "-daily", Kind: "Backup.velero.io", Taken: day.Add(-24 * time.Hour).Format(time.RFC3339)},
-		{Name: ns + "-base", Kind: "Backup.postgresql.cnpg.io", Taken: day.Add(-72 * time.Hour).Format(time.RFC3339)},
-	}, nil
+	return append(taken,
+		delivery.Backup{Name: ns + "-data-0600", Kind: "VolumeSnapshot", Taken: day.Format(time.RFC3339)},
+		delivery.Backup{Name: ns + "-daily", Kind: "Backup.velero.io", Taken: day.Add(-24 * time.Hour).Format(time.RFC3339)},
+		delivery.Backup{Name: ns + "-base", Kind: "Backup.postgresql.cnpg.io", Taken: day.Add(-72 * time.Hour).Format(time.RFC3339)})
 }
 
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {

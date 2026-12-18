@@ -255,3 +255,91 @@ func TestRestoreUndoIsAnotherRestore(t *testing.T) {
 		t.Fatalf("undo = %+v %+v", u, req)
 	}
 }
+
+// TestRestoreReadsTheBackupInventory (cold test 10 B2): the restore gate
+// reads the inventory the restore dialog lists (fleet.BoxRuns): with no
+// completed backup of the box a restore from a backup fails with "no
+// backup to restore from", a snapshot outside the box's backups fails, a
+// point in time is not judged against it, an inventory not read is not
+// judged and one that could not be read is unknown.
+func TestRestoreReadsTheBackupInventory(t *testing.T) {
+	mine := Backup{Name: "invoices-database-staging-0600", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-18T06:00:00Z"}
+	failed := Backup{Name: "invoices-database-staging-0500", Kind: "Backup.postgresql.cnpg.io", Failed: "no WAL"}
+	other := Backup{Name: "orders-database-staging-0600", Kind: "Backup.postgresql.cnpg.io"}
+	for _, tc := range []struct {
+		name string
+		r    RestoreParams
+		inv  *BackupInventory
+		want Result
+		msg  string
+	}{
+		{"none", RestoreParams{}, &BackupInventory{Runs: []Backup{failed, other}}, Fail, "no backup to restore from"},
+		{"newest", RestoreParams{}, &BackupInventory{Runs: []Backup{mine}}, Pass, ""},
+		{"snapshot listed", RestoreParams{Snapshot: mine.Name}, &BackupInventory{Runs: []Backup{mine}}, Pass, ""},
+		{"snapshot not listed", RestoreParams{Snapshot: "nightly"}, &BackupInventory{Runs: []Backup{mine}}, Fail, "no backup nightly to restore from"},
+		{"point in time", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{}, Pass, ""},
+		{"not read", RestoreParams{}, nil, Pass, ""},
+		{"unreadable", RestoreParams{}, &BackupInventory{Why: "forbidden"}, Unknown, "could not read the backups of database"},
+	} {
+		in := restoreIn(pgRestoreSchema, tc.r, NamespaceView{Exists: true})
+		in.Backups = tc.inv
+		v := verdictOf(t, planOf(in), GateRestore)
+		if v.Result != tc.want || !strings.Contains(v.Message, tc.msg) || strings.Contains(v.Message, "forbidden") {
+			t.Errorf("%s: restore = %+v", tc.name, v)
+		}
+	}
+}
+
+// TestRestoreReadsThePolicyBackups: a backup the box's backup policy took
+// (a configuration its values name) is a backup of the box, as the
+// restore dialog lists it.
+func TestRestoreReadsThePolicyBackups(t *testing.T) {
+	in := restoreIn(strings.Replace(pgRestoreSchema, `"additionalProperties":false,`, "", 1), RestoreParams{}, NamespaceView{Exists: true})
+	c := in.To.Bundle.Contract
+	c.Configurations[0].Values["backup"] = "nightly"
+	c.Configurations = append(c.Configurations, contract.Configuration{Name: "nightly"})
+	in.Backups = &BackupInventory{Runs: []Backup{{Name: "invoices-nightly-staging-0200", Kind: "Backup.velero.io"}}}
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Pass {
+		t.Fatalf("restore = %+v", v)
+	}
+}
+
+// TestReadBackups: the inventory through sources that list backups, why
+// when they fail, and nil from sources that list none.
+func TestReadBackups(t *testing.T) {
+	if inv := ReadBackups(context.Background(), &fakeSources{}, "ns"); inv != nil {
+		t.Fatalf("sources that list no backups: %+v", inv)
+	}
+	ok := backupLister{runs: []Backup{{Name: "a"}}}
+	if inv := ReadBackups(context.Background(), ok, "ns"); inv == nil || len(inv.Runs) != 1 || inv.Why != "" {
+		t.Fatalf("listed: %+v", inv)
+	}
+	if inv := ReadBackups(context.Background(), backupLister{err: errors.New("forbidden")}, "ns"); inv == nil || inv.Why != "forbidden" {
+		t.Fatalf("failed: %+v", inv)
+	}
+}
+
+// backupLister is a BackupSource answering runs or err.
+type backupLister struct {
+	runs []Backup
+	err  error
+}
+
+func (b backupLister) Backups(context.Context, string) ([]Backup, error) { return b.runs, b.err }
+
+// TestRestoreUnreadOfferingIsPlainWords (cold test 10 B4): an offering
+// Pacto could not read is said in plain words, with the resolver's error
+// kept as the verdict's cause.
+func TestRestoreUnreadOfferingIsPlainWords(t *testing.T) {
+	for _, conf := range []string{"database", ""} {
+		in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+		in.Spec.Params.Restore.Configuration = conf
+		in.To.ConfigRefs = nil
+		in.To.Err = "no embedded bundle"
+		in.To.Bundle = nil
+		v := verdictOf(t, planOf(in), GateRestore)
+		if v.Result != Unknown || !strings.HasPrefix(v.Message, "Pacto could not read") || strings.Contains(v.Message, "embedded") || !strings.Contains(v.Cause, "no embedded bundle") {
+			t.Errorf("%q: restore = %+v", conf, v)
+		}
+	}
+}

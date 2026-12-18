@@ -98,6 +98,14 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
   const attached = (cfgs ?? []).filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering }));
   return { service, ...c, envs, backups, env: at, blocked, attached, status };
 }
+// What a restore of a box can start from (cold test 10 B2), from the one backup inventory the restore gate also reads
+// (fleet.BoxRuns): a backup only when one succeeded, a point in time when its offering restores one; from: the default
+// choice, '' when neither is possible (why says so). runs null: not read yet, so nothing is offered.
+export function restoreChoices(box: string, runs: readonly { status?: string }[] | null, restore: readonly string[] | null): { backup: boolean; pit: boolean; from: 'snapshot' | 'pitr' | ''; why: string } {
+  if (!runs || !restore) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
+  const backup = runs.some((r) => r.status === 'succeeded'), pit = restore.includes('pointInTime');
+  return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : `There is no backup to restore from: ${box} has no backup yet and cannot return to a moment. Back it up first.` };
+}
 // a box shows its Backups section only when a policy is attached and its offering says what it can restore
 export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;
 
