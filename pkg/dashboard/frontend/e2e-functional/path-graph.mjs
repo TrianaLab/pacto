@@ -116,7 +116,7 @@ const SENSE = () => {
   // fp: the whole concrete state (every control, on or not, and the empty fields), so a soft reset that kept a choice the
   // flow holds in memory is told from a fresh start
   const fp = [hash, ...acts.map((a) => a.key + (a.on ? '*' : '') + (a.dis ? '!' : '') + (a.val ? '=' + a.val : '')), fields.length].join('|');
-  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, done, text: (root.innerText || '').length };
+  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, done, text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
 };
 const DONE_SRC = `const DONE = (h) => ${DONE_H}.test(h); const ROUTE = ${ROUTE.toString()};`;
 // ---- one action on a page: true when it was applied ----
@@ -210,7 +210,7 @@ async function walk(B, seed, mode, pre = null) {
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); await seen((await senseKeep(p).catch(() => null)) || s2, [...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
-      else if (p.url() !== url0 || s2.text !== b.text || s2.dlg !== b.dlg || s2.sign !== b.sign) { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign) /* fp: a control pressed or chosen in place */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) - 1) }, walker)))]; let next = 0, busy = 0;
