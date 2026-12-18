@@ -326,12 +326,7 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	f.readOnlyItems(errored)
 	out := &inboxOutput{}
 	b := &out.Body
-	b.Asked = []InboxItem{}
-	for _, o := range ops {
-		if it := inboxItem(o); it.Phase == delivery.PhaseHeld && delivery.AskedBy(o.Spec, caller.User) && matches(in.Q, it.Namespace, it.Stage, it.Name) {
-			b.Asked = append(b.Asked, it)
-		}
-	}
+	b.Asked = askedOf(ops, caller.User, in.Q)
 	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
 	b.Ladder = inboxLadder(ctx, api, caller, &b.Listing)
 	b.ByEnvironment = inboxByEnvironment(stages, held, errored, frozenStages)
@@ -372,6 +367,18 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	b.Errored, b.ErroredPage = pageOf(errored, in.Errored, in.Limit, inboxPage)
 	visibleStages(b.Errored, byStage)
 	return out, nil
+}
+
+// askedOf lists what user asked for that waits on somebody else: the held
+// operations user proposed that match q.
+func askedOf(ops []delivery.OperationObject, user, q string) []InboxItem {
+	out := []InboxItem{}
+	for _, o := range ops {
+		if it := inboxItem(o); it.Phase == delivery.PhaseHeld && delivery.AskedBy(o.Spec, user) && matches(q, it.Namespace, it.Stage, it.Name) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // visibleStages keeps, on each of a service-wide raise's items, only the
