@@ -999,7 +999,7 @@
           "x-pacto-tier": "sensitive-person"
         },
         "requirePostQuantum": {
-          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired.",
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused.",
           "type": "boolean",
           "x-pacto-tier": "sensitive-person"
         }

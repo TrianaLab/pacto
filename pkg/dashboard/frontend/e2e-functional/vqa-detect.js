@@ -415,7 +415,8 @@ window.__vqaLayoutCats = function (add, vis, srOnly, desc, only) {
   const SKIP = 'svg, table, [data-vqa-overlay], #pacto-signin, [aria-hidden=true], [inert], .visually-hidden, .sr-only';
   const REPL = /^(svg|img|canvas|video|input|select|textarea|iframe|progress|meter|button)$/;
   const FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea';
-  const JOINED = '[role=tablist], [role=radiogroup], [role=group], [role=toolbar], .seg, .tabs, .btn-group, .segmented, .toggle-group, .pager';
+  // a menu's rows and a listbox's options are one control's own choices, stacked edge to edge as a divided list is
+  const JOINED = '[role=tablist], [role=radiogroup], [role=group], [role=toolbar], .seg, .tabs, .btn-group, .segmented, .toggle-group, .pager, .ovm-l, [role=menu], [role=listbox]';
   const CTL = 'a[href], button, input, select, textarea, summary, [role=button], [role=tab], [role=link], [role=option], [role=menuitem], [role=checkbox], [role=switch]';
   const side = (s, k) => parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none';
   const painted = (e) => { const s = cs(e); return ['Top', 'Right', 'Bottom', 'Left'].some((k) => side(s, k)) || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(s.backgroundColor) || s.boxShadow !== 'none'; };
@@ -484,6 +485,9 @@ window.__vqaLayoutCats = function (add, vis, srOnly, desc, only) {
         for (const w of rows) { if (w.items.length < 3) continue; const I = w.items.map((it) => { const r = ink(it), b = base(it), l = lastBase(it); return { top: r ? Math.round(r.top) : null, bot: r ? Math.round(r.bottom) : null, bl: b ? Math.round(b.bottom) : null, ll: l ? Math.round(l.bottom) : null }; });
           const M = {}; for (const k of ['top', 'bot', 'bl', 'll']) M[k] = mode(I.map((x) => x[k]));
           w.items.forEach((it, i) => { if (bad.has(it)) return; const x = I[i]; if (M.top === null || x.top === null) return; const off = ['top', 'bot', 'bl', 'll'].every((k) => M[k] === null || x[k] === null || Math.abs(x[k] - M[k]) > 1); if (off) { bad.add(it); add('list-rhythm', it, `odd sibling in ${desc(p).split(' "')[0]}: sits ${x.top - M.top}px off its row's top, baselines and bottom`); } });
+          // the gap to the next item counts only between items next to each other: two arrows with a station or a chip between
+          // them sit as far apart as what is between them is wide
+          if (w.items.some((it, i) => i && K.indexOf(it) !== K.indexOf(w.items[i - 1]) + 1)) continue;
           const xs = w.items.map((it) => it.getBoundingClientRect()).sort((a, b) => a.left - b.left); const gs = xs.slice(1).map((r, i) => Math.round(r.left - xs[i].right)); const mgp = mode(gs);
           if (mgp !== null && gs.length >= 2) gs.forEach((v, i) => { const it = w.items.find((e) => e.getBoundingClientRect().left === xs[i + 1].left); if (it && !bad.has(it) && Math.abs(v - mgp) > 1) { bad.add(it); add('list-rhythm', it, `odd sibling in ${desc(p).split(' "')[0]}: ${v}px from the item before it where its row keeps ${mgp}px`); } }); } } }
   }
