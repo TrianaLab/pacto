@@ -385,6 +385,22 @@ func TestWatchMemoReadsSignaturesOnce(t *testing.T) {
 	}
 }
 
+// TestWatchRereadsUnsignedDigest: a release pushes its artifact before it
+// signs it, so the watch can read the tag in between; the signature attached
+// after that read is accepted on the next pass, not memoised away as unsigned
+// (kind brownfield-crossplane, run 50386973849).
+func TestWatchRereadsUnsignedDigest(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	d := w.push("1.0.0", acmeRepo)
+	if v := watchVerdict(t, w.reconcile(), d); v.Verdict != delivery.VerdictUnsigned {
+		t.Fatalf("before the signature: %+v", v)
+	}
+	must(t, publish.SignDigest(t.Context(), w.reg, w.ci(acmeSubject, acmeRepo), w.host+"/payments", d))
+	if v := watchVerdict(t, w.reconcile(), d); v.Verdict != delivery.VerdictAccepted {
+		t.Fatalf("after the signature: %+v", v)
+	}
+}
+
 // TestWatchMemoPerService: two services that share a digest each get their
 // own verdict.
 func TestWatchMemoPerService(t *testing.T) {
