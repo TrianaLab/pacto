@@ -279,6 +279,7 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 .ap-cl { display: flex; flex-wrap: wrap; gap: var(--sp-2) 10px; align-items: center; }
 .ap-ta { flex: 1 1 auto; min-block-size: 50vh; inline-size: 100%; resize: vertical; padding: var(--sp-3); border: 1px solid var(--c-field-line); border-radius: var(--radius-sm); background: var(--c-surface-inset); color: var(--c-text); font: var(--weight-regular) var(--text-xs)/1.55 var(--font-mono); white-space: pre-wrap; tab-size: 2; }
 .ap-ta:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.dlg > .ap-ta + .actions { margin-block-start: var(--sp-3); } /* 12px after a form control, as every field keeps */
 .prob-row .pa { align-items: center; }
 /* A segmented group that may wrap becomes a row of separate chips: a box around wrapped rows runs past its buttons. */
 .bar .seg, .prod-seg, .codefiles { gap: 4px; border: 0; border-radius: 0; overflow: visible; }
