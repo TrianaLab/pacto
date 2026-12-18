@@ -199,8 +199,9 @@ templates:
       - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
       - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
          values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
-  # checkout: a collector that sends to obs-platform in staging by workload
-  # identity, from whichever environment it is delivered to.
+  # checkout: a collector in staging, pr-482 and qa that sends to
+  # obs-platform in staging by workload identity: the stack's allow list
+  # admits it from each (plainly from staging, by @ from the others).
   checkout: |
     pactoVersion: "2.6"
     service:
@@ -208,6 +209,7 @@ templates:
       version: ${ver}
       domain: payments
       owner: {team: team-b}
+    environments: [{name: staging}, {name: "${ENV}"}, {name: qa}]
     configurations:
       - name: telemetry
         ref: "${ref:observability}"
