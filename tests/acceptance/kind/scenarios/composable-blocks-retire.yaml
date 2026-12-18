@@ -284,8 +284,9 @@ setup:
                 repository: '^https://github\.com/(?i:acme)/[^/]+$'
                 ref: refs/heads/main
       - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "delivery.publishers.policy=${REG_HOST}/${POLICY_REPO}:policy",
-          --set-file, "delivery.publishers.policySigners=${WORK}/policy-trust.yaml", --wait, --timeout, 300s]
-        because: helm upgrade with the signed delivery policy rolls out
+          --set-file, "delivery.publishers.policySigners=${WORK}/policy-trust.yaml",
+          --set, "crossplane.adapter.dataNamespaces[0]=${APP_NS}", --wait, --timeout, 300s]
+        because: helm upgrade with the signed delivery policy, and the adapter's delete-data grant in ${APP_NS}, rolls out
       - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
         because: the promoter is Ready with the delivery policy
       - apply: {template: approver}
