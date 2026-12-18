@@ -846,6 +846,15 @@ steps:
       - provisioned: {namespace: "${OTHER_NS}", stage: checkout-qa, contract: "${C_checkout_1.0.1}"}
         cluster: b
         save: PROV_OP
+      # The gateway's proxy may have moved since: the member routes its
+      # address through the node it runs on now (its Service keeps traffic
+      # on the proxy's node).
+      - get: {kind: pods, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].status.hostIP}", empty: false}]}
+        save: {var: HUB_NODE_IP, path: "{.items[0].status.hostIP}"}
+        because: the shared gateway's proxy runs on a hub node
+      - run: [docker, exec, "${MEMBER}-control-plane", ip, route, replace, "${GW_IP}/32", via, "${HUB_NODE_IP}"]
+        because: the member routes the shared gateway's address ${GW_IP} through the hub node ${HUB_NODE_IP}
       - use: filled
         with: {cluster: b, tenant: "${T_MEMBER}", elsewhere: "${T_VC}"}
 
