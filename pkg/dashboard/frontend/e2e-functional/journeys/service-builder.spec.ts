@@ -803,7 +803,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.keyboard.press('Escape');
     await expect(code.locator('.codeview')).toHaveCount(0);
     // M19: one name for each control: the Details panel and the Legend
-    await expect(view(page).locator('[data-cb-sidetoggle]')).toHaveText('Details panel');
+    await expect(view(page).locator('[data-cb-sidetoggle]')).toHaveAccessibleName('Details panel');
     await expect(room(page).locator('[data-iso-leg]')).toHaveText('Legend');
   });
 
