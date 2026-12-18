@@ -15,7 +15,7 @@
 |---|---|---|---|---|---|
 | `invoices` | `yes` | `0.1.0 -> 0.2.0 (derived)` | `POTENTIAL_BREAKING` | `unverified (inferred fields changed: configuration.LEDGER_URL, publish.deploy, workload, declaration.accepted.dependencies[ledger].compatibility; declare them to classify)` | `4 fields` |
 | `ledger` | `yes` | `2.4.0 -> 3.0.0` | `BREAKING` | `unverified (the change is BREAKING and the answer is partial, so consumers Pacto cannot see may break. Fix the sources named in limitations and run the analysis again)` | `1 field` |
-| `payments` | `yes` | `1.4.2 -> 1.4.3 (derived)` | `NON_BREAKING` | `unverified (possible break (inferred): interfaces[api]; declare it to classify)` | `6 fields` |
+| `payments` | `yes` | `1.4.2 -> 1.4.3 (derived)` | `NON_BREAKING` | `unverified (possible break (inferred): interfaces[api]; declare it to classify)` | `7 fields` |
 | `reports` | `no` | - | - | - | `2 fields` |
 
 - `possible break (inferred) payments api openapi/v1.yaml:1: openapi.paths[/payments].methods[GET].parameters[currency:query] GET /payments query param 'currency' added; consumers (inferred, unknown): none`

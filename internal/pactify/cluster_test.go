@@ -1578,3 +1578,31 @@ func TestClusterWorkloadHiddenNotCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestManyNameClash: two folders that would get the same name in one run are
+// each named <parent>-<name>, and the bulk says so; a name another contract
+// in --fleet already has is Unknown.
+func TestManyNameClash(t *testing.T) {
+	root := writeTree(t, t.TempDir(), map[string]string{"shop/api/Dockerfile": "FROM scratch\n", "admin/api/Dockerfile": "FROM scratch\n", "web/Dockerfile": "FROM scratch\n"})
+	dirs := []string{filepath.Join(root, "shop", "api"), filepath.Join(root, "admin", "api"), filepath.Join(root, "web")}
+	bulk, err := Many(context.Background(), Options{Plan: true}, dirs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range bulk.Results {
+		names = append(names, r.Service)
+	}
+	if !slices.Equal(names, []string{"shop-api", "admin-api", "web"}) || len(bulk.Renamed) != 2 || !strings.Contains(bulk.Renamed[0], "shop-api") {
+		t.Fatalf("names %v, renamed %q", names, bulk.Renamed)
+	}
+
+	fleetDir := writeTree(t, t.TempDir(), map[string]string{"web/pacto.yaml": "pactoVersion: \"2.1\"\nservice: {name: web, version: 1.0.0}\n"})
+	r, err := Init(context.Background(), Options{Dir: dirs[2], FleetRoots: []string{fleetDir}, Plan: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasLine(r.Unknown, "name: web is already the name of the contract") {
+		t.Fatalf("unknown: %q", r.Unknown)
+	}
+}
