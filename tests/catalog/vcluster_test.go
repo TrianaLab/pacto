@@ -98,6 +98,27 @@ func TestVClusterExposesIdentity(t *testing.T) {
 	}
 }
 
+// TestVClusterGrantsIssuerDiscovery: every vcluster Composition grants
+// anonymous read of its issuer's discovery and JWKS documents inside the
+// virtual cluster, so a stack's ingest verifies its tokens with no
+// credential and no grant from the platform team.
+func TestVClusterGrantsIssuerDiscovery(t *testing.T) {
+	for _, p := range []string{
+		filepath.Join(tree, "adapters/vcluster/vcluster/crossplane/composition-vcluster-vcluster-vcluster-small.yaml"),
+		filepath.Join(tree, "adapters/vcluster/vcluster/crossplane/composition-vcluster-vcluster-vcluster-standard.yaml"),
+		filepath.Join(tree, "crossplane/vcluster/composition-vcluster-small.yaml"),
+		filepath.Join(tree, "crossplane/vcluster/composition-vcluster-standard.yaml"),
+	} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		containsAll(t, string(raw), `                        metadata: {name: pacto-service-account-issuer-discovery}
+                        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:service-account-issuer-discovery"}
+                        subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:unauthenticated"}]`)
+	}
+}
+
 // TestVClusterReleaseNameFitsHelm: the vcluster StatefulSet takes the
 // release name, and its pods carry the label controller-revision-hash
 // "<name>-<10 characters>", which may be at most 63 bytes, so the release
