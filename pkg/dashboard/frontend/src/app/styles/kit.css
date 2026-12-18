@@ -435,4 +435,4 @@ a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCA
 .learn { display: inline-flex; align-items: center; min-block-size: 24px; font-size: var(--text-xs); } /* "Learn more" in the header status row (kit/LearnMore): a 24px target on its short line (WCAG 2.5.8) */
 .pg-skip { margin-inline-end: var(--sp-1); color: var(--c-text-3); } /* kit/Table: the pages a pager skips, inside the next page button */
 /* a menu with no item to offer (every item hidden from a view-only reader, or moved out at this width) draws no button */
-div.ovm:not(:has(> .ovm-l > *)) { display: none; }
+div.ovm:not([open]):not(:has(> .ovm-l > *)) { display: none; } /* an open menu has moved its list to its own layer (kit/ovm.ts) */
