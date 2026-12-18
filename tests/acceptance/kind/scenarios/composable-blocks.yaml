@@ -299,7 +299,7 @@ templates:
         ref: "${ref:observability}"
         configuration: provisioning
         required: true
-        values: {${backend} auth: {mode: workloadIdentity}, samplingRatio: 1, extensions: {otelCollector: {caConfigMap: e2e-ca}}}
+        values: {${backend} samplingRatio: 1, extensions: {otelCollector: {caConfigMap: e2e-ca}}}
   # The Stage of svc in env in namespace ns, applied by Flux from the
   # registry (the pointer, the deployer account and the Kustomization), with
   # no workload: the provision is the whole delivery.
@@ -396,7 +396,8 @@ macros:
     - pacto: [push, "oci://${REG_HOST}/acme/${STACK}:${ver}", -p, "${WORK}/${STACK}-${ver}/${STACK}"]
       expect: {exit: failure, contains: ["${code}"]}
       because: pushing ${STACK} ${ver} is refused ${code}
-  # collector ver backend: checkout ver naming backend ("backend: X," or "").
+  # collector ver backend: checkout ver with the values backend names
+  # ("backend: X, auth: {...}," or an endpoint of its own).
   collector:
     - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
       with: {ver: "${ver}", backend: "${backend}"}
@@ -783,7 +784,7 @@ steps:
       # The push itself plans checkout's use and refuses it before anything
       # reaches the registry.
       - write: {path: "${WORK}/checkout-1.0.0/pacto.yaml", template: checkout}
-        with: {ver: 1.0.0, backend: "backend: obs-platform,"}
+        with: {ver: 1.0.0, backend: "backend: obs-platform, auth: {mode: workloadIdentity},"}
       - pacto: [push, "oci://${REG_HOST}/acme/checkout:1.0.0", -p, "${WORK}/checkout-1.0.0"]
         expect: {exit: failure, contains: [UseNotAllowed]}
         because: pushing checkout 1.0.0, whose backend obs-platform does not admit it, is refused UseNotAllowed
@@ -807,7 +808,7 @@ steps:
             expect: {contains: ["system:serviceaccount:${OTHER_NS}:checkout-otlp-staging-${CHECKOUT_HASH}=${T_NS}"]}
             because: obs-platform trusts checkout's ServiceAccount in ${OTHER_NS} as tenant ${T_NS}
       - use: collector
-        with: {ver: 1.0.1, backend: "backend: obs-platform,"}
+        with: {ver: 1.0.1, backend: "backend: obs-platform, auth: {mode: workloadIdentity},"}
       # team-b owns the ServiceAccount its collector sends as, as it owns a
       # workload's: no offering creates access.
       - run: [kubectl, -n, "${OTHER_NS}", create, serviceaccount, "checkout-otlp-staging-${CHECKOUT_HASH}"]
@@ -1025,8 +1026,10 @@ steps:
           filter: 'any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")))'
         dir: ${WORK}
         because: pacto impact of obs-platform without lgtm names checkout through its service_reference use
+      # checkout drops backend and names an endpoint of its own, so nothing
+      # uses obs-platform's stack.
       - use: collector
-        with: {ver: 1.1.0, backend: ""}
+        with: {ver: 1.1.0, backend: "endpoint: \"https://otlp.collector.${DOMAIN}:443\", auth: {mode: header},"}
       - use: deliver
         with: {svc: checkout, ver: 1.1.0, ns: "${OTHER_NS}", env: staging}
       - provisioned: {namespace: "${OTHER_NS}", stage: checkout-staging, contract: "${C_checkout_1.1.0}"}
