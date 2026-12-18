@@ -61,6 +61,9 @@ asymmetry:
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
   # a golden path's planner takes no starter catalog start (round 9 B4): its wizard has no Starters tab and no link to one
   - { spec: UC-GP-CREATE, asserts: 'data-cftab', match: '^x-gp-step\d missing (tab:Starters #|button:Start from a starter)$' }
+  # Start from it links Build a service (#/build/service), so the crawler reads service as a fleet name on a golden path's
+  # page and its Start a new service crumb keys as Start a new *
+  - { spec: UC-GP-CREATE, asserts: 'data-gp-start', match: '^golden-path missing link:Start a new service$' }
   # a domain's latest changes now include operation records (every operation leaves one), so its newest row may be one
   - { spec: UC-OWNERS, asserts: 'the domain lists its latest changes', match: '^domain missing button:<published versions>$' }
   # one overflow menu is open at a time: a service's Ask items are read inside its Ask for this change menu
