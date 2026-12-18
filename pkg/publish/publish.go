@@ -357,15 +357,21 @@ func SignOf(pub *contract.Publish) contract.PublishSign {
 	return *pub.Sign
 }
 
+// KeylessUnchecked is the sign check of a plan that signs keyless (cold
+// test 9, M18): a plan reads no OIDC token, so it says what publish would
+// do and that the token is unknown until then, never that it signed.
+const KeylessUnchecked = "would sign keyless as the CI identity an OIDC token names; this plan reads no token, " +
+	"so whether one is present is unknown until publish runs"
+
 func signCheck(pub *contract.Publish) Check {
 	s := SignOf(pub)
 	if s.Key == "" && s.KMS == "" && s.TransparencyLog != nil && !*s.TransparencyLog {
 		return Failed("sign", "publish.sign", refusal.SigningNeedsTransparencyLog, "keyless signing needs the transparency log: a short-lived certificate verifies only at the time the log saw it")
 	}
 	if pub.Sign == nil {
-		return Check{Name: "sign", Passed: true, Message: "signed keyless as the CI identity the OIDC token names"}
+		return Check{Name: "sign", Passed: true, Message: KeylessUnchecked}
 	}
-	return Check{Name: "sign", Passed: true, Message: "signed with Sigstore (" + signMethod(s) + ")"}
+	return Check{Name: "sign", Passed: true, Message: "would sign with Sigstore (" + signMethod(s) + ")"}
 }
 
 func signMethod(s contract.PublishSign) string {
