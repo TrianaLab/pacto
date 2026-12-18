@@ -17,6 +17,14 @@
 #                finding as a `red` line and passes while it finds no more than that; one more fails it. The fix batch
 #                lowers the count with every fix and deletes the entry at 0. Never a list of the findings themselves.
 crawler:
+  # ---- preview-1 baseline refresh: controls the flow audit took away on purpose, each asserted by its journey ----
+  # an inferred service has no Stage, so it offers no operation (flow audit B5): its Scale, Rotate secret and Emergency
+  # access fields are gone
+  - { spec: UC-DAY2-OP, asserts: 'no operation on an undeclared service', match: '^(service-declare|service-inferred)@(1440|390) button:(Scale|Rotate secret|Emergency access) > (select|text|toggle):.+$', got: 'missing' }
+  # the accept of an inferred offering is for team platform (flow audit C1); the crawler reads as alice of team payments
+  - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept@(1440|390) text:(Owner|Version)$', got: 'missing' }
+  # the team page draws its to do rail beside its drawing (M16 13d/13e) and no owner dialog of its own
+  - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner@(1440|390) button:Change owner > text:.+$', got: 'missing' }
   # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
   # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
   - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-conn', match: '^(service-edit|build-service-one)@(1440|390) button:Connection: .+$', got: 'covered by' }
@@ -58,6 +66,11 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
+  # ---- preview-1 baseline refresh: the same controls taken away on purpose (see crawler: above) ----
+  - { spec: UC-DAY2-OP, asserts: 'no operation on an undeclared service', match: '^(service-declare|service-inferred) missing button:(Scale|Rotate secret|Emergency access) > .+$' }
+  - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept missing text:(Owner|Version)$' }
+  - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner missing button:Change owner > .+$' }
+  - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass) missing (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$' }
   # ---- builder cold test round 6 (cold-test-regressions-r6.spec.ts) ----
   # the promoter's question reads as what Pacto asks, never under an Approvals heading (r4 M12)
   - { spec: UC-APPROVE, asserts: 'Pacto asks', match: '^[a-z0-9-]+ missing button:Approve > opens-heading:Approvals$' }

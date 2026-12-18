@@ -477,7 +477,8 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 #mock-bar .vsw { display: none; } #mock-bar:hover .vsw, #mock-bar:focus-within .vsw { display: inline-flex; gap: var(--sp-2); }
 .myslice { list-style: none; margin: 0; padding: 0; } .sth { font-weight: var(--weight-semibold); }
 /* My work d: the map, calm */
-body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
+/* (the map's key stays: it sits in its Legend fold, and every legend draws through the shared Legend, class legend) */
+body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
 body.me-mode .mapwrap { grid-template-columns: minmax(0, 1fr); }
 body.me-mode .graph { block-size: clamp(420px, calc(100dvh - 230px), 1200px); border-color: var(--c-border); }
 body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
