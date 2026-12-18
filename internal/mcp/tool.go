@@ -62,10 +62,14 @@ var servedTools sync.Map
 // mcpTool is the tool an MCP next step calls.
 var mcpTool = regexp.MustCompile(`^pacto_[a-z_]+`)
 
+// servedAlternative names, for a catalog step's tool, the tool another
+// server serves for the same next step.
+var servedAlternative = map[string]string{"pacto_check": "pacto_block_check"}
+
 // servedNext drops the MCP next step of res's refusal when it names a tool
 // this server does not serve, so a refusal never sends an agent to a tool
 // missing from its tools/list; the CLI step still says what to do (cold test
-// 8 B2).
+// 8 B2). A tool with a served alternative (servedAlternative) is named by it.
 func servedNext(res *mcpsdk.CallToolResult, served func(string) bool) {
 	if res == nil || !hasRefusal(res) {
 		return
@@ -75,6 +79,11 @@ func servedNext(res *mcpsdk.CallToolResult, served func(string) bool) {
 		if tool := mcpTool.FindString(r.MCP); tool != "" && !served(tool) {
 			c := *r
 			c.MCP = ""
+			// a blocks server checks a block's values with its own check: the
+			// step names that one rather than none
+			if alt := servedAlternative[tool]; alt != "" && served(alt) {
+				c.MCP = alt + strings.TrimPrefix(r.MCP, tool)
+			}
 			m["refusal"] = &c
 		}
 	}
