@@ -69,7 +69,7 @@
 .iso-sign:is(:hover, :focus-visible) rect:not(.chip), .iso-sign.now rect:not(.chip) { stroke: var(--c-accent); stroke-width: 2; }
 .iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip) { stroke: var(--c-err); }
 /* a plate the layout moved off a volume points back at its model */
-.iso-n .pl .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
+.iso-n .pl .ld, .iso-lds .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
 /* delivery ladder (ladderStack, feedback 7): reached steps lit on the accent the 2D ladder uses for reached rungs, the
    current step outlined with its "now" flag, steps ahead muted; only problems glow; the track joins the steps in order and
    a gate is a barrier across it, failed in the error tone on the barrier itself */
