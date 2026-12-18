@@ -461,6 +461,8 @@
     window.addEventListener('scroll', scrolled, true);
     window.addEventListener('popstate', popped);
     window.addEventListener('hashchange', hashed);
+    const escaped = () => story.layerEscaped();
+    window.addEventListener('pacto:layer-escaped', escaped);
     return () => {
       clearInterval(timer);
       clearInterval(counter);
@@ -469,6 +471,7 @@
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('popstate', popped);
       window.removeEventListener('hashchange', hashed);
+      window.removeEventListener('pacto:layer-escaped', escaped);
     };
   });
 

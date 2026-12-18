@@ -222,6 +222,9 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-bar')).toBeVisible();
     // the story takes no key while a dialog is still open, so the arrow waits for the Fix dialog to be gone
     await expect(page.locator('[aria-modal="true"], dialog[open]')).toHaveCount(0, { timeout: T });
+    // Escape closed only the dialog: the frame stays detected, so Next is offered and the arrow takes it
+    await expect(page.getByTestId('story-detected')).toBeVisible();
+    await expect(next(page)).toBeEnabled();
     await narration(page).focus();
     await page.keyboard.press('ArrowRight');
     await at(page, 'publish');

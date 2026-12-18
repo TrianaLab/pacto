@@ -244,10 +244,17 @@ describe('Frame', () => {
     await vi.waitFor(() => expect(document.querySelector('#dlg-root .dlg h2')?.textContent).toBe('Keyboard shortcuts'));
     const inert = () => (document.querySelector('#shell-wrap') as HTMLElement & { inert?: boolean }).inert === true; // jsdom: a property, no attribute
     expect(inert()).toBe(true);
+    let escaped = 0, below = 0;
+    const heard = () => escaped++, under = () => below++;
+    window.addEventListener('pacto:layer-escaped', heard);
+    window.addEventListener('keydown', under); // a listener under the dialog (the demo story's keys)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     flushSync();
+    window.removeEventListener('pacto:layer-escaped', heard);
+    window.removeEventListener('keydown', under);
     expect(document.querySelector('#dlg-root .dlg')).toBeNull();
     expect(inert()).toBe(false);
+    expect([escaped, below], 'Escape closes only the topmost layer and says so').toEqual([1, 0]);
   });
 
   it('Escape in a drawer field closes the drawer (#600 M15c)', () => {

@@ -169,6 +169,26 @@ describe('story engine', () => {
     expect(s.canNext()).toBe(false);
   });
 
+  it('a layer closed with Escape over a held frame keeps its detection: Escape closes only the topmost layer', () => {
+    const frames = table();
+    const s = createStory({ frames, frame: 'callers' });
+    s.layerEscaped(); // nothing detected yet: nothing to keep
+    frames.flags.callers = true;
+    s.tick();
+    s.layerEscaped();
+    frames.flags.callers = false; // the dialog the frame opened is gone
+    s.tick();
+    expect(s.state).toMatchObject({ frame: 'callers', phase: 'holding', detected: true });
+    expect(s.canNext()).toBe(true);
+    s.next();
+    s.back();
+    frames.flags.callers = true;
+    s.tick();
+    frames.flags.callers = false;
+    s.tick();
+    expect(s.state.detected, 'a new visit to the frame starts over').toBe(false);
+  });
+
   it('TestOneStoryKeepsEveryFrame', () => {
     const s = createStory({ frames: table(), frame: 'published' });
     expect(s.frames.map((f) => f.id)).toContain('why');

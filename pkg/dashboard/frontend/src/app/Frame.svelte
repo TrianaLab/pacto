@@ -160,8 +160,11 @@
   // a single-key shortcut never fires from a field: what the key was typed into, or what holds focus, takes text
   const typing = (e: KeyboardEvent) => typingIn(e.composedPath?.()[0] as Element | undefined) || typingIn(e.target as Element | null) || typingIn(document.activeElement);
   let gPrefix = 0;
+  // Escape closes the topmost layer only: nothing under it hears the key, and whatever reads the page (the demo story)
+  // learns a layer was dismissed, so it never takes the closing for an undo of what opened it
+  function escaped(e: KeyboardEvent) { e.preventDefault(); e.stopImmediatePropagation(); window.dispatchEvent(new Event('pacto:layer-escaped')); }
   function onkeydown(e: KeyboardEvent) {
-    if (menuOpen && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
+    if (menuOpen && e.key === 'Escape') { escaped(e); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
     // focus stays inside an open dialog, palette, drill or drawer; Escape closes the dialog or the palette
     const d = document.querySelector('#dlg-root .dlg, #search .spal, .drill, .drawer');
     if (d) {
@@ -173,8 +176,8 @@
           if (e.shiftKey && i <= 0) { e.preventDefault(); f.at(-1)!.focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
         }
       }
-      if (e.key === 'Escape' && ui.dialog && !(e.target as Element | null)?.closest?.('[aria-expanded="true"][aria-haspopup], [role=combobox][aria-expanded="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); closeDialog(); return; }
-      if (e.key === 'Escape' && ui.palette) { e.preventDefault(); e.stopImmediatePropagation(); closeSearch(); return; }
+      if (e.key === 'Escape' && ui.dialog && !(e.target as Element | null)?.closest?.('[aria-expanded="true"][aria-haspopup], [role=combobox][aria-expanded="true"]')) { escaped(e); closeDialog(); return; }
+      if (e.key === 'Escape' && ui.palette) { escaped(e); closeSearch(); return; }
     }
     if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }
     // Escape on a drawer navigates to its close link, from a field in it too, unless it closes an open list inside it first
