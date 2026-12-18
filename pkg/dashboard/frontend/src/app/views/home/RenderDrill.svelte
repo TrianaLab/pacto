@@ -96,17 +96,18 @@
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);
   // renderDrill: the page behind is inert while the drill is open, so its controls leave the tab order and
-  // the accessibility tree; the drill lives outside #shell-wrap (on body) to stay usable
+  // the accessibility tree; the drill lives outside #shell-wrap (on body) to stay usable; a dialog it opens (Fix)
+  // makes the drill inert in turn, so only the top dialog is in the tab order and the accessibility tree
   $effect(() => { document.body.classList.toggle('drilling', !!key); ui.drill = !!key; return () => { document.body.classList.remove('drilling'); ui.drill = false; }; });
   const onBody = (n: HTMLElement) => { document.body.append(n); return { destroy: () => n.remove() }; };
   let h2 = $state<HTMLElement>();
   $effect(() => { void cur; void key; h2?.focus(); });
   $effect(() => { if (!key) full = false; });
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && key) { e.preventDefault(); location.hash = dp.length > 2 ? dpHref(dp.slice(0, -1)) : close; } };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && key && ui.dialog == null) { e.preventDefault(); location.hash = dp.length > 2 ? dpHref(dp.slice(0, -1)) : close; } };
 </script>
 
 <svelte:window onkeydown={esc} />
-<div id="drill-root" use:onBody>{#if key}<div class="drill-scrim" aria-hidden="true"></div><div class="drill" class:full role="dialog" aria-modal="true" aria-label="Drill: {title}" aria-busy={busy || nbR.loading || stR.loading || domsR.loading ? 'true' : undefined}>
+<div id="drill-root" use:onBody inert={ui.dialog != null}>{#if key}<div class="drill-scrim" aria-hidden="true"></div><div class="drill" class:full role="dialog" aria-modal="true" aria-label="Drill: {title}" aria-busy={busy || nbR.loading || stR.loading || domsR.loading ? 'true' : undefined}>
    <div class="drill-head"><nav class="dcrumb" aria-label="Drill path">{#each dp as id, i (id)}{#if i}<span class="sep" aria-hidden="true">›</span>{/if}{#if i === dp.length - 1}<span aria-current="page">{crumbOf(id)}</span>{:else}<a href={dpHref(dp.slice(0, i + 1))}>{crumbOf(id)}</a>{/if}{/each}</nav>
     <span class="dact">{#if M}<a class="btn {LEVELS[cur].dir === 'out' ? '' : 'on'}" href={dpHref(hub.concat('finding'))} title="The contract field, change, evidence or cluster it comes from">The cause</a><a class="btn {LEVELS[cur].dir === 'out' ? 'on' : ''}" href={dpHref(hub.concat('reach'))} title="Consumers, Stages, environments and owners it reaches">Show impact</a>{/if}
     <span class="zbtn"><a class="btn" href={dp.length > 1 ? dpHref(dp.slice(0, -1)) : close} aria-label="Step back">−</a><a class="btn" href={dpHref(zin)} aria-label="Zoom in">+</a></span>

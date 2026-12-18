@@ -643,7 +643,8 @@ jobs:
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
   # every journey). path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every flow in 96 parts of its
-  # own (leg paths, one (flow, mode) pair in every 96th, two pages walking each), each under its 45-minute deadline. The `required` aggregate needs it.
+  # own (leg paths, one (flow, mode) pair in every 96th, two pages walking each, and every part a hash slice of the edges of each
+  # flow too big for one part, the flows of e2e-functional/path-graph-seed.json), each under its 45-minute deadline. The `required` aggregate needs it.
   dashboard-functional:
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
