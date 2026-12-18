@@ -1,6 +1,7 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
+import { SOURCE_MCP } from '../../kit/vocab.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -111,7 +112,7 @@ export function sourceCode(s: SourceState) {
 // pacto block plan reads it. JSON values are valid YAML scalars.
 export function connectCode(kind: string, name: string, values: Record<string, unknown>) {
   const text = `kind: source\nname: ${name}\nvalues:\n${Object.entries(values).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n')}`;
-  return { title: `data source ${kind}`, ref: `source/${name}, planned when you review it`, cmd: `pacto block plan source/${name} -o yaml`, mcp: 'pacto_block_plan (kind source), then pacto_block_publish', files: [{ name: 'datasource.yaml', kind: 'declaration', text }] };
+  return { title: `data source ${kind}`, ref: `source/${name}, planned when you review it`, cmd: `pacto block plan source/${name} -o yaml`, mcp: SOURCE_MCP, files: [{ name: 'datasource.yaml', kind: 'declaration', text }] };
 }
 
 // ── Connect a data source ──

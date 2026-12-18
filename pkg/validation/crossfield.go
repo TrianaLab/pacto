@@ -1,12 +1,14 @@
 package validation
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -665,15 +667,43 @@ func validateSingleConfigValues(cfg contract.Configuration, fieldPath string, bu
 	}
 }
 
-// compileConfigSchema parses and compiles a JSON Schema from raw bytes.
+// contentSchemaCache holds compiled schemas keyed by the SHA-256 of their
+// bytes: a fleet build compiles every revision's config schema in more than
+// one layer, and many revisions share the same schema. A compiled schema is
+// immutable, so sharing one across validations is safe.
+// ponytail: the whole map is dropped when full, an LRU if a fleet ever holds more distinct schemas than the cap.
+var contentSchemaCache = struct {
+	sync.Mutex
+	m map[[sha256.Size]byte]*jsonschema.Schema
+}{m: map[[sha256.Size]byte]*jsonschema.Schema{}}
+
+// compileConfigSchema parses and compiles a JSON Schema from raw bytes, once
+// per distinct content.
 func compileConfigSchema(data []byte) (*jsonschema.Schema, error) {
+	key := sha256.Sum256(data)
+	contentSchemaCache.Lock()
+	cached, ok := contentSchemaCache.m[key]
+	contentSchemaCache.Unlock()
+	if ok {
+		return cached, nil
+	}
 	compiler := jsonschema.NewCompiler()
 	var schemaDoc any
 	if err := json.Unmarshal(data, &schemaDoc); err != nil {
 		return nil, fmt.Errorf("failed to parse: %w", err)
 	}
 	compiler.AddResource("mem:///config-schema.json", schemaDoc) //nolint:errcheck // AddResource does not fail for valid JSON
-	return compiler.Compile("mem:///config-schema.json")
+	compiled, err := compiler.Compile("mem:///config-schema.json")
+	if err != nil {
+		return nil, err
+	}
+	contentSchemaCache.Lock()
+	if len(contentSchemaCache.m) >= schemaCacheSize {
+		clear(contentSchemaCache.m)
+	}
+	contentSchemaCache.m[key] = compiled
+	contentSchemaCache.Unlock()
+	return compiled, nil
 }
 
 // isYAMLFile reports whether the file path has a YAML extension.

@@ -10,14 +10,13 @@
 package schemax
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/trianalab/pacto/v5/pkg/openapi"
 )
 
 // Property is a flattened entry from a JSON Schema or a configuration values
@@ -34,15 +33,6 @@ type Property struct {
 	Description string `json:"description,omitempty"`
 }
 
-// unmarshalSpec parses a schema document as JSON (for .json paths) or YAML.
-func unmarshalSpec(data []byte, path string) (map[string]any, error) {
-	var spec map[string]any
-	if strings.HasSuffix(path, ".json") {
-		return spec, json.Unmarshal(data, &spec)
-	}
-	return spec, yaml.Unmarshal(data, &spec)
-}
-
 // Doc is a parsed schema document.
 type Doc map[string]any
 
@@ -51,7 +41,7 @@ type Doc map[string]any
 // tells an unparseable document apart from one that declares no properties,
 // which [Properties] cannot.
 func Parse(data []byte, path string) (Doc, error) {
-	spec, err := unmarshalSpec(data, path)
+	spec, err := openapi.UnmarshalSpec(data, path)
 	return Doc(spec), err
 }
 
