@@ -427,6 +427,17 @@ steps:
       - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
       - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
         save: NOW
+      # A transaction after NOW, its WAL segment switched and archived, so
+      # the archive holds WAL past the restore's target time.
+      - run: [kubectl, -n, "${APP_NS}", exec, "${GRAFANA_DB}-1", -c, postgres, --, psql, -v, ON_ERROR_STOP=1, -c,
+          "create table if not exists e2e_mark (at timestamptz); insert into e2e_mark values (now()); select pg_switch_wal();"]
+        because: the Grafana database commits a transaction after ${NOW} and switches its WAL segment
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, clusters.postgresql.cnpg.io, "${GRAFANA_DB}", -o, json]
+          filter: '((.status.lastArchivedWALTime // "") | sub("\\.[0-9]+"; "")) > $$now'
+          args: {now: "${NOW}"}
+          wait: 300s
+        because: the Grafana database archives WAL past ${NOW}
       - pacto: [delivery, propose, -n, "${APP_NS}", --stage, "${STACK}-staging", --type, restore, --configuration, grafana-db, --point-in-time, "${NOW}",
           --reason, the kind run restores the Grafana database, --output-format, json]
         as: person:dave:${APP_NS}
