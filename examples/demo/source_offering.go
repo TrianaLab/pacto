@@ -333,9 +333,9 @@ func planInferred(c block.Change) (block.Plan, error) {
 		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
 	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
-		return refuse(refusal.VersionConflict, c.Version+" is no release version above "+declared)
+		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version above "+declared)
 	case c.Owner == "" && declared == "":
-		return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is accepted for the first time")
+		return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is accepted for the first time")
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
