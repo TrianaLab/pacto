@@ -320,7 +320,7 @@ macros:
     - use: publish
       with: {svc: checkout, ver: "${ver}", dir: "${WORK}/checkout-${ver}"}
   # b-platform: the member's own platform install, from the hub's values
-  # with its own keys, MetalLB pool and no external-dns.
+  # with its own keys and MetalLB pool.
   b-platform:
     - installPlatform:
         release: pacto-operator
@@ -328,8 +328,7 @@ macros:
         namespace: ${NS}
         namespaces: ["${DNS}", "${OTHER_NS}"]
         keys: ${KEYS_B}
-        values: ${WORK}/values-b.yaml
-        set: [platform.externalDNS.install=false]
+        values: ${WORK}/values-b.json
         deliveryNamespace: ${DNS}
         gatewayNamespace: ${GWNS}
         adapter: ${ADAPTER}
@@ -644,10 +643,13 @@ steps:
       # The member installs Pacto with profile platform from the hub's
       # values (its registry, publishers and delivery policy), while the
       # hub provisions the stack.
-      - run: [helm, get, values, pacto-operator, -n, "${NS}", -o, yaml]
+      # The member runs no external-dns: the hub's in-memory zone is the hub's.
+      - platformJQ:
+          run: [helm, get, values, pacto-operator, -n, "${NS}", -o, json]
+          filter: del(.platform.externalDNS)
         save: VALUES_HUB
         because: helm reads the hub's values
-      - write: {path: "${WORK}/values-b.yaml", content: "${VALUES_HUB}\n"}
+      - write: {path: "${WORK}/values-b.json", content: "${VALUES_HUB}\n"}
       - run: [sh, -c, 'rm -rf "$$1" && cp -R "$$2" "$$1" && rm -rf "$$1/evidence"', sh, "${KEYS_B}", "${KEYS}"]
         because: the member's keys are a copy of the run's without the hub's Evidence Server key
       - parallel:
