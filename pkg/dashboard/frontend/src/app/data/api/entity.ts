@@ -309,6 +309,14 @@ export async function serviceNames(): Promise<ServiceNames | null> {
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
     domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
 }
+// serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts: the ones the
+// person's teams own (what they can change) of the fleet's; a person on no team (a local dashboard) changes them all
+export function serviceWords(sn: ServiceNames, teams: readonly string[]): string {
+  const fleet = sn.more ? sn.total : sn.names.length, mine = new Set(teams.map((t) => t.replace(/^team-/, '')));
+  if (!mine.size) return `${fleet.toLocaleString('en-US')} ${fleet === 1 ? 'service' : 'services'} to change`;
+  const yours = Object.values(sn.owners).filter((o) => mine.has(o.replace(/^team-/, ''))).length;
+  return `${yours.toLocaleString('en-US')} your team can change · ${fleet.toLocaleString('en-US')} in the fleet`;
+}
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
 export function teamDomain(sn: ServiceNames | null | undefined, team: string): string {

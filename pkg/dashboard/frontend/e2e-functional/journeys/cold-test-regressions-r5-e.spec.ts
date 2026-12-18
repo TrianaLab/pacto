@@ -129,7 +129,7 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r5 C6: the Build card counts services and says what a ladder is; Dependencies fit uses the list\'s word', async ({ page }) => {
     await open(page, '#/build');
-    await expect(view(page).locator('[data-bk-count="service"]')).toHaveText(/^(more than )?[\d,]+ services to change$/, { timeout: 20_000 });
+    await expect(view(page).locator('[data-bk-count="service"]')).toHaveText(/^([\d,]+ services to change|[\d,]+ your team can change · [\d,]+ in the fleet)$/, { timeout: 20_000 });
     await expect(view(page).locator('[data-bk-door="platform"]')).toContainText('the orders a version moves through them');
     await open(page, '#/services/payments-webhooks');
     const fit = view(page).locator('.strip4 .s4', { hasText: 'Dependencies fit' }).locator('.s4w');
