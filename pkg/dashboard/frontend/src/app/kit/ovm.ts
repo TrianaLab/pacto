@@ -14,8 +14,10 @@ export function installOvm() {
     const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth;
     // under its button, or above it when the room under it is too short for the list (a button near the window's foot)
     // and a list taller than either room, or opened on a button out of the window, stays inside the window and scrolls
-    const h = Math.min(l.offsetHeight, innerHeight - 16), below = r.bottom + 4 + h <= innerHeight - 8 || r.top - 4 - h < 8;
-    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', maxBlockSize: `${innerHeight - 16}px`, overflowY: 'auto', top: `${Math.max(8, Math.min(below ? r.bottom + 4 : r.top - 4 - h, innerHeight - 8 - h))}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
+    // the window's room starts under the top bar (the page's scroll-padding-top), which a list never slides under
+    const t0 = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 8;
+    const h = Math.min(l.offsetHeight, innerHeight - 8 - t0), below = r.bottom + 4 + h <= innerHeight - 8 || r.top - 4 - h < t0;
+    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', maxBlockSize: `${innerHeight - 8 - t0}px`, overflowY: 'auto', top: `${Math.max(t0, Math.min(below ? r.bottom + 4 : r.top - 4 - h, innerHeight - 8 - h))}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
   };
   const shut = (d: D) => { d.removeAttribute('open'); place(d); };
   const closeAll = (except?: D) => { document.querySelectorAll<D>('.ovm[open]').forEach((d) => { if (d !== except) shut(d); }); document.querySelectorAll<L>('body > .ovm-l').forEach((l) => { if (l._d && l._d !== except) shut(l._d); }); };

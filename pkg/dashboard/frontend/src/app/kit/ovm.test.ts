@@ -30,4 +30,11 @@ it('opens a menu above its button when the room under it is too short for the li
   d.removeAttribute('open'); await new Promise((r) => setTimeout(r, 0)); l.style.position = 'absolute';
   d.setAttribute('open', ''); await new Promise((r) => setTimeout(r, 0));
   expect(l.style.top).toBe(`${800 - 8 - 200}px`);
+  // and one opened on a button scrolled up out of the window stays under the top bar
+  document.documentElement.style.scrollPaddingTop = '56px';
+  b.getBoundingClientRect = () => ({ top: -300, bottom: -270, left: 200, right: 300, width: 100, height: 30, x: 200, y: -300, toJSON: () => ({}) });
+  d.removeAttribute('open'); await new Promise((r) => setTimeout(r, 0)); l.style.position = 'absolute';
+  d.setAttribute('open', ''); await new Promise((r) => setTimeout(r, 0));
+  expect(l.style.top).toBe('64px');
+  document.documentElement.style.scrollPaddingTop = '';
 });
