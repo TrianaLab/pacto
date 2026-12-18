@@ -62,6 +62,9 @@ var kindGroups = []group{
 	// Its retire half (DATA_KEPT, restore, delete-data) needs the hour of a
 	// runner of its own.
 	{"composable-blocks-retire", []string{"composable-blocks-retire"}},
+	// Its member half runs a second platform cluster and a vcluster
+	// environment whose promoters fill from the hub's reports.
+	{"composable-blocks-members", []string{"composable-blocks-members"}},
 	// The starter catalog end to end (#452 Lane J): each family installs
 	// profile platform with the catalog and its own operators, so each runs
 	// on its own runner and cluster.
