@@ -33,17 +33,6 @@ export function statusClass(status: string | undefined): StatusClass {
   return STATUS_META[status || '']?.tone || 'neutral';
 }
 
-/**
- * The tone a status is drawn in on a surface whose palette has no separate reference
- * swatch — because there is no separate colour: `.badge-reference` IS the info colours
- * (components.css). The distribution legends, the ranked bars and the graph canvas all
- * read this, so the mapping is stated once instead of guessed three times.
- */
-export function statusTone(status: string | undefined): Exclude<StatusClass, 'reference'> {
-  const c = statusClass(status);
-  return c === 'reference' ? 'info' : c;
-}
-
 // ── Counts ──
 
 const COUNT = new Intl.NumberFormat('en-US');

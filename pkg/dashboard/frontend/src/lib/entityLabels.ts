@@ -24,8 +24,3 @@ export const ATTENTION_CATEGORY_LABEL: Record<AttentionCategory, string> = {
 export function attentionCategoryLabel(c: string | undefined): string {
   return (c && ATTENTION_CATEGORY_LABEL[c as AttentionCategory]) || c || 'Other';
 }
-
-// ── business domain and target environment ──────────────────────────────────
-/** The businessDomain filter values for the services with no domain and for those
- *  whose domain Pacto cannot tell. Neither is a domain slug. */
-export const NO_DOMAIN = '(none)';

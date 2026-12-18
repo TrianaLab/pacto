@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
@@ -1007,6 +1008,32 @@ func TestCompileConfigSchema_InvalidJSON(t *testing.T) {
 	_, err := compileConfigSchema([]byte("not json"))
 	if err == nil {
 		t.Error("expected error for invalid JSON")
+	}
+}
+
+// TestCompileConfigSchema_Cache: the same bytes compile once, a compile
+// error is never kept, and the cache drops everything at its bound.
+func TestCompileConfigSchema_Cache(t *testing.T) {
+	a, err := compileConfigSchema([]byte(`{"type":"object"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := compileConfigSchema([]byte(`{"type":"object"}`)); a != b {
+		t.Error("the same schema compiled twice")
+	}
+	if _, err := compileConfigSchema([]byte(`{"type":7}`)); err == nil {
+		t.Error("an invalid schema compiled")
+	}
+	for i := range schemaCacheSize + 1 {
+		if _, err := compileConfigSchema(fmt.Appendf(nil, `{"maxLength":%d}`, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contentSchemaCache.Lock()
+	n := len(contentSchemaCache.m)
+	contentSchemaCache.Unlock()
+	if n > schemaCacheSize {
+		t.Errorf("the cache holds %d schemas, want at most %d", n, schemaCacheSize)
 	}
 }
 

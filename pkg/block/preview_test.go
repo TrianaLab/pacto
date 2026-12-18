@@ -1,6 +1,7 @@
 package block
 
 import (
+	"crypto/rand"
 	"errors"
 	"reflect"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 var previewNow = time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
@@ -46,6 +48,20 @@ func TestPreviewEntry(t *testing.T) {
 	}
 	if id := NewPreviewID(); !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id {
 		t.Fatal(id)
+	}
+}
+
+// TestNewPreviewIDIsSemver: an id of digits alone with a leading zero is no
+// semver pre-release identifier, so it is drawn again.
+func TestNewPreviewIDIsSemver(t *testing.T) {
+	draws := [][]byte{{0x01, 0x50, 0x36, 0x42}, {0x01, 0x50, 0x36, 0x4a}}
+	t.Cleanup(func() { readRandom = rand.Read })
+	readRandom = func(b []byte) (int, error) { n := copy(b, draws[0]); draws = draws[1:]; return n, nil }
+	if id := NewPreviewID(); id != "0150364a" {
+		t.Errorf("got %s, want the second draw", id)
+	}
+	if _, err := semver.Parse(PreviewVersion("1.0.0", "", "0150364a"), semver.Strict); err != nil {
+		t.Error(err)
 	}
 }
 
