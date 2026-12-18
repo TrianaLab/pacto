@@ -25,7 +25,7 @@ describe('the verdict source', () => {
     for (const c of checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.impact', result: 'Fail' }])) expect(c.tri).toBe('Problem');
   });
   it('marks a known error budget below its gate a problem a person may approve past, as pkg/delivery Verdict.Refuses reads it', () => {
-    const [low, impact] = checklistOf([{ gate: 'pacto.errorBudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25' } }, { gate: 'pacto.impact', result: 'Fail' }]);
+    const [low, impact] = checklistOf([{ gate: 'pacto.errorBudget', result: 'Fail', citation: { code: 'ErrorBudgetLow' } }, { gate: 'pacto.impact', result: 'Fail' }]);
     expect([low.tri, low.held]).toEqual(['Problem', true]);
     expect(impact.held).toBeUndefined();
   });

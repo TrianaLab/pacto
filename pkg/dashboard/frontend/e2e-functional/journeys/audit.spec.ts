@@ -202,7 +202,9 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const f = view(page).getByRole('textbox').filter({ visible: true }).first();
     await f.fill('https://evil.example.org', { timeout: 3000 });
     await f.blur();
-    await expect(view(page), 'the field says why it is refused').toContainText(/HostNotAllowed|ParameterOutOfRange/, { timeout: 4000 });
+    // the field says why in words and keeps its refusal code in data-code (refusals in words)
+    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ParameterOutOfRange)$/, { timeout: 4000 });
+    await expect(view(page).locator('#src-ep-e')).not.toBeEmpty();
   });
 });
 

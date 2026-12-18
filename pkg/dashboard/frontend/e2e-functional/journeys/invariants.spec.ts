@@ -249,7 +249,8 @@ test.describe('UC-BUILD-WRITE', () => {
     // the owner check rests on whether the name is declared: wait for that answer, never race it
     await expect(view(page).locator('.cf-form'), 'Pacto answered that postgres-legacy is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
-    await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
+    // Continue waits, disabled with its reason, until the step passes (path coverage, root cause 2)
+    await expect(view(page).locator('[data-cfnext]').filter({ visible: true }).first(), 'Continue waits for an owner').toBeDisabled();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
     await expect(view(page).locator('#cf-e-owner'), 'refused at its field in words, its code kept for tools (flow audit B6)').toHaveAttribute('data-code', 'OwnerRequired');
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest

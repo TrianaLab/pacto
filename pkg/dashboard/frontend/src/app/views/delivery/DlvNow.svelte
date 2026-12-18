@@ -58,7 +58,8 @@
   let want: string | null = null;
   function moveFocus(tries = 20) {
     want = takeFocus() ?? want;
-    const k = want, t = k && M.toks.find((x) => x.key === k); if (!t) { want = null; return; }
+    // the frames run on after the page left (a link out of Delivery): no map, nothing to focus
+    const k = want, t = k && M?.toks.find((x) => x.key === k); if (!t || !M) { want = null; return; }
     const chip = [...document.querySelectorAll<HTMLElement>('#lm-host [data-tok]')].find((e) => e.dataset.tok === t.id && e.checkVisibility?.());
     const env = M.rungs[t.k]?.id; const st = env ? [...document.querySelectorAll<HTMLElement>('#lm-host [data-mst]')].find((e) => e.dataset.mst === env && e.checkVisibility?.()) : undefined;
     const to = chip ?? st;

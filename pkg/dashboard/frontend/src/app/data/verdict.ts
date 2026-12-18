@@ -57,7 +57,7 @@ export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; w
 }
 
 // One release check as a checklist row: the gate, its result and the threshold that applies at this exact Stage.
-export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number } };
+export type GateVerdict = { gate: string; result: string; message?: string; cause?: string; citation?: { score?: number; minScore?: number; code?: string } };
 // wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
 // held: a failure a person may approve past (a known error budget below its gate's minimum, Verdict.Refuses in pkg/delivery)
 export type Check = { gate: string; label: string; tri: Tri; text: string; wait?: boolean; held?: boolean };
