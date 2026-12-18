@@ -37,8 +37,9 @@ const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(','
 const [SH, SN] = shardOf();
 const DEADLINE = Date.now() + (+process.env.PG_DEADLINE || 50) * 60000; // a part's wall clock: what is left then stays unvisited, and fails
 // a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
-// (a service's declare walk is done once it declared: the page it shows then is the service's, with its own view toggles)
-const DONE_H = /step=done|step=[5-7]\b|js=|[?&]signed=|^#\/services\/[^?]+\?(?:.*&)?declared=/i;
+// (a declare walk is done once it declared: Declare's signed write comes back to its page with declared=, and what that page
+// shows then is the service's or the catalog's, with its own view toggles, not the flow's)
+const DONE_H = /step=done|step=[5-7]\b|js=|[?&](signed|declared)=/i;
 // a state's route: the hash path with an entity's name folded where a flow is the same for every entity (a golden path's or
 // offering's create flow, a service's builder: its Other services open the same builder on each of 120 services), and the query's keys with the values of the keys that pick a screen (step, goal, tab, mode,
 // view, lens); every other value (a pick, a name, a cluster) is the reader's choice, not another screen
@@ -237,7 +238,7 @@ const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.fi
 // every seeded (flow, mode): this part's slice of its edges, by the seed each state's path starts from; the rest are the
 // other parts' (st 'other': registered so no walker here takes them again, counted by the part that owns them)
 for (const m of MODES) for (const f of flows) { const g = SEEDG[`${f}|${m}`]; if (!g) continue; const E = edgesOf(m); const by = new Map();
-  for (const [sig, a, i] of g.edges) { const k = `${sig} :: ${a.key}`; const [sd, pth] = g.paths[i]; if (E.has(k)) continue;
+  for (const [sig, a, i] of g.edges) { const k = `${sig} :: ${a.key}`; const [sd, pth] = g.paths[i]; if (E.has(k) || /[?&]declared(&|$)/.test(sig.split(' # ')[0])) continue; /* a declared state is done (DONE_H): the seed's edges out of it are not the flow's */
     const e = { k, sig, hash: '', path: pth, a, st: 'other', seed: sd, seeded: true }; E.set(k, e);
     if (mineOf(`${f}|${m}|${k}`)) { e.st = 'todo'; (by.get(sd) || by.set(sd, []).get(sd)).push(e); } }
   for (const [s, pre] of by) units.push([s, m, pre]); }
