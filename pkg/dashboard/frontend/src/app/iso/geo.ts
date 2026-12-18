@@ -312,7 +312,8 @@ export function scene(sc: Scene, ls = 1): Layout {
   // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
   const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = tw(f.text, 'flag') + 18, h = 20; let best: [number, number, Q] | null = null;
     for (let u = 0.5; !best && u <= p.w - 0.3; u += 0.3) for (const v of [0.4, p.d / 2, p.d - 0.4]) { const [sx, sy] = P(p.x + u, p.y + v, z); const q = rectQ(sx - 8, sy - 34, w, h); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } }
-    if (!best) { const [a, b] = P(p.x + 0.5, p.y + 0.4, z); best = [a, b, rectQ(a - 8, b - 34, w, h)]; } const [sx, sy, q] = best; occ.add(q); vbq.push(q);
+    // a crowded platform (a district's signpost on its front): the pill rises on a longer stem until it is clear
+    if (!best) { const [a, b] = P(p.x + 0.5, p.y + 0.4, z); for (let v = 1; !best && v <= 12; v++) { const q = rectQ(a - 8, b - 34 - v * 0.5 * U, w, h); if (!occ.hit(grow(q, 2))) best = [a, b, q]; } best ??= [a, b, rectQ(a - 8, b - 34, w, h)]; } const [sx, sy, q] = best; occ.add(q); vbq.push(q);
     const fh = away(f.href); return { cls: `pl iso-flag ${f.cls || ''}`, href: fh, aria: fh ? f.aria || f.text : undefined, x: f1(q[0][0]), y: f1(q[0][1]), w: f1(w), h, tx: f1(q[0][0] + w / 2), ty: f1(q[0][1] + 14), text: f.text, stem: `M${f1(sx)},${f1(sy)}V${f1(q[0][1] + h)}` }; }));
   // 3. plates float above their model, worst state and selection first; a plate that would touch waits for hover
   const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
