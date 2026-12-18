@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { loginUrl, signIn, hostSignsIn, actorOf, canChangeOf, PLATFORM } from './session.svelte.ts';
+import { loginUrl, signIn, hostSignsIn, actorOf, canChangeOf, changeBlockedOf, PLATFORM } from './session.svelte.ts';
 import type { DeliveryCaller, Session } from './api.ts';
 
 describe('signing in', () => {
@@ -56,5 +56,15 @@ describe('canChangeOf', () => {
     expect(canChangeOf(S({ user: 'system:serviceaccount:a:b', groups: ['team-platform'] }), null, PLATFORM)).toBe(false);
     expect(canChangeOf(S({ mode: 'local', user: 'me' }), null, PLATFORM)).toBe(true);
     expect(canChangeOf(null, null, PLATFORM)).toBe(true);
+  });
+});
+
+describe('changeBlockedOf (builder round 10 C23)', () => {
+  const S = (o: Partial<Session>) => ({ mode: 'shared', signedIn: true, ...o }) as Session;
+  it('says why in words, and nothing when the person may change it', () => {
+    const alice = S({ user: 'alice@example.com', groups: ['team-payments'] });
+    expect(changeBlockedOf(alice, null, 'team-infra-data', 'how this offering is built')).toBe('Only team infra-data changes how this offering is built.');
+    expect(changeBlockedOf(alice, null, 'payments')).toBe('');
+    expect(changeBlockedOf(S({ user: 'system:serviceaccount:a:b' }), null, 'payments')).toBe('Agents propose changes; a person publishes them.');
   });
 });

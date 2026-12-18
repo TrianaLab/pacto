@@ -73,15 +73,32 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
 // The adapters an offering may bind for an interface (#600 M15l D6), as the binding editor offers them: each adapter the
 // interface names, with the reference of its newest block, and every other reference a binding of it already uses.
 // Empty when Pacto could not read them: the editor then takes a reference typed by hand.
-export type AdapterChoice = { label: string; ref: string };
+export type AdapterChoice = { label: string; ref: string; version: string };
+// the version a reference names (repo:1.1.0@sha256:…), '' when it names none
+export const refVersion = (ref: string) => /:([^:@/]+)@sha256:/.exec(ref)?.[1] ?? '';
+// choicesOf (builder round 10 C21): one entry per adapter identity, its digest, labelled with its name and version, in
+// name then version order; a reference seen twice (a block and a binding of it) is one entry, and two versions of one
+// adapter are two entries that say which is which
+export function choicesOf(xs: readonly { name: string; ref: string; version?: string }[]): AdapterChoice[] {
+  const digest = (r: string) => r.slice(r.indexOf('@sha256:') + 1) || r;
+  const by = new Map<string, AdapterChoice>();
+  for (const x of xs) {
+    const v = x.version || refVersion(x.ref), k = digest(x.ref), had = by.get(k);
+    if (!had || (!had.version && v)) by.set(k, { label: v ? `${x.name} ${v}` : x.name, ref: had?.ref ?? x.ref, version: v });
+  }
+  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
 export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
   return cached(`canonical:choices:${iface}`, async () => {
     const [c, l] = await Promise.all([readCanonical('interface', iface).catch(() => null), api.blockList({ kind: 'adapter' }).catch(() => null)]);
     const tail = (k: string) => k.slice(k.lastIndexOf('/') + 1);
-    const out: AdapterChoice[] = [];
-    for (const k of c?.facts.adapters ?? []) { const b = (l?.blocks ?? []).find((x) => x.name === tail(k)); if (b) out.push({ label: tail(k), ref: b.ref }); }
-    for (const x of c?.bindings ?? []) if (x.b.ref && !out.some((o) => o.ref === x.b.ref)) out.push({ label: x.b.adapter ? tail(x.b.adapter) : x.b.ref, ref: x.b.ref });
-    return out;
+    const xs: { name: string; ref: string; version?: string }[] = [];
+    // one name per adapter repository: the adapter key its bindings use, else its block's name
+    const repo = (r: string) => r.replace(/^oci:\/\//, '').replace(/[:@].*$/, ''), named = new Map<string, string>();
+    for (const x of c?.bindings ?? []) if (x.b.ref && x.b.adapter) named.set(repo(x.b.ref), tail(x.b.adapter));
+    for (const k of c?.facts.adapters ?? []) { const b = (l?.blocks ?? []).find((x) => x.name === tail(k)); if (b) xs.push({ name: named.get(repo(b.ref)) ?? tail(k), ref: b.ref }); }
+    for (const x of c?.bindings ?? []) if (x.b.ref) xs.push({ name: named.get(repo(x.b.ref)) ?? x.b.ref, ref: x.b.ref, version: x.b.version });
+    return choicesOf(xs);
   }).catch(() => []);
 }
 
@@ -117,6 +134,19 @@ export function groupsOf<T extends { cat?: string; fam?: string }>(os: readonly 
 
 // The binding edit per environment (OfferingEditPaths through block-plan): the adapter reference an environment binds, or
 // the default one with no environment. An empty ref drops the environment's override.
+// platformFields (builder round 10 B6): the form an offering's binding fills for one adapter, from that adapter's input
+// schema: its platform-owned fields (x-pacto-owner: platform), each with no default required, as the plan judges them
+// (validation.BindingValueFindings). A consumer-owned field is the consumer's, never the binding's.
+export type FieldSchema = { type?: string | string[]; properties?: Record<string, FieldSchema>; required?: string[]; default?: unknown; 'x-pacto-owner'?: string; [k: string]: unknown };
+export function platformFields(s: FieldSchema | null | undefined): FieldSchema {
+  const props = Object.fromEntries(Object.entries(s?.properties ?? {}).filter(([, p]) => p['x-pacto-owner'] === 'platform'));
+  const required = Object.keys(props).filter((k) => props[k].default === undefined || (s?.required ?? []).includes(k)).sort();
+  return { type: 'object', properties: props, ...(required.length ? { required } : {}) };
+}
+// bindingValues: the form's values as edit paths, at adapters.<env>.values.<field> or adapterValues.<field>
+export const bindingValues = (env: string, values: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(values).map(([k, v]) => [`${env ? `adapters.${env}.values.` : 'adapterValues.'}${k}`, v]));
+
 export function bindingEdit(env: string, ref: string): Record<string, unknown> {
   return env ? { [`adapters.${env}.ref`]: ref.trim() || null } : { adapter: ref.trim() };
 }

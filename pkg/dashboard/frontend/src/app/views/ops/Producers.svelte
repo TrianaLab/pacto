@@ -28,8 +28,10 @@
   type Detail = components['schemas']['Block.InstallDetail'];
   type Ident = components['schemas']['Block.CloudIdentity'];
 
-  // bare: the joined clusters no Crossplane instance covers (Data sources reads them), where Install it starts an install
-  let { bare = [] }: { bare?: string[] } = $props();
+  // bare: the joined clusters no Crossplane instance covers (Data sources reads them), where Install it starts an install;
+  // offering: the offering a page deep-links from (builder round 10 C25): the producer it uses is picked and its cloud
+  // identity scrolled to
+  let { bare = [], offering = '' }: { bare?: string[]; offering?: string } = $props();
   let page = $state<BlockList | null | undefined>(undefined);
   let err = $state('');
   // each producer's install detail by name; null: Pacto could not read it, so its clusters are unknown
@@ -128,7 +130,9 @@
   const used = $derived([...new Set(Object.values(det).flatMap((d) => d?.usedBy ?? []))]);
   const withId = $derived(Object.entries(det).filter(([, d]) => d?.clusters?.some((c) => c.identity)).map(([n]) => n));
   let ciProv = $state(''), ciCl = $state('');
-  const prov = $derived(ciProv in det ? ciProv : withId[0] ?? '');
+  const prov = $derived(ciProv in det ? ciProv : withId.find((n) => !!offering && det[n]?.usedBy?.includes(offering)) ?? withId[0] ?? '');
+  let scrolled = false;
+  $effect(() => { if (offering && prov && !scrolled && det[prov]?.usedBy?.includes(offering)) { scrolled = true; requestAnimationFrame(() => document.getElementById('pi-ci')?.scrollIntoView({ block: 'start' })); } });
   const idCls = $derived((det[prov]?.clusters ?? []).filter((c) => c.identity).map((c) => c.member));
   const cl = $derived(idCls.includes(ciCl) ? ciCl : idCls[0] ?? '');
   const id = $derived<Ident | undefined>(det[prov]?.clusters?.find((c) => c.member === cl)?.identity);
@@ -201,14 +205,14 @@
   <div class="actions">{#if !inst.plan && !inst.done}<button type="button" class="btn primary" data-pigo="1" disabled={inst.busy} onclick={() => planOf(inst, $state.snapshot(instChange))}>Plan the install</button>{/if}<AgentPrompt spec={instSpec} /></div>
 </details>
 
-<h3 class="h4">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
+<h3 class="h4" id="pi-ci">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
 {#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}<p class="more" aria-busy={reading && page !== null ? 'true' : undefined}>{reading ? 'Pacto is reading the cloud identity of each producer…' : 'No producer names a cloud identity yet.'}</p>
 {:else}
   <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">
     <div class="form"><label class="fld"><span>{prov} on {cl} binds to</span><select data-ci="mode" bind:value={src}>{#each SOURCES[id.cloud] ?? [] as [v, l] (v)}<option value={v}>{l}</option>{/each}<option value="Secret">a static credential (not recommended)</option></select></label><label class="fld"><span>{PRINCIPAL[id.cloud] ?? 'Principal'}</span><input data-ci="arn" bind:value={principal} autocomplete="off" spellcheck="false"></label></div>
     {#if src === 'Secret'}<p class="callout warn"><b>Long-lived secret; prefer workload identity.</b> The key comes from your secrets store, never from Pacto, and the ProviderConfig reads it as a Secret reference.</p>{/if}
-    <h4 class="h4">Generated policy <span class="more">{det[prov]?.usedBy?.length ? `from ${det[prov]!.usedBy!.join(', ')}: only what they allow` : 'no offering uses it yet: it allows nothing'}{ciAccount ? ` · account ${ciAccount}` : ''}</span></h4>{#if ciPolicy}<pre class="code ci-pol" data-ci-account={ciAccount}>{JSON.stringify(ciPolicy, null, 2)}</pre>{:else}<p class="more">The policy is unknown: {id.unknown?.join('; ') || 'Pacto could not generate it'}.</p>{/if}
+    <h4 class="h4">Generated policy <span class="more">{det[prov]?.usedBy?.length ? `from ${det[prov]!.usedBy!.join(', ')}: only what they allow` : 'no offering uses it yet: it allows nothing'}{ciAccount ? ` · account ${ciAccount}` : ''}</span></h4>{#if id.excluded?.length}<p class="more" data-ci-excluded={id.excluded.join(' ')}>Left out: {id.excluded.join(', ')} {id.excluded.length > 1 ? 'allow' : 'allows'} other cloud accounts only, so this policy grants nothing for {id.excluded.length > 1 ? 'them' : 'it'}.</p>{/if}{#if ciPolicy}<pre class="code ci-pol" data-ci-account={ciAccount}>{JSON.stringify(ciPolicy, null, 2)}</pre>{:else}<p class="more">The policy is unknown: {id.unknown?.join('; ') || 'Pacto could not generate it'}.</p>{/if}
     <details class="md"><summary>ProviderConfig on {cl}</summary><pre class="code">{id.providerConfig}</pre></details>
     <details class="md"><summary>Terraform and CLI</summary><pre class="code">{[id.snippets.Terraform, id.snippets.CLI].filter(Boolean).join('\n\n')}</pre></details>
     <PlanFields fields={ciFields} bind:values={ciExtra} onchange={() => { ci.plan = null; }} />

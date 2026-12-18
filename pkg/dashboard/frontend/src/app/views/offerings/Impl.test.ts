@@ -98,7 +98,7 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql in prod' });
-  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['the default adapter', 'aws-rds']));
+  await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['The default adapter, cloudnativepg', 'aws-rds 2.0.0']));
 });
 
 // The conformance table's form column for the offering author's rows (pkg/block/testdata/conformance.yaml, #600 M15r):
@@ -112,7 +112,72 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
     const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
     ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
-    expect(document.querySelector('[role=dialog] .callout.err b.mono')!.textContent).toBe(code);
+    // the one refusal renderer: the code stays in data-code, the person reads words (builder round 10 C22)
+    expect(document.querySelector(`[role=dialog] .callout.err[data-code="${code}"]`)!.textContent).toBe(`refused ${code}.`);
+    expect(document.querySelector('[role=dialog] .callout.err b.mono')).toBeNull();
     expect(document.querySelector('[role=dialog] [data-bind-pub]')).toBeNull();
   });
 }
+
+// builder round 10 B6: the dialog is drawn from the picked adapter's input schema, its platform fields all at once with a
+// list as a list editor, starting from the binding's own values; the plan's removals are listed in words, and the default
+// adapter is a plan that drops the override
+it('draws the picked adapter\'s platform fields, sends them at the binding paths and lists what the plan removes', async () => {
+  const rds = { ...bnd('aws-rds', 'prod', 'conformant'), values: { region: 'eu-west-1', securityGroups: ['sg-0a1b2c3d'], zone: 'a' } };
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {
+    region: { type: 'string', 'x-pacto-owner': 'platform' }, instanceClass: { type: 'string' },
+    securityGroups: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' }, 'x-pacto-owner': 'platform' } } } } as never);
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', intentDigest: 'sha256:b', refusals: [], files: {},
+    notes: [{ code: 'ParameterNotDeclared', path: 'adapters.prod.values.subnetGroup', message: 'subnetGroup will be removed: no adapter bound there takes it' }] } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  const t = at(ImplEdit as never, { impl: { ...impl, adapters: [impl.adapters[0], rds] }, name: 'postgresql' });
+  t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
+  // every required platform field at once, the consumer-owned one left out, the values the binding holds filled in
+  expect(q<HTMLInputElement>('[name="b.region"]')!.value).toBe('eu-west-1');
+  expect(q('[name="b.instanceClass"]')).toBeNull();
+  expect([...document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="securityGroups"]')].map((i) => i.value)).toEqual(['sg-0a1b2c3d']);
+  q<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.click(); flushSync();
+  const second = document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="securityGroups"]')[1];
+  second.value = 'sg-4567abcd'; second.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  q<HTMLButtonElement>('[data-bind-plan]')!.click(); await settle();
+  expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': rds.ref, 'adapters.prod.values.region': 'eu-west-1', 'adapters.prod.values.securityGroups': ['sg-0a1b2c3d', 'sg-4567abcd'] } });
+  expect(q('[data-removed-path="adapters.prod.values.subnetGroup"]')!.textContent).toContain('Subnet group in prod will be removed');
+  // The default adapter drops the override: no values are sent, the plan removes what only aws-rds took
+  const pick = q<HTMLSelectElement>('[data-bind-pick="prod"]')!;
+  pick.value = ''; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(q('[data-bind-default]')!.textContent).toContain('prod drops its own adapter');
+  q<HTMLButtonElement>('[data-bind-plan]')!.click(); await settle();
+  expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': null } });
+});
+
+// builder round 10 B7: Allowed cloud accounts beside Change adapter, a list editor planned at allowedAccounts
+it('plans the cloud accounts the offering\'s claims may reach, beside Change adapter', async () => {
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code: 'ParameterOutOfRange', path: 'allowedAccounts[0]', message: '"x" is no cloud account' }] } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  const t = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['123456789012'] }, name: 'postgresql' });
+  expect(t.querySelector('[data-accounts]')!.textContent).toContain('Cloud accounts its claims may reach: 123456789012.');
+  t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
+  const items = () => [...document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="allowedAccounts"]')];
+  expect(items().map((i) => i.value)).toEqual(['123456789012']);
+  document.querySelector<HTMLButtonElement>('[role=dialog] [data-sf-add="allowedAccounts"]')!.click(); flushSync();
+  items()[1].value = 'x'; items()[1].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+  expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { allowedAccounts: ['123456789012', 'x'] } });
+  // the refusal shows at the list, in words, never as a raw path
+  expect(document.querySelector('[role=dialog] [data-err="allowedAccounts"]')!.textContent).toBe('"x" is no cloud account.');
+});
+
+// builder round 10 C23: one ownership rule; who may not change the offering sees every editor disabled with the reason
+it('disables every How it is built editor with the reason when the person may not change the offering', async () => {
+  const { session } = await import('../../../lib/session.svelte.ts');
+  const was = session.data;
+  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  try {
+    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
+    const bs = [...t.querySelectorAll<HTMLButtonElement>('[data-bind-edit], [data-accounts-edit]')];
+    expect(bs.length).toBeGreaterThan(1);
+    expect(bs.every((b) => b.disabled && b.title === 'Only team infra-data changes how this offering is built.')).toBe(true);
+    expect(t.querySelector('[data-blocked]')!.textContent).toBe('Only team infra-data changes how this offering is built.');
+  } finally { session.data = was; }
+});
