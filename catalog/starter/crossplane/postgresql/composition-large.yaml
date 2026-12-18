@@ -200,6 +200,9 @@ spec:
                 gotemplating.fn.crossplane.io/ready: "True"
             spec:
               schedule: "0 0 3 * * *"
+              # The first base backup is taken at once, so the database can be
+              # recovered to any point from its creation, not only after 03:00.
+              immediate: true
               backupOwnerReference: self
               cluster: {name: {{ $name }}}
             {{- end }}
