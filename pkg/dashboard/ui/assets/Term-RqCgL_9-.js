@@ -1,1 +1,0 @@
-import{$a as e,Po as t,So as n,Vo as r,bo as i,ii as a,ns as o,ts as s,yo as c}from"./index-Cll1shSg.js";var l=n(`<dfn class="term" tabindex="0"> </dfn>`);function u(n,u){o(u,!0);var d=l(),f=r(d,!0);t(()=>{e(d,`data-term`,u.k),c(f,u.text||a[u.k][0])}),i(n,d),s()}export{u as t};
