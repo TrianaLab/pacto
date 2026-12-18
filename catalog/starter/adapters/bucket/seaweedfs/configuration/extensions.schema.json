@@ -1,8 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Bucket on SeaweedFS",
-  "description": "The seaweedfs adapter declares no extension: the core holds every setting.",
+  "description": "The seaweedfs extensions: backup (consumer-owned).",
   "type": "object",
   "additionalProperties": false,
-  "properties": {}
+  "properties": {
+    "backup": {
+      "type": "string",
+      "description": "The name of another configuration of this service that keeps a copy of the bucket.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-tier": "contract",
+      "x-pacto-dependency": "backup"
+    }
+  }
 }

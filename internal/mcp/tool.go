@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -102,7 +103,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(forTool(pathed(r, t.Name), t.Name), nil), nil, nil
+			return refusalResult(sameCall(forTool(pathed(r, t.Name), t.Name), t, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
 			// A definite answer: nothing was written, and the next step
 			// lists what may be named.
@@ -114,7 +115,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 		case res != nil && res.IsError && !hasRefusal(res):
 			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
 		case res != nil && res.IsError:
-			namedTool(res, t.Name)
+			namedTool(res, t, callArgs(req))
 		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
 			res.StructuredContent = structuredOf(contentText(res))
 		}
@@ -165,13 +166,49 @@ func pathed(r *refusal.Refusal, tool string) *refusal.Refusal {
 	return &c
 }
 
-// namedTool names tool in the MCP next step of the refusal a handler
-// answered as a result itself.
-func namedTool(res *mcpsdk.CallToolResult, tool string) {
+// namedTool names tool t in the MCP next step of the refusal a handler
+// answered as a result itself, the call args made when it left out the
+// argument the refusal names (sameCall).
+func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) {
 	m := res.StructuredContent.(map[string]any) // hasRefusal held
 	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		m["refusal"] = forTool(r, tool)
+		m["refusal"] = sameCall(forTool(r, t.Name), t, args)
 	}
+}
+
+// askPerson is the value sameCall puts on the argument a call left out:
+// one the agent never invents.
+const askPerson = "<ask the person>"
+
+// sameCall is r with its MCP next step the call of t the agent made (args),
+// with only the argument r's path names added, when the call left it out
+// and t takes it: a missing registry is the same plan with registry
+// "<ask the person>", never a different change (cold test 5, B6). The path
+// may name the CLI flag (--registry, --on-behalf-of). Every code goes
+// through here; a refusal about anything else keeps its catalog step.
+func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
+	arg := strings.ReplaceAll(strings.TrimPrefix(r.Path, "--"), "-", "_")
+	if args[arg] != nil || !takes(t, arg) {
+		return r
+	}
+	call := maps.Clone(args)
+	call[arg] = askPerson
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // the placeholder reads as written
+	_ = enc.Encode(call)     // decoded JSON arguments always re-encode
+	c := *r
+	c.MCP = t.Name + " " + strings.TrimSpace(b.String())
+	return &c
+}
+
+// takes says t's input schema declares the argument arg.
+func takes(t *mcpsdk.Tool, arg string) bool {
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a tool's schema always encodes
+	return json.Unmarshal(raw, &schema) == nil && schema.Properties[arg] != nil
 }
 
 // catalogued says whether code is one this Pacto's catalog holds.
@@ -218,7 +255,11 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		call, isCall := req.(*mcpsdk.CallToolRequest)
 		out, isResult := res.(*mcpsdk.CallToolResult)
 		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
-			r := refusal.New(refusal.ArgumentInvalid, call.Params.Name, contentText(out)).
+			path := call.Params.Name
+			if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
+				path = m[1] // the argument the schema requires, as a handler would name it
+			}
+			r := refusal.New(refusal.ArgumentInvalid, path, contentText(out)).
 				WithClosest(acceptedArguments(ctx, next, call))
 			return refusalResult(forTool(r, call.Params.Name), nil), err
 		}
@@ -228,6 +269,10 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		return res, err
 	}
 }
+
+// missingArgument finds the first argument a tool's input schema requires
+// that a call left out.
+var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
 
 // servedNext says, in the message of the refusal out holds, where the tool
 // its MCP next step names is served when this server does not serve it

@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // blockParams are an offering's closed parameters: a bounded size, a
@@ -379,14 +380,14 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"workload": "orders"}}); res.IsError {
 		t.Fatal(contentText(res))
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders"})); r == nil || r.Path != "on_behalf_of" {
+	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
 		t.Fatalf("no on_behalf_of: %+v", r)
 	}
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
 	if m["written"] != true || m["ref"] != "oci://reg.io/acme/orders:draft-1" || !seen.Agent || seen.OnBehalfOf != "ana" || len(pl.published) != 1 {
 		t.Fatalf("%v %+v", m, seen)
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other"})); r == nil || r.Code != refusal.IntentRequired {
+	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other", "on_behalf_of": "ana"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
 	}
 }
@@ -1179,6 +1180,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 		{map[string]any{"on_behalf_of": "ana"}, "intent_digest"},
 		{map[string]any{"intent_digest": "sha256:web", "intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana"}, "intent_digest"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}}, "on_behalf_of"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": ""}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web", "sha256:none"}, "on_behalf_of": "ana"}, "intent_digests[1]"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resumeFrom"},
 	} {
@@ -1188,6 +1190,43 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 	}
 	if len(pl.published) != 3 {
 		t.Fatalf("a refused call published: %+v", pl.published)
+	}
+}
+
+// TestBlockGetTakesKindName (cold test r2 M15): pacto_block_get reads a
+// block by <kind>/<name> in a registry's organization index, as pacto
+// block get does, so no pacto_block_list round trip pins it first.
+func TestBlockGetTakesKindName(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/postgresql", "registry": "reg.io/acme"})
+	if res.IsError || blockAnswer(t, res)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
+		t.Fatalf("offering/postgresql: %s", contentText(res))
+	}
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/mysql", "registry": "reg.io/acme"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
+		t.Errorf("an unknown name: %s", contentText(res))
+	}
+}
+
+// TestBlockGetInputSchemaReadsTheInstallation (cold test r2 C4): on a
+// server that reads the installation's detection, an offering's
+// input_schema lists the issuers it allows as an enum.
+func TestBlockGetInputSchemaReadsTheInstallation(t *testing.T) {
+	var doc schemax.Doc
+	_ = json.Unmarshal([]byte(`{"type":"object","properties":{"issuer":{"type":"string","x-pacto-allowed":"issuers"}}}`), &doc)
+	cert := block.Block{Ref: block.Ref{Repo: "reg.io/acme/certificate", Version: "1.0.0", Digest: "sha256:c"}, Kind: block.KindOffering, Name: "certificate", Params: doc}
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{cert}}})
+	m := Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{InstallationConfig: func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return &fleet.InstallationDeclared{Allowed: &validation.AllowedLists{Issuers: []string{"internal-ca"}}}, fleet.SourceState{Status: fleet.SourceAvailable}
+	}}}, Blocks: &BlockMode{Kernel: k}}
+	res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, m)), "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/certificate:1.0.0@sha256:c", "detail": "input_schema"})
+	if !strings.Contains(contentText(res), `"enum":["internal-ca"]`) {
+		t.Errorf("input_schema: %s", contentText(res))
+	}
+	m.Fleet.Opts.InstallationConfig = func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return nil, fleet.SourceState{Status: fleet.SourceUnavailable}
+	}
+	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, m)), "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/certificate:1.0.0@sha256:c", "detail": "input_schema"}); strings.Contains(contentText(res), "enum") {
+		t.Errorf("an unread detection: %s", contentText(res))
 	}
 }
 

@@ -82,9 +82,13 @@ type OfferingParameter struct {
 	Pattern          string   `json:"pattern,omitempty"`
 	Default          any      `json:"default,omitempty"`
 	Sensitive        bool     `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	Description      string   `json:"description,omitempty" doc:"The field's description in its schema"`
+	Example          any      `json:"example,omitempty" doc:"The first of the field's schema examples"`
+	Format           string   `json:"format,omitempty" doc:"The field's schema format, such as duration or hostname"`
+	Dependency       string   `json:"dependency,omitempty" doc:"The offering another configuration of the same service must provide: the field's value is that configuration's name"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
-	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`
+	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models,storage-locations" doc:"The installation list the field's value must be in"`
 	Allowed        []AllowedPerInstallation `json:"allowed,omitempty" doc:"The values each installation in your view allows, one entry per installation and never an intersection, at most 8"`
 	AllowedUnknown bool                     `json:"allowedUnknown,omitempty" doc:"Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there"`
 }
@@ -385,6 +389,9 @@ func (q *Query) parameterSpace(p *ConsumableProvider, rev *ContractRevision) exc
 		}
 		p.SchemaPaths = append(p.SchemaPaths, sc.path)
 		for _, sp := range schemax.Parameters(sc.doc) {
+			if sp.Deprecated {
+				continue // kept for what sets it, offered to nobody new (cold test r2 C10)
+			}
 			params = append(params, offeringParameter(sc.cfg, sp))
 			if sp.Path == schemax.ClassProperty && p.ClassesTotal == 0 {
 				p.Classes, p.ClassesTotal, p.ClassesTruncated = classesOf(sp.Enum)
@@ -442,6 +449,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
 		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
+		Description: sp.Description, Example: sp.Example, Format: sp.Format, Dependency: sp.Dependency,
 	}
 }
 

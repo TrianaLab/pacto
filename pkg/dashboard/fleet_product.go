@@ -62,6 +62,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 	}, fleetGet(s, s.fleetNeighborhood))
 	s.registerRelatedOperation(api)
 	s.registerAffectedOperation(api)
+	s.registerBackupsOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{

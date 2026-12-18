@@ -17,7 +17,7 @@ import (
 // covers, and a scope it cannot resolve answers every Stage with the reason.
 func TestDeliveryShowing(t *testing.T) {
 	f := sampleCluster("acme:team-checkout", "acme:team-ledger")
-	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{}))
+	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{Pointer: "sha256:" + strings.Repeat("e", 64)}))
 	f.ops = append(f.ops, operation("prod", "elsewhere", "gone", delivery.OperationStatus{Phase: delivery.PhaseVerifying}))
 	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
 	base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), Auth: auth, SelfNamespace: "pacto-system"}, true, nil)
@@ -56,9 +56,10 @@ func TestDeliveryShowing(t *testing.T) {
 	expect(t, hist["scope"] != nil, "history says what it covers: %v", hist["scope"])
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published"+ledger, nil)
 	ps, _ := pub["services"].([]any)
-	for _, p := range ps {
+	expect(t, len(ps) > 0, "published lists ledger: %v", pub)
+	for _, p := range ps { // the team's versions only: Pacto's own are the platform team's (cold test 3 B2)
 		s := p.(map[string]any)["service"]
-		expect(t, s == "ledger" || s == "pacto-operator", "published keeps ledger's services: %v", s)
+		expect(t, s == "ledger", "published keeps ledger's services only: %v", s)
 	}
 	expect(t, pub["scope"] != nil, "published says what it covers: %v", pub["scope"])
 

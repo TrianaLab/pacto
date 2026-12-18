@@ -20,8 +20,10 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
     expect(src('kit/ChangeFlow.svelte')).toMatch(/flow\.publish\(\)/);
     expect(ed, 'no edit ends at the CLI').not.toMatch(/run pacto publish/);
   });
-  it('is reachable from every page that shows an owner: the entity, its contract, its team and a claimed external', () => {
-    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewOwner.svelte', 'views/entity/ViewExternal.svelte', 'views/arrives/BuildOfferPage.svelte', 'views/arrives/BuildGoldenPage.svelte', 'views/arrives/CanonEdit.svelte'])
+  // a team page lists its services without one Change owner per card (flow audit C8): each service's own header has it
+  it('is reachable from every page that shows an owner: the entity, its contract and a claimed external', () => {
+    expect(src('views/entity/ViewOwner.svelte')).not.toMatch(/<OwnerEdit\b/);
+    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewExternal.svelte', 'views/arrives/BuildOfferPage.svelte', 'views/arrives/BuildGoldenPage.svelte', 'views/arrives/CanonEdit.svelte'])
       expect(src(f), f).toMatch(/<OwnerEdit\b/);
   });
   it("shows a service's contact routes on its page, read only", () => {
@@ -32,7 +34,7 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
 describe('a held decision (P7)', () => {
   it('opens its decision page from the team page, never the Stage list that ignores it', () => {
     const o = src('views/entity/ViewOwner.svelte');
-    expect(o).toMatch(/#\/delivery\/decisions\/\$\{encodeURIComponent\(x\.name\)\}/);
+    expect(o).toMatch(/decisionHref\(x\.namespace, x\.name\)/);
     expect(o).not.toMatch(/#\/delivery\/stages/);
   });
 });
@@ -123,7 +125,9 @@ describe('a page with a model keeps its actions in the rail beside it', () => {
   const ACTION = /<OpsGroup\b|<AgentPrompt\b|<ApAll\b|<Acts\b|class="[^"]*\b(?:btn|actions)\b[^"]*"|data-act=/g;
   // the overlays that are no page: the drill draws its cause with the actions in a card of its own beside the drawing, and
   // Home's last line links to Delivery (Home's own actions sit in the map's rail)
-  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte']);
+  // the service builder is the edit mode of the service page: its controls are an editor's palette, toolbar and panels,
+  // never a page's action row
+  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte', 'views/arrives/ServiceBuilder.svelte']);
   // cut(s, tag): s without each balanced <tag ...>...</tag> block (nested ones included) and each <tag .../>
   const cut = (s: string, tag: string) => {
     let out = '', i = 0; const open = new RegExp(`<${tag}\\b`, 'g');

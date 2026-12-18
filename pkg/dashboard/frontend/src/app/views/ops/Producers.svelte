@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import { draftSaid } from '../../kit/vocab.ts';
-  import { refusalOf } from '../../data/errors.ts';
+  import { refusalOf, personLine } from '../../data/errors.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
   // one page of GET /api/block/list?kind=producer, each producer's install detail per member (GET /api/block/get?
@@ -54,7 +56,7 @@
   async function publishOf(f: Flow, change: Record<string, unknown>) {
     if (!f.plan?.intentDigest) return;
     f.busy = true;
-    try { f.done = await api.blockPublish({ ...change, intentDigest: f.plan.intentDigest } as never); forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
+    try { const p = f.plan; f.done = await publishSigned([p], () => api.blockPublish({ ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
   }
 
   // Install a producer: any Crossplane package by reference, pinned by digest, on the clusters you choose; the kernel
@@ -138,16 +140,16 @@
 </script>
 
 {#snippet flow(f: Flow, label: string, onpub: () => void)}
-  {#if f.refused}<div class="callout err" role="alert"><b class="mono">{f.refused.code}</b> {f.refused.message}{#if f.refused.code === 'BlockPublisherNotTrusted'} <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a> (a person approves it), then plan again.{/if}</div>{/if}
+  {#if f.refused}<Refusal r={f.refused} />{/if}
   {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?type=producer">See it in the Audit log</a></p>
-  {:else if f.plan}<details class="md" open><summary>The plan{f.plan.needsPerson?.length ? `: a person clears ${f.plan.needsPerson.join(', ')}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
+  {:else if f.plan}<details class="md" open><summary>The plan{personLine(f.plan) ? `. ${personLine(f.plan)}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
 {/snippet}
 
 {#snippet dlg()}{#if cur}
   {#if cur.mode === 'upgrade'}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
     <h3 class="h4">Impact <span class="more">{uses.length}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
-    {#if ed.refused}<div class="callout err" role="alert"><b class="mono">{ed.refused.code}</b> {ed.refused.message}</div>{/if}
+    {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
     <div class="actions">{#if !ed.done}<button type="button" class="btn primary" data-prpub="1" disabled={ed.busy || !ed.plan?.intentDigest} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>

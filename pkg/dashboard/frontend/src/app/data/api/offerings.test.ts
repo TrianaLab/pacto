@@ -6,8 +6,8 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, serviceChoices } = await import('./offerings.ts');
-const { resetCore } = await import('../core.ts');
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
+const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
 const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({ meta: meta(), entities: rows, total: rows.length, truncated: false, ...extra });
@@ -140,6 +140,28 @@ describe('the catalog read', () => {
     expect(detail).not.toHaveBeenCalled();
   });
 
+  it('merges a partial refresh into the catalog it knew, so golden paths never vanish after a publish (cold test 1 B9)', async () => {
+    const gp = (key: string) => ({ kind: 'service', key, label: key, owner: 'platform', created: 1 });
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? list([gp('http-service'), gp('queue-worker')]) : p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalog()).golden.map((g) => g.n)).toEqual(['http-service', 'queue-worker']);
+    // the refresh right after a publish: a partial answer that names no golden path, then one that fails outright
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? { ...list([]), meta: meta('partial') } : p.declaration || p.consumable ? list([]) : list([pg])));
+    let c = await catalog();
+    expect([c.partial, c.golden.map((g) => g.n), c.gpTotal]).toEqual([true, ['http-service', 'queue-worker'], 2]);
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => { if (p.template) throw new Error('engine busy'); return p.declaration || p.consumable ? list([]) : list([pg]); });
+    c = await catalog();
+    expect([c.partial, c.golden.map((g) => g.n), c.offerings.map((o) => o.n)]).toEqual([true, ['http-service', 'queue-worker'], ['postgresql']]);
+    // an answer that lists some replaces them, partial or not: a golden path a person removed leaves
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? { ...list([gp('queue-worker')]), meta: meta('partial') } : p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalog()).golden.map((g) => g.n)).toEqual(['queue-worker']);
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? list([gp('http-service')]) : p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalog()).golden.map((g) => g.n)).toEqual(['http-service']);
+  });
+
   it('marks the catalog partial when a list is partial or a read fails: a missing item is then unknown', async () => {
     entities.mockImplementation(async (p: Record<string, unknown>) => {
       if (p.consumable) throw new Error('forbidden');
@@ -179,18 +201,14 @@ describe('the catalog read', () => {
   });
 });
 
-describe('the request service picker', () => {
+
+describe('familyOf', () => {
   beforeEach(() => { resetCore(); entities.mockReset(); });
-  const svc = (label: string, owner: string) => ({ kind: 'service', key: label, label, owner });
-  const fleet = [svc('analytics-pipeline', 'data-platform'), svc('billing-cycles', 'payments'), svc('payments-webhooks', 'payments')];
-  it("puts the reader's team's services first", async () => {
-    entities.mockImplementation((q: { viewScope: string }) => Promise.resolve(q.viewScope === 'fleet' ? list(fleet) : { ...list(fleet.slice(1)), meta: { ...meta(), scope: { scope: 'teams' } } }));
-    const l = await serviceChoices('');
-    expect(l.map((c) => [c.n, c.mine])).toEqual([['billing-cycles', true], ['payments-webhooks', true], ['analytics-pipeline', false]]);
-    expect([l.mineTotal, l.total], 'the field states how many are yours, and of how many').toEqual([2, 3]);
-  });
-  it('marks none as yours when the server could not narrow to your teams (it answered the whole fleet)', async () => {
-    entities.mockImplementation(() => Promise.resolve({ ...list(fleet), meta: { ...meta(), scope: { scope: 'fleet' } } }));
-    expect((await serviceChoices('')).every((c) => !c.mine)).toBe(true);
+  it('reads the family of the offering that name names, by that name, and "" when none is read', async () => {
+    entities.mockResolvedValueOnce({ entities: [{ label: 'postgresql-ha', family: 'relational' }, { label: 'postgresql', family: 'relational' }], total: 2 });
+    expect(await familyOf('postgresql')).toBe('relational');
+    expect(entities).toHaveBeenCalledWith({ kinds: ['offering'], text: 'postgresql', limit: 50 });
+    entities.mockRejectedValueOnce(new Error('down'));
+    expect(await familyOf('cache')).toBe('');
   });
 });

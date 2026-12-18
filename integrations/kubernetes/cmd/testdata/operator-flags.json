@@ -25,19 +25,23 @@
   ],
   "allowed-domains": [
     "",
-    "Comma-separated installation list of DNS names a host must equal or sit under (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+    "Comma-separated installation list of DNS names a host must equal or sit under (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving them all out checks nothing."
   ],
   "allowed-identity-providers": [
     "",
-    "Comma-separated installation list of identity provider names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+    "Comma-separated installation list of identity provider names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving them all out checks nothing."
   ],
   "allowed-issuers": [
     "",
-    "Comma-separated installation list of certificate issuer names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+    "Comma-separated installation list of certificate issuer names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving them all out checks nothing."
   ],
   "allowed-models": [
     "",
-    "Comma-separated installation list of model classes (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing."
+    "Comma-separated installation list of model classes (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving them all out checks nothing."
+  ],
+  "allowed-storage-locations": [
+    "",
+    "Comma-separated installation list of backup storage location names (platform.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving them all out checks nothing."
   ],
   "blocks-file": [
     "",

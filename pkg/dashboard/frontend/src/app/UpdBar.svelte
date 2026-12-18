@@ -1,10 +1,8 @@
 <script lang="ts">
-  // updBar (#600, phase M3): updates that arrived while the reader was touching a live region wait here.
-  // Apply lands them now (the page re-reads in place); Later hides the bar until the next change.
-  import { live, applyUpdates, later } from '../lib/live.svelte.ts';
-  import { asOfText, plural } from './kit/kit.ts';
+  // updBar (#600 phase M3, cold test 1 C8): new data that arrived while the reader was editing a field in a live region.
+  // It lands by itself once they leave the field; Refresh lands it now. It sits in the top bar, so it never covers the page.
+  import { live, applyUpdates } from '../lib/live.svelte.ts';
 
-  const n = $derived(live.later ? 0 : live.pending);
   function apply() {
     const keep = document.activeElement;
     applyUpdates();
@@ -13,4 +11,4 @@
   }
 </script>
 
-<div id="upd-bar" class="upd-bar" hidden={!n} role="status">{#if n}<span>{plural(n, 'update')} waiting where you are reading · as of {asOfText(live.asOf)}</span><button type="button" class="btn sm" id="upd-apply" onclick={apply}>Apply</button><button type="button" class="btn sm" id="upd-later" onclick={later}>Later</button>{/if}</div>
+<div id="upd-bar" class="upd-bar" hidden={!live.pending} role="status">{#if live.pending}<span>New data available</span><button type="button" class="btn sm" id="upd-apply" title="Show the newest data now; it also shows by itself when you leave the field" onclick={apply}>Refresh</button>{/if}</div>

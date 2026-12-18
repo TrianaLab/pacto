@@ -10,6 +10,7 @@
   import IsoStage from '../iso/IsoStage.svelte';
   import QSuggest from './QSuggest.svelte';
   import TodoRail from '../kit/TodoRail.svelte';
+  import Legend from '../kit/Legend.svelte';
   import { camKey, keptCam, keepCam } from '../kit/keep.ts';
   import FleetTable from './FleetTable.svelte';
   import { neighbourhood } from '../iso/scenes.ts';
@@ -17,14 +18,14 @@
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/api/map.ts';
   import { problemsOf, itemPk, readAttention } from '../data/api/home.ts';
-  import type { ServiceModel } from '../data/api/entity.ts';
+  import { callersOf, type ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
-  import { render, readPalette, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
+  import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, capture } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -36,11 +37,11 @@
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
   // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; queue?: boolean };
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: { t: string; at: string }[] | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; rail?: Snippet; queue?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
-  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head, queue = true }: Props = $props();
+  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head, rail, queue = true }: Props = $props();
 
   const p = $derived(q());
   const group = $derived(groupOf(p));
@@ -61,7 +62,7 @@
   $effect(() => { if (items) return; let live = true; readAttention().then((a) => { if (live) readItems = a.items ?? []; }, () => { if (live) readItems = []; }); return () => { live = false; }; });
   const its = $derived(items ?? readItems ?? []);
   const S = $derived(focus.S);
-  const near = $derived(S ? new Set([S.name, ...S.consumers.map((c) => c.name), ...S.deps.map((d) => d.name), ...(S.seenCallers ?? []).map((c) => c.name)]) : null);
+  const near = $derived(S ? new Set([S.name, ...callersOf(S).map((c) => c.name), ...S.deps.map((d) => d.name), ...(S.seenCallers ?? []).map((c) => c.name)]) : null);
   const probs = $derived.by(() => {
     const all = problemsOf(its);
     if (!S || !near) return all;
@@ -87,7 +88,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(s.consumers.length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service')} call it, it calls ${plural(s.deps.length, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));
@@ -103,7 +104,7 @@
     const sc = neighbourhood(s, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
     return mine?.note ? { ...sc, note: mine.note } : sc;
   };
-  const crumb3 = $derived(S ? `${S.domain || 'no domain'} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
+  const crumb3 = $derived(S ? `${domainName(S.domain)} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
 
   /* ── The 2D map: the canvas, its HUD, zoom, minimap and hover tip ── */
   let cv = $state<HTMLCanvasElement>();
@@ -341,6 +342,8 @@
     store.onChange = () => { rev++; request(); };
     ro = new ResizeObserver(() => { resize(); request(); });
     ro.observe(wrap);
+    const P = readPalette();
+    return onFontsLoaded([P.sans, P.display], request);
   });
 
   // f toggles full screen unless the reader is typing; full screen keeps the query and the focus
@@ -364,7 +367,9 @@
   const tableV = $derived(p.get('table') === '1');
   const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...S.consumers, ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
   // the legend draws each line in the dash the map draws it with (render.ts EDGE_DASH), so it cannot drift from the map
+  const LEG_MARKS = [['err', 'A problem: a double ring'], ['warn', 'A warning: a single ring'], ['unknown', "Can't tell"], ['inferred', 'Inferred: a dashed ring, muted'], ['external', 'External system']] as const;
   const LEG: [keyof typeof EDGE_DASH, string][] = [['matched', 'Declared and found running'], ['expectedOnly', 'Declared, not found running'], ['observedOnly', 'Found running, not declared'], ['insufficient', "Can't tell: not enough evidence"], ['crossEnvironment', 'Calls across environments']];
+  const LEGEND: { k: string; l: string; g?: (typeof LEG_MARKS)[number][0] }[] = [...LEG_MARKS.map(([g, l]) => ({ k: g, l, g })), ...LEG.map(([k, l]) => ({ k, l }))];
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -378,15 +383,14 @@
     </span></span>
   <button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><button type="button" class="btn" id="sec-lens" aria-pressed={sec} title="List the open advisories and the exceptions in force; the map does not colour services by vulnerability" onclick={() => go({ lens: sec ? '' : 'security', only: '' })}>Security</button>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
-  <details class="map-leg" id="map-leg"><summary>Legend</summary><ul class="rows" aria-label="What the drawing's marks mean">
-    <li><span class="g g-err" aria-hidden="true">{G.err}</span> A problem: a double ring</li><li><span class="g g-warn" aria-hidden="true">{G.warn}</span> A warning: a single ring</li><li><span class="g g-unknown" aria-hidden="true">{G.unknown}</span> Can't tell</li><li><span class="g g-inferred" aria-hidden="true">{G.inferred}</span> Inferred: a dashed ring, muted</li><li><span class="g g-external" aria-hidden="true">{G.external}</span> External system</li>
-    {#each LEG as [k, l] (k)}<li data-leg={k}><svg width="28" height="8" aria-hidden="true"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[k].join(' ') || undefined} /></svg> {l}</li>{/each}</ul></details>
+  <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
 </div>{/snippet}
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->
 <!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
 <div class="mapwrap fleet-view" class:has-q={!svc && queue} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
-  {#if !svc && queue}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} />{/if}
+  <!-- rail: what the page puts at the top of the rail, over the to do list (Home's key figures, feedback 6) -->
+  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} /></div>{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}
@@ -409,8 +413,8 @@
         <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
       {/if}
     {/if}
-    {#if S}<IsoStage cls="iso-fleet" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
-    {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty">Reading the fleet…</p>{/if}
+    {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
+    {:else if !answer && store.error}<p class="empty" role="alert">Pacto could not read the fleet: {store.error}</p>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>
   </div>

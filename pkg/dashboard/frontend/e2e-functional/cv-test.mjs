@@ -8,7 +8,8 @@ import { pageKit } from './kit.mjs';
 const AxeBuilder = (await import(ENV.NM + '@axe-core/playwright/dist/index.mjs')).default;
 const { open, ok, done } = await pageKit();
 const p = await open(1440, 1000);
-const text = (s) => p.locator(s).first().textContent().then((t) => (t || '').replace(/\s+/g, ' ').trim());
+// the words a person reads plus the codes kept for tools on data-code (flow audit B6)
+const text = (s) => p.locator(s).first().evaluate((e) => e.textContent + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).then((t) => (t || '').replace(/\s+/g, ' ').trim());
 const zoomed = async () => /focus=/.test(await p.hash());
 const PATH = '#/build/path';
 

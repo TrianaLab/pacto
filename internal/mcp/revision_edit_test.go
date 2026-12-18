@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,17 +123,19 @@ func TestRevisionEditorRefusals(t *testing.T) {
 }
 
 // TestServiceEditPathsArePactoEditArguments: every field a published
-// service's edit sets is an argument of pacto_edit's, and every argument of
-// pacto_edit's but the folder, the dry run and the name is one.
+// service's edit sets but attach, which the service planner resolves, is an
+// argument of pacto_edit's, and every argument of pacto_edit's but the
+// folder, the dry run and the name is one.
 func TestServiceEditPathsArePactoEditArguments(t *testing.T) {
 	props := editTool().InputSchema.(map[string]any)["properties"].(map[string]any)
-	for _, p := range block.ServiceEditPaths {
+	paths := slices.DeleteFunc(slices.Clone(block.ServiceEditPaths), func(p string) bool { return p == block.AttachPath })
+	for _, p := range paths {
 		if _, ok := props[p]; !ok {
 			t.Errorf("%s is no pacto_edit argument", p)
 		}
 	}
-	if len(props)-3 != len(block.ServiceEditPaths) {
-		t.Errorf("pacto_edit takes %d arguments, the service edit %d (path, dry_run and name excluded)", len(props), len(block.ServiceEditPaths))
+	if len(props)-3 != len(paths) {
+		t.Errorf("pacto_edit takes %d arguments, the service edit %d (path, dry_run and name excluded)", len(props), len(paths))
 	}
 }
 

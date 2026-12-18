@@ -129,10 +129,14 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 		// The agent context sentence opens every server that serves the flow
 		// prompts (the publish server serves none); the remote text follows.
 		got := catalogSession(t, server).InitializeResult().Instructions
+		// the restart line, when the server lacks fleet reads or delivery, opens them (cold test 6, B5)
+		if strings.HasPrefix(got, "This server does not serve ") {
+			_, got, _ = strings.Cut(got, "\n\n")
+		}
 		if strings.HasPrefix(got, "Read "+agentContextURI) {
 			_, got, _ = strings.Cut(got, "\n\n")
 		}
-		if !strings.HasPrefix(got, remoteInstructions) {
+		if !strings.HasPrefix(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
 			t.Errorf("%s: instructions do not open with the remote text: %q", name, got)
 		}
 	}

@@ -19,11 +19,13 @@ const gatewayOffering = "gateway"
 
 // gatewayRead is what the kernel read of the gateways a service plan's
 // routes name: the digest each gateway service was pinned at, by name, the
-// consumers they reach and the refusals.
+// consumers they reach, the refusals and the notes (a route whose gateway
+// runs in no environment the service runs in).
 type gatewayRead struct {
 	pins     map[string]string
 	impact   []Affected
 	refusals []refusal.Refusal
+	notes    []Note
 }
 
 // declaredContract is the contract a service plan p writes: its
@@ -48,7 +50,10 @@ func declaredContract(p Plan) *contract.Contract {
 // own a configuration of the gateway offering. A public route takes its
 // certificate from that gateway, so a gateway with no tls.certificate is
 // PublicRouteWithoutTLS. A gateway the registry does not hold, or one that
-// owns no gateway configuration, is ParameterOutOfRange.
+// owns no gateway configuration, is ParameterOutOfRange. A gateway that
+// runs in no environment p's service runs in, once Options.Runs read where
+// both run, is the note RouteServesNoEnvironment: the route answers
+// nowhere.
 func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 	out := gatewayRead{pins: map[string]string{}}
 	if p.Kind != KindService || removes(p.Change) {
@@ -60,10 +65,13 @@ func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 			continue
 		}
 		at := "configurations." + cfg.Name + ".values." + schemax.GatewayProperty
-		tls, digest, r := k.gateway(ctx, serviceRegistry(p), name, at)
+		tls, digest, owner, r := k.gateway(ctx, serviceRegistry(p), name, at)
 		if r != nil {
 			out.refusals = append(out.refusals, *r)
 			continue
+		}
+		if n := k.routeApart(ctx, p, cfg.Name, name, owner, at); n != nil {
+			out.notes = append(out.notes, *n)
 		}
 		out.pins[name] = digest
 		out.impact = append(out.impact, Affected{Service: name, Why: "gateway " + name + " serves route " + cfg.Name + " of " + p.Name + "; the plan pins it at " + digest})
@@ -95,22 +103,45 @@ func (k *Kernel) namesService(ctx context.Context, ref string) bool {
 	return r == nil && ok
 }
 
+// routeApart is the note of route of service plan p through the gateway
+// service gw (owned by owner, at field at) when Options.Runs read where
+// both run and they share no environment, nil otherwise: a service or
+// gateway that runs nowhere yet, or a nil port, judges nothing.
+func (k *Kernel) routeApart(ctx context.Context, p Plan, route, gw, owner, at string) *Note {
+	if k.o.Runs == nil {
+		return nil
+	}
+	registry := serviceRegistry(p)
+	gwIn, svcIn := k.o.Runs(ctx, repoOf(KindService, registry, gw)), k.o.Runs(ctx, repoOf(KindService, registry, p.Name))
+	if len(gwIn) == 0 || len(svcIn) == 0 || slices.ContainsFunc(gwIn, func(e string) bool { return slices.Contains(svcIn, e) }) {
+		return nil
+	}
+	who := "the team that runs " + gw
+	if owner != "" {
+		who = owner
+	}
+	return &Note{Code: refusal.RouteServesNoEnvironment, Path: at,
+		Message: "route " + route + " goes through " + gw + ", which runs only in " + strings.Join(gwIn, ", ") + ", while " + p.Name + " runs in " + strings.Join(svcIn, ", ") + ": the route would answer nowhere",
+		Next:    "ask " + who + " to run " + gw + " in " + strings.Join(svcIn, ", ") + ", or route through a gateway that runs there"}
+}
+
 // gateway reads the gateway service name of registry at the head of its
-// repository: its digest and the tls.certificate of the configuration
-// through which it owns the gateway offering ("" for none). A route whose
-// offering resolved (namesService) has a registry to read it from.
-func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, digest string, r *refusal.Refusal) {
+// repository: its digest, its owner team and the tls.certificate of the
+// configuration through which it owns the gateway offering ("" for none).
+// A route whose offering resolved (namesService) has a registry to read it
+// from.
+func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, digest, owner string, r *refusal.Refusal) {
 	repo := repoOf(KindService, registry, name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	switch {
 	case err != nil:
-		return "", "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
+		return "", "", "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
 	case head == "":
-		return "", "", refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the gateway golden path")
+		return "", "", "", refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the gateway golden path")
 	}
 	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
 	if r != nil {
-		return "", "", r
+		return "", "", "", r
 	}
 	gw, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
 	if err != nil {
@@ -119,9 +150,9 @@ func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, d
 	if cfg, ok := k.gatewayConfiguration(ctx, gw); ok {
 		tls, _ := cfg.Values["tls"].(map[string]any)
 		cert, _ := tls["certificate"].(string)
-		return cert, head, nil
+		return cert, head, gw.Service.Owner.Team, nil
 	}
-	return "", "", refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
+	return "", "", "", refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
 }
 
 // gatewayConfiguration is the configuration of c whose ref resolves to the

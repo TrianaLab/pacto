@@ -46,11 +46,18 @@ import (
 // offering name, and ConsumablePartial says that read was partial.
 type CreateFrom struct {
 	Path, Owner, Namespace, Repository, Revision string
+	// Domain is the created service's service.domain: the one business
+	// domain its owner team's services declare (fleet.Query.OwnerDomain),
+	// empty to keep the golden path's.
+	Domain string
 	// Skeleton is the language the service starts from, among the golden
 	// path's skeletons; empty picks the only one.
 	Skeleton string
 	// Variables are the values of the golden path's template variables.
 	Variables map[string]any
+	// Without are the offerings the golden path requests that the service
+	// leaves out, as InitFrom.Without.
+	Without []string
 	// Caller is the reviewed person or agent the create runs for: the
 	// default revision names them, and only their own drafts are listed.
 	Caller            string
@@ -204,8 +211,8 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.dir = filepath.Join(pl.scratch, name)
 	// The sensitive files go to the scratch folder: the plan lists them and
 	// the block planner holds them for a person.
-	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
-		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: func([]string) bool { return true }})
+	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Domain: c.Domain, Registry: path.Dir(repo)},
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, Without: c.Without, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
 	}
@@ -230,9 +237,18 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		data, _ := yaml.Marshal(c.Variables) // ponytail: decoded values always marshal
 		pl.plan.Create.VariablesFile = string(data)
 	}
+	pl.createNotes(c, r.Ladder, ladderNotes)
+	pl.plan.create = createIntent(c)
+	return nil
+}
+
+// createNotes notes what a create cannot tell: the ladder's availability,
+// an unverified golden path, per-environment values pacto init does not
+// replay and a partial consumable read.
+func (pl *declarePlanner) createNotes(c CreateFrom, ladder string, ladderNotes []block.Note) {
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
 	for _, n := range ladderNotes {
-		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+r.Ladder+" ladder offers what the golden path bundles is unknown")
+		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+ladder+" ladder offers what the golden path bundles is unknown")
 	}
 	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
 		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)
@@ -244,8 +260,6 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		pl.plan.Create.ConsumableCompleteness = string(fleet.CompletenessPartial)
 		pl.plan.Notes = append(pl.plan.Notes, partialNote)
 	}
-	pl.plan.create = createIntent(c)
-	return nil
 }
 
 // checkCreateInputs refuses a create whose name, owner or golden path
@@ -485,7 +499,11 @@ func (d *createDoc) offeringOf(cfg map[string]any) string {
 // the caller may consume, appended when the path does not request it.
 func (d *createDoc) pick(p OfferingPick) {
 	o, ok := d.c.Consumable[p.Offering]
-	if !ok {
+	switch {
+	case slices.Contains(d.c.Without, p.Offering):
+		d.refusals = append(d.refusals, *refusal.New(refusal.ArgumentInvalid, "without", p.Offering+" is left out and given values: drop it from without or from the values"))
+		return
+	case !ok:
 		d.refusals = append(d.refusals, d.notConsumable(p.Offering))
 		return
 	}
@@ -672,7 +690,7 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 }
 
 // allowedCodes are the refusals of a value outside an installation list.
-var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed}
+var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed, refusal.StorageLocationNotAllowed}
 
 // checkAllowed checks in's values, once and for each environment the
 // document declares, against the allowed lists of the installation that
@@ -819,7 +837,7 @@ func (d *createDoc) valuesFile() string {
 }
 
 // createIntent binds every input of a create: the path, owner, namespace,
-// repository, revision and the picks in offering order.
+// repository, revision, the picks in offering order and what it leaves out.
 // A pacto-create: revision is the caller's own default (createRevision
 // refuses anyone else's) and is bound as the default: its time is the plan's
 // clock, so a write in a later second, or one that sends no revision back,
@@ -831,11 +849,14 @@ func createIntent(c CreateFrom) string {
 	if strings.HasPrefix(rev, createRevisionPrefix) {
 		rev = ""
 	}
+	without := slices.Sorted(slices.Values(c.Without))
 	data, _ := json.Marshal(struct {
 		Path, Owner, Namespace, Repository, Revision, Skeleton string
 		Offerings                                              []OfferingPick
 		Variables                                              map[string]any `json:",omitempty"`
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables}) // ponytail: decoded values always marshal
+		Domain                                                 string         `json:",omitempty"`
+		Without                                                []string       `json:",omitempty"`
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables, c.Domain, without}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -862,8 +883,14 @@ func (req DeclareRequest) createInit(values bool) string {
 	}
 	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(from), "--owner", shellquote.Quote(cmp.Or(c.Owner, "<team>")),
 		"--registry", shellquote.Quote(registry)}
+	if c.Domain != "" {
+		parts = append(parts, "--domain", shellquote.Quote(c.Domain))
+	}
 	if c.Skeleton != "" {
 		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
+	}
+	for _, o := range slices.Sorted(slices.Values(c.Without)) {
+		parts = append(parts, "--without", shellquote.Quote(o))
 	}
 	if values {
 		parts = append(parts, "--values", CreateValuesFile)
@@ -988,10 +1015,16 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 		return nil, nil, refusal.New(refusal.DraftNotFound, "--from-draft", fmt.Sprintf(createdDraftExtra, repo, req.FromDraft))
 	}
 	create := *req.Create
-	create.Owner, create.Repository, create.Offerings = c.Service.Owner.Team, repo, picks
+	create.Owner, create.Domain, create.Repository, create.Offerings = c.Service.Owner.Team, c.Service.Domain, repo, picks
 	sub := req
 	sub.Create, sub.FromDraft = &create, ""
 	plan, d, err := s.PlanDeclare(ctx, sub)
+	if w := leftOut(d, c); err == nil && len(w) > 0 {
+		// ponytail: planned twice when the draft left an offering out; the
+		// draft's contract records no without of its own
+		create.Without = w
+		plan, d, err = s.PlanDeclare(ctx, sub)
+	}
 	switch {
 	case err != nil:
 		return plan, d, err
@@ -1009,6 +1042,26 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 	dec.Draft = &contract.InferredDraft{Tag: req.FromDraft, Digest: repo + "@" + dr.digest, Asker: dr.dec.Asker, OnBehalfOf: dr.dec.OnBehalfOf}
 	plan.IntentDigest = intentDigest(plan, d.raw, dec.Accepted, dec.Draft.Digest)
 	return plan, d, nil
+}
+
+// leftOut is what the golden path bundles that a created draft leaves
+// out: the offerings d's regenerated contract configures and draft does not.
+func leftOut(d *declaration, draft *contract.Contract) []string {
+	if d == nil {
+		return nil
+	}
+	has := map[string]bool{}
+	for _, c := range draft.Configurations {
+		has[pactify.BundleOf(c.Ref)] = true
+	}
+	var out []string
+	for _, c := range d.bundle.Contract.Configurations {
+		if b := pactify.BundleOf(c.Ref); b != "" && !has[b] {
+			out = append(out, b)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // draftPicks is the offering values a created draft sets, read from its

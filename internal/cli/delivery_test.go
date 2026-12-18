@@ -789,6 +789,16 @@ func TestRequestFromRestore(t *testing.T) {
 	if err != nil || req.Type != delivery.TypeRestore || req.Restore == nil || *req.Restore != want {
 		t.Fatalf("request %+v, err %v", req, err)
 	}
+	// a backup carries the configuration it backs up
+	cmd = &cobra.Command{}
+	addRequestFlags(cmd)
+	_ = cmd.Flags().Set("type", "backup")
+	_ = cmd.Flags().Set("stage", "orders-prod")
+	_ = cmd.Flags().Set("configuration", "backup")
+	req, err = requestFrom(cmd, "prod")
+	if err != nil || req.Type != delivery.TypeBackup || req.Restore == nil || *req.Restore != (delivery.RestoreParams{Configuration: "backup"}) {
+		t.Fatalf("backup: request %+v, err %v", req, err)
+	}
 }
 
 // mayUpdateWorkloads allows every SelfSubjectAccessReview that asks to

@@ -9,23 +9,44 @@
   import { detailHref, withQ } from '../../kit/kit.ts';
   import { REQUEST_STATES, requestAt, type RequestStatus } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
+  import { boxesOf } from '../../data/api/databox.ts';
+  import { loadIso } from '../../data/api/entity.ts';
+  import { routeWords } from '../arrives/canvas.ts';
 
   let { svc, offering, st, route }: { svc: string; offering: string; st: RequestStatus | null; route: Route } = $props();
   const ref = $derived(route.query.get('ref') ?? '');
   const draft = $derived(route.query.get('draft') === '1');
   const at = $derived(requestAt(draft, !!ref && !draft, st));
   const failed = $derived(st?.provisioning.find((p) => p.phase === 'Failed'));
-  const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] ?? '');
+  // the version that asks for it: the one the publish named (?ref), else (a reload, a link) the service's newest published one
+  let me = $state<{ version?: string; undelivered?: string } | null>(null);
+  $effect(() => { const s = svc; me = null; void loadIso(s).then((m) => { if (svc === s) me = m; }, () => {}); });
+  const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] || me?.undelivered || me?.version || '');
+  // Creating says what it waits for (r4 M8): the provider's own reason, else the version not delivered yet, else the provider
+  const waits = $derived(st?.provisioning.find((p) => p.reason)?.reason || (me?.undelivered ? `it waits until ${svc} ${me.undelivered} is delivered: the provider creates it in each environment that runs that version` : 'the provider creates it in each environment that runs it'));
   // one row per resource: a service that both depends on the offering and configures it reads the same resource twice
   const rows = $derived(st?.provisioning.length ? st.provisioning.filter((p, i, all) => all.findIndex((q) => q.environment === p.environment && (q.externalRef ?? '') === (p.externalRef ?? '') && q.phase === p.phase) === i) : [null]);
+  // C8 (cold test 3): a configuration with a host or a shared gateway says where it answers, the gateway it goes through and
+  // whether that gateway's owner must accept it, in the builder review's words; read from the service's published revision
+  let addr = $state<string[]>([]);
+  $effect(() => {
+    const s = svc, o = offering; addr = [];
+    void boxesOf(s).then(async (cs) => {
+      const rs = (cs ?? []).filter((c) => c.offering === o && (c.values.host || c.gateway)); if (!rs.length) return;
+      const facts = async (n: string) => { const m = await loadIso(n); return { owner: m?.team ?? '', envs: m?.stages ?? [] }; };
+      const me = await facts(s), out = await Promise.all(rs.map(async (c) => routeWords(c.name, c.values, c.gateway ? await facts(c.gateway) : undefined, { name: s, envs: me.envs })));
+      if (svc === s && offering === o) addr = out;
+    }, () => {});
+  });
 </script>
 
 {#if !svc || !offering}
   <NotFound kind="Request" name={route.seg[2] ?? ''} back={['Offerings', '#/offerings']} />
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [offering, detailHref('off', offering)], ['Request']]} />
-  <PageHeader title="{offering} for {svc}{route.query.get('settings') === '1' ? ': changing settings' : ''}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for ${st?.owner || 'team platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? 'Creating: Pacto shows Ready once the provider reports it.' : 'Requested.'} />
+  <PageHeader title="{offering} for {svc}{route.query.get('settings') === '1' ? ': changing settings' : ''}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for ${st?.owner || 'team platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? `Creating: ${waits}. Pacto shows Ready once the provider reports it.` : 'Requested.'} />
   <div data-rq-status><ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
-  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class="mono" data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd><dt>Secret</dt><dd class="mono" data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/each}{#if version}<dt>Revision</dt><dd>version {version} of {svc}'s contract</dd>{/if}</dl></div>
+  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd><dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/each}{#if version}<dt>Revision</dt><dd>version {version} of {svc}'s contract</dd>{/if}</dl></div>
+  {#each addr as a (a)}<p data-rq-route>{a}</p>{/each}
   <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={withQ('#/audit', { q: svc })} data-rq-audit="1">See in Audit log</a></p>
 {/if}

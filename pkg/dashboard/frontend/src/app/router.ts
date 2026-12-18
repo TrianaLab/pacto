@@ -20,7 +20,7 @@ const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] 
 // through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   '': () => import('./views/home/index.ts'),
-  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
+  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'services/*/data': () => import('./views/entity/data.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
   ...Object.fromEntries(['build', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'teams', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
@@ -47,9 +47,26 @@ export const REDIRECTS: [RegExp, string][] = [
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
+  // a service has one editor (cold test 5 M14): its page in Edit, whichever door opens it, so its title, its exit, the
+  // highlighted section and its environment are the same from Build and from the service page
+  [/^\/build\/service\/([^/]+)\/?$/, '/services/$1?edit=1'],
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 
+// The one in-app leave guard (cold test 5 M14): a page with work that is not published registers what to say about an
+// address (guardLeave, '' to let it go there); following a link elsewhere then asks first, in the shared Dialog (Frame).
+// The browser's beforeunload (a reload, closing the tab) asks the same guard. The newest page's guard holds; only its
+// own release drops it.
+let leaveWhy: ((to: string) => string) | null = null;
+export function guardLeave(why: (to: string) => string): () => void {
+  leaveWhy = why;
+  return () => { if (leaveWhy === why) leaveWhy = null; };
+}
+export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
+
+// Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
+// builder with the offering added; without one, Build a service, which adds it once a service is picked
+export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${encodeURIComponent(svc)}?edit=1&add=${encodeURIComponent(offering)}` : `#/build/service?add=${encodeURIComponent(offering)}`);
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
@@ -71,7 +88,7 @@ function keepQuery(to: string, q: URLSearchParams): string {
 }
 
 const BUILD_GOALS: Record<string, string> = { environment: '#/build/path?focus=new:env', ladder: '#/build/path?new=ladder', gate: '#/build/path', interface: '#/build/offer?import=interface',
-  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=start' };
+  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/build/service' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
@@ -91,7 +108,15 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   // (?accept=1 offers a found one, ?bind=<env> opens a binding) lands on Build's page of the same offering
   const oe = path.match(/^\/offerings\/([^/]+)\/?$/);
   if (oe && oe[1] !== 'requests' && (q.has('accept') || q.has('bind'))) { if (q.has('bind')) q.set('tab', 'built'); return '#/build/offer/' + oe[1] + '?' + q; }
+  // Request is the service builder (cold test 1, R3): one flow adds an offering to a service, with one review, one preview
+  // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
+  const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);
+  if (rq) return requestHref(decodeURIComponent(rq[1]), q.get('for') ?? q.get('svc') ?? '');
+  // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
+  if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
+  // an old Build address that names its goal (#/build?goal=environment) starts that goal where #/build/new would (D2, D11, D14)
+  if (/^\/build\/?$/.test(path) && q.get('goal')) { const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal')!; if (['offer', 'golden-path', 'agent'].includes(g)) return '#/build/new?' + new URLSearchParams({ goal: g, step: '1' }); if (BUILD_GOALS[g]) return BUILD_GOALS[g]; }
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });
   if (/^\/changes\/?$/.test(path) && !q.get('offering')) {

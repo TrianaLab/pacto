@@ -44,7 +44,10 @@ it('accepts an inferred offering with its version and owner', async () => {
   set(q<HTMLInputElement>('[data-declf="owner"]')!, 'data'); flushSync();
   q<HTMLButtonElement>('[data-declare-plan]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ serviceKey: 'offering:s3', offeringAcceptance: { version: '1.0.0', owner: 'data' } });
-  expect(q('[role=alert]')!.textContent).toContain('OfferingInvalid');
+  // the refusal in words with its next step, never its code, which stays on data-code for tools (flow audit B6)
+  expect(q('[role=alert]')!.textContent).toContain('No such offering.');
+  expect(q('[role=alert]')!.textContent).not.toContain('OfferingInvalid');
+  expect(q('[role=alert]')!.getAttribute('data-code')).toBe('OfferingInvalid');
 });
 
 it('where you may sign, still saves a draft for the owner instead, and withdraws the draft it supersedes', async () => {

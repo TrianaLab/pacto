@@ -1,0 +1,58 @@
+// Refresh controls-baseline.json from CI's crawl (the dashboard-functional-crawl-* artifacts of one run, unzipped under
+// one directory): every route and width the crawl recorded takes the controls it exercised, keyed as asym.mjs keys them,
+// so the baseline follows the intended changes of the pages. What the crawl could not confirm keeps its old entry, so it
+// keeps failing until a fix or a known-defects.yaml entry covers it:
+//   a control that could not be exercised or did nothing (its old entry, or none: then it fails as an extra too),
+//   an editable field the page no longer draws under any button (the crawler's missing-field check reads the old entry).
+// A route or width no artifact recorded (its shards passed and uploaded nothing) keeps its old entries.
+// Every other old control the page no longer draws is dropped and listed on stdout: read the list before committing it.
+// Usage (from pkg/dashboard/frontend): node e2e-functional/baseline-from-ci.mjs <dir>
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FILE = path.join(HERE, 'controls-baseline.json');
+const dir = process.argv[2];
+if (!dir) { console.log('usage: node e2e-functional/baseline-from-ci.mjs <dir with crawl-real-*.json>'); process.exit(2); }
+const files = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/^crawl-real-.*\.json$/.test(e.name)) files.push(p); } }; walk(dir);
+if (!files.length) { console.log(`no crawl-real-*.json under ${dir}`); process.exit(1); }
+const OLD = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+const REAL = {};
+for (const f of files) for (const x of JSON.parse(fs.readFileSync(f, 'utf8')).results || []) {
+  if (/^(route|link-target|lint|layout)$/.test(x.kind)) continue;
+  const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key; // as asym.mjs keys a Needs-you row
+  (REAL[`${x.route}@${x.vp}`] ||= {})[key] = x;
+}
+// one leaf label, or the page's with a word the crawler took for the fleet's data (a *) where the old one names it
+const sameLeaf = (real, old) => real === old || (real.includes('*') && new RegExp('^' + real.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$').test(old));
+const NEW = { ...OLD }; const dropped = []; let kept = 0, added = 0;
+for (const [rk, R] of Object.entries(REAL)) {
+  const old = OLD[rk] || {}; const out = {};
+  for (const [k, x] of Object.entries(R)) {
+    const unsure = (x.err && !/vanished before it was exercised/.test(x.err)) || (!x.err && (!x.eff || x.eff === 'none'));
+    if (unsure) { if (old[k]) { out[k] = old[k]; kept++; } continue; }
+    // a control an earlier click replaced was never clicked: its old effect, or any
+    const e = x.err ? { kind: x.kind, eff: old[k]?.eff ?? 'none' } : { kind: x.kind, eff: x.eff };
+    if (x.opens) e.opens = x.opens;
+    if (x.editable !== undefined) e.editable = x.editable;
+    if (x.suggest !== undefined) e.suggest = x.suggest;
+    if (!old[k]) added++;
+    out[k] = e;
+  }
+  // asym.mjs skips an entity page's Chain blocks where the route's baseline has no published version row: so does this
+  const chain = Object.keys(out).some((k) => /^button:[^>]*@[^>]*(published|imported) · /.test(k));
+  if (!/^audit/.test(rk.split('@')[0]) && !chain) for (const [k, x] of Object.entries(R)) if (!/\bch-ghost\b/.test(x.sel || '') && /\bbutton\.ch-(blk|ref)\b/.test(x.sel || '')) delete out[k];
+  for (const [k, v] of Object.entries(old)) {
+    if (k in out) continue;
+    // a dialog field is the same field whatever the button that opened it is called (crawl.mjs): kept only when no control
+    // of the page has its label
+    if (/^(text|select|slider|toggle)$/.test(v.kind) && v.editable && !Object.keys(R).some((rk2) => sameLeaf(rk2.split(' > ').pop(), k.split(' > ').pop()))) { out[k] = v; kept++; continue; }
+    dropped.push(`${rk} ${k}`);
+  }
+  // the old order first, then what the page adds in the order the crawl met it: a refresh diffs as what changed
+  NEW[rk] = Object.fromEntries([...Object.keys(old).filter((k) => k in out), ...Object.keys(out).filter((k) => !(k in old))].map((k) => [k, out[k]]));
+}
+fs.writeFileSync(FILE, JSON.stringify(NEW, null, 1) + '\n');
+for (const d of dropped) console.log(`dropped ${d}`);
+console.log(`baseline: ${Object.keys(REAL).length} route widths from ${files.length} crawl files, ${added} controls added, ${dropped.length} dropped, ${kept} kept for a finding`);

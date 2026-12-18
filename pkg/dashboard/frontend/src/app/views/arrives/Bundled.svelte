@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import { refusalOf } from '../../data/errors.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   // Bundled offerings (#600 M15l D4): what every service created from a golden path requests, added or removed as the
   // golden path's next version (POST /api/block/plan with the dependencies.<name> edit path: the offering's reference
   // and a compatibility range to add, null to remove, the same call pacto block plan --set and pacto_block_plan make).
@@ -14,6 +16,7 @@
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { readBundles, type Bundle } from '../../data/api/arrives.ts';
   import { catalog, type Off } from '../../data/api/offerings.ts';
+  import { publishedSaid } from '../../kit/vocab.ts';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();
   let B = $state<Bundle[] | null | undefined>(undefined);
@@ -39,7 +42,7 @@
   async function publish() {
     if (!plan?.intentDigest || !edit) return;
     busy = true;
-    try { done = await api.blockPublish({ kind: 'golden-path', name, edit: $state.snapshot(edit), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`); }
+    try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'golden-path', name, edit: $state.snapshot(edit!), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
     catch (err) { refused = refusalOf(err); plan = null; } finally { busy = false; }
   }
   const cli = $derived(`pacto block plan golden-path/${name}${Object.entries(edit ?? {}).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
@@ -53,8 +56,8 @@
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>
   {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a>{#if canChange(PLATFORM)}<button type="button" data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" disabled={busy} onclick={() => remove(b)}>×</button>{/if}</li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
   <div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button></div>
-  {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>
-  {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : `Published ${done.ref}.`}</p>
+  {#if refused}<Refusal r={refused} />
+  {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
   {:else if plan}<details class="md" open><summary>{what}: the next version</summary><pre class="code">{plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-gpb-pub="1" disabled={busy} onclick={publish}>Publish the next version</button></div>{/if}
   {#if edit}<p class="more mono">{cli}</p>{/if}
   <div class="actions"><AgentPrompt {spec} /></div>

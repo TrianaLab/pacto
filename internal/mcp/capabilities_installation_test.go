@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -94,5 +95,25 @@ func TestCapabilitiesInstallationDeliveryAsOfFromProbe(t *testing.T) {
 	m.Delivery.InstalledAt = func() time.Time { return time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC) }
 	if d := installationOf(t, m)["delivery"]; d["asOf"] != "2026-11-20T09:00:00Z" {
 		t.Errorf("installation.delivery = %#v", d)
+	}
+}
+
+// TestCapabilitiesReportTheRegistry (cold test r2 B7): pacto_capabilities
+// answers the registry the block tools default to, from --registry or the
+// installation's detection; with neither it says to ask the person and
+// names the flag.
+func TestCapabilitiesReportTheRegistry(t *testing.T) {
+	k := block.NewKernel(block.Options{})
+	got := capabilitiesOf(t, Authoring{}, Modes{Transport: "stdio", Blocks: &BlockMode{Kernel: k, Writes: true, Registry: "ghcr.io/acme"}})
+	if got["registry"] != "ghcr.io/acme" || !strings.Contains(fmt.Sprint(got["registrySource"]), "--registry") {
+		t.Errorf("with --registry: %v %v", got["registry"], got["registrySource"])
+	}
+	detected := "ghcr.io/detected"
+	if r, src := registryOf(Modes{}, fleet.Installation{Registry: fleet.InstallationRegistry{Value: &detected, Source: "k8s:pacto-system/pacto-operator-detected"}}); *r != detected || src != "k8s:pacto-system/pacto-operator-detected" {
+		t.Errorf("from the detection: %v %s", r, src)
+	}
+	got = capabilitiesOf(t, Authoring{}, Modes{Transport: "stdio", Blocks: &BlockMode{Kernel: k, Writes: true}})
+	if src := fmt.Sprint(got["registrySource"]); got["registry"] != nil || !strings.Contains(src, "ask the person") || !strings.Contains(src, "--registry") {
+		t.Errorf("unknown: %v %v", got["registry"], src)
 	}
 }

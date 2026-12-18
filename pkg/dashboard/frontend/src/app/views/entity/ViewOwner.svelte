@@ -14,11 +14,11 @@
   import SvcCard from './SvcCard.svelte';
   import Fold from '../../kit/Fold.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
+  import Metrics from '../../kit/Metrics.svelte';
   import FleetMap from '../../map/FleetMap.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
-  import OwnerEdit from './OwnerEdit.svelte';
-  import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam } from '../../kit/kit.ts';
+  import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
@@ -31,6 +31,9 @@
   const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
   // the Problems fold never repeats a problem the to do rail shows
   const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
+  // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
+  const beyond = $derived(rest.length + Math.max(0, m.problemsTotal - m.problems.length));
+  const foldSum = $derived(rest.length < m.problems.length ? `${beyond} of ${plural(m.problemsTotal, 'problem')} beyond the to do list, worst first` : `${plural(m.problemsTotal, 'problem')}, worst first`);
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
@@ -54,7 +57,7 @@
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
   const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
-  const decHref = (x: (typeof pending)[number]) => `#/delivery/decisions/${encodeURIComponent(x.name)}`;
+  const decHref = (x: (typeof pending)[number]) => decisionHref(x.namespace, x.name);
 </script>
 
 <Crumb parts={[[m.name]]} />
@@ -64,18 +67,19 @@
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, every service it owns, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <section class="sec"><h2>Every service it owns</h2>
-  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
+  <!-- the search and filters show only when the list is longer than one page (flow audit C8: no "Find among 1") -->
+  {#if m.servicesTotal > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
-    <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>
-  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}{#if v.state === 'inferred'}<SvcCard {v} />{:else}<div class="scard-w"><SvcCard {v} /><OwnerEdit sm name={v.name} team={m.name} /></div>{/if}{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
+    <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{a.length}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <div class="folds">
-  <Fold title="Problems" summary="{plural(m.problemsTotal, 'problem')}{rest.length < m.problems.length ? `, ${m.problems.length - rest.length} of them in the to do list` : ''}, worst first" open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
+  <Fold title="Problems" summary={foldSum} open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
   {#if m.repos}<Fold title="Repositories" summary={plural(m.repos.length, 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
   <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {plural(o.services ?? 0, 'service')}</a>{/each}</div></Fold>
   <Fold title="Delivery" summary="{m.stages ? plural(m.stages.length, 'Stage') : 'Stages unknown'} · {pending.length} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
 </div>
 <Tv n={m.services.length}><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
-<AuditSection {...m.aud} ref="team/{m.name}" />
+<Metrics services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="team/{m.name}" />
 </div></details>

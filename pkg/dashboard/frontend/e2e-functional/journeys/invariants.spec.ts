@@ -2,7 +2,7 @@
 // the same fact read in two places, counts that must add up, orders that must hold and flows walked to their end. Each
 // check names the DEFECTS.md row of the audit finding it catches; titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, act } from './lib';
+import { test, expect, open, view, api, known, act, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const text = (page: Page) => view(page).innerText();
@@ -82,7 +82,7 @@ test.describe('UC-FEED', () => {
       const d = dialog(page);
       await expect(d).toBeVisible();
       const t = await d.innerText();
-      const miss = ['Impact', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
+      const miss = ['Consumers', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
       if (miss.length) bad.push(`${k} lacks ${miss.join(', ')}`);
       if (/As far as it goes/.test(t)) bad.push(`${k} waits yet says "As far as it goes"`);
     }
@@ -150,7 +150,7 @@ test.describe('UC-CONTRACT', () => {
     await open(page, '#/services/payments-service');
     await act(page, /^Retire version/);
     // the plan is read after the dialog opens: wait for its refusal
-    await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
+    await expect(dialog(page).locator('[data-refusal]').first(), 'Retire refuses with VersionInUse').toHaveAttribute('data-code', 'VersionInUse');
     const t = await dialog(page).innerText();
     const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
     // uses Pacto could not read, and none it could, are unknown: the dialog then claims no count; the consumers it did
@@ -249,9 +249,11 @@ test.describe('UC-BUILD-WRITE', () => {
     // the owner check rests on whether the name is declared: wait for that answer, never race it
     await expect(view(page).locator('.cf-form'), 'Pacto answered that postgres-legacy is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
-    await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
+    // Continue waits, disabled with its reason, until the step passes (path coverage, root cause 2)
+    await expect(view(page).locator('[data-cfnext]').filter({ visible: true }).first(), 'Continue waits for an owner').toBeDisabled();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
-    await expect(view(page).locator('#cf-e-owner'), 'refused at its field with its code').toContainText('OwnerRequired');
+    // the reason is said in words beside the waiting Continue, never as the code (flow audit B6)
+    { const go = view(page).locator('[data-cfnext]').filter({ visible: true }).first(); await expect(page.locator(`#${await go.getAttribute('aria-describedby')}`), 'Continue says why it waits').toContainText('name the team that owns it'); }
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     await open(page, '#/build/new?goal=offer&step=1');
     await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
@@ -259,8 +261,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await d.locator('[data-declf="owner"]').fill('payments');
     await d.locator('[data-declare-plan]').click();
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.getByRole('dialog').locator('[data-declare-done]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
   });
 });

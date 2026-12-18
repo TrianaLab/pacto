@@ -1600,6 +1600,10 @@ type Relationship struct {
 	// hiddenTo is the hidden provider's key, kept off the wire so the declared
 	// count collapses a hidden provider exactly like a visible one.
 	hiddenTo ServiceKey
+	// tried marks an edge of a revision a preview published while its service
+	// has a version of its own (see [triedOnly]): the revision's own page
+	// shows it, the service's dependencies, dependents and uses never do.
+	tried bool
 	// envPairs are the (caller target, callee target) pairs of the raw
 	// observed calls this relationship folds, each end a workload that maps to
 	// exactly one target with an environment; never serialized. A restricted

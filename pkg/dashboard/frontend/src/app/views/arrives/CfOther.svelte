@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // cfStep1..cfStep4 for agent access (#600, M12d): let agents act. Each step draws the fields over what Pacto reads (the
   // environments of the platform map) and Review and publish plans the draft through POST /api/block/plan as its block
@@ -99,7 +100,7 @@
 </script>
 
 <svelte:window onhashchange={reroute} />
-{#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e}>{#if e}{e.msg} <span class="mono cf-code">{e.code}</span>{/if}</p>{/snippet}
+{#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
 
 {#if d.edit && !published}<div class="callout" role="status"><b>Editing {kindWord} {d.edit}</b> Changes plan the published {kindWord} again. <button type="button" class="btn sm" data-cfstopedit="1" onclick={() => { d = fresh(); location.hash = cfHref(goal, 1); }}>Stop editing</button></div>{/if}
 {#if published}
@@ -116,9 +117,9 @@
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   <section class="cf-rev"><h3 class="h4">What happens</h3><p>{what}</p></section>
-  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{#if d.edit}{@const ch = plans.flatMap((p) => p.plan?.changed ?? [])}<p class="more" data-cfchanged="1">{plans.length ? ch.length ? `Changes ${ch.join(', ')}` : 'No change against the published gate' : ''}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<button type="button" class="btn sm" data-cfplan="1" disabled={busy || !!errs.length} onclick={preview}>Plan again</button></section>
+  <section class="cf-rev"><h3 class="h4">Plan</h3>{#if busy && !plans.length}<p class="more" role="status">Pacto is planning {d.name}…</p>{:else if decls}<details class="cf-adv"><summary>Show the declarations the plan publishes</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code cf-code-pre" tabindex="0">{decls}</pre></details>{#if d.edit}{@const ch = plans.flatMap((p) => p.plan?.changed ?? [])}<p class="more" data-cfchanged="1">{plans.length ? ch.length ? `Changes ${ch.join(', ')}` : 'No change against the published gate' : ''}</p>{/if}{:else if !pErrs.length}<p class="more">{errs.length ? 'Fix the draft first: Pacto plans it once it is complete.' : 'Pacto plans the draft when you open this step.'}</p>{/if}<Act class="btn sm" data-cfplan="1" {busy} why={errs[0] ? `Fix this first: ${errs[0].msg}` : ""} onclick={preview}>Plan again</Act></section>
   <section class="cf-rev"><h3 class="h4">Impact</h3><p>No running service changes.</p></section>
-  {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg} <span class="mono cf-code">{e.code}</span> <a href={href(e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message} <span class="mono cf-code">{e.code}</span></p>{/each}</div>{/if}
+  {#if errs.length || pErrs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span> <a href={href(e.step)}>Go to step {e.step}</a></p>{/each}{#each pErrs as e, i (i)}<p>{e.message}<span class="cf-code" data-code={e.code}></span></p>{/each}</div>{/if}
   <div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={href(3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /><button type="button" class="btn primary" data-cfpublish="1" disabled={!canPublish} aria-describedby={errs.length || pErrs.length ? 'cf-blk' : undefined} onclick={publish}>{d.mode === 'propose' ? 'Request approval' : `Publish ${d.name || kind}`}</button></span></div>
 {/if}
-{#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><button type="button" class="btn primary" data-cfnext={step} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</button></span></div>{/if}
+{#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act class="btn primary" data-cfnext={step} why={errs.find((e) => e.step === step)?.msg ?? ''} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</Act></span></div>{/if}

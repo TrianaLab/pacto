@@ -41,3 +41,19 @@ func TestDemoGoldenPathPlanner(t *testing.T) {
 }
 
 func hasCode(err error, c refusal.Code) bool { r, ok := refusal.As(err); return ok && r.Code == c }
+
+// TestDemoPlansEveryPick: every pick Build's create flow offers plans in the tab (path coverage, root cause 3): a golden
+// path copied from the starter catalog, naming its owner first.
+func TestDemoPlansEveryPick(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	k := demoBlockKernel(nil, func() *fleet.Query { return q })
+	ctx := context.Background()
+	gp := block.Change{Kind: block.KindGoldenPath, Name: "http-postgres", Version: "0.1.0", Start: &block.Start{Catalog: &block.Ref{}}}
+	if _, err := k.PlanChange(ctx, gp); !hasCode(err, refusal.OwnerRequired) {
+		t.Fatalf("starter golden path with no owner: %v", err)
+	}
+	gp.Owner = "platform"
+	if p, err := k.PlanChange(ctx, gp); err != nil || !strings.Contains(string(p.Declarations), "template: {}") {
+		t.Fatalf("starter golden path: %s %v", p.Declarations, err)
+	}
+}

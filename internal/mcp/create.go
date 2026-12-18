@@ -55,6 +55,9 @@ type InterfaceInput struct {
 	Name       string `json:"name"`
 	Type       string `json:"type"`
 	Visibility string `json:"visibility,omitempty"`
+	// Port is the port the interface listens on; setting it needs
+	// pactoVersion 2.5.
+	Port int `json:"port,omitempty"`
 }
 
 // DependencyInput describes a dependency to add.
@@ -88,6 +91,9 @@ type ConfigurationRefInput struct {
 	Required      bool           `json:"required,omitempty"`
 	Configuration string         `json:"configuration,omitempty"`
 	Values        map[string]any `json:"values,omitempty"`
+	// Env names the environment variable the app reads each connection key
+	// of the offering as (pactoVersion 2.6).
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // EnvironmentInput describes an environment to add. File defaults to
@@ -439,7 +445,8 @@ func editMinVersion(input EditInput) string {
 	switch {
 	case needs26(input):
 		return "2.6"
-	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies):
+	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies),
+		slices.ContainsFunc(input.AddInterfaces, func(i InterfaceInput) bool { return i.Port > 0 }):
 		return "2.5"
 	case needs24(input):
 		return "2.4"
@@ -452,9 +459,11 @@ func editMinVersion(input EditInput) string {
 }
 
 // needs26 reports whether input adds an environment with no values file or
-// with an offering, which pactoVersion 2.6 allows.
+// with an offering, or a configuration reference with env, which
+// pactoVersion 2.6 allows.
 func needs26(input EditInput) bool {
-	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil })
+	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil }) ||
+		slices.ContainsFunc(input.AddConfigurationRefs, func(in ConfigurationRefInput) bool { return len(in.Env) > 0 })
 }
 
 // needs24 reports whether input sets a field pactoVersion 2.4 added.
@@ -944,6 +953,9 @@ func addInterfaces(m map[string]any, inputs []InterfaceInput) []string {
 		if iface.Visibility != "" {
 			entry["visibility"] = iface.Visibility
 		}
+		if iface.Port > 0 {
+			entry["port"] = iface.Port
+		}
 		ifaces = append(ifaces, entry)
 		changes = append(changes, fmt.Sprintf("added interface %q (%s)", iface.Name, iface.Type))
 	}
@@ -1020,6 +1032,9 @@ func addConfigurationRefs(m map[string]any, inputs []ConfigurationRefInput) []st
 		}
 		if len(in.Values) > 0 {
 			entry["values"] = in.Values
+		}
+		if len(in.Env) > 0 {
+			entry["env"] = in.Env
 		}
 		configs = append(configs, entry)
 		changes = append(changes, fmt.Sprintf("added configuration reference %q", name))

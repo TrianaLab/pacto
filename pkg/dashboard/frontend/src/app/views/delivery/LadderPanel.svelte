@@ -1,5 +1,6 @@
 <script lang="ts">
   import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   // One ladder, seen and edited in one place (#600 M15i, M16 phase 9). Path to production's ladder and Delivery's ladder
   // zoom draw this panel; first only picks whether the definition opens. Its title is its steps in order. The steps run
   // as one horizontal strip with the gates on the way into each and, where Delivery's map reads them, the changes on each
@@ -72,7 +73,7 @@
       </div>
   <details class="md ladp-def" open={first === 'definition'}><summary>Definition</summary>
     {#if d}<label class="fld"><span>Name</span><input data-ld-name={id} data-mren={id} aria-label="Name" value={name} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => edRenameLadder(x, id, e.currentTarget.value))}></label>{/if}
-    {#if err}<p class="ed-bad mp-ref" role="alert"><span class="g g-err" aria-hidden="true">✕</span><span class="mono">{err[0]}</span> {err[1]}</p>{/if}
+    {#if err}<div class="ed-bad mp-ref"><Refusal r={{ code: err[0], message: err[1] }} /></div>{/if}
     <h4 class="h4">Who follows it</h4><p class="ed-pv"><b>{plural(services, 'service')}</b> <span class="more">follow it · {l?.provenance ?? 'new'}{l?.source ? ` from ${l.source}` : ''}</span></p>{#if D}<p class="more" data-ld-follows={id}>{followsLine(id, D.ladders)}</p>{/if}
     {#if d}<div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={id} value={d.rule?.k ?? ''} onchange={(e) => edit((x) => edLadderRule(x, id, e.currentTarget.value))}>{#if !d.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if d.rule && d.rule.k !== 'default'}{@const rk = d.rule.k}<label class="fld"><span>Value</span><input data-ld-rv={id} value={d.rule.v ?? ''} placeholder={rk === 'label' ? 'tier=edge' : rk === 'team' ? 'web-team' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => edLadderRule(x, id, rk, e.currentTarget.value))}></label>{/if}</div>
       <div class="actions ladp-acts">{#if canChange(PLATFORM)}<button type="button" class="btn" data-ld-retire={id} onclick={() => edit((x) => edRetireLadder(x, id))}>Retire ladder</button><button type="button" class="btn" data-ld-del={id} onclick={() => edit((x) => edDeleteLadder(x, id, M?.ladders.find((y) => y.id === id)?.services ?? 0), `[data-ld-del="${id}"]`)}>Delete ladder</button>{/if}</div>

@@ -1,12 +1,28 @@
 // The cause of a finding (#600 M15o): its words, its family and the evidence a dependency family draws with versions.
 import { describe, it, expect } from 'vitest';
-import { causeOf, refName, sentenceOf, worstFirst, FAMILY } from './cause.ts';
+import { causeOf, refName, sentenceOf, worstFirst, distinctFindings, FAMILY } from './cause.ts';
 
 const ent = { key: 'service:billing', kind: 'service', label: 'billing', href: '' } as never;
 const succ = { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'billing uses postgresql', summary: "Its range excludes the provider's successor", reason: 'billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: 'Widen the range', nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'billing', entity: ent, source: 'pacto' } as never;
 const edge = (over = {}) => ({ from: { label: 'billing' }, to: { label: 'postgresql' }, relation: 'dependency', declaredClaims: { items: [{ compatibility: '^16.0.0', rangeStatus: 'unknown' }] }, providerLifecycle: { deprecated: '2026-11-01', sunset: '2027-06-30', successor: 'oci://ghcr.io/x/postgresql:17.0.0' }, ...over }) as never;
 
 describe('causeOf', () => {
+  it('draws the same finding on two resources once, counting them (cold test 3, C9)', () => {
+    const a = { summary: 'Workload does not read its connection Secret', label: 'pay: cache' }, b = { summary: 'Workload does not read its connection Secret', label: 'pay: db' }, c = { summary: 'Other', label: 'x' };
+    expect(distinctFindings([a, b, c] as never).map((x) => [x.i, x.n])).toEqual([[0, 2], [2, 1]]);
+  });
+
+  // cold test 3, C9: a provisioning finding reads as a plain sentence and one fix, never the provider's own words or a timestamp
+  // the words come from the API: pkg/finding's catalog sets reason and nextStep (TestProvisioningCaseWords)
+  it('says the catalog sentence and fix the API sends, and opens the service builder for a contract edit', () => {
+    const it0 = { severity: 'warning', category: 'provisioning', code: 'PROVISIONING_NONCONFORMANT', service: 'pay', label: 'pay: cache in default is Ready', summary: 'Workload does not read its connection Secret', reason: 'The resource is ready, and no workload of pay reads its connection Secret yet: the version that runs does not use it.', nextStep: 'Deliver the version of pay that uses the resource, or map the keys of its Secret in the service builder.', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
+    const c = causeOf(it0, []);
+    expect(c.sentence).toMatch(/no workload of pay reads its connection Secret/);
+    expect(c.sentence).not.toMatch(/2026-/);
+    expect(c.next).toMatch(/^Deliver /);
+    expect(c.fixTo).toBe('#/services/pay?edit=1');
+  });
+
   it('says the cause in words and keeps the code as secondary text', () => {
     const c = causeOf(succ, []);
     expect(c.sentence, 'a sentence that opens on a service name keeps its case').toBe('billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');

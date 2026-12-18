@@ -156,8 +156,8 @@ func TestCheckInterfaces(t *testing.T) {
 // TestStartInlineInterfaces: a scratch and an external start carry the
 // interfaces they name inline.
 func TestStartInlineInterfaces(t *testing.T) {
-	c, err := ChangeArgs{Kind: "service", Start: []byte(`{"scratch":{"interfaces":[{"name":"api","port":8080,"protocol":"http"}]}}`)}.Change()
-	if err != nil || len(c.Start.Scratch.Interfaces) != 1 || c.Start.Scratch.Interfaces[0].Port != 8080 {
+	c, err := ChangeArgs{Kind: "service", Start: []byte(`{"scratch":{"interfaces":[{"name":"api","port":8080,"protocol":"http"}],"domain":"shop"}}`)}.Change()
+	if err != nil || len(c.Start.Scratch.Interfaces) != 1 || c.Start.Scratch.Interfaces[0].Port != 8080 || c.Start.Scratch.Domain != "shop" {
 		t.Fatalf("%+v %v", c.Start, err)
 	}
 	c, err = ChangeArgs{Kind: "service", Start: []byte(`{"external":{"identity":"stripe","interfaces":[{"name":"api","port":443,"protocol":"http"}]}}`)}.Change()

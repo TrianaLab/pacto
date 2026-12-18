@@ -20,7 +20,7 @@
   import KdHist from './KdHist.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { plural, withQ, detailHref, complianceTone, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, complianceTone, complianceWord, pageParam } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -32,7 +32,7 @@
   type Edit = { dels: (kids: string[], total: number, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
   let { gp: page, name, map = null, edit = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap; edit?: Edit | null } = $props();
   const seeHref = $derived(`#/golden-paths/${encodeURIComponent(name)}`), editHref = $derived(`#/build/golden-paths/${encodeURIComponent(name)}`);
-  const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build?home=1'], ['Golden paths', '#/build/golden-paths'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
+  const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], ['Golden paths', '#/build/golden-paths'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
   // the ladder a service created from it follows: the platform map's assignment, never a copy in the template
   const follows = $derived(followsWords(map));
   const gp = $derived(page && 'd' in page ? page : null);
@@ -43,7 +43,10 @@
   const acceptHref = $derived(inf?.acceptable && frame.caps?.declareTemplate ? cfAcceptHref('golden-path', inf.n) : '');
   const t = $derived(gp?.d.service.template);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
-  const sig = $derived(sigOf(t?.signature?.status));
+  // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
+  // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
+  const newest = $derived(gp?.audit?.events?.[0]);
+  const sig = $derived(sigOf(t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : newest && !newest.dangling ? (newest.verdict === 'verified' ? 'verified' : newest.verdict === 'unsigned' ? 'unsigned' : undefined) : undefined));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   const mayEdit = $derived(canChange(owner || PLATFORM));
   const kids = $derived(t?.createdServices?.items ?? []);
@@ -53,9 +56,9 @@
   const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
   const left = $derived<FocusNode[]>([
     ...(t?.requirements.items ?? []).map((r) => ({ label: r.offering ?? r.provider?.label ?? '', sub: 'offering', tone: complianceTone(r.provider?.status), ent: 'off:' + r.offering, href: detailHref('off', r.offering ?? ''), edge: { label: 'requests' } })),
-    ...gaps.map((r) => ({ label: r.ref, sub: 'unresolved in the template', tone: 'warn', edge: { label: 'gap', style: 'dash' as const, tone: 'warn' } })),
+    ...gaps.map((r) => ({ label: r.ref, sub: 'the template leaves it open', tone: 'warn', edge: { label: 'needs, not resolved', style: 'dash' as const, tone: 'warn' } })),
   ]);
-  const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: v.status, tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'init --from' } })));
+  const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
   const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(gaps.length, 'requirement')} the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>

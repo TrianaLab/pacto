@@ -1099,7 +1099,7 @@ func TestEdit_AddInterfaceWithPortAndVisibility(t *testing.T) {
 	result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{
 		Path: dir,
 		AddInterfaces: []InterfaceInput{
-			{Name: "grpc-api", Type: "grpc", Visibility: "internal"},
+			{Name: "grpc-api", Type: "grpc", Visibility: "internal", Port: 9090},
 		},
 	})
 	if err != nil {
@@ -1107,6 +1107,11 @@ func TestEdit_AddInterfaceWithPortAndVisibility(t *testing.T) {
 	}
 	if !containsStr(result.Changes, "grpc-api") {
 		t.Error("expected grpc-api in changes")
+	}
+	// the port the builder sets lands on the interface (cold test 5 C12)
+	c := readContract(t, dir)
+	if i := slices.IndexFunc(c.Interfaces, func(x contract.Interface) bool { return x.Name == "grpc-api" }); i < 0 || c.Interfaces[i].Port != 9090 {
+		t.Errorf("interfaces %+v, want grpc-api on port 9090", c.Interfaces)
 	}
 }
 

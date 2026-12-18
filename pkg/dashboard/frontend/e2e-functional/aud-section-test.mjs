@@ -11,7 +11,8 @@ for (const id of ['k8s-production', 'k8s-production-workloads']) {
   ok(s.n === 1, `#/sources/${id}: one Audit log section (${s.n})`); if (s.n !== 1) continue;
   ok(s.objs.every((o) => o === id) && s.rows <= 5, `#/sources/${id}: ${s.rows} rows, all about ${id}`);
   ok(s.line.includes(`pacto fleet audit --object ${id}`) && /pacto_fleet_audit \{object: "/.test(s.line), `#/sources/${id}: the Agent line reads pacto fleet audit --object ${id} and pacto_fleet_audit`);
-  ok(decodeURIComponent(s.href) === `#/audit?obj=${id}`, `#/sources/${id}: Open in Audit log carries the object filter (${s.href})`);
+  // the drill of the one pattern: the object filter, plus the way back to this page (from, fl)
+  ok(s.href.split('?')[0] === '#/audit' && new URLSearchParams(s.href.split('?')[1]).get('obj') === id, `#/sources/${id}: Open in Audit log carries the object filter (${s.href})`);
   await p.go(s.href); const objs = await p.locator('#app .aud-list .aud-e .aud-l1 a').allTextContents(); ok(objs.every((o) => o.split(/[@ ]/)[0] === id), `#/sources/${id}: the Audit log it opens lists only ${id} (${objs.length} rows)`);
 }
 await done('aud-section');

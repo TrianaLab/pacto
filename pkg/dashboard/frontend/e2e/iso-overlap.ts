@@ -22,7 +22,7 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       if (!vis(stage) || !stage.getBoundingClientRect().width) continue; const svg = stage.querySelector('svg.iso-svg'); if (!svg) continue;
       const sr = stage.getBoundingClientRect(), dr = svg.getBoundingClientRect(); const L = [];
       const name = (el) => (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-      svg.querySelectorAll('.pl > rect:first-child, .lb > rect, text.eng').forEach((el) => { const host = el.closest('.pl, .lb') || el; if (!vis(el)) return; L.push({ q: quadSvg(el), what: (host.classList.contains('pl') ? 'plate ' : host.classList.contains('lb') ? 'conduit label ' : 'platform name ') + name(host), clip: true }); });
+      svg.querySelectorAll('.pl > rect:first-child, .lb > rect, .iso-sign rect:not(.chip)').forEach((el) => { const host = el.closest('.pl, .lb, .iso-sign') || el; if (!vis(el)) return; L.push({ q: quadSvg(el), what: (host.classList.contains('pl') ? 'plate ' : host.classList.contains('lb') ? 'conduit label ' : 'signpost ') + name(host), clip: true }); });
       stage.querySelectorAll(':scope > .iso-ui > *, :scope > .iso-note, :scope > .zoom').forEach((el) => { if (vis(el) && el.getBoundingClientRect().width) L.push({ q: quadHtml(el), what: 'control ' + name(el), clip: false }); });
       count += L.length; const id = stage.getAttribute('aria-label') || 'stage';
       for (const l of L) if (l.clip && !(inside(l.q, sr) && inside(l.q, dr))) problems.push(`${id}: ${l.what} is clipped`);
@@ -33,10 +33,12 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       // no empty slab (#600 M15n): every platform carries a name or has a model standing on its top face
       const grounds = [...svg.querySelectorAll('.iso-n > use')].map((u) => { const m = u.getScreenCTM(); return [m.e, m.f]; });
       const inPoly = (P, [x, y]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
-      svg.querySelectorAll('.iso-p').forEach((g) => { if (g.querySelector('text')) return; const top = g.querySelector('polygon[class^="qt"]'); if (!top) return; const m = top.getScreenCTM(); const P = [...top.points].map((p) => [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]);
+      // a platform is named by its signpost (feedback 9), which says its name first
+      const signs = [...svg.querySelectorAll('.iso-sign text:not(.chip)')].map((t) => (t.textContent || '').trim()).filter(Boolean);
+      svg.querySelectorAll('.iso-p').forEach((g) => { const ti = g.querySelector('title')?.textContent || ''; if (signs.some((n) => ti.startsWith(n))) return; const top = g.querySelector('polygon[class^="qt"]'); if (!top) return; const m = top.getScreenCTM(); const P = [...top.points].map((p) => [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]);
         if (!grounds.some((q) => inPoly(P, q))) problems.push(`${id}: a platform with no model and no label (${(g.querySelector('title')?.textContent || 'untitled').slice(0, 40)})`); });
       // shortened text: a conduit label or platform name never, any label never with ".."
-      svg.querySelectorAll('.lb text, text.eng, .pl > text').forEach((t) => { if (!vis(t)) return; const s = (t.textContent || '').trim(); const what = t.classList.contains('eng') ? 'platform name' : t.closest('.lb') ? 'conduit label' : 'plate';
+      svg.querySelectorAll('.lb text, .iso-sign text:not(.chip), .pl > text').forEach((t) => { if (!vis(t)) return; const s = (t.textContent || '').trim(); const what = t.closest('.iso-sign') ? 'signpost' : t.closest('.lb') ? 'conduit label' : 'plate';
         if (/\.\.$/.test(s) || (what !== 'plate' && /…$/.test(s))) problems.push(`${id}: ${what} ${s} is shortened`); });
       // overflow goes to the drawing's side panel, never a table
       const words = [stage.querySelector('.iso-note')?.textContent || '', ...[...stage.querySelectorAll('[aria-label], text')].map((e) => e.getAttribute('aria-label') || e.textContent || '')];

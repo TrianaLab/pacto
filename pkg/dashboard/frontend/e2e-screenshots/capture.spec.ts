@@ -1,8 +1,8 @@
 import { test, type Page } from '@playwright/test';
 import { appReady, settle, loaded } from '../e2e/page';
 
-// One screenshot per documented view and theme, at 1600x1000 in the bundled fonts (Inter,
-// Source Serif 4, JetBrains Mono) with the sidebar in its wide-screen default (expanded,
+// One screenshot per documented view and theme, at 1600x1000 in the bundled fonts (IBM Plex
+// Mono and IBM Plex Sans) with the sidebar in its wide-screen default (expanded,
 // nothing stored). The demo's notice strip is dismissed, and every figure is shown at its
 // final frame, so two runs over the same build match pixel for pixel. `clip` crops a shot
 // to one region.

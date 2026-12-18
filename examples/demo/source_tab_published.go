@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strconv"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -26,6 +28,10 @@ type tabPublished struct {
 	// onRevision folds a service's next revision a person published (a
 	// request from Offerings) into the fleet the tab reads
 	onRevision func(fleet.RawRevision) error
+	// onPublished is the Audit log's turn after a person published a
+	// revision that is not a preview's, whichever button published it; nil
+	// records nothing.
+	onPublished func(rev fleet.RawRevision, who string)
 	// onRelease is the promoter's turn after a person published a change of
 	// a published service: it carries the new revision up the service's
 	// Stages (demoDelivery.release); nil carries nothing.
@@ -34,10 +40,73 @@ type tabPublished struct {
 	// from Offerings: it reports the resources the request added; nil
 	// reports none.
 	onRequest func(rev fleet.RawRevision, c block.Change)
+	// onPreview is the adapter's turn after a person published a preview
+	// revision: it provisions the preview's environment; nil provisions
+	// nothing.
+	onPreview func(rev fleet.RawRevision)
+	// onRetire is the tab's turn after a person published a retire of a
+	// service version: it drops the version from the fleet when the tab
+	// published it itself, and reports whether it did; nil drops nothing.
+	onRetire func(c block.Change, who string) (bool, error)
 	// taken are the versions of a service already on their way, published
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.
 	taken func(service string) []string
+	// runs are the environments a service has Stages in
+	// (demoDelivery.runsIn), what the kernel judges a route against; nil
+	// knows none.
+	runs func(service string) []string
+}
+
+// newTab is the tab's publish wiring as main_wasm.go runs it: a platform
+// map change turns into Stages through d, every revision a person publishes
+// folds into the fleet folder holds and is recorded in world's Audit log
+// (report gets a failure to record), every published version is carried up
+// the service's Stages, and what a Stage is moved to is what its workloads
+// run.
+func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
+	folder.staged = d.hasStages
+	d.onDelivered = func(env, service, ref string) { // the workloads run what the promoter moved the Stage to
+		if err := folder.delivered(env, service, ref); err != nil {
+			report(err)
+		}
+	}
+	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, runs: d.runsIn, onRelease: d.release,
+		onPublished: func(rev fleet.RawRevision, who string) {
+			if err := world.personPublished(who, rev); err != nil {
+				report(err)
+			}
+		},
+		onRetire: func(c block.Change, who string) (bool, error) {
+			if !folder.retire(c.Name, c.Version) {
+				return false, nil
+			}
+			err := folder.fold()
+			// the last version's retire removed the service: the Audit log says removed, as the dialog did
+			if rerr := world.personRetired(who, c.Name, c.Version, !slices.Contains(auditServices(folder.cur.Load()), c.Name)); rerr != nil {
+				report(rerr)
+			}
+			return true, err
+		}}
+}
+
+// fold folds rev, a revision who published, into the fleet the tab reads,
+// and records it in the Audit log unless a preview published it: the one
+// path every published revision takes.
+// A version that was published once is never published again (cold test 6,
+// B3): its history is append-only, so a second revision under the same
+// version is refused with VersionConflict and plans again on the next.
+func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
+	if c := rev.Bundle.Contract; slices.Contains(t.takenBy(c.Service.Name), c.Service.Version) {
+		return refusal.New(refusal.VersionConflict, "service.version", c.Service.Name+" "+c.Service.Version+" is published already: plan again for the next version")
+	}
+	if err := t.onRevision(rev); err != nil {
+		return err
+	}
+	if _, preview := block.PreviewOf(rev.Bundle.Contract.Service.Version); t.onPublished != nil && !preview {
+		t.onPublished(rev, who)
+	}
+	return nil
 }
 
 // takenBy is t's taken, nil-safe.
@@ -136,4 +205,13 @@ func (t *tabPublished) resolve(_ context.Context, ref block.Ref) (block.Block, b
 		}
 	}
 	return block.Block{}, false
+}
+
+// runsOf is the environments the service published at repo has Stages in,
+// none when the tab knows no Stages (a nil tab or runs).
+func (t *tabPublished) runsOf(_ context.Context, repo string) []string {
+	if t == nil || t.runs == nil {
+		return nil
+	}
+	return t.runs(path.Base(repo))
 }

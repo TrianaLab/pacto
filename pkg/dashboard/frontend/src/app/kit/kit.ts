@@ -8,14 +8,19 @@ export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred'
 export type Counts = Partial<Record<State, number>>;
 
 export const fmt = (x: number) => x.toLocaleString('en-US');
+// addDataHref is the one way to add a database, a cache or a bucket to a service: its builder, the palette filtered
+// (the Data section, the data box page and search all open it, cold test 5 C1)
+export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc)}?edit=1&find=database`;
+// domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
+export const domainName = (d?: string | null) => d || 'no domain';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-// an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
+// an ownership conflict in plain words: 'Two teams say they own this offering:', then each team as a link to its page (OwnerLine, flow audit M10). A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
-export const claimSaid = (claims: string[], what = 'it') =>
-  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.`;
+export const isTeamClaim = (c: string) => !c.includes(':') && !c.includes('@');
+export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every(isTeamClaim) ? 'teams' : 'owners'} say they own ${what}:`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');
@@ -24,28 +29,35 @@ export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
 const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
 export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
-// asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-// A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.
+// The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
+// 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
+// as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
-// A time on the reader's clock (D6): short is "MM-DD HH:MM", long "YYYY-MM-DD HH:MM" and the zone; what is no time comes
-// back as is.
-export function stamp(iso: string | undefined, form: 'short' | 'long'): string {
-  const t = Date.parse(iso ?? '');
-  if (Number.isNaN(t)) return iso ?? '';
-  const s = localStamp(iso);
-  if (form === 'short') return s.slice(5);
-  const z = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(t).find((x) => x.type === 'timeZoneName')?.value;
-  return z ? `${s} ${z}` : s;
-}
+export const when = localStamp;
+// asOfText for a server asOf: the same format; no asOf, no text.
+export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 // short is a digest cut to its algorithm and first 12 hex characters with an ellipsis, as pkg/digest.Short cuts it (D4);
 // a digest already that short, or text with no algorithm, stays as it is.
 export const short = (s: string) => { const i = s.indexOf(':'); return i > 0 && s.length - i - 1 > 12 ? s.slice(0, i + 13) + '…' : s; };
+// every digest in a sentence cut short, so a note reads as words (cold test minor 5); the full text stays behind Details
+export const shortHashes = (s: string) => s.replace(/sha256:[0-9a-f]{13,}/g, short);
+// a limitation code in words: CLUSTERS_UNREAD reads "Clusters not read", EXTERNAL_CATALOG_MISMATCH "External catalog does
+// not match" (cold test minor 5); the code itself stays behind Details for whoever looks it up
+const LIMIT_TAIL: [RegExp, string][] = [[/_UNREADABLE$/, ' cannot be read'], [/_UNREAD$/, ' not read'], [/_TRUNCATED$/, ' cut short'], [/_PARTIAL(_COVERAGE)?$/, ' partly read'], [/_MISMATCH$/, ' does not match'], [/_STALE$/, ' out of date'], [/_MISSING$/, ' missing'], [/_UNKNOWN$/, ' unknown']];
+export function limitWords(code: string): string {
+  const hit = LIMIT_TAIL.find(([re]) => re.test(code));
+  const w = (hit ? code.replace(hit[0], '') : code).toLowerCase().replace(/_/g, ' ') + (hit?.[1] ?? '');
+  return w ? w[0].toUpperCase() + w.slice(1) : code;
+}
 
-export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○' };
+// decisionHref: one decision's page. Two environments can hold operations of the same name (test and prod each propose
+// payments-webhooks-promote-…), so the address names the namespace too and never turns into the other one (cold test 4 C2).
+export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
+// wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
+export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○' };
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
@@ -189,6 +201,10 @@ export function contactLine(cs: { type?: string; value?: string; purpose?: strin
 }
 // an environment's one address (#600 M15l): the Delivery map zoomed on it, which opens its panel
 export const envHref = (id: string) => withQ('#/delivery', { focus: 'env:' + id });
+
+// offWhy is the first reason an action cannot run, or '' when it can: each rule is [blocks, why]. kit/Act shows it.
+export const offWhy = (...rules: [unknown, string][]): string => rules.find(([b]) => b)?.[1] ?? '';
+
 // capture keeps a drag's pointer on el; a pointer already gone (a lifted finger, a synthetic event) has nothing to capture
 export const capture = (el: Element | undefined | null, id: number) => { try { el?.setPointerCapture?.(id); } catch { /* NotFoundError: no active pointer */ } };
 

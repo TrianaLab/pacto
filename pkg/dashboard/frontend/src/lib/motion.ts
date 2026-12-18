@@ -1,5 +1,5 @@
 /**
- * The JS side of the motion system. CSS owns the durations (app/styles.css); this
+ * The JS side of the motion system. CSS owns the durations (app/styles/tokens.css); this
  * module exists only for the motion a stylesheet cannot express -- a d3 transition, a
  * Svelte `animate:flip`, a setTimeout-driven class.
  *
@@ -16,7 +16,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * The same three durations as --dur-1/2/3 in app/styles.css, in milliseconds.
+ * The same three durations as --dur-1/2/3 in app/styles/tokens.css, in milliseconds.
  *
  * A Svelte transition takes a number, not a custom property, so this is the ONE place
  * the ramp crosses from CSS into JS. Nothing above `reveal` ships; a fourth entry here

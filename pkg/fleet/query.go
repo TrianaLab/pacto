@@ -811,7 +811,7 @@ func (q *Query) GetService(name string) (*ServiceView, error) {
 		// (configuration references live in the contract's configurations);
 		// observed edges live in the separate observed adjacency index (and the
 		// graph's observed layer), so they never masquerade as declared intent here.
-		if rel.FromService == s.Key && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
+		if rel.FromService == s.Key && !rel.tried && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
 			view.Dependencies = append(view.Dependencies, *rel)
 		}
 	}

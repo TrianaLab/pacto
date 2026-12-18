@@ -31,3 +31,12 @@ it('draws nothing when nothing is pending or the drafts cannot be read', async (
   await settle();
   expect(a.querySelector('.pend-drafts')).toBeNull();
 });
+
+it('names an agent author as the agent, never its raw service account', async () => {
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [{ ...d('d1', 'service', 'pay'), author: 'system:serviceaccount:agents:pay-agent' }] } as never);
+  const a = document.createElement('div'); document.body.append(a);
+  apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
+  await settle();
+  expect(a.textContent).toContain('planned by pay-agent (agent)');
+  expect(a.textContent).not.toContain('system:serviceaccount');
+});

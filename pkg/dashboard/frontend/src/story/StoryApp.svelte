@@ -36,7 +36,10 @@
 
   let view = $state<State | null>(null);
   let announce = $state('');
+  // seconds the engine has been starting, null once it is ready; the demo starting, '' for none
   let waiting = $state<number | null>(null);
+  let up = $state(false);
+  let starting = $state('');
   // ticks the frame's control has been missing or hidden: past WAIT_TICKS the coach says the story waits for it
   let unseen = $state(0);
   const WAIT_TICKS = 15;
@@ -104,6 +107,8 @@
       enter(s);
     } else if (s.detected && !prev.detected) {
       announce = `Detected: ${frameOf(s.frame).detected} ✓`;
+      // Next shows now: over the dialog the action opened at once, never under its backdrop until the next measure
+      raised = !!document.querySelector('#dlg-root .dlg');
     }
   }
 
@@ -158,19 +163,19 @@
   }
 
   // Starts a demo from its first step; a demo other than the one open replaces it.
+  // The opening's demos stay disabled until the engine is ready (cold test C9), so a click always starts the demo it
+  // names; one a link started (?story) is the one marked while the engine starts.
   async function start(id = cur.id) {
-    if (waiting !== null) return;
+    if (starting) return;
     if (id !== cur.id) {
       cur = stories.find((x) => x.id === id) ?? cur;
       story = boot(null);
     }
-    waiting = 0;
-    const counter = setInterval(() => (waiting = (waiting ?? 0) + 1), 1000);
+    starting = id;
     try {
       await ready;
     } finally {
-      clearInterval(counter);
-      waiting = null;
+      starting = '';
     }
     story.start();
   }
@@ -198,10 +203,11 @@
     const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : view.detected ? f.result() : f.target();
     raised = !!el && !!document.querySelector('#dlg-root .dlg');
     mark(el);
+    clearToast(el);
     if (coachHost) place(coachHost, phone?.matches ? el : null);
     // The first frame's control is on screen and its detector armed (the timing budget).
     if (el && f === story.frames.find((x) => x.act !== 'open') && !view!.detected && !performance.getEntriesByName(FIRST_READY).length) performance.mark(FIRST_READY);
-    const shown = !!el && !!view && keep(el, `${view.frame}:${view.detected}:${innerWidth}x${innerHeight}`);
+    const shown = !!el && !!view && keep(el, `${view.frame}:${view.detected}:${innerWidth}x${innerHeight}`, fromScroll);
     const r = el?.getBoundingClientRect();
     const steady = !!r && !!lastR && Math.abs(r.top - lastR.top) < 1 && Math.abs(r.left - lastR.left) < 1 && Math.abs(r.width - lastR.width) < 1 && Math.abs(r.height - lastR.height) < 1;
     lastR = r ?? null;
@@ -297,7 +303,7 @@
   // Answers whether the spotlight may show on el: el is in view and the window has come to
   // rest (two ticks without a scroll, the story's own nudges done). Once it shows, it stays
   // while el is in view and the story moves the window no more.
-  function keep(el: Element, at: string): boolean {
+  function keep(el: Element, at: string, fromScroll = false): boolean {
     // a new element to show (the control the frame asks for next, say Publish once Review is pressed) starts afresh
     if (at !== keptFor || el !== keptEl) { keptFor = at; keptEl = el; touched = false; still = 0; nudges = 0; lit = false; }
     const cs = getComputedStyle(document.documentElement);
@@ -325,7 +331,9 @@
       lit = false;
       return false;
     }
-    still = scrollY === lastY ? still + 1 : 0;
+    // the window is still once it stayed put for two timer ticks: a scroll event (the window's last sub-pixel frames of a
+    // smooth scroll, a dialog scrolling) counts no time, so it never lights the spotlight while the window moves
+    still = scrollY !== lastY ? 0 : fromScroll ? still : still + 1;
     lastY = scrollY;
     // never on what does not show: hidden, zero-size, clipped by a box or covered by something else
     if (!seen(el, el.getBoundingClientRect(), top, room)) { lit = false; return false; }
@@ -375,6 +383,18 @@
     const hit = document.elementsFromPoint(r.left + r.width / 2, y).find((e) => !e.closest('#pacto-story-root, .sx-coach-host'));
     return !!hit && (hit === el || el.contains(hit));
   }
+  // A note of the dashboard (its toast, a to-do that joined Home, say) never covers what the story points at: while it
+  // would, it stands under the top bars instead of in them, until it goes or the target changes.
+  let toastFor: Element | null = null;
+  function clearToast(el: Element | null) {
+    const t = document.getElementById('toast'), h = document.documentElement;
+    if (!el || !t || t.hidden) { toastFor = null; h.removeAttribute('data-toast-up'); return; }
+    if (toastFor === el && h.hasAttribute('data-toast-up')) return;
+    h.removeAttribute('data-toast-up');
+    toastFor = el;
+    const a = t.getBoundingClientRect(), b = el.getBoundingClientRect();
+    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) h.setAttribute('data-toast-up', '');
+  }
   // The element the spotlight points at carries data-story-target, so a check can find it (e2e/story-timing.spec.ts).
   let marked: Element | null = null;
   function mark(el: Element | null) {
@@ -422,9 +442,22 @@
   }
 
   onMount(() => {
+    waiting = 0;
+    const counter = setInterval(() => (waiting = (waiting ?? 0) + 1), 1000);
+    const done = () => { clearInterval(counter); waiting = null; up = true; };
+    ready.then(done, done);
     // ?story with no frame (a page's Show me how): that demo starts at its first step
     if (link.story && !link.frame) start();
     const timer = setInterval(() => { story.tick(); measure(); }, tickMs);
+    // Frame 1's control is drawn while the rest of the dashboard's first render still runs, and the timer waits behind
+    // that render (120 to 310 ms at 10 Mbit/s): the story measures the moment the control appears, then stops watching.
+    const firstOf = () => story.frames.find((x) => x.act !== 'open');
+    const drawn = new MutationObserver(() => {
+      const f = frame;
+      if (performance.getEntriesByName(FIRST_READY).length || (f && f.act !== 'open' && f !== firstOf())) drawn.disconnect();
+      else if (f && f === firstOf() && f.target()) { drawn.disconnect(); measure(); }
+    });
+    drawn.observe(document.body, { childList: true, subtree: true });
     const input = () => { story.inputAt(); touched = true; };
     const INPUT = ['pointerdown', 'wheel', 'keydown'] as const;
     for (const ev of INPUT) window.addEventListener(ev, input, { capture: true, passive: true });
@@ -432,12 +465,17 @@
     window.addEventListener('scroll', scrolled, true);
     window.addEventListener('popstate', popped);
     window.addEventListener('hashchange', hashed);
+    const escaped = () => story.layerEscaped();
+    window.addEventListener('pacto:layer-escaped', escaped);
     return () => {
       clearInterval(timer);
+      clearInterval(counter);
+      drawn.disconnect();
       for (const ev of INPUT) window.removeEventListener(ev, input, { capture: true });
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('popstate', popped);
       window.removeEventListener('hashchange', hashed);
+      window.removeEventListener('pacto:layer-escaped', escaped);
     };
   });
 
@@ -473,9 +511,14 @@
     // under the top bar and the coach. The room goes at the foot of the dashboard's own
     // page, so its sidebar still runs to the window bottom there.
     root.scrollPaddingTop = 'calc(var(--navbar-h) + var(--story-bar, 0px))';
-    // A coach that stands next to its target still keeps its strip at the foot, where it goes when there is no room beside.
+    // A coach that stands next to its target still keeps its strip at the foot, where it goes when there is no room beside:
+    // the strip it takes there, never its height where it floats. Beside a tall target it floats narrower, so taller, and
+    // a strip that grew with it shrank the room the target is outlined in, which moved the coach back under it and the
+    // strip back down, the spotlight gliding between the two for good.
+    let docked = 0;
     const ro = new ResizeObserver(() => {
-      const h = phone?.matches || !coachHost ? el.offsetHeight : Math.max(el.offsetHeight, coachHost.offsetHeight + 16);
+      if (coachHost && coachHost.dataset.float !== 'next') docked = coachHost.offsetHeight;
+      const h = phone?.matches || !coachHost ? el.offsetHeight : Math.max(el.offsetHeight, docked + 16);
       root.setProperty('--story-dock', `${h}px`);
       root.scrollPaddingBottom = `${h}px`;
     });
@@ -492,7 +535,7 @@
   {#if view.phase === 'done'}
     <div class="sx-replay"><button type="button" onclick={replay}>Replay the story</button></div>
   {:else if frame.act === 'open'}
-    <Opening {stories} {downloadBytes} {waiting} onstart={start} onleave={() => story.leave()} />
+    <Opening {stories} {downloadBytes} {waiting} {up} {starting} onstart={start} onleave={() => story.leave()} />
   {:else}
     <DemoBar
       names={cur.acts} acts={prog.acts} act={frame.act} {at} total={prog.total} ended={frame.act === 'end'} {canNext}
@@ -530,8 +573,8 @@
   }
   /* The coach's room at the foot of the dashboard's page (--story-dock, set above). */
   :global(#main::after) { content: ''; display: block; block-size: var(--story-dock, 0); }
-  /* The dashboard's own receipts stand above the coach's strip, never over its Next. */
-  :global(html[data-story] #toast) { inset-block-end: calc(var(--story-dock, 0px) + 16px); }
+  /* The dashboard's toast stands in its top bar; where it would cover what the story points at (clearToast), under it. */
+  :global(html[data-story][data-toast-up] #toast) { inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + 8px); }
   /* A finger gets 44px targets in the story's chrome too, as the dashboard gives its own. */
   @media (pointer: coarse) {
     :global(#pacto-story-root :is(button, a[href])) { min-block-size: 44px; min-inline-size: 44px; }

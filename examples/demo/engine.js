@@ -16,7 +16,8 @@
 // for every profile; org= and scale= ride along the same way. A story=k (the
 // story's boot) is handed over as __pactoStoryStart the same way: the engine
 // then runs the story's requests only up to k, and op "story" runs the rest as
-// the story reaches them (__pactoStory).
+// the story reaches them (__pactoStory). A start=<ms> (boot.js keptStart) is
+// handed over as __pactoStart the same way.
 "use strict";
 
 var query = new URLSearchParams(self.location.search);
@@ -28,6 +29,8 @@ query.delete("cluster");
 query.delete("org");
 self.__pactoStoryStart = query.get("story") || "";
 query.delete("story");
+self.__pactoStart = query.get("start") || ""; // when this browser first opened the demo (boot.js keptStart)
+query.delete("start");
 // The page's fixed-epoch clock (boot.js): the same shift, before wasm_exec.js and the Go runtime read the time.
 var shift = Number(query.get("shift")) || 0;
 query.delete("shift");
@@ -56,7 +59,7 @@ self.addEventListener("pacto:refresh", function () { postMessage({ type: "refres
 self.onmessage = function (e) {
   var m = e.data;
   try {
-    var fn = { persona: self.__pactoPersona, story: self.__pactoStory }[m.op] || self.__pactoServe;
+    var fn = { persona: self.__pactoPersona, story: self.__pactoStory, replaying: self.__pactoReplaying }[m.op] || self.__pactoServe;
     postMessage({ id: m.id, result: fn.apply(null, m.args) });
   } catch (err) {
     postMessage({ id: m.id, error: String(err) });

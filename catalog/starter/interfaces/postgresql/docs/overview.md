@@ -14,6 +14,7 @@ A consumer that sets only the core stays portable across adapters.
 | `storageGi` | tunable | 1 to 500, default 10 |
 | `backupRetentionDays` | tunable | 1 to 35, default 7 |
 | `backupBucket` | contract | the name of another configuration of the service that provisions a `bucket`; without it the database keeps no backup |
+| `backup` | contract | the name of another configuration of the service on the `backup` interface, which backs the database up |
 
 Adapter-specific settings go under `extensions.<adapterKey>`, validated
 against that adapter's schema, and make the configuration non-portable.
@@ -42,9 +43,15 @@ restore that replaces objects.
 - **cloudnativepg** (the starter offering's default): a
   [CloudNativePG](https://cloudnative-pg.io) Cluster in the service's
   namespace, with the write-ahead log archived and a daily base backup into
-  `backupBucket`. Extensions: `instances`, `cpu` and `memory`.
+  `backupBucket`. With `backup`, the Cluster and every object
+  CloudNativePG makes for it carry the label `pacto.trianalab.io/backup`
+  that the backup selects, and with `backupBucket` the base backups follow
+  that backup's `schedule` and `retentionDays`. Extensions: `instances`, `cpu`, `memory` and
+  `tls` (the certificate configuration the database serves TLS with).
 - **awsRds**: an Amazon RDS instance through the Crossplane AWS RDS
-  provider, with automated snapshots and a final snapshot on delete.
+  provider, with automated snapshots and a final snapshot on delete. The
+  instance lives outside the cluster, so a `backup` configuration has no
+  object of it to select.
   Extensions: `instanceClass` and `multiAz`; the offering's binding sets
   `region`, `subnetGroup` and `securityGroups`.
 

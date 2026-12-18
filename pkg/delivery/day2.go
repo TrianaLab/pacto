@@ -286,6 +286,10 @@ type Day2Facts struct {
 	Pods      *int64   `json:"pods,omitempty" doc:"Its hard pod limit"`
 	PodsUsed  *int64   `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
 	Snapshots []Backup `json:"snapshots" doc:"The backups a restore in the namespace can name, newest first, at most 20"`
+	// Runs is every backup in the namespace that completed or failed,
+	// newest first: what a data box's Backups section shows. Nil when the
+	// backups were not read.
+	Runs []Backup `json:"runs,omitempty" doc:"Every backup in the namespace that completed or failed, newest first, at most 20; absent when unread"`
 	// PointInTimeDays is how far back a point-in-time restore reaches: the
 	// retention policy of the CloudNativePG cluster in the namespace, which
 	// keeps a continuous WAL archive for that long. Nil when none does.

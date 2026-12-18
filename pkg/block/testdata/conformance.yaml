@@ -140,6 +140,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: IdentityProviderNotAllowed
+  - name: storage location not allowed
+    kinds: [service, offering]
+    fixture: storage-location
+    input: "storageLocation: archive, not among the installation's allowed storage locations (default, offsite)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: StorageLocationNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: StorageLocationNotAllowed
   - name: public route without TLS
     kinds: [service, offering]
     fixture: public-route
@@ -170,6 +181,26 @@ rows:
     mcp: n/a
     check: RoutePortNotAnInterface
     plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: attachment not accepted
+    kinds: [service]
+    input: "edit.attach [{attachable: tls, target: cache}] where the certificate interface does not attach to the cache, or the cache's interface and the adapter of one environment have no input marked x-pacto-dependency: certificate"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: AttachmentNotAccepted
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: a connection env name the offering does not give
+    kinds: [service]
+    input: "configurations[].env maps a key the offering's connection Secret does not carry, or a name another key is already read as"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ConnectionEnvInvalid
     admission: n/a
     after_apply: n/a
     kind: n/a

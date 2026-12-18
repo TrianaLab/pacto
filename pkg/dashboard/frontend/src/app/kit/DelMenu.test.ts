@@ -28,7 +28,7 @@ describe('kit DelMenu', () => {
   it('retiring a golden path publishes the plan reviewed and the page reads again without waiting for the poll', async () => {
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: false } as never);
-    // the store already serves the new version: a real read here would race the assertions on a loaded runner
+    // the store serves it at once: untilServed reads the block list, which an unmocked fetch answers only when jsdom gives up
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'go-http', ref: 'oci://r/gp:2' }] } as never);
     const read = vi.fn(); window.addEventListener('pacto:refresh', read);
     const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
@@ -36,9 +36,13 @@ describe('kit DelMenu', () => {
     await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')?.disabled).toBe(false));
     expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0' });
     document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Published oci://r/gp:2.'));
+    await settle();
+    expect(publish, 'nothing publishes before the confirm').not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('[data-del-confirm="retire-mgp:go-http"]')!.click();
+    await settle();
     expect(publish).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0', intentDigest: 'sha256:i' });
     expect(read).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Retired go-http. The change is published.'));
     window.removeEventListener('pacto:refresh', read);
   });
 
@@ -50,15 +54,17 @@ describe('kit DelMenu', () => {
     await settle();
     document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
     await settle();
+    document.querySelector<HTMLButtonElement>('[data-del-confirm="retire-mgp:go-http"]')!.click();
+    await settle();
     expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2'));
   });
 
-  it('a failure that is not an API answer shows its message under the Unknown code', async () => {
+  it('a failure that is not an API answer says Pacto did not answer, never the transport\'s words or a code', async () => {
     vi.spyOn(api, 'blockPlan').mockRejectedValue(new TypeError('Failed to fetch'));
     const g = await show(offeringDelItems('postgresql', '1.0.0', ['orders']));
     g.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     await settle();
-    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Unknown Failed to fetch');
+    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Pacto did not answer. Try again in a moment.');
     expect(document.querySelector('[data-act-del]')).toBeNull();
   });
 
@@ -67,14 +73,18 @@ describe('kit DelMenu', () => {
     expect(rn.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-17T08:00:00Z' }] } });
     expect(ex.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-10T08:00:00Z' }] } });
     expect(dl.change).toEqual({ kind: 'service', name: 'orders', edit: { remove_environments: ['pr-1'] } });
+    // r5 leftover: the expiry copy says what happens in plain words, never 'the promoter'
+    expect([rn, ex, dl].flatMap((x) => x.uses ?? []).join(' ')).not.toMatch(/promoter/i);
     expect(cliOf(dl.change!)).toBe(`pacto block plan service/orders --set remove_environments='["pr-1"]'`);
     // the plan the kernel answers is what the dialog says: a destructive delete asks a person before it applies
-    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'] } as never);
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [], needsPerson: ['DestructiveNeedsPerson'], needsPersonWhy: 'it deletes a stateful offering, which only a person decides' } as never);
     const g = await show([rn, ex, dl] as never);
     g.querySelector<HTMLButtonElement>('[data-del="delete:orders:pr-1"]')!.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(dl.change);
-    expect(document.querySelector('[role=dialog]')?.textContent).toContain('a person clears DestructiveNeedsPerson');
+    // cold test 5 C13: in the catalog's words, never the code
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('Only a person approves this: it deletes a stateful offering, which only a person decides.');
+    expect(document.querySelector('[role=dialog]')?.textContent).not.toContain('DestructiveNeedsPerson');
   });
 
   it('Remove from the fleet shows the person\'s own command, as Approve does (#600 M15p)', async () => {
@@ -114,6 +124,50 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     expect(ask).toHaveBeenCalledWith(removal('offering', 'postgresql', 'Retire', '1.0.0'));
     expect(g.textContent).toContain("It waits in the platform team's Review.");
   });
+  it('r4 B4: retiring a service version says it removes the service when it is the only version, before the confirm', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    const g = await show(svcDelItems('trial', '0.1.0', 0, []));
+    g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
+    await settle();
+    expect(document.querySelector('[data-del-note]')!.textContent).toBe('When 0.1.0 is the only version of trial, retiring it removes the service trial: it leaves the fleet, search and the builder. The Audit log keeps its records.');
+  });
+
+  it('cold test 5 C13 and r4 M14: the step shown is the step highlighted, Confirm is a real step and Remove service lands on Home', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
+    const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/trial:0.1.0', draft: false } as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+    location.hash = '#/services/trial';
+    const g = await show(svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1));
+    g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
+    await settle();
+    const step = () => document.querySelector('.del-steps [aria-current=step]')?.textContent;
+    expect(step(), 'the plan is done and its impact is shown').toBe('Impact');
+    document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
+    await settle();
+    expect(step()).toBe('Confirm');
+    expect(publish).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-del-ask]')!.textContent).toContain('trial');
+    document.querySelector<HTMLButtonElement>('[data-del-back]')!.click();
+    await settle();
+    expect(step(), 'Back returns to the impact').toBe('Impact');
+    document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-del-confirm]')!.click();
+    await settle();
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(location.hash, 'never left open over Service not found').toBe('#/');
+    expect(ui.dialog).toBeNull();
+    expect(ui.toast).toContain('Removed trial.');
+    location.hash = '';
+  });
+
+  it('the only published version reads Remove service and says the service goes (cold test 4, B4)', () => {
+    const [r] = svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1);
+    expect([r.key, r.label, r.change]).toEqual(['retire:trial@0.1.0', 'Remove service', { kind: 'service', name: 'trial', action: 'retire', version: '0.1.0' }]);
+    expect(r.note).toBe('0.1.0 is the only version of trial, so this retires it and removes the service trial: it leaves the fleet, search and the builder. The Audit log keeps its records.');
+    expect(svcDelItems('trial', '0.2.0', 0, [], '2026-12-16', 2)[0].label).toBe('Retire version 0.2.0');
+  });
+
   it('a person on the owner team removes, and an agent reads that agents propose', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     expect((await show(offeringDelItems('postgresql', '1.0.0', []))).querySelector('[data-del]')).not.toBeNull();
@@ -133,5 +187,15 @@ describe('asksOf', () => {
     const asks = asksOf(svcDelItems('orders-service', '1.0.0', 1, [{ offering: 'postgresql', dep: 'db' }]));
     expect(asks.map((a) => a.label)).toContain('Remove request postgresql of orders-service');
     expect(asks.every((a) => !/\b(\S+) \1\b/.test(a.label))).toBe(true);
+  });
+});
+
+describe('delTitle', () => {
+  it('names the item once: a heading that names it stands alone (flow audit M7)', async () => {
+    const { delTitle } = await import('./del.ts');
+    expect(delTitle({ label: 'Remove from the fleet', heading: 'Remove ap-dev from the fleet', name: 'ap-dev' })).toBe('Remove ap-dev from the fleet');
+    expect(delTitle({ label: 'Delete offering', name: 'dns-record' })).toBe('Delete offering dns-record');
+    // a heading that does not name the item takes the name after it
+    expect(delTitle({ label: 'Delete', heading: 'Delete producer', name: 'cloudnative-pg' })).toBe('Delete producer cloudnative-pg');
   });
 });

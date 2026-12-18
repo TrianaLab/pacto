@@ -19,7 +19,7 @@ export const MOCK_ROUTES = `#/
 #/sources/connect?kind=argocd&step=2&scope=hub/platform-system
 #/?full=1
 #/build
-#/build?home=1
+#/build
 #/build/path
 #/build/path?focus=new:env
 #/build/path?focus=ins:test%3Eprod:1

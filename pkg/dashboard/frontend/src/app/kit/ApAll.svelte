@@ -1,7 +1,7 @@
 <script lang="ts">
   // apAll: one prompt to fix every item of a list (fixAllSpec), the biggest payoff first.
   import { openDialog, prompts, apId, type PromptSpec } from '../ui.svelte.ts';
-  let { spec, label = 'Prompt to fix all of these' }: { spec: PromptSpec; label?: string } = $props();
+  let { spec, label = 'Ask an agent to fix all of these' }: { spec: PromptSpec; label?: string } = $props();
   const id = apId();
   $effect(() => {
     prompts.set(id, spec);

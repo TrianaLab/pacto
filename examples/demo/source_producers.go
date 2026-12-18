@@ -143,6 +143,7 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
 		Inventory: demoInventory{},
 		Uses:      demoUses(q),
+		Runs:      tab.runsOf,
 		Facts: func(context.Context) block.Facts {
 			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})
@@ -179,7 +180,10 @@ func (r tabBlocks) Head(ctx context.Context, repo string) (string, error) {
 			return b.Ref.Digest, nil
 		}
 	}
-	return r.own.Head(ctx, repo)
+	if d, err := r.own.Head(ctx, repo); d != "" || err != nil || r.fleet == nil {
+		return d, err
+	}
+	return r.fleet.Head(ctx, repo)
 }
 
 func (tabBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }

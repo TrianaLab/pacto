@@ -260,6 +260,23 @@ func (b *Binding) WorkloadSecret(resource string) (string, bool) {
 	return strings.Replace(b.Outputs.Secret, SecretNamePlaceholder, resource, 1), true
 }
 
+// WorkloadKeys is every connection key b gives the workload: outputs.keys,
+// then each key outputs.keyMap renames that they leave out (an adapter's
+// keyMap may rename a key of its interface its own keys omit), sorted. A
+// nil binding gives none.
+func (b *Binding) WorkloadKeys() []string {
+	if b == nil {
+		return nil
+	}
+	keys := slices.Clone(b.Outputs.Keys)
+	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
 // ComposedSecretAllowed is the one rule for a core Secret a producer
 // composes, which Allowed (before apply), the conformance kit's render and
 // live legs and the provider adapter (after apply) all apply: the Secret

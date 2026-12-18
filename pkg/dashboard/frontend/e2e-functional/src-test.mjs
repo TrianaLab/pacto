@@ -1,6 +1,7 @@
 // src-test on the real build: Data sources, the Connect pattern and Add a cluster over the demo engine's answers.
 // Publishing a source arrives with 511-S9 (the flow checks the values, then says so); a cluster joins through Add a cluster.
 import { pageKit } from './kit.mjs';
+import { signInAgain } from './env.mjs';
 const { open, ok, done } = await pageKit();
 for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 844]]) {
   const p = await open(w, h, theme); const T = `${w} ${theme}`;
@@ -15,12 +16,12 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   await p.go('#/sources/connect?kind=argocd&step=2');
   ok(/Choices/.test(await p.textContent('#app .pipe [aria-current="step"]')), `${T} Connect: Choices for Argo CD`);
   const ep = p.locator('#app input[data-f="ep"]'); await ep.fill('ftp://nope'); await ep.press('Enter'); await p.settle();
-  ok(/ParameterOutOfRange/.test(await p.textContent('#app')) && (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
+  ok((await p.locator('#app .ferr[data-code="ParameterOutOfRange"]').count()) > 0 && /\S/.test(await p.textContent('#app .ferr[data-code]')) && /* the code rides on the message, which says it in plain words (raw-code) */ (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
   await p.locator('#app input[data-f="ep"]').fill('https://argocd.acme.example'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle(); // under the demo's sources.allowedHosts (*.acme.example)
   ok((await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === null, `${T} a valid endpoint unblocks Next`);
   await p.click('#app .flow-nav [data-next]'); await p.settle(); ok(/What changes/.test(await p.textContent('#app')), `${T} Preview the impact`);
   ok(/Read only: Pacto never writes to Argo CD/.test(await p.textContent('#app')) && /Pacto checked it: the document, the allowed hosts and the other appliers/.test(await p.textContent('#app')), `${T} Review says what Pacto reads and what it checked`);
-  await p.click('#app [data-srcpub]'); await p.waitForFunction(() => /Published as oci:\/\/\S+@sha256:[0-9a-f]{64}/.test(document.querySelector('#app')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  await p.click('#app [data-srcpub]'); await signInAgain(p); await p.waitForFunction(() => /Published as oci:\/\/\S+@sha256:[0-9a-f]{64}/.test(document.querySelector('#app')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
   ok(/Published as oci:\/\/\S+@sha256:[0-9a-f]{64}\. Pacto reads it on its next snapshot/.test(await p.textContent('#app')), `${T} Publish signs the source declaration and names it by its digest`);
   await p.go('#/sources/connect?kind=k8s&step=2'); ok(await p.locator('#app a[href="#/sources/add-cluster"]').count() >= 1, `${T} a cluster connects by joining the fleet: Add a cluster`);
   await p.go('#/sources/add-cluster');

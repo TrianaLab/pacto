@@ -1,0 +1,59 @@
+// Flow audit round 1, lane L3: the Delivery, Build, operations, Audit log and Settings journeys its fixes change.
+import { type Page } from '@playwright/test';
+import { test, expect, open, view, settled, LIVE } from './lib';
+
+const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+
+test.describe('flow audit L3', () => {
+  test('[UC-AUDIT] edge: under an environment filter the chain never calls a hidden subject Dangling (B13)', async ({ page }) => {
+    await open(page, '#/audit?view=chain&env=prod');
+    await expect(view(page).locator('#ch-h')).toBeVisible();
+    // a subject the filter hides is "not shown", never a break, and never counts as a problem
+    await expect(view(page).locator('.ch-unseen .ch-prob')).toHaveCount(0);
+    for (const row of await view(page).locator('.ch-dangling .ch-ghost').all()) await expect(row).toContainText('missing subject');
+  });
+
+  test('[UC-SHARE-CATALOG] happy: search finds Share a catalog, which gives the values another installation imports (B12)', async ({ page }) => {
+    await open(page, '#/');
+    await page.keyboard.press('Control+k');
+    await page.locator('#sq').fill('share');
+    await expect(page.locator('#sres [role=option]').first()).toHaveAttribute('data-h', '#/build/registry?share=1');
+    await page.locator('#sq').press('Enter');
+    await settled(page);
+    await expect(dialog(page).locator('h2')).toHaveText('Share a catalog');
+    await expect(dialog(page)).toContainText(/Import a catalog|imported no catalog/);
+  });
+
+  test('[UC-CONNECT-SOURCE] edge: the old ?connect=1 address opens Connect a data source (C2)', async ({ page }) => {
+    await open(page, '#/sources?connect=1');
+    await expect(page).toHaveURL(/#\/sources\/connect\?step=1/);
+  });
+
+  test('[UC-ADD-CLUSTER] edge: the typed name changes the command at once, Copy copies it and the progress line names the cluster (C14)', async ({ page }) => {
+    await open(page, '#/sources/add-cluster?cl=eu-west', { as: 'pat' });
+    await expect(view(page).locator('.join-st')).toContainText('eu-west');
+    await view(page).locator('[data-f="nm"]').fill('ap-dev');
+    await expect(view(page).getByLabel('Member install command')).toContainText('--kube-context ap-dev');
+    await view(page).locator('[data-copy-install]').click();
+    await expect(page.locator('#toast')).toContainText('ap-dev');
+  });
+
+  test('[UC-ENVIRONMENTS] edge: one environment form asks for the lifetime, and a temporary one names its service, expiry and owner (B10)', async ({ page }) => {
+    test.skip(LIVE, 'the demo\'s platform map');
+    await open(page, '#/build/path?focus=new:env', { as: 'pat' });
+    await expect(view(page).locator('[data-envc-life]')).toHaveCount(2);
+    await view(page).locator('[data-envc-name]').fill('pr-42');
+    await view(page).locator('[data-envc-life="temporary"]').check();
+    for (const f of ['svc', 'exp', 'owner']) await expect(view(page).locator(`[data-envc-${f}]`), f).toBeVisible();
+    await expect(view(page).locator('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toHaveCount(0);
+  });
+
+  test('[UC-APPROVE] edge: Reject takes a reason on the decision page, and the rail only opens that page (C13, C2)', async ({ page }) => {
+    await open(page, '#/delivery');
+    const row = view(page).locator('#todo-rail .mq-i').first();
+    await expect(row.locator('[data-act]'), 'no Approve dialog over the rail').toHaveCount(0);
+    await row.locator('[data-mq-review]').click();
+    await settled(page);
+    await expect(view(page).locator('[data-reject-note]')).toBeVisible();
+  });
+});

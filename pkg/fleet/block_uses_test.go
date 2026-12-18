@@ -255,9 +255,10 @@ func TestFleetReadGaps(t *testing.T) {
 	}
 }
 
-// TestBlockUsesCountsTheRoutesBehindAGateway: the routes whose
-// values.gateway names a gateway service are its uses, each naming its
-// route; a service with no contract read routes nothing.
+// TestBlockUsesCountsTheRoutesBehindAGateway: each configuration of a
+// service's newest contract read whose values.gateway names the gateway
+// service is a use naming its route; a revision with no contract read
+// routes nothing.
 func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 	snap := usesSnap()
 	edge, shop, blank := NewServiceKeyDomain("reg.io/acme", "edge-gw"), NewServiceKey("shop"), NewServiceKey("blank")
@@ -273,5 +274,30 @@ func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 	uses, err := BlockUses(snap, block.KindService, block.Ref{Repo: "reg.io/acme/edge-gw"})
 	if err != nil || !slices.Equal(uses, []block.Use{{Service: "shop", Place: "shop route route-a", Route: "route-a"}, {Service: "shop", Place: "shop route route-b", Route: "route-b"}}) {
 		t.Fatalf("%+v %v", uses, err)
+	}
+}
+
+// TestRoutesBehind (cold test 2, B1): a gateway service's detail lists each
+// route a service's newest contract sends through it; a service that owns
+// no gateway, or has no contract read, lists none.
+func TestRoutesBehind(t *testing.T) {
+	gw, api, none := NewServiceKey("gw"), NewServiceKey("api"), NewServiceKey("none")
+	rev := func(k RevisionKey, svc ServiceKey, cfgs ...contract.Configuration) *ContractRevision {
+		return &ContractRevision{Key: k, ServiceKey: svc, Version: "1.0.0", Contract: &contract.Contract{Configurations: cfgs}}
+	}
+	snap := &FleetSnapshot{
+		Services: map[ServiceKey]*ServiceRecord{gw: {Key: gw, Name: "gw", Revisions: []RevisionKey{"g"}}, api: {Key: api, Name: "api", Revisions: []RevisionKey{"a"}}, none: {Key: none, Name: "none"}},
+		Revisions: map[RevisionKey]*ContractRevision{
+			"g": rev("g", gw, contract.Configuration{Name: "gateway", Values: map[string]any{"listeners": []any{}}}),
+			"a": rev("a", api, contract.Configuration{Name: "http-route-gw-api", Values: map[string]any{"gateway": "gw"}}),
+		}}
+	if got := routesBehind(snap, snap.Services[gw]); !slices.Equal(got, []RouteBehind{{Service: "api", Configuration: "http-route-gw-api"}}) {
+		t.Errorf("gw routes %+v", got)
+	}
+	if got := routesBehind(snap, snap.Services[api]); got != nil {
+		t.Errorf("a service that owns no gateway lists %+v", got)
+	}
+	if got := routesBehind(snap, snap.Services[none]); got != nil {
+		t.Errorf("a service with no contract lists %+v", got)
 	}
 }

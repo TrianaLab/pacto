@@ -17,7 +17,7 @@
   void readMap().then((m) => (map = m));
 </script>
 
-<Crumb parts={[['Build', '#/build?home=1'], ['Golden paths']]} />
+<Crumb parts={[['Build', '#/build'], ['Golden paths']]} />
 <PageHeader title="Golden paths">{#snippet actions()}<a class="btn primary" data-bk-newg="1" href={cfHref('golden-path', 1)}><span aria-hidden="true">+</span>{' '}New golden path</a>{/snippet}</PageHeader>
 <p class="purpose">Templates new services start from, with the offerings they need.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its golden paths are unknown, not none.</div>

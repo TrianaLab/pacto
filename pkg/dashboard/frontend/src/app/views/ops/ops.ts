@@ -210,7 +210,7 @@ export function zoomUnder() {
 // The Escape on a zoomed page: back to the whole map or log, unless a dialog, a menu or a typed field has it.
 export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
   const t = e.target as HTMLElement;
-  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
+  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, .ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
   e.preventDefault();
   const h = location.hash; const i = h.indexOf('?'); const q = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); q.delete('focus');
   location.replace((i < 0 ? h : h.slice(0, i)) + (q.toString() ? '?' + q : ''));

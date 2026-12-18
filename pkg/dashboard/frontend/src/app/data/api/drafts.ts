@@ -3,17 +3,21 @@
 // dashboard; Withdraw closes it so nobody publishes it. Restricted views stay restricted: the server lists only the drafts
 // whose blocks the viewer's view holds and counts the rest.
 import { api, type BlockDraftList, type BlockPlan } from '../../../lib/api.ts';
-import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
+import { hostSignsIn } from '../../../lib/session.svelte.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { toast } from '../../ui.svelte.ts';
 import { forget } from '../core.ts';
+import { actorWord } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
 import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
+import { personLine, refusalOf } from '../errors.ts';
+// the refusal table loads when a refusal arrives: this module is in the first load
+const said = () => import('../refusal.ts');
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
@@ -39,15 +43,13 @@ export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
   const ds = l?.drafts ?? [];
   return ds.map((d, i) => ({
     key: `draft:${d.id}`, title: `${what(d)}: an agent's draft to review`, held: false, href: hrefOf(d),
-    ev: `${d.id}, planned by ${d.author} through Pacto and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
+    ev: `${d.id}, planned by ${actorWord(d.author)} through Pacto and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
       (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
   }));
 }
 
 const plans = new Map<string, BlockPlan>();
-// the draft a person left to sign in for: publishing resumes on the way back (resumeDraft)
-const SIGN_KEY = 'pacto-draft-sign';
 
 async function publishPlan(id: string): Promise<ActionPlan> {
   let p: BlockPlan;
@@ -55,7 +57,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
     const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
     const r = bp?.refusals?.[0];
     return { title: `Publish the agent's draft ${id}`, plan: [], impact: '', why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
-      refused: r ? `${r.code}: ${r.message}` : (e as Error).message, facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
+      refused: (await said()).refusalLine(r ?? refusalOf(e)), facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
   }
   plans.set(id, p);
   const r = p.refusals?.[0];
@@ -68,8 +70,8 @@ async function publishPlan(id: string): Promise<ActionPlan> {
       ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
     impact: p.grade ? `graded ${p.grade} against what is published` : '',
     why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
-    facts: [['Intent digest', p.intentDigest ?? ''], ...(p.needsPerson?.length ? [['Needs a person', p.needsPerson.join(', ')] as [string, string]] : [])],
-    refused: r ? `${r.code}: ${r.message}` : undefined,
+    facts: [['Intent digest', p.intentDigest ?? ''], ...(personLine(p) ? [['Needs a person', personLine(p)] as [string, string]] : [])],
+    refused: r ? (await said()).refusalLine(r) : undefined,
   };
 }
 
@@ -94,23 +96,9 @@ async function publish(id: string): Promise<Done> {
 async function confirmPublish(id: string): Promise<Done> {
   const p = plans.get(id);
   if (!p) throw new Error('plan the draft first');
-  const back = `#/delivery?draft=${encodeURIComponent(id)}`;
-  if (p.signTicket || hostSignsIn()) {
-    try { sessionStorage.setItem(SIGN_KEY, id); } catch { /* the person publishes again after the login */ }
-    if (hostSignsIn()) signIn(back, true);
-    else location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket!)}&return=${encodeURIComponent(location.pathname + back)}`);
-    return { said: 'Sign in to publish it' };
-  }
-  return publish(id);
-}
-
-// Back from the signing login: the draft the person left to sign for is published once, then forgotten.
-export async function resumeDraft(q: URLSearchParams): Promise<void> {
-  const id = q.get('draft');
-  let kept: string | null = null;
-  try { kept = sessionStorage.getItem(SIGN_KEY); sessionStorage.removeItem(SIGN_KEY); } catch { kept = null; }
-  if (!id || kept !== id) return;
-  try { const d = await publish(id); toast(d.said ?? (d.receipt ? `Published ${d.receipt}` : 'Published'), 4000); } catch (e) { toast(`Not published: ${(e as Error).message}`, 6000); }
+  // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+  const m = await import('../freshSignIn.ts');
+  return (await m.publishSigned([p], () => publish(id))) ?? { said: m.NOT_SIGNED };
 }
 
 // installDrafts chains draft-publish:<id> and draft-withdraw:<id> in front of whatever plans the other actions.

@@ -172,6 +172,16 @@ describe('Audit log', async () => {
     expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
     expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
   });
+
+  it('never calls a referrer whose subject a filter hides Dangling: only the real-break check is (flow audit B13)', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:cc', subject: 'sha256:hidden', action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain&env=prod') } });
+    flushSync();
+    expect(document.querySelector('.ch-dangling'), 'no dangling row').toBeNull();
+    expect(document.body.textContent).not.toContain('Dangling');
+    expect(document.querySelector('.ch-unseen .ch-cont')?.textContent).toBe('Subject not shown');
+    expect(document.querySelector('.ch-unseen .ch-prob'), 'not counted as a problem').toBeNull();
+  });
 });
 
 describe('Data sources model', () => {
@@ -337,5 +347,11 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
     expect(srcGap([k('Flux', 'x', ['ok'])])).toBe('Pacto reads every kind of source it knows.');
     // a kind never connected is a gap, never down: only an unreachable source puts the dot on Data sources
     expect(srcDown([k('Cloud inventory', 'x', ['none'])])).toEqual([]);
+  });
+  it('r4 M1: Home\'s tally says what the sources that did not answer leave out', async () => {
+    const { srcTally } = await import('../../data/frame.svelte.ts');
+    expect(srcTally({ total: 12, down: 3, affects: ['workloads, mesh edges and egress', 'cost per namespace, workload and label'] })).toBe('3 of 12 data sources did not answer, so Pacto may miss workloads, mesh edges and egress and cost per namespace, workload and label');
+    expect(srcTally({ total: 12, down: 0 })).toBe('all 12 data sources answer');
+    expect(srcTally({ total: 12, down: 3 })).toBe('3 of 12 data sources did not answer');
   });
 });

@@ -6,8 +6,9 @@ import (
 )
 
 // Parameter is one field a consumer sets in an offering's configuration: its
-// dot-notation path, type, tier (see [TierAt]), whether its parent object
-// requires it and the bounds its schema declares. A sensitive field (one that
+// dot-notation path, type, tier (see [TierAt]), whether a consumer must set
+// it (its parent object requires it, and so does every object above it) and
+// the bounds its schema declares. A sensitive field (one that
 // is writeOnly, holds a writeOnly node or sits under a writeOnly object) has
 // no Default and no Enum, since either can hold its value. Allowed is the
 // installation list the field is closed against (see [Allowed]), "" for none.
@@ -27,6 +28,17 @@ type Parameter struct {
 	Default          any
 	Sensitive        bool
 	Allowed          string
+	// Dependency is the offering another configuration of the same consumer
+	// must provide when the field's value names that configuration
+	// (DependencyKeyword).
+	Dependency string
+	// Deprecated is true when the schema marks the field deprecated: a form
+	// leaves it out, since the offering keeps it only for older values.
+	Deprecated bool
+	// Description, Example and Format are what a person needs to fill the
+	// field: the schema's description, its first example and its format.
+	Description, Format string
+	Example             any
 }
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
@@ -42,13 +54,14 @@ func Parameters(doc any) []Parameter {
 		return nil
 	}
 	var out []Parameter
-	paramWalk(root, root, nil, false, &out)
+	paramWalk(root, root, nil, false, true, &out)
 	return out
 }
 
 // paramWalk appends the parameters under node, at path, to out. masked is
-// true under a writeOnly object.
-func paramWalk(root, node map[string]any, path []string, masked bool, out *[]Parameter) {
+// true under a writeOnly object; req is false under an optional object, whose
+// fields no consumer must set.
+func paramWalk(root, node map[string]any, path []string, masked, req bool, out *[]Parameter) {
 	props, _ := node["properties"].(map[string]any)
 	required, _ := node["required"].([]any)
 	keys := make([]string, 0, len(props))
@@ -64,10 +77,10 @@ func paramWalk(root, node map[string]any, path []string, masked bool, out *[]Par
 		p := append(slices.Clip(path), k)
 		m := masked || sub["writeOnly"] == true
 		if _, nested := sub["properties"].(map[string]any); nested && isObject(sub["type"]) {
-			paramWalk(root, sub, p, m, out)
+			paramWalk(root, sub, p, m, req && slices.Contains(required, any(k)), out)
 			continue
 		}
-		*out = append(*out, parameter(root, sub, p, slices.Contains(required, any(k)), m || HoldsWriteOnly(sub)))
+		*out = append(*out, parameter(root, sub, p, req && slices.Contains(required, any(k)), m || HoldsWriteOnly(sub)))
 	}
 }
 
@@ -85,8 +98,17 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 		p.Type, _ = list[0].(string)
 	}
 	p.Pattern, _ = node["pattern"].(string)
+	p.Deprecated, _ = node["deprecated"].(bool)
+	p.Description, _ = node["description"].(string)
+	p.Format, _ = node["format"].(string)
+	if ex, _ := node["examples"].([]any); len(ex) > 0 && !sensitive {
+		p.Example = ex[0]
+	}
 	if list, ok := Allowed(node); ok {
 		p.Allowed = list
+	}
+	if dep, ok := Dependency(node); ok {
+		p.Dependency = dep
 	}
 	if sensitive {
 		return p

@@ -60,7 +60,7 @@ it('plans the binding of one environment with its edit path and publishes the re
   expect(document.querySelector('[role=dialog] pre')!.textContent).toContain('prod');
   q<HTMLButtonElement>('[data-bind-pub]').click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
-  expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('Published oci://r/postgresql:17.2.0');
+  expect(document.querySelector('[role=dialog] [role=status]')!.textContent).toContain('postgresql 17.2.0 is published.');
 });
 
 it('answers an adapter\'s old address with the offerings that bind it, and an unknown one as not found (#600 M16 phase 9)', () => {
@@ -77,11 +77,19 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
   expect(nf.querySelectorAll('button')).toHaveLength(0);
 });
 
+it('opens the one offering that implements an interface, never a page with one link on it (cold test minor 3)', () => {
+  location.hash = '#/interfaces/backup';
+  const canon = { kind: 'interface', n: 'backup', key: 'k', v: '1.0.0', cat: 'storage', fam: 'backup', summary: '', owner: '', asOf: '', partial: false, unread: [], facts: { offerings: ['backup'] }, bindings: [] };
+  at(ViewChooser as never, { canon, name: 'backup', kind: 'interface' });
+  expect(location.hash).toBe('#/offerings/backup');
+});
+
 it('lists the rebinds over live resources and the consumer lines of a change', () => {
   const t = at(PortLines as never, { p: { offering: 'postgresql', rebinds: [{ at: 'adapters.prod.ref', from: 'aws-rds', to: 'cloudnativepg', live: [{}] }], lines: [{ code: 'EXTENSION_NOT_APPLIED', consumer: 'billing', configuration: 'db', message: 'instances is not applied', breaking: false }] } });
   expect(t.querySelector('details')!.open).toBe(true);
   expect(t.querySelector('[data-rebinds] li')!.textContent).toContain('1 live resource keep the old adapter');
-  expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning EXTENSION_NOT_APPLIED');
+  expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning');
+  expect(t.querySelector('[data-port-lines] li')!.getAttribute('data-code'), 'the code stays for tools, never as text (flow audit B6)').toBe('EXTENSION_NOT_APPLIED');
 });
 
 it('opens the one binding editor from a binding row elsewhere, with the interface\'s adapters to pick from (#600 M15l D6)', async () => {
@@ -105,7 +113,14 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
     const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
     ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
-    expect(document.querySelector('[role=dialog] .callout.err b.mono')!.textContent).toBe(code);
+    expect(document.querySelector('[role=dialog] [data-refusal]')!.getAttribute('data-code')).toBe(code);
     expect(document.querySelector('[role=dialog] [data-bind-pub]')).toBeNull();
   });
 }
+
+// flow audit B6: an adapter's camelCase name reads in words; a lowercase name stays as it is
+it('names a camelCase adapter in words and keeps a plain name', () => {
+  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], adapter: 'awsRds' }, impl.adapters[1]] }, name: 'postgresql' });
+  const names = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.querySelectorAll('.stn b')[1]?.textContent);
+  expect(names).toEqual(['Aws rds', 'aws-rds']);
+});

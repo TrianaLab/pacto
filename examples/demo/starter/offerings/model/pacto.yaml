@@ -11,7 +11,7 @@ service:
   name: model
   version: 2.0.0
   offering: model
-  summary: OpenAI-compatible model endpoints, self-hosted on KServe or from a provider, with a quota per calling workload
+  summary: OpenAI-compatible model endpoints, run on the platform or from a provider, with a quota for each caller
   owner:
     team: platform
   implements:

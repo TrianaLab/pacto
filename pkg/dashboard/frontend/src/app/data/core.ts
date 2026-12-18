@@ -38,6 +38,10 @@ export function setSnapshot(id: string): boolean {
   return changed;
 }
 
+// kept is the last whole answer of a read that merges (the catalog): it outlives every snapshot, so a partial answer is
+// merged into what was known instead of replacing it (cold test 1 B9). Only resetCore empties it.
+export const kept = new Map<string, unknown>();
+
 // forget empties the cache without a new snapshot: the reader asked for fresh data, or a test starts over.
 export function forget(): void {
   cache.clear();
@@ -45,5 +49,6 @@ export function forget(): void {
 
 export const resetCore = () => {
   cache.clear();
+  kept.clear();
   snapshot = '';
 };

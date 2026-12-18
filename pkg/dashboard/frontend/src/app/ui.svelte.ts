@@ -8,8 +8,12 @@ export type CodeFile = { name: string; kind: string; text: string; diff?: [strin
 export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string };
+// state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string };
 
+// a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
+// why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
+export type SignInReq = { hash: string; fresh: boolean; done?: (ok: boolean) => void; why?: string; from?: Element | null };
 export type Dialog =
   | { kind: 'help' }
   | { kind: 'glossary'; term?: string }
@@ -18,22 +22,30 @@ export type Dialog =
   | { kind: 'prompt'; spec: PromptSpec }
   | { kind: 'code'; code: CodeSpec; file?: number }
   | { kind: 'act'; id: string; plan: ActionPlan }
+  | { kind: 'signin'; req: SignInReq; under: Dialog | null }
   | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
 
 // act is the toast of an action just confirmed, with its Undo
 // drill is true while Home's drill (?drill=) covers the page: the shell behind it is inert, as under a dialog
-export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, drill: false, toast: '', act: null });
+// tx is what the toast is about (ToastOpt): its link, its button and the state it describes
+// signin: a publish's sign-in drawn inside the dialog or drawer (host) whose control asked for it
+export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boolean; toast: string; tx: ToastOpt; act: { msg: string; id: string } | null; signin: { req: SignInReq; host: HTMLElement } | null }>({ dialog: null, palette: false, drill: false, toast: '', tx: {}, act: null, signin: null });
 
 // The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every
-// keystroke, so the data layer can search the server and add what it finds to items.
+// keystroke, so the data layer can search the server and add what it finds to items. pending is true from a keystroke
+// until that search answered, and failed when it did not answer: the palette never says No match while either holds.
 export const palette = $state<{
   items: PaletteItem[];
   query: (q: string) => void;
   run: (h: string) => void;
   versions: (name: string, major: string) => PaletteItem[];
   examples: { service?: string; team?: string; version?: string };
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {} });
+  pending: boolean;
+  failed: boolean;
+  // what was typed while the palette's chunk loaded (flow audit B3): the palette starts from it, so no keystroke is lost
+  draft: string;
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, draft: '' });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
@@ -50,7 +62,7 @@ function restore() {
   // opened from nowhere (a shortcut with nothing focused) or its opener is gone: focus goes to the page, never to <body>
   if (!o || o === document.body || !document.contains(o)) { document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true }); return; }
   // an item of a closed menu returns focus to the menu's trigger
-  const t = o.checkVisibility?.() !== false ? o : (o.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? o);
+  const t = o.checkVisibility?.() !== false ? o : (o.closest('.ovm')?.querySelector<HTMLElement>(':scope > button') ?? o.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? o);
   t.focus();
 }
 
@@ -75,13 +87,23 @@ export function closeSearch() {
   queueMicrotask(restore);
 }
 
+// The one toast of the dashboard (cold test 5, C8), in the top bar clear of every page. A toast may link to what it names
+// (href), offer one button (act) and say what it is about (about: true while that state holds): it closes as soon as
+// that state changes ('Connected' goes when the connection is removed or undone), never outliving what it describes.
+export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean };
 let toastT: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string, ms = 2200) {
+export function toast(msg: string, o: number | ToastOpt = {}) {
+  const tx = typeof o === 'number' ? { ms: o } : o;
   ui.act = null;
-  ui.toast = msg;
+  ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
-  toastT = setTimeout(() => (ui.toast = ''), ms);
+  // a toast with an action stays until it is dismissed or what it is about changes (toastLive), never on a timer a person
+  // cannot beat (cold test 6, C13)
+  if (!tx.act) toastT = setTimeout(clearToast, tx.ms ?? 5000); // about 5 s with no action (cold test 7 m2)
 }
+export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
+// toastLive: the toast shows while its message stands and what it is about still holds
+export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true);
 
 // The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.
@@ -104,17 +126,33 @@ export async function copyText(text: string, msg = 'Prompt copied') {
   toast((await copyRaw(text)) ? msg : 'Copy failed: open Preview and copy the text');
 }
 
+// The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
+// too), else the system's light or dark setting, followed live until they pick. public/theme.js applies the same rule
+// before first paint.
+export const THEME_KEY = 'pacto-theme';
+export const themeOf = (saved: string | null, asked: string | null, osDark: boolean): 'light' | 'dark' =>
+  asked === 'light' || asked === 'dark' ? asked : saved === 'light' || saved === 'dark' ? saved : osDark ? 'dark' : 'light';
+
 export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
 addEventListener('hashchange', () => (nav.hash = location.hash));
+// The tab title (maintainer 2026-12-17 12:45): the page's visible h1 followed by " - Pacto" (Home: "Home - Pacto"), never
+// the product name twice. PageHeader sets it from its own h1; the shell calls titleFromPage for a page drawn without one.
+export const tabTitle = (h1: string | null | undefined) => { const t = (h1 ?? '').replace(/\s+/g, ' ').trim(); return !t || t === 'Pacto' ? 'Pacto' : `${t} - Pacto`; };
+export function titleFromPage() {
+  const h = [...document.querySelectorAll<HTMLElement>('#app h1, body > h1')].find((e) => e.checkVisibility?.() ?? true);
+  if (h) document.title = tabTitle(h.innerText ?? h.textContent);
+}
 
 // Which sidebar entry a route belongs to: a detail page lights its section (a service, team or person is under Home, a
 // Stage under Delivery, a golden path under Offerings, a cluster or repository under Data sources).
 const NAV: Record<string, string> = {
   services: 'home', teams: 'home', owners: 'home', domains: 'home', externals: 'home', people: 'home', targets: 'home', changes: 'home', vulnerabilities: 'home',
-  'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', repositories: 'sources',
+  'golden-paths': 'offerings', interfaces: 'build', adapters: 'build', stages: 'delivery', clusters: 'sources', repositories: 'sources',
 };
+// the sidebar's sections by their key, as the breadcrumb names them: both derive a page's section from navKey
+export const SECTION_LABEL: Record<string, string> = { home: 'Home', delivery: 'Delivery', offerings: 'Offerings', build: 'Build', metrics: 'Metrics', sources: 'Data sources', audit: 'Audit log', settings: 'Settings' };
 export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];
   return s ? (NAV[s] ?? s) : 'home';

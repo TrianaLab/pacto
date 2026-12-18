@@ -33,6 +33,8 @@ export const agentSaid = (tools: unknown, envs: string[] = []): string => {
 // A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
 // unsaved changes. Every "saved as a draft" names where it is recorded.
 export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;
+// A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3 M7).
+export const publishedSaid = (ref: string) => `${ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ')} is published.`;
 export const DRAFT_HREF = '#/audit';
 // what a roll back says when the Stage no longer runs the change it would undo
 export const NOTHING_TO_UNDO = 'There is nothing to undo: the Stage no longer runs this change.';
@@ -135,6 +137,11 @@ export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['cli', /\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
   ['tool', /\bpacto_[a-z_]+/],
   ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
+  // a refusal code read as a label (flow audit B6: ParameterRequired, HostNotAllowed, ErrorBudgetLow): kit/Refusal says
+  // its cause in words instead
+  ['refusal-code', /\b[A-Z][a-z]+(?:[A-Z][a-z]+)*(?:Required|NotAllowed|NotFound|Taken|NotConformant|TooOld|Low|Stale|Unverified|Denied|Unreadable|OutOfRange|Mismatch)\b|\b(?:Non|Not)Compliant\b/],
+  // a raw key read as a label (flow audit B6: minScore, backupBucket, pactoVersion): a form labels it by its schema title
+  ['raw-key', /\b[a-z][a-z0-9]*[A-Z][a-z]+[A-Za-z0-9]*\b/],
   ['gate-id', GATE_ID],
 ];
 // a list of three or more with a comma before its last 'and' or 'or' (no Oxford comma in UI copy)

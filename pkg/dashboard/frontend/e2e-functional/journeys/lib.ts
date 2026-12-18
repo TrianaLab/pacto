@@ -67,7 +67,9 @@ export async function open(page: Page, hash: string, { as = '' }: { as?: string 
   await settled(page);
 }
 export async function settled(page: Page) {
-  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60_000, polling: 100 });
+  // the demo draws its heading before its engine boots (boot.js sets __pactoServe once it answers; a live dashboard runs no
+  // boot.js): a heading alone is not a settled page
+  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; const w = window as unknown as { __pactoServe?: unknown; __pactoReady?: unknown }; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof w.__pactoServe === 'function' || w.__pactoReady === undefined); }, null, { timeout: 60_000, polling: 100 });
 }
 export const view = (page: Page): Locator => page.locator('main .view.on').first();
 export const title = (page: Page) => view(page).locator('h1').first();
@@ -157,12 +159,12 @@ export const menuItem = (page: Page, name: string | RegExp) => page.locator('bod
 // inMore(page, sel): click a control the page header keeps under More (#600 M16 phase 4); an open menu floats on its own
 // layer, so the control is found on the page once More is open
 export async function inMore(page: Page, sel: string) {
-  await view(page).locator('.ph-more > summary').click();
+  await view(page).locator('.ph-more > button').click();
   await page.locator(sel).filter({ visible: true }).first().click();
 }
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);
-  if (!(await direct.count())) { const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
+  if (!(await direct.count())) { const more = view(page).locator('button[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
   await ctl(page, name).click();
 }
 // problemDoc(r): a refusal is a problem document with a reason (and a stable code where the API has one), never the
@@ -179,4 +181,25 @@ export async function opensDialog(page: Page, button: Locator) {
   const d = page.locator('[role=dialog]:visible, dialog[open]').last();
   await expect(d).toBeVisible();
   return d;
+}
+
+// signInAgain completes the fresh sign-in every publish asks for (cold test 2, M10): the demo's sign-in, drawn inside the dialog or drawer that asked, then
+// the publish goes on. A live dashboard signs in its own way, so there it only answers the dialog when one opens.
+export async function signInAgain(page: Page) {
+  const s = page.locator('#pacto-signin');
+  if (LIVE && !(await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) return;
+  await s.getByRole('button', { name: /^Sign in again/ }).click({ timeout: 15_000 });
+  await expect(s).toBeHidden();
+}
+// publishes(page, button): click a publish button and sign in again, as every publish asks
+export async function publishes(page: Page, button: Locator, o?: Parameters<Locator['click']>[0]) {
+  await button.click(o);
+  await signInAgain(page);
+}
+
+// acceptGates(dialog): once the confirm step has drawn, tick "I accept" on each gate Pacto cannot tell or that fails
+// (cold test 7 C1): Approve stays disabled until each is ticked
+export async function acceptGates(dlg: Locator) {
+  await dlg.locator('[data-confirm], .btn.primary').first().waitFor();
+  for (const b of await dlg.locator('[data-accept-gate]').all()) await b.check();
 }

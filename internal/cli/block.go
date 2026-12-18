@@ -83,6 +83,7 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Use:   "list",
 		Short: "List the blocks a registry's organization index or the installation's catalogs hold, one page at a time",
 		Long: `Lists the blocks a registry's organization index holds, one page at a time.
+` + wrapHelp(block.ListPaging) + `
 --source catalogs lists instead the offerings and golden paths of every
 catalog the installation reads (blocks.catalogs), each catalog read only once
 its signature verifies, and each entry with its publisher and whether
@@ -257,9 +258,9 @@ func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.
 			return true, err
 		}
 		return true, printBlockSchema(cmd, v, g.output, page, "--cursor ")
-	case g.detail != blockDetailBlock:
+	case !slices.Contains([]string{blockDetailBlock, blockDetailInput}, g.detail):
 		return true, refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+g.detail+": use "+strings.Join([]string{blockDetailBlock, blockDetailSchema,
-			blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
+			blockDetailInput, blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
 	case g.field != "" || g.cursor != "" || g.limit != 0:
 		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
 	}
@@ -302,7 +303,7 @@ kind's own document, with no registry.`,
 				return err
 			}
 			k := d.blockKernel(svc)
-			r, err := blockRefArg(cmd.Context(), k, registry, args[0])
+			r, err := k.RefOf(cmd.Context(), registry, args[0])
 			if err != nil {
 				return err
 			}
@@ -312,6 +313,10 @@ kind's own document, with no registry.`,
 			}
 			if provider != "" {
 				return printSetup(cmd, v, g.output, b, provider)
+			}
+			if g.detail == blockDetailInput { // the JSON Schema pacto_block_get detail input_schema answers
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
+				return err
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
@@ -327,7 +332,7 @@ kind's own document, with no registry.`,
 	}
 	f := cmd.Flags()
 	f.StringVarP(&g.output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
-	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+
+	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+blockDetailInput+" (the JSON Schema of the values a consumer sends), "+
 		blockDetailInstall+" (for a producer, what installing it takes per member), "+blockDetailConsumers+" (who uses any revision of it) or "+
 		blockDetailHistory+" (its published versions)")
 	f.StringVar(&g.cluster, "cluster", "", "with --detail install, the one member to read")
@@ -343,6 +348,7 @@ kind's own document, with no registry.`,
 const (
 	blockDetailBlock     = "block"
 	blockDetailSchema    = "schema"
+	blockDetailInput     = "input_schema"
 	blockDetailInstall   = "install"
 	blockDetailConsumers = "consumers"
 	blockDetailHistory   = "history"
@@ -445,35 +451,6 @@ func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page bl
 		_, _ = fmt.Fprintf(w, "next page: %s%s\n", next, page.Next)
 	}
 	return nil
-}
-
-// blockRefArg is the block arg names: a pinned reference as given, or
-// kind/name looked up page by page in the registry's organization index.
-func blockRefArg(ctx context.Context, k *block.Kernel, registry, arg string) (block.Ref, error) {
-	kind, name, ok := strings.Cut(arg, "/")
-	if !ok || !slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == kind }) {
-		return block.ParseRef(arg), nil
-	}
-	q := block.ListQuery{Kind: block.Kind(kind), Registry: registry}
-	for {
-		page, err := k.List(ctx, q)
-		if err != nil {
-			return block.Ref{}, err
-		}
-		for _, b := range page.Blocks {
-			if b.Name == name {
-				return b.Ref, nil
-			}
-		}
-		if page.Next == "" {
-			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
-			if page.Partial != "" {
-				msg += " (read in part: " + page.Partial + ")"
-			}
-			return block.Ref{}, refusal.New(refusal.NotFound, arg, msg)
-		}
-		q.Cursor = page.Next
-	}
 }
 
 // printSetup prints b's setup steps for provider: the steps as the bundle
@@ -673,7 +650,7 @@ dashboard and the shared HTTP /mcp never run it
 	a.register(cmd.Flags())
 	f := cmd.Flags()
 	f.Lookup("output").Usage = "output: text or json"
-	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
+	f.StringVar(&planFile, "plan", "", planFileUsage+", to test its draft")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
 	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the offering that expires on its own, on the Stage --stage names")
 	f.StringVar(&stage, "stage", "", "with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one")

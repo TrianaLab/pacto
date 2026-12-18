@@ -9,14 +9,14 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api } from './lib';
+import { test, expect, open, view, title, known, draws, unknownEntity, ctl, act, suggest, api, publishes } from './lib';
 
 // every check here may wait for a control that is not there yet: give the specs room for all of their known() checks
 test.beforeEach(() => test.setTimeout(240_000));
 
 const SVC = 'payments-service'; // declared, with a postgresql claim and consumers
 const INF = 'legacy-billing'; // inferred, with saved drafts
-const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota and backups the dialogs read
+const STAGED = 'payments-reconciler'; // the Showcase: a Stage in production, whose namespace quota the dialogs read
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
 const btn = (scope: Locator, name: string | RegExp) => scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).first();
 const changes = async (page: Page, l: Locator, fn: () => Promise<unknown>) => { const b = await l.innerText(); await fn(); await expect.poll(() => l.innerText(), { timeout: 3000 }).not.toBe(b); };
@@ -28,9 +28,16 @@ const edits = async (f: Locator, v: string) => { await expect(f).toBeEditable({ 
 const toggles = async (t: Locator) => { await expect(t).toBeEnabled({ timeout: 3000 }); const b = await t.isChecked(); await t.click(); await expect(t).toBeChecked({ checked: !b }); };
 
 // ---- day-2 operations: the dialogs, field by field, on the Stage page (their only home since #600 M16 phase 7) ----
+// Restore acts on one data box, so it opens from that box's page (Restore…), never from a Stage (#452 Lane M item 9)
+const BOXED = 'subscriptions'; // its database has a backup policy and a PostgreSQL that restores snapshots and points in time
 async function day2(page: Page, op: string, svc = SVC) {
-  await open(page, `#/stages/${svc}/prod`);
-  await act(page, new RegExp(`^${op}$`));
+  if (op === 'Restore') {
+    await open(page, `#/services/${BOXED}/data/database`);
+    await view(page).locator('[data-db-restore]').click();
+  } else {
+    await open(page, `#/stages/${svc}/prod`);
+    await act(page, new RegExp(`^${op}$`));
+  }
   const d = dlg(page);
   await expect(d, `${op} opens its dialog`).toBeVisible();
   await expect(d).toContainText(op);
@@ -40,11 +47,13 @@ test.describe('UC-DAY2-OP', () => {
   for (const op of ['Restart', 'Scale', 'Rotate secret', 'Restore', 'Emergency access']) {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
-      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${SVC} in \\w+`), { timeout: 3000 });
+      const svc = op === 'Restore' ? BOXED : SVC;
+      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${svc} in \\w+`), { timeout: 3000 });
       await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
-      await expect(d, `${op}: who may run it (the operation policy) and the level`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*level/i, { timeout: 3000 });
-      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, /^(Send for approval|Request approval|Run|Confirm|Plan)/); await expect(go, `${op}: Request approval is enabled`).toBeEnabled({ timeout: 3000 }); }
-      await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${SVC} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
+      await expect(d, `${op}: who may run it (the operation policy) and how it runs`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*how it runs/i, { timeout: 3000 });
+      // the button says what happens: the operation itself, or Send for approval where a person always approves (cold test 3, C6)
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^${op}$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
+      await expect(d.getByRole('button', { name: new RegExp(`^Ask an agent: ${op} ${svc} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
       await expect(dlg(page)).toHaveCount(0);
@@ -63,12 +72,14 @@ test.describe('UC-DAY2-OP', () => {
     const d = await day2(page, 'Rotate secret');
     await toggles(fld(d, /Restart the .*consumers/));
   });
-  test('[UC-DAY2-OP] edge: Restore picks a snapshot or a point in time inside the claim retention', async ({ page }) => {
-    const d = await day2(page, 'Restore', STAGED);
+  test('[UC-DAY2-OP] edge: Restore picks one of the box\'s backups or a point in time inside the claim retention', async ({ page }) => {
+    const d = await day2(page, 'Restore');
+    // the backups to pick from are the box's own runs (cold test 2, B4); the list hides once a point in time is picked (r5 M5)
+    await selects(fld(d, /^Backup/));
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
-    await selects(fld(d, /^Snapshot/));
-    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/backupRetentionDays|retention/i); }
-    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes|becomes a snapshot first/i, { timeout: 3000 });
+    await expect(d.getByLabel(/^Backup/).visible(), 'r5 M5: a point in time hides the Backup list').toHaveCount(0);
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/Any moment in the last \d+ days?|Any moment the database still keeps/); }
+    await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes/i, { timeout: 3000 });
   });
 });
 test.describe('UC-BREAK-GLASS', () => {
@@ -336,8 +347,13 @@ test.describe('UC-SETTINGS', () => {
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
     await open(page, '#/settings/agents', { as: 'pat' });
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
-    await open(page, '#/settings/agents');
+    // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
+    await open(page, '#/settings/agents', { as: 'alice' });
+    await expect(view(page).getByRole('link', { name: /Add agent/ })).toHaveCount(0);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only/gi) ?? []).length, 'one permission sentence').toBe(1);
+    await open(page, '#/settings/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');
     const bg = view(page).locator('#breakglass');
@@ -391,7 +407,8 @@ test.describe('UC-SECURITY-LENS', () => {
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
-    await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    // the verdicts read in words; each keeps its refusal code in data-code, as every refusal does since refusals in words
+    await expect(view(page).locator('[data-code=VulnerabilityBlocksPromotion], [data-code=SbomMissing]').first(), 'the affected services with their verdicts').toBeVisible({ timeout: 3000 });
     await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
     await navigates(page, () => view(page).getByRole('link', { name: 'Download a VEX document' }).first().click({ timeout: 3000 }));
@@ -463,7 +480,7 @@ test.describe('UC-BUILD-WRITE', () => {
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
     await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
     refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
-    await pub.click();
+    await publishes(page, pub);
     await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
     await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
@@ -511,7 +528,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
     await selects(vis('Services that follow it'));
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
-    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 3000 }); }
     // '+' between two steps opens the environment panel's create mode, named and placed there
     { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
     await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });
@@ -530,14 +547,15 @@ test.describe('UC-SHARE-CATALOG', () => {
     await expect(view(page)).toContainText('What is in your registry?');
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
-    await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
+    await expect(dlg(page).locator('[data-refusal]').first(), 'removal is refused with CatalogInUse, the code kept for tools and never shown (flow audit B6)').toHaveAttribute('data-code', 'CatalogInUse', { timeout: 10000 });
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: the Create menu names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
-    await open(page, '#/build?home=1');
+  test('[UC-CONNECT-SOURCE] edge: Build\'s Create menu lists only what Build builds, under Build\'s names; a data source connects from Data sources (flow audit C2)', async ({ page }) => {
+    await open(page, '#/build');
     await view(page).locator('[data-createm]').click({ timeout: 3000 });
-    await expect(page.getByRole('menuitem', { name: /^Connect a data source/ })).toBeVisible({ timeout: 3000 });
+    await expect(page.getByRole('menuitem', { name: /^Build a service/ })).toBeVisible({ timeout: 3000 });
+    for (const away of [/^Connect a data source/, /^Install a producer/, /^Let agents act/, /^Change settings/]) await expect(page.getByRole('menuitem', { name: away })).toHaveCount(0);
     await expect(page.locator('.create-l')).not.toContainText('four short steps');
   });
 });

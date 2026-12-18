@@ -1,16 +1,16 @@
-# The velero adapter of the backup interface: scheduled backups by Velero,
-# as CSI snapshots, file copies or database-native backups. It honours every
+# The velero adapter of the backup interface: scheduled backups of one data
+# store by Velero, as CSI snapshots, file copies or database-native backups. It honours every
 # core field and guarantee of the interface. Its extensions:
 # volumeSnapshotClass (platform-owned).
 pactoVersion: "2.6"
 service:
   name: backup-velero
-  version: 1.0.0
-  summary: Scheduled backups by Velero, as CSI snapshots, file copies or database-native backups
+  version: 1.1.0
+  summary: Scheduled backups of one data store by Velero, as CSI snapshots, file copies or database-native backups
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.1.0
     adapter: velero
 state:
   type: stateless

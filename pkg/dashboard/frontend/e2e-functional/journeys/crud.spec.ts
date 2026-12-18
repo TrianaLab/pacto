@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -38,7 +38,10 @@ const GP = 'http-service';
 
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
+    // flow audit C1: Change owner is for who may change the owner (the platform team here); alice, view only, never sees it
     await open(page, `#/build/offer/${OFFER}`);
+    await expect(page.locator(`[data-owedit="offering:${OFFER}"]`), 'no Change owner for a view-only person').toHaveCount(0);
+    await open(page, `#/build/offer/${OFFER}`, { as: 'pat' });
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${OFFER}`);
@@ -48,12 +51,36 @@ test.describe('CRUD: offerings and golden paths', () => {
     await planShows(d, 'Managed PostgreSQL, edited by e2e');
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan offering/${OFFER} --set 'service.summary=`);
     // the edit ends in the dashboard, as Deprecate and the adapter binding do: published as you, or a draft a person accepts
-    await d.locator('[data-cf-publish]').click();
-    await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 });
     await closes(page);
   });
+  // cold test 2, M10 (maintainer decision): a block publish asks for a fresh sign-in the way declare and golden-path
+  // create do; Cancel brings the review back and sends nothing, Sign in again publishes
+  test('[UC-OFFER-AUTHOR] edge: Publish asks you to sign in again first, and cancelling it publishes nothing (M10)', async ({ page }) => {
+    await open(page, `#/build/offer/${OFFER}`, { as: 'pat' });
+    await page.evaluate(() => { const w = window as unknown as { __pubs: number; fetch: typeof fetch }; const f = w.fetch; w.__pubs = 0; w.fetch = (i, o) => { if (/\/api\/block\/publish/.test(typeof i === 'string' ? i : (i as Request).url)) w.__pubs++; return f(i, o); }; });
+    const pubs = () => page.evaluate(() => (window as unknown as { __pubs: number }).__pubs);
+    await inMore(page, `[data-owedit="offering:${OFFER}"]`);
+    const d = dlg(page);
+    await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, signed again by e2e');
+    await d.locator('[data-cf-review]').click();
+    await planShows(d, 'Managed PostgreSQL, signed again by e2e');
+    await d.locator('[data-cf-publish]').click();
+    const s = page.locator('#pacto-signin');
+    await expect(s, 'the publish asks for a fresh sign-in first').toBeVisible({ timeout: 10_000 });
+    await expect(s.locator('h2'), 'it says what it signs (cold test 5 C10)').toHaveText('Sign in again to sign this revision');
+    await expect(d.locator('#pacto-signin'), 'inside the dialog that asked, never on top of it').toBeVisible();
+    await s.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dlg(page).locator('[data-cf-publish]'), 'the review comes back, ready to publish').toBeEnabled();
+    await expect(dlg(page).locator('[data-cf-result]'), 'nothing was published').toHaveCount(0);
+    expect(await pubs(), 'no publish call was sent').toBe(0);
+    await publishes(page, dlg(page).locator('[data-cf-publish]'));
+    await expect(dlg(page).locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 });
+    expect(await pubs(), 'one publish, after the sign-in').toBe(1);
+  });
   test('[UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team', async ({ page }) => {
-    await open(page, `#/build/golden-paths/${GP}`);
+    await open(page, `#/build/golden-paths/${GP}`, { as: 'pat' });
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Change owner ${GP}`);
@@ -71,10 +98,10 @@ test.describe('CRUD: offerings and golden paths', () => {
     // the kernel deletes it only when it reads everything that uses it: the demo's fleet is read in part (a pending
     // cluster), so it refuses with its code and publishes nothing; with every use read, the delete publishes
     // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
-    const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[role=alert] b.mono');
+    const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[data-refusal]');
     await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (!(await refused.count())) { await pub.click(); await expect(d.locator('[role=status]').last()).toContainText(/Published|Saved .* as a draft/, { timeout: 15_000 }); }
-    else { await expect(d.locator('[role=alert]')).toContainText(/GoldenPathInUse|BlockInUse/); await closes(page); }
+    if (!(await refused.count())) { await pub.click(); await publishes(page, d.locator('[data-del-confirm]')); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
+    else { await expect(d.locator('[data-refusal]').first(), 'the refusal keeps its code for tools, never as text').toHaveAttribute('data-code', /GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });
 
@@ -84,7 +111,7 @@ test.describe('CRUD: offerings and golden paths', () => {
 test.describe('CRUD: interfaces and adapters', () => {
   const imports = async (page: Page, hash: string, kind: 'interface' | 'adapter') => {
     // Build's Create holds the one Import of each kind (#600 M15l D3); the catalog tab and the interface page link to it
-    await open(page, hash);
+    await open(page, hash, { as: 'pat' }); // team platform imports (flow audit C1)
     await view(page).locator(`[data-cat-import="${kind}"], [data-icopen="${kind}"]`).first().click();
     // the link lands on Build > Offer something with ?import=<kind>, which opens the Import dialog itself (#600 M16 phase 9)
     const d = dlg(page);
@@ -93,7 +120,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     await expect(d.locator('[data-icplan]'), 'nothing to plan before a reference').toBeDisabled();
     await d.locator('[data-icref]').fill(`ghcr.io/acme/e2e/${kind}s/postgresql@sha256:${'a'.repeat(64)}`);
     await d.locator('[data-icplan]').click();
-    await expect(d.locator('[data-icpub]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-icpub]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/<name> --start import:ghcr.io/acme/e2e/`);
     await closes(page);
   };
@@ -107,7 +134,7 @@ test.describe('CRUD: interfaces and adapters', () => {
   // (#600 M16 phases 9 and 13b-2)
   for (const [kind, hash] of [['interface', '#/build/offer/postgresql?tab=built'], ['adapter', '#/build/offer/postgresql?tab=built']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
-      await open(page, hash);
+      await open(page, hash, { as: 'pat' });
       await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
       const d = dlg(page);
       await expect(d).toContainText('Change owner');
@@ -119,7 +146,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
-      await view(page).locator(`[data-canon="${kind}"] summary[aria-label="More actions"]`).first().click();
+      await view(page).locator(`[data-canon="${kind}"] button[aria-label="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Show in Audit log' }).filter({ visible: true })).toHaveCount(1);
@@ -128,8 +155,8 @@ test.describe('CRUD: interfaces and adapters', () => {
       await expect(d).toContainText(`Delete ${kind}`);
       await expect(d, 'the impact names what uses it').toContainText(kind === 'interface' ? 'Offerings and adapters that use it' : 'Offerings that bind it');
       const pub = d.locator(`[data-act-del^="${kind}:"]:enabled`);
-      await expect(pub.or(d.locator('[role=alert] b.mono')).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-      if (!(await pub.count())) await expect(d.locator('[role=alert]')).toContainText(/BlockInUse|ArgumentInvalid|RegistryUnreadable/);
+      await expect(pub.or(d.locator('[data-refusal]')).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+      if (!(await pub.count())) await expect(d.locator('[data-refusal]').first()).toHaveAttribute('data-code', /BlockInUse|ArgumentInvalid|RegistryUnreadable/);
       await closes(page);
     });
   }
@@ -150,7 +177,9 @@ test.describe('CRUD: agent drafts', () => {
   test('[UC-AGENT-DRAFTS] happy: a draft row opens its object, which lists it under Pending drafts (M15l)', async ({ page }) => {
     // an agent's draft is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
     await open(page, '#/?show=all');
-    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
+    await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
+    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
+    for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
     const row = view(page).locator('#me-queue [data-act^="draft-publish:"]').first();
     const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
     const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
@@ -172,6 +201,7 @@ test.describe('CRUD: agent drafts', () => {
     await w.click();
     const d = dlg(page);
     await expect(d, 'withdrawing shows what will happen first').toContainText('The draft closes; nobody publishes it');
+    await acceptGates(d);
     await d.locator('[data-confirm]').click();
     await expect.poll(async () => ((await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? []).some((x: { id: string }) => x.id === id), { message: 'the draft left the pending list', timeout: 15_000 }).toBe(false);
   });
@@ -275,7 +305,7 @@ test.describe('CRUD: gates', () => {
 
 test.describe('CRUD: settings rows', () => {
   test('[UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version', async ({ page }) => {
-    await open(page, '#/settings/agents');
+    await open(page, '#/settings/agents', { as: 'pat' }); // team platform changes agent access (flow audit C1)
     await view(page).locator('[data-agedit="read-only"]').click();
     await expect(page).toHaveURL(/goal=agent/);
     await expect(view(page), 'the form edits the published agent access').toContainText('Editing');
@@ -297,7 +327,7 @@ test.describe('CRUD: settings rows', () => {
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
-    await row.locator('summary[aria-label="More actions"]').click();
+    await row.locator('button[aria-label="More actions"]').click();
     await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
@@ -306,7 +336,7 @@ test.describe('CRUD: settings rows', () => {
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {
-    await open(page, '#/settings?open=owners');
+    await open(page, '#/settings?open=owners', { as: 'pat' });
     const f = view(page).locator('#set-dashboard-badges');
     await f.fill(v); await f.blur();
     await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
@@ -362,7 +392,7 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(d).toContainText(`Disconnect ${SRC}`);
     await expect(d, 'the impact says what becomes unknown').toContainText('becomes unknown');
     // the kernel deletes a source only when it reads everything that uses it: a partial fleet refuses with the code
-    await expect(d.locator('[role=alert] b.mono').or(d.getByRole('button', { name: /^Request: disconnect$/ })).first()).toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-refusal]').or(d.getByRole('button', { name: /^Request: disconnect$/ })).first()).toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
   const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane', { as: 'pat' }); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
@@ -421,7 +451,7 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await expect(d.locator('h2')).toContainText('Upgrade provider-aws from v');
     await expect(d.getByLabel('New package, by reference'), 'the package as published, by digest').toHaveValue(/@sha256:/);
-    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-prpub]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
   test('[UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it', async ({ page }) => {
@@ -430,7 +460,7 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await expect(d).toContainText('Delete producer cloudnative-pg');
     await expect(d, 'the impact names what uses it').toContainText('What uses it');
-    await expect(d.locator('[data-act-del]').or(d.locator('[role=alert] b.mono')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-act-del]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
 });
@@ -480,7 +510,7 @@ test.describe('CRUD: clusters and members', () => {
   for (const at of ['#/clusters/eu-prod', '#/sources?focus=src:cl:eu-prod']) {
     // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s)
     test(`[UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again (${at})`, async ({ page }) => {
-      await open(page, at);
+      await open(page, at, { as: 'pat' }); // team platform approves members (flow audit C1)
       const re = view(page).locator('[data-clact="approve"]');
       await expect(re).toHaveText('Re-approve');
       await expect(re, 'nothing to sign while its key is the approved one').toBeDisabled();
@@ -530,7 +560,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await lad.getByRole('button', { name: new RegExp(`^Remove ${STAGING.replace('/', '\\/')}`) }).click();
     const d = await env(page, STAGING, 'pat');
     await d.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(d, 'the draft no longer holds it').toContainText(`Nothing called ${STAGING}`);
+    await expect(d, 'the draft no longer holds it').toContainText(`No environment or ladder called ${STAGING}`);
     return review(page);
   };
   test('[UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires', async ({ page }) => {
@@ -632,19 +662,16 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
     await expect(r, 'Review and publish plans the same change').toContainText(`Rename ${name} → ${name}-e2e`);
     await discard(page);
   });
-  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung opens the same environment panel, at 1440 and 390', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] happy: a service\'s ladder rung has one link, to its Stage, at 1440 and 390', async ({ page }) => {
     await open(page, '#/');
     const { svc } = await chosen(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await open(page, `#/services/${encodeURIComponent(svc)}`);
-      await view(page).locator('.svc-lad [data-rung-env]').first().click();
-      const d = dlg(page);
-      await expect(d.locator('.envp-live'), 'a service opens its live state first').toHaveAttribute('open', '');
-      await expect(d.locator('.envp-def [data-env-name]'), 'read-only: the edit is Build\'s').toHaveCount(0);
-      const box = await d.boundingBox();
-      expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the panel fits ${width} px`).toBe(true);
-      await closes(page);
+      const rung = view(page).locator('.svc-lad [data-rung]').first();
+      await expect(rung.locator('[data-rung-env]'), 'no second control to the same environment').toHaveCount(0);
+      await rung.locator('b a').click();
+      await expect(page, 'the rung opens its Stage').toHaveURL(/#\/(stages|targets)\//);
     }
   });
 });
@@ -663,11 +690,8 @@ test.describe('CRUD: Stages and autonomy', () => {
     await closes(page);
   });
   test('[UC-AUTONOMY] edge: a Stage page raises or lowers its autonomy through a planned decision', async ({ page }) => {
-    await open(page, '#/delivery');
-    const e = await api(page, 'GET', '/api/delivery/environments');
-    const s = (e.body?.environments ?? []).find((x: { service?: string; environment?: string }) => x.service && x.environment);
-    expect(s, 'the demo has a Stage').toBeTruthy();
-    await open(page, `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`);
+    // a Stage of a service the person's team owns: Who approves is read-only to anyone else (flow audit C1)
+    await open(page, '#/stages/payments-service/prod');
     const b = view(page).locator('#st-auto button:not([disabled])').first();
     await expect(b, 'a Stage offers Who approves as three choices').toHaveText(/^(A person approves every change|Safe changes go on their own|Everything goes on its own)$/);
     await b.click();
@@ -678,20 +702,23 @@ test.describe('CRUD: Stages and autonomy', () => {
 
 test.describe('CRUD: operations (Delivery decisions)', () => {
   // a day-2 request the demo user may withdraw (its actions include cancel): payments-worker's held rollback, whose name
-  // carries a digest of the demo's data, read from the link Home's Review list draws to it (a sign-off, never a promotion,
-  // so Delivery's To decide does not list it)
+  // carries a digest of the demo's data, read from the link Home's To decide list draws to it (cold test 7 B1: an
+  // operation waiting for a person is decided next to the promotions)
   const withdraw = async (page: Page) => {
     await open(page, '#/');
-    for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
-    const link = view(page).locator('a[href*="#/delivery/decisions/payments-worker-rollback-"]').first();
+    await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
+    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
+    for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
+    const link = view(page).locator('a[href*="#/delivery/decisions/"][href*="payments-worker-rollback-"]').first();
     await expect(link, 'Home links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
-    const MINE = decodeURIComponent((await link.getAttribute('href'))!.split('/').pop()!);
-    await open(page, `#/delivery/decisions/${MINE}`);
+    // the address names the namespace and the operation (cold test 4 C2)
+    await open(page, (await link.getAttribute('href'))!);
     // one confirm (M15l services P17): More's Withdraw request opens the acting kit's dialog directly
-    await view(page).locator('.ph-more > summary').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
+    await view(page).locator('.ph-more > button').click(); // its list floats on its own layer (kit/ovm.ts), outside the view
     await page.locator('[data-del^="withdraw:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'withdrawing confirms first').toContainText('Withdraw request');
     await expect(dlg(page)).toContainText('What will happen');
+    await acceptGates(dlg(page));
     await dlg(page).locator('[data-confirm]').click();
   };
   test('[UC-DAY2-OP] happy: Withdraw request plans the delete, confirms and marks the request withdrawn', async ({ page }) => {
@@ -788,7 +815,7 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
     const owned = view(page).locator('.owner-line');
     if (await owned.count()) { await expect(owned).toContainText('view only'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
-    await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('summary[aria-label="More actions"]')).first().click();
+    await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('button[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');
     await closes(page);
@@ -823,8 +850,8 @@ const excPublished = async (page: Page, text: string | RegExp) => {
   const d = excDrawer(page);
   await d.locator('[data-cf-review]').click();
   await planShows(d, text);
-  await d.locator('[data-cf-publish]').click();
-  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|Published/, { timeout: 15_000 });
+  await publishes(page, d.locator('[data-cf-publish]'));
+  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|is published/, { timeout: 15_000 });
 };
 test.describe('CRUD: vulnerability exceptions', () => {
   test('[UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest', async ({ page }) => {
@@ -995,7 +1022,7 @@ test.describe('CRUD: catalogs', () => {
     await d.locator('[data-cf-review]').click();
     await planShows(d, 'ghcr.io/partner/catalogs/platform:2.0.0');
     await expect(d.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
-    await d.locator('[data-cf-publish]').click();
+    await publishes(page, d.locator('[data-cf-publish]'));
     await expect(d.locator('[data-cf-result]').or(d.locator('[role=alert]')).first(), 'the publish answers').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-SHARE-CATALOG] edge: Change on an imported catalog plans its next declaration with the new reference', async ({ page }) => {

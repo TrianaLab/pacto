@@ -137,6 +137,8 @@ export function pageSpec(): Spec {
 
 // The server's agent prompt templates (/api/agent-prompt, the MCP prompts of the same name): every action prompt is one.
 export type PromptTemplate = 'fix_problem' | 'fix_all_in_scope' | 'prepare_decision';
+// ponytail: btnSpec and emptySpec lost their only caller with the per-row prompts (flow audit C4); internal/cli
+// TestEveryActionHasAPromptTemplate still pins btnSpec's refusal, so they stay until that test drops it.
 // A button the page did not wire a prompt to: o.act answers a data-act button (actSpec with the server's plan); otherwise
 // the label picks one of the action templates below, filled from the button's context. An action no template covers
 // gets no Agent prompt (null): a prompt is never guessed from a label alone (internal/cli TestEveryActionHasAPromptTemplate).
@@ -186,18 +188,6 @@ export const ownerPolicySpec = (team: string): Spec => ({ kind: 'owner', name: t
 export const envSpec = (v: Svc, e: Env, del?: boolean): Spec => (del ? { person: true, personAct: `delete the environment ${e.name}`, kind: 'environment', name: `${v.name} · ${e.name}`, goal: `Prepare the decision: delete the environment ${e.name} of ${v.name}`, ev: [`${e.lifetime}${e.expires ? `, ${e.expired ? 'expired' : 'expires'} ${e.expires}` : ''}`, `Owner ${e.owner.team || 'none'}`], codes: e.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto fleet get service:${v.name}`, mcp: 'pacto_fleet_get', steps: ['List the targets still running in it and who uses them.', 'Draft the reason to delete or keep it.', `Hand it to ${actor()}, who deletes it.`] }
   : { kind: 'environment', name: `${v.name} · ${e.name}`, goal: `Renew or expire the environment ${e.name} of ${v.name}`, ev: [`${e.lifetime}${e.expires ? `, ${e.expired ? 'expired' : 'expires'} ${e.expires}` : ''}`, `Owner ${e.owner.team || 'none'}${e.owner.dri ? `, dri ${e.owner.dri}` : ''}`], codes: e.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto fleet get service:${v.name}`, mcp: 'pacto_fleet_get, pacto_edit, pacto_check',
     steps: ['Ask whether anything still runs in it (targets, owner).', `If it is still used, move environments[].expires forward with pacto_edit; if not, propose removing the entry.`, 'Verify with pacto_check and open a pull request.'] });
-
-export const WRITE_SEL = '[data-del], [data-mren-open], [data-mlren-open], [data-dfix], [data-ld-del], [data-ld-mv], details.mp-addto > summary';
-const DEL_KIND: Record<string, string> = { station: 'ladder', ladder: 'ladder', mgp: 'golden-path', offering: 'offering', srcinst: 'source', integration: 'source', 'agent-scope': 'agent-access', settings: 'settings', block: 'block', env: 'ladder' };
-// One prompt per row of write actions that do not go through data-act (deletes, renames, ladder edits, settings drift).
-export function writeSpec(row: Element): Spec {
-  const B = [...row.querySelectorAll<HTMLElement>(WRITE_SEL)]; const labels = [...new Set(B.map((b) => (b.textContent || '').trim().replace(/\s+/g, ' ')))].filter(Boolean);
-  const k0 = B.map((b) => b.dataset.del).find(Boolean) || ''; const retire = /^retire-/.test(k0); const parts = k0.replace(/^retire-/, '').split(':'); const kind = DEL_KIND[parts[0]] || (B.some((b) => b.dataset.ldDel || b.dataset.ldMv || b.dataset.mlrenOpen || b.dataset.mrenOpen || b.matches('summary')) ? 'ladder' : B.some((b) => b.dataset.dfix) ? 'settings' : 'block');
-  const name = parts.slice(1).join(':') || (row.closest('.mt-card, section, li')?.querySelector('h2, h3, b')?.textContent || '').trim().split(/\s{2,}| · /)[0] || kind;
-  const act = B.some((b) => b.dataset.dfix?.startsWith('adopt')) ? 'start: {adopt_live}' : k0.startsWith('settings:') ? 'edit: {reset: [keys]}' : B.some((b) => b.dataset.del) ? `action: ${retire ? 'retire' : 'delete'}` : 'edit';
-  return { kind, name, goal: `${labels.join(', ')}: ${name}`, ev: [labels.join(' · ')], codes: [], cmd: `pacto block plan ${kind}/${name}${act.startsWith('action') ? ' --action ' + (retire ? 'retire' : 'delete') : ''}`, mcp: `pacto_block_plan {kind: ${kind}, ${act}}, then pacto_block_publish`,
-    steps: ['Plan the change with pacto_block_plan and read what it touches; a refusal names its code and the next tool.', 'Show the plan and the impact to the person.', 'A person publishes; deletes of something in use are refused.'] };
-}
 
 // The agent context (pacto skills, docs/llms.txt), which every host serves beside the dashboard: pacto dashboard
 // answers GET /llms.txt and the WASM demo ships the file in its folder, so the link answers offline too.

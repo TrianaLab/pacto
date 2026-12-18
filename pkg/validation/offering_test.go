@@ -519,3 +519,18 @@ func TestConnectionOutputsUndeclaredNoted(t *testing.T) {
 		}
 	}
 }
+
+// TestOfferingWithoutFilesNeverPanics: a ref whose chain reached an
+// offering but holds no files to read its schema from (the resolution
+// failed past the offering) reads as "cannot read its schema", never a
+// panic on a nil FS.
+func TestOfferingWithoutFilesNeverPanics(t *testing.T) {
+	c, _ := offeringConsumer(baseValues(), "{}\n", "{}\n")
+	refs := ConfigRefs{"database": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Err: errors.New("no schema")}}
+	if st := ConfigRefStage(c, refs, ValidationResult{}, ConfigRefOptions{}); st.Status != StageSkip {
+		t.Fatalf("got %+v", st)
+	}
+	if _, ok, why := offeringDoc(refs["database"]); ok || !strings.Contains(why, "cannot read the schema") {
+		t.Fatalf("got %v %q", ok, why)
+	}
+}

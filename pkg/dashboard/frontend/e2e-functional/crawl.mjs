@@ -84,10 +84,11 @@ const PAGE_LIB = () => {
   const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
-  // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis)
+  // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis), whether it is
+  // drawn on its own or inside the shared dialog (SignInDialog.svelte): a confirm that asks it is held to its signed end
   // an open menu (kit/MenuButton: the page header's More, the Audit log's Export) floats on its own layer (kit/ovm.ts
   // moves it to the end of the page): its items are the page's, so they are listed and exercised with it
-  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => x.id !== 'pacto-signin'), ...[...document.querySelectorAll('body > .ovm-l')].filter((l) => l._d)].filter(Boolean);
+  const scope = () => [document.querySelector('main .view.on') || document.querySelector('#app'), ...[...document.querySelectorAll('[role=dialog]:not([hidden]), dialog[open], .drawer.on, .drw.on, #dlg-root > *')].filter((x) => !x.matches('#pacto-signin') && !x.querySelector('#pacto-signin')), ...[...document.querySelectorAll('body > .ovm-l')].filter((l) => l._d)].filter(Boolean);
   window.__ctl = {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
@@ -113,10 +114,10 @@ const PAGE_LIB = () => {
     // a fold the reader opens writes itself into the address in place (?folds=, kit/keep.ts): that is no navigation
     fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
-    // a page's overflow menu (details.ovm) opens too: the baseline's controls were recorded with it open, so its items
+    // a page's overflow menu (.ovm, kit/MenuButton) opens too: the baseline's controls were recorded with it open, so its items
     // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
     // (details.mt-ovm) stays closed: its button is exercised opening it, as the baseline's was recorded
-    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm)')) { d.open = true; n++; } return n; },
+    unfold() { let n = 0; for (const r of scope()) for (const d of r.querySelectorAll('details:not([open]):not(.mt-ovm), .ovm:not([open]):not(.mt-ovm)')) { d.setAttribute('open', ''); n++; } return n; },
     // the words a person reads (no files, commands or prompts), the headings and titles, and every link target
     copy(only) { const roots = only || scope(); const skip = 'pre, code, textarea, .codeview, [contenteditable=true], .visually-hidden, .sr-only, .mtx th'; const parts = [], prose = [], heads = [], hrefs = [];
       for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = n.textContent.trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
@@ -148,17 +149,22 @@ const PAGE_LIB = () => {
 const keyOf = (c) => c.key;
 // the confirm buttons of a write, and what their end says
 const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
-const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
 const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
 // endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
 // ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
 async function endState(p) {
   // the sign-in may open after a plan the confirm waits on, so it is answered whenever it shows during the wait
   const s = p.locator('#pacto-signin button.primary');
+  // a removal asks to confirm first (DelMenu's Confirm step): its Yes is the write, answered like the sign-in
+  const y = p.locator('#dlg-root [data-del-confirm]:not([disabled])');
   let last = '';
-  for (let i = 0; i < 24; i++) { if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
+  for (let i = 0; i < 24; i++) { if (await y.isVisible().catch(() => false)) await y.click().catch(() => {}); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
+  // a write a dialog ends in place (a draft withdrawn) says so in its status line, with no toast
+  const st = await p.evaluate(() => [...document.querySelectorAll('#dlg-root [role=status], main .view.on [role=status]')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join('\n')).catch(() => '');
+  if (SIGNED.test(st) && !UNSIGNED.test(st)) return 'signed';
   // a field the write needs and the crawler left empty is refused with its code beside the field (a .ferr, as the baseline's
   // own Scale and Break-glass refuse an empty reason): the result it names. Only a field error counts: the same code in a
   // toast, a plan's verdicts or an audit row is not a refusal of this write
@@ -196,8 +202,11 @@ async function crawlRoute(ctx, r, vp) {
   // every console error (the engine exiting, a chunk failing to load) and every failed request on this host is a finding
   const cerr = [], rfail = []; p.on('console', (m) => { if (m.type() === 'error') cerr.push(m.text().slice(0, 140)); }); p.on('requestfailed', (q) => { if (/^https?:\/\/(127\.0\.0\.1|localhost)/.test(q.url()) && !/ERR_ABORTED/.test(q.failure()?.errorText || '')) rfail.push(`${q.failure()?.errorText} ${q.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80)}`); });
   let api = 0; p.on('request', (q) => { if (/\/api\//.test(q.url())) api++; });
+  // a freshly loaded route starts from the demo's seed: the demo host keeps every write the page made in this browser and
+  // replays it after a reload (boot.js pacto.demo.writes), so a confirm that reached its signed end (Declare and sign turns an
+  // inferred service into a declared one) would otherwise change the page every later control is exercised on
   // each load starts framed: a camera an earlier exercise left in the tab's session (kit/keep.ts) is forgotten first
-  const load = async () => { for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacto-cam:')) sessionStorage.removeItem(k); }).catch(() => {}); await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], #drill-root [aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel, a drill on its own layer) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
+  const load = async () => { await p.evaluate(() => { try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } }).catch(() => {}); for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacto-cam:')) sessionStorage.removeItem(k); }).catch(() => {}); await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], #drill-root [aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel, a drill on its own layer) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
   if (!(await load())) { await p.close(); return; }
   // the closed folds open first: their controls are listed too; then the copy, the links and the layout are read once
   await p.evaluate(() => window.__ctl.unfold()); await p.waitForTimeout(150);
@@ -268,9 +277,13 @@ async function crawlRoute(ctx, r, vp) {
       } else if (c.kind === 'slider') {
         const v0 = await el.evaluate((x) => x.value ?? x.getAttribute('aria-valuenow')); await el.focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); let v1 = await el.evaluate((x) => x.value ?? x.getAttribute('aria-valuenow')); if (v1 === v0) { await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); v1 = await el.evaluate((x) => x.value ?? x.getAttribute('aria-valuenow')); }
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
+        // a radio already chosen stays chosen when clicked, by design: the one option of its group, never a dead control
+        if (!rec.editable && v0 === 'true' && (await el.evaluate((x) => x.type === 'radio' || x.getAttribute('role') === 'radio').catch(() => false))) rec.eff = 'selected';
       } else if (c.kind === 'toggle') {
         const v0 = await el.evaluate((x) => String(x.checked ?? x.getAttribute('aria-checked'))); await el.click({ timeout: 1500 }); await p.waitForTimeout(250); const v1 = await el.evaluate((x) => String(x.checked ?? x.getAttribute('aria-checked'))).catch(() => 'gone');
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
+        // a radio already chosen stays chosen when clicked, by design: the one option of its group, never a dead control
+        if (!rec.editable && v0 === 'true' && (await el.evaluate((x) => x.type === 'radio' || x.getAttribute('role') === 'radio').catch(() => false))) rec.eff = 'selected';
       } else {
         // a click control (button, chip, tab, in-dialog link, canvas)
         if (c.kind === 'canvas') { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); const bb = await el.boundingBox(); if (bb) { const at = await canvasTarget(p, el, bb); await p.evaluate(() => window.__ctl.arm()); await p.mouse.click(at.x, at.y); } } else { await el.evaluate((x) => { for (const d of document.querySelectorAll('details.mt-gfold[open]')) if (!d.contains(x)) d.open = false; x.scrollIntoView({ block: 'center', inline: 'center' }); /* an isometric model pans into the drawing's middle when it takes focus, as a keyboard reader reaches it */ if (x instanceof SVGElement && x.closest('.iso-n, .iso-p')) x.focus({ preventScroll: true }); }); await el.hover({ timeout: 1500 }).catch(() => {}); /* an unfolded gate chip (Delivery's map) that does not hold the control is closed first, so its list never covers it */ await p.waitForTimeout(60); await el.evaluate(async (x) => { const g = x instanceof SVGElement && x.closest('.iso-n, .iso-p') ? x.closest('svg')?.querySelector('g.vp') : null; if (!g) return; let was = ''; for (let i = 0; i < 12; i++) { const now = (g.getAttribute('transform') || '') + getComputedStyle(g).transform; if (now === was) return; was = now; await new Promise((r) => setTimeout(r, 50)); } }).catch(() => {}); /* the model's pan ends before it is clicked: mid-pan, a neighbour's plate can lie over it on a slow runner */ api = 0; await p.evaluate(() => window.__ctl.arm());
@@ -297,10 +310,12 @@ async function crawlRoute(ctx, r, vp) {
         // a control the baseline opens something with may open it once its plan is read: a loaded runner waits up to 3 s for it
         if (!fx.nav && OPENS[`${r.id}@${vp.w}`]?.[rec.key]?.opens) for (let i = 0; i < 12 && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 1)); i++) await p.waitForTimeout(250);
         const opened = !fx.nav && (await p.evaluate(() => window.__ctl.opened().length).catch(() => 0)) > 0;
-        // a glossary term, and an isometric model with no link (focusable as in the 3D copy), answer hover and focus, before
-        // any click, with what they are: the term's sentence in the one #gloss-tip, the model's card in its stage's .iso-tip
+        // a glossary term, an isometric model with no link (focusable as in the 3D copy) and a help button (the builder's
+        // What is this?) answer hover and focus, before any click, with what they are: the term's sentence in the one
+        // #gloss-tip, the model's card in its stage's .iso-tip, the help in the tooltip the button is described by
         if (!fx.tip) fx.tip = await el.evaluate((x) => (x.matches('dfn.term[data-term]') && x.getAttribute('aria-describedby') === 'gloss-tip' && !document.querySelector('#gloss-tip')?.hidden) ||
-          (x.matches('g.iso-n') && !!x.closest('.iso-stage')?.querySelector('.iso-tip:not([hidden])'))).catch(() => false);
+          (x.matches('g.iso-n') && !!x.closest('.iso-stage')?.querySelector('.iso-tip:not([hidden])')) ||
+          (x.matches('button[aria-describedby]') && !!document.getElementById(x.getAttribute('aria-describedby'))?.matches('[role=tooltip]') && !!document.getElementById(x.getAttribute('aria-describedby')).checkVisibility())).catch(() => false);
         // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
         const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
         const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
@@ -360,7 +375,7 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
-  const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
+  const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     if (from.done) continue; // followed in its own boot (sameBoot)
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);

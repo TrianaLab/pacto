@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Backup",
-  "description": "The common core of scheduled backups of one service's namespace and its stateful claims: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "description": "The common core of scheduled backups of one data store, a database or a bucket that names this configuration in its backup input: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
   "type": "object",
   "additionalProperties": false,
   "x-pacto-restore": ["namespace", "snapshot"],
@@ -16,7 +16,7 @@
     },
     "schedule": {
       "type": "string",
-      "description": "When a backup runs, as a five-field cron expression.",
+      "description": "When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.",
       "pattern": "^([0-9*/,-]+ ){4}[0-9*/,-]+$",
       "maxLength": 64,
       "default": "0 2 * * *",
@@ -32,9 +32,10 @@
     },
     "storageLocation": {
       "type": "string",
-      "description": "The Velero backup storage location, the bucket the platform team names for it.",
+      "description": "The backup storage location the backups go to: one of the storage locations in the installation's allowed list, which the platform team created in Velero.",
       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
       "maxLength": 63,
+      "x-pacto-allowed": "storage-locations",
       "x-pacto-tier": "contract"
     },
     "extensions": {

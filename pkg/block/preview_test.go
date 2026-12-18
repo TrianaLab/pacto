@@ -1,7 +1,6 @@
 package block
 
 import (
-	"crypto/rand"
 	"errors"
 	"reflect"
 	"strings"
@@ -46,21 +45,26 @@ func TestPreviewEntry(t *testing.T) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
-	if id := NewPreviewID(); !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id {
+	// the id is made once from what runs and when it started: the same start names the same preview (r5 B3), any
+	// other start or other plans another one
+	a := []Plan{{IntentDigest: "sha256:a"}}
+	id := PreviewID(a, previewNow)
+	if !previewID.MatchString(id) || len(id) != 8 || PreviewEnvironment(id) != "preview-"+id || PreviewID(a, previewNow) != id {
 		t.Fatal(id)
+	}
+	if PreviewID(a, previewNow.Add(time.Millisecond)) == id || PreviewID([]Plan{{IntentDigest: "sha256:b"}}, previewNow) == id {
+		t.Fatal("another start or other plans name the same preview")
 	}
 }
 
-// TestNewPreviewIDIsSemver: an id of digits alone with a leading zero is no
-// semver pre-release identifier, so it is drawn again.
-func TestNewPreviewIDIsSemver(t *testing.T) {
-	draws := [][]byte{{0x01, 0x50, 0x36, 0x42}, {0x01, 0x50, 0x36, 0x4a}}
-	t.Cleanup(func() { readRandom = rand.Read })
-	readRandom = func(b []byte) (int, error) { n := copy(b, draws[0]); draws = draws[1:]; return n, nil }
-	if id := NewPreviewID(); id != "0150364a" {
-		t.Errorf("got %s, want the second draw", id)
+// TestPreviewIDIsSemver: an id of digits alone with a leading zero is no
+// semver pre-release identifier, so another is made.
+func TestPreviewIDIsSemver(t *testing.T) {
+	ids := []string{"01503642", "0150364a"}
+	if id := semverID(func() string { id := ids[0]; ids = ids[1:]; return id }); id != "0150364a" {
+		t.Errorf("got %s, want the second id", id)
 	}
-	if _, err := semver.Parse(PreviewVersion("1.0.0", "", "0150364a"), semver.Strict); err != nil {
+	if _, err := semver.Parse(PreviewVersion("1.0.0", "", "0150364a", false), semver.Strict); err != nil {
 		t.Error(err)
 	}
 }
@@ -144,22 +148,32 @@ func TestPreviewEligible(t *testing.T) {
 // edit publishes, its prerelease and build dropped; its discard publishes
 // right after the preview revision it edits. PreviewOf reads the id back.
 func TestPreviewVersion(t *testing.T) {
-	for _, c := range []struct{ version, from, want string }{
-		{"0.3.1", "0.3.0", "0.3.1-preview.ab"},
-		{"1.0.0-rc.1+b", "0.9.0", "1.0.0-preview.ab"},
-		{"0.3.2", "0.3.1-preview.ab", "0.3.1-preview.ab.discarded"},
-		{"0.3.2", "0.3.1-preview.cd", "0.3.2-preview.ab"},
+	for _, c := range []struct {
+		version, from, want string
+		extend              bool
+	}{
+		{"0.3.1", "0.3.0", "0.3.1-preview.ab", false},
+		{"1.0.0-rc.1+b", "0.9.0", "1.0.0-preview.ab", false},
+		{"0.3.2", "0.3.1-preview.ab", "0.3.1-preview.ab.discarded", false},
+		{"0.3.2", "0.3.1-preview.cd", "0.3.2-preview.ab", false},
+		{"0.3.2", "0.3.1-preview.ab", "0.3.1-preview.ab.1", true},
+		{"0.3.2", "0.3.1-preview.ab.9", "0.3.1-preview.ab.10", true},
+		{"0.3.2", "0.3.1-preview.ab.2", "0.3.1-preview.ab.2.discarded", false},
+		{"0.3.2", "0.3.1-preview.ab.discarded", "0.3.2-preview.ab", true},
 	} {
-		if got := PreviewVersion(c.version, c.from, "ab"); got != c.want {
+		if got := PreviewVersion(c.version, c.from, "ab", c.extend); got != c.want {
 			t.Errorf("%+v: %s", c, got)
 		}
 	}
-	for v, want := range map[string]string{"0.3.1-preview.ab": "ab", "0.3.1-preview.ab.discarded": "ab"} {
+	for v, want := range map[string]string{"0.3.1-preview.ab": "ab", "0.3.1-preview.ab.discarded": "ab", "0.3.1-preview.ab.3": "ab", "0.3.1-preview.ab.3.discarded": "ab"} {
 		if id, ok := PreviewOf(v); !ok || id != want {
 			t.Errorf("%s: %s %v", v, id, ok)
 		}
 	}
-	for _, v := range []string{"0.3.1", "0.3.1-pr.1", "0.3.1-preview.A!"} {
+	if !PreviewEligible("1.0.0-preview.ab.2", "preview-ab") || PreviewEligible("1.0.0-preview.ab.2.discarded", "preview-ab") {
+		t.Error("an extended revision runs in its environment, its discard nowhere")
+	}
+	for _, v := range []string{"0.3.1", "0.3.1-pr.1", "0.3.1-preview.A!", "0.3.1-preview.ab.01"} {
 		if _, ok := PreviewOf(v); ok {
 			t.Errorf("%s reads as a preview", v)
 		}
@@ -176,10 +190,51 @@ func TestDiscardChange(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(c, want) {
 		t.Fatalf("%v %+v", err, c)
 	}
-	for _, bad := range []string{"reg/acme/invoices:0.3.1@sha256:9", "reg/acme/invoices:0.3.1-preview.ab"} {
+	for _, bad := range []string{"reg/acme/invoices:0.3.1@sha256:9", "reg/acme/invoices:0.3.1-preview.ab", "reg/acme/invoices:0.3.1-preview.ab.discarded@sha256:9"} {
 		if _, err := DiscardChange(ParseRef(bad)); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%s: %v", bad, err)
 		}
+		if _, err := ExtendChange(ParseRef(bad), "2026-12-13T12:00:00Z"); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("extend %s: %v", bad, err)
+		}
+	}
+	if PreviewExtends(c) || PreviewExtends(Change{}) {
+		t.Fatal("a discard reads as an extend")
+	}
+}
+
+// TestExtendChange: the extend of a preview revision edits that revision,
+// pinned by digest, moving the preview environment's expires.
+func TestExtendChange(t *testing.T) {
+	c, err := ExtendChange(ParseRef("oci://reg/acme/invoices:0.3.1-preview.ab.1@sha256:9"), "2026-12-13T12:00:00Z")
+	want := Change{Kind: KindService, Name: "invoices", Registry: "reg/acme", Start: &Start{Revision: &Ref{Repo: "reg/acme/invoices", Digest: "sha256:9"}},
+		Preview: "ab", Edit: &Edit{Set: map[string]any{"set_environment_expires": []any{map[string]any{"name": "preview-ab", "expires": "2026-12-13T12:00:00Z"}}}}}
+	if err != nil || !reflect.DeepEqual(c, want) || !PreviewExtends(c) {
+		t.Fatalf("%v %+v", err, c)
+	}
+}
+
+// TestExtendPreview: an extend plans each ref's extend to ttl after now and
+// publishes them in order, answering the new end; a ttl out of bounds or a
+// bad ref publishes nothing.
+func TestExtendPreview(t *testing.T) {
+	var planned []Change
+	plan := func(c Change) (Plan, error) {
+		planned = append(planned, c)
+		return Plan{Kind: c.Kind, Name: c.Name, Change: c}, nil
+	}
+	publish := func(_ int, p Plan) (Ref, error) {
+		return Ref{Repo: "r/" + p.Name, Version: "0.3.1-preview.ab.1", Digest: "sha256:e"}, nil
+	}
+	x, err := ExtendPreview([]string{"oci://r/invoices:0.3.1-preview.ab@sha256:9"}, 2*time.Hour, previewNow, plan, publish)
+	if err != nil || x.Expires != "2026-12-13T12:00:00Z" || len(x.Steps) != 1 || x.Steps[0].Ref != "oci://r/invoices:0.3.1-preview.ab.1@sha256:e" || !PreviewExtends(planned[0]) {
+		t.Fatalf("%v %+v", err, x)
+	}
+	if _, err := ExtendPreview([]string{"oci://r/invoices:0.3.1-preview.ab@sha256:9"}, time.Minute, previewNow, plan, publish); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatalf("ttl: %v", err)
+	}
+	if _, err := ExtendPreview(nil, time.Hour, previewNow, plan, publish); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatalf("no refs: %v", err)
 	}
 }
 

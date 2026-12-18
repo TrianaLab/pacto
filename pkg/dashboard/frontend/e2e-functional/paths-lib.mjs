@@ -1,0 +1,99 @@
+// The shared kit of the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered):
+// path-graph.mjs, goal-divergence.mjs, raw-code.mjs and dead-end.mjs. One browser, pages on the demo in ?live=0 or live,
+// opened before the data settles or after, the pending vqa-detect.js categories turned on, and the expected-red
+// verdict: a job listed under jobs: in known-defects.yaml prints its findings as `red` lines and passes while it finds no
+// more than its baseline (the fix batch of the baseline file lowers the count to 0 and deletes the entry).
+import fs from 'fs';
+import path from 'path';
+import yaml from 'js-yaml';
+import * as ENV from './env.mjs';
+
+export const KD = yaml.load(fs.readFileSync(path.join(ENV.HERE, 'known-defects.yaml'), 'utf8')) || {};
+const DET = fs.readFileSync(ENV.DET, 'utf8');
+const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
+// the categories these jobs own: they fail here while every other job only reports them (vqa-detect.js PEND)
+export const OWN = ['raw-code', 'dead-end'];
+
+export async function browser() {
+  const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
+  const { memServe } = await import('./serve-mem.mjs');
+  const b = await chromium.launch();
+  // page({live, w}) gives a page with p.open(hash, {early}) and p.findings(): the raw-code and dead-end findings now
+  async function page({ live = false, w = 1440, h = 900 } = {}) {
+    const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c);
+    await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET);
+    const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
+    p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
+    // a fresh document every time (the n= query): the flows keep their draft in sessionStorage and a remembered pick in
+    // localStorage, both cleared first
+    p.open = async (hash, { early = false } = {}) => {
+      if (p.url() !== 'about:blank') await p.evaluate(() => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* opaque */ } }).catch(() => {}); /* a remembered pick (a provider, a hint shown) is the last walk's, not the seed's */
+      for (let i = 0; ; i++) { try { await p.goto(p.url0(hash), { timeout: 30000 }); break; } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } }
+      if (early) { await p.waitForFunction(() => !!document.querySelector('#app h1, #app h2'), null, { timeout: 20000, polling: 50 }).catch(() => {}); return; }
+      await ENV.loaded(p, 40000).catch(() => {}); await p.evaluate(() => window.__settle(150, 2500)).catch(() => {});
+    };
+    // soft(hash): the same document, its drafts cleared and the flow mounted again through a route that draws nothing
+    // (no engine boot); the walker checks the start state it reaches against a fresh document's and opens one when they differ
+    p.soft = async (hash) => { await p.evaluate(async (h) => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* opaque */ } location.hash = '#/__path-graph-reset'; await new Promise((r) => setTimeout(r, 60)); location.hash = h; }, hash); await p.waitForTimeout(60); await ENV.loaded(p, 40000).catch(() => {}); await p.quick(); };
+    // quick(): the DOM quiet for 80 ms (at most 800 ms), then the page region's read or a busy button's (an action planning its confirm) if one started (at most 5 s): a
+    // walker's step, where __settle's long waits for a face or a slow region would multiply by every replayed click
+    p.quick = () => p.evaluate(() => new Promise((res) => { let t; const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 80); }); const done = () => { mo.disconnect(); clearTimeout(cap); const t0 = Date.now(); const w = () => (document.querySelector('#app[aria-busy=true], button[aria-busy=true]') && Date.now() - t0 < 5000 ? setTimeout(w, 50) : requestAnimationFrame(() => res(true))); w(); }; mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(done, 80); const cap = setTimeout(done, 800); })).catch(() => {});
+    p.settle = () => p.evaluate(() => window.__settle(100, 1200)).catch(() => {});
+    p.findings = () => p.evaluate(() => (window.__vqaPathCats ? window.__vqaPathCats() : [])).catch(() => []);
+    p.close2 = () => c.close();
+    return p;
+  }
+  return { page, close: () => b.close() };
+}
+
+// a pool of n slots: at most n pages work at once (every page is a whole engine; a hosted runner has four cores)
+export const pool = (n) => { let a = 0; const q = []; return async (f) => { while (a >= n) await new Promise((r) => q.push(r)); a++; try { return await f(); } finally { a--; q.shift()?.(); } }; };
+
+// finish(job, findings, summary): print every finding and the verdict, exit with its code. A finding is a string.
+// shard: the index of this shard (findings: in the jobs: entry is then one count per shard). hard: a failure no baseline
+// covers (path-graph's unvisited edges): the job fails whatever its findings
+export function finish(job, findings, summary, shard = 0, hard = false) {
+  const kd = (KD.jobs || []).find((j) => j.job === job);
+  const cap = kd ? (Array.isArray(kd.findings) ? kd.findings[shard] ?? 0 : kd.findings) : 0;
+  const n = findings.length;
+  if (kd && n <= cap) {
+    for (const f of findings) console.log('red  ' + f);
+    if (n < cap) console.log(`note ${job}: ${n} findings, fewer than the baseline ${cap}: lower findings: in its known-defects.yaml jobs: entry`);
+    console.log(`${job}: ${n ? `EXPECTED RED ${n} findings (baseline ${cap}, ${kd.baseline})` : 'ALL PASS (delete its known-defects.yaml jobs: entry)'}${summary ? ' · ' + summary : ''}`);
+    process.exit(hard ? 1 : 0);
+  }
+  for (const f of findings) console.log('FAIL ' + f);
+  if (kd) console.log(`FAIL ${job}: ${n} findings, more than the baseline ${cap} of ${kd.baseline}`);
+  console.log(n ? `${job.toUpperCase()} FAILS ${n}${summary ? ' · ' + summary : ''}` : `${job}: ${hard ? 'FAILS' : 'ALL PASS'}${summary ? ' · ' + summary : ''}`);
+  process.exit(n || hard ? 1 : 0);
+}
+
+// the routes of the route map and the extra flow routes: [{id, hash, uc}]
+export function routes() {
+  const M = yaml.load(fs.readFileSync(path.join(ENV.HERE, 'route-map.yaml'), 'utf8'));
+  const X = yaml.load(fs.readFileSync(path.join(ENV.HERE, 'extra-routes.yaml'), 'utf8'));
+  return [...M.routes, ...X.routes].map((r) => ({ id: r.id, hash: r.dashboard, uc: r.uc }));
+}
+// a hash inside a wizard, drawer or builder flow (path-graph expands it; goal-divergence drives entries to it)
+export const FLOW = /^#\/(build\/new|build\/service|build\/path\?focus|sources\/connect|sources\/add-cluster|golden-paths\/[^/?]+\/create|offerings\/[^/?]+\/create)|[?&](declare|accept|edit|connect)=1|[?&]step=/;
+export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number);
+
+// scanRoutes(cat): open every route (route map and extra routes) at 1440 in ?live=0 once its data settled, read the
+// findings of one owned category, open every fold and read again. Returns finding strings "<route id> <hash>: <el> <msg>".
+// layout: true reads the layout categories (window.__vqaLayoutCats) at 1280x800, 1440x900 and 390x844 instead, opens
+// every fold of the page (the fleet map's Legend sits outside #app) and keys a finding without its pixel counts, so one
+// defect seen at three widths is one line.
+export async function scanRoutes(cat, { layout = false } = {}) {
+  const [SH, SN] = shardOf(); const R = routes().filter((_, i) => i % SN === SH);
+  const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4)); const out = new Map(); const errs = [];
+  const sizes = layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]];
+  await Promise.all(R.flatMap((r) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h });
+    try { await p.open(r.hash);
+      const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : p.findings());
+      const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
+      await read(); const n = await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }
+      for (const e of p.errs) errs.push(`${r.id}: page error ${e}`);
+    } catch (e) { errs.push(`${r.id}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); }))));
+  await B.close();
+  return { findings: [...out.values()].sort(), errs: [...new Set(errs)], routes: R.length };
+}

@@ -943,3 +943,16 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 		t.Fatal("a file planned as a folder")
 	}
 }
+
+// TestBlockRegistryListRefusesWhatItCannotRead: a listing with no registry
+// is NoRegistry, and one whose registry does not answer is
+// RegistryUnreadable, never an empty page (cold test 5, C21).
+func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
+	k := NewService(nil, nil).BlockKernel()
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering}); refusalOf(t, err).Code != refusal.NoRegistry || refusalOf(t, err).Path != "registry" {
+		t.Fatalf("no registry: %v", err)
+	}
+	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {
+		t.Fatalf("an unreachable registry: %v", err)
+	}
+}

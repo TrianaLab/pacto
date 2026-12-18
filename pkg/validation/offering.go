@@ -35,6 +35,9 @@ func offeringDoc(r ResolvedConfigRef) (doc any, ok bool, unverified string) {
 			return nil, false, "the offering " + p.Service.Name + " is inferred, so its parameters are not accepted"
 		}
 	}
+	if r.ProviderFS == nil { // the chain failed past the offering: no files hold its schema
+		return nil, false, "cannot read the schema of offering " + p.Service.Name + ": its bundle holds no files"
+	}
 	data, err := fs.ReadFile(r.ProviderFS, r.SchemaPath)
 	if err == nil {
 		err = json.Unmarshal(data, &doc)

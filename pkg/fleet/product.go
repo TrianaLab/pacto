@@ -179,7 +179,8 @@ type EntityRef struct {
 	// Offering is the platform offering a SERVICE reference provides, the
 	// name of an offering reference and, in an environment listing, the
 	// offering that produces an ENVIRONMENT's cluster; Summary is a service
-	// reference's one-line purpose.
+	// reference's one-line purpose, and in the offering list an offering's
+	// (its first declaring provider's).
 	Offering string `json:"offering,omitempty"`
 	Summary  string `json:"summary,omitempty"`
 	// OfferingProvenance says where an offering reference's membership comes

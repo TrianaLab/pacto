@@ -606,6 +606,14 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		// spec.restore out would delete the restored resource.
 		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
 	}
+	if v, ok, _ := unstructured.NestedString(existingObject(existing), "spec", backupNowKey); ok {
+		// A later update keeps the backup it asked for: an apply that left
+		// spec.backupNow out would delete the backup it composed.
+		_ = unstructured.SetNestedField(obj.Object, v, "spec", backupNowKey)
+	}
+	if c.Action == delivery.ProvisionBackup {
+		_ = unstructured.SetNestedField(obj.Object, p.At, "spec", backupNowKey)
+	}
 	return send(ctx, ri, existing, obj, c)
 }
 

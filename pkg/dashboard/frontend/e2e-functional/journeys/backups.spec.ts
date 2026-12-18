@@ -1,0 +1,87 @@
+// Backups on the data (#452 Lane M items 8 and 9; use-cases.yaml UC-BACKUP): a data box with a backup policy shows its
+// Backups section on its own page (runs, the range to return to, Back up now and Restore…), reached from Home's search in
+// a few clicks; a box without a policy shows one quiet Add a backup link; a stateless service and a Stage list no restore.
+import { test, expect, open, view, LIVE } from './lib';
+
+test.describe('UC-BACKUP', () => {
+  test.skip(LIVE, 'the demo seeds the backed-up box');
+
+  test('[UC-BACKUP] happy: find the last backup of a database from Home, then open Restore on it', async ({ page }) => {
+    await open(page, '#/');
+    let clicks = 0;
+    await page.locator('#top-search').click(); clicks++;
+    await page.locator('#sq').fill('subscriptions');
+    const opt = page.locator('#sres [role=option]').filter({ hasText: /subscriptions/ }).first();
+    await expect(opt).toBeVisible({ timeout: 10_000 });
+    await opt.click(); clicks++;
+    await expect(page).toHaveURL(/#\/services\/subscriptions/);
+    await expect(view(page).locator('[data-svc-data]'), 'the service lists its data stores').toBeVisible({ timeout: 20_000 });
+    await expect(view(page).locator('[data-svc-box="database"]')).toContainText(/backed up|last backup failed|no run yet/);
+    await view(page).locator('[data-svc-box="database"] a.t1').click(); clicks++;
+    const b = view(page).locator('[data-db-backups]');
+    await expect(b, 'the box shows its Backups').toBeVisible({ timeout: 20_000 });
+    await expect(b.locator('[data-db-run]').first(), 'its runs, newest first').toBeVisible();
+    await expect(b.locator('[data-db-range]'), 'the range you can return to').toContainText('You can return to any moment');
+    await expect(b.locator('[data-db-restore-from]')).toContainText('a point in time');
+    expect(clicks, 'the last backup in at most 3 clicks from Home').toBeLessThanOrEqual(3);
+    // Back up now runs the policy attached to the box, on the box's own page
+    await b.locator('[data-db-backup-now]').click();
+    await expect(page.locator('[role=dialog]')).toContainText('Back up now subscriptions in');
+  });
+
+  test('[UC-BACKUP] happy: find the last backup of the database from search in two clicks', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click();
+    await page.locator('#sq').fill('last backup subscriptions');
+    await page.locator('#sres [role=option]').filter({ hasText: 'Backups of the postgresql database of subscriptions' }).first().click();
+    await expect(page).toHaveURL(/#\/services\/subscriptions\/data\/database$/);
+    await expect(view(page).locator('[data-db-backups] [data-db-run]').first()).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('[UC-BACKUP] happy: restore the database to an earlier point from search, with a person approving', async ({ page }) => {
+    await open(page, '#/');
+    let clicks = 0;
+    await page.locator('#top-search').click(); clicks++;
+    await page.locator('#sq').fill('restore');
+    await page.locator('#sres [role=option]').filter({ hasText: 'Restore the postgresql database of subscriptions' }).first().click(); clicks++;
+    // the restore opens on the data box's page, once: the address keeps no ?op, so the page never reopens it
+    await expect(page).toHaveURL(/#\/services\/subscriptions\/data\/database$/);
+    const d = page.locator('[role=dialog]');
+    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    // the backups to pick from are the box's own succeeded runs
+    await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/postgresql|velero|CNPG|Velero/i, { timeout: 10_000 });
+    await d.locator('input[data-opf=from][value=pitr]').check(); clicks++;
+    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // a day before the demo's clock (one fixed epoch, C5), never the runner's
+    const pad = (n: number) => String(n).padStart(2, '0');
+    await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`); clicks++;
+    await d.getByRole('button', { name: /^Restore$/ }).click(); clicks++;
+    await expect(page.locator('#toast'), 'it is proposed, and a person approves it').toContainText(/Restore of subscriptions/, { timeout: 20_000 });
+    expect(clicks, 'restored to an earlier point in at most 5 clicks from Home').toBeLessThanOrEqual(5);
+    // the Backups section is reachable at the top of the page after the dialog closes
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(page.evaluate(() => window.scrollY)).resolves.toBe(0);
+  });
+
+  test('[UC-BACKUP] edge: no Backups section or action where none is configured', async ({ page }) => {
+    // a box with no policy: one quiet link, nothing else about backups
+    await open(page, '#/services/subscriptions/data/reports');
+    await expect(view(page).locator('[data-db-nopolicy] a')).toHaveText('Add a backup');
+    await expect(view(page).locator('[data-db-backups], [data-db-restore], [data-db-backup-now]')).toHaveCount(0);
+    // an offering that declares no restore: no section either
+    await open(page, '#/services/gift-cards/data/database');
+    await expect(view(page).locator('[data-db-backups]')).toHaveCount(0);
+    // a stateless service says it has no database yet and offers no restore
+    await open(page, '#/services/mobile-bff');
+    await expect(view(page).locator('[data-svc-nodata]')).toContainText('This service has no database yet', { timeout: 20_000 });
+    await expect(view(page).locator('[data-svc-restore]')).toHaveCount(0);
+    await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ })).toHaveCount(0);
+    // and search offers no restore for a service without a backed-up database
+    for (const q of ['mobile-bff', 'edge-gateway']) {
+      await page.locator('#top-search').click();
+      await page.locator('#sq').fill(q);
+      await expect(page.locator('#sres [role=option]').filter({ hasText: q }).first()).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator('#sres [role=option]').filter({ hasText: /Restore|Backups of/ }), q).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
+  });
+});

@@ -7,13 +7,13 @@
 pactoVersion: "2.6"
 service:
   name: oidc-auth
-  version: 2.0.0
+  version: 2.1.0
   offering: oidc-auth
   summary: OpenID Connect login in front of a route, from the installation's identity providers
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.1.0
 workload: service
 state:
   type: stateless

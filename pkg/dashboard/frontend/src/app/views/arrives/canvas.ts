@@ -1,0 +1,902 @@
+// The service builder (#452 Lane M, item 15): one service and its direct neighbours in one environment, placed and
+// connected on the service view's isometric scene. The builder holds
+// no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
+// start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
+// as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { cronWords } from '../../kit/cron.ts';
+import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
+import type { Refusal } from '../../data/errors.ts';
+import { andList } from '../../kit/kit.ts';
+import type { BlockChangeBody } from '../../../lib/api.ts';
+import { routeSign, teamWords } from '../../data/changeFlow.ts';
+import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
+import { labelOf, unitOf, inSentence, valueWords, type JsonSchema } from '../../kit/SchemaForm.svelte';
+
+// a node is a service (new from a start, or one the fleet runs), an offering a service claims (a ghost until one does)
+// or an environment of the platform map
+export type Start =
+  | { k: 'golden-path'; ref: string; gp: string }
+  | { k: 'scratch' }
+  | { k: 'workload'; workload: string }
+  | { k: 'repo'; dir: string }
+  | { k: 'external'; identity: string }
+  | { k: 'existing' };
+export type Port = { name: string; port: number; protocol: 'http' | 'grpc' };
+export type CNode = {
+  id: string; kind: 'service' | 'offering'; name: string;
+  // a service: where it starts, its owner team and the interfaces it exposes (a gateway service routes, none of its own)
+  start?: Start; owner?: string; ports?: Port[]; gateway?: boolean;
+  // a service's business domain, and what its published revision says of its own fields (what an edit is planned against)
+  domain?: string; base?: { owner?: string; domain?: string; ports?: Port[] };
+  // an offering: its catalog name, the values set in the side panel
+  offering?: string; values?: Record<string, string>;
+  // published by an earlier Review and publish: drawn live, never planned again
+  pub?: boolean;
+  // a published offering whose values were changed here: its configuration is written again with them
+  changed?: boolean;
+  // what a golden path brings: drawn with the draft it starts, written by the golden path's start, never planned here
+  tmpl?: string;
+  // a block that produces an address: the public address set here in each environment, by environment (r5 B4)
+  hosts?: Record<string, string>;
+};
+// route: a service's interface sent through a gateway service; dep: a service calls another; claim: a service takes an
+// offering; attach: an attachable offering onto a target (an offering node, a service or the room's environment)
+// env: on a claim, the names the app reads each output key of the offering's Secret under, where they differ from the default
+export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; from: string; to: string; port?: string; env?: Record<string, string>; pub?: boolean; hosts?: Record<string, string> };
+// scope: the service the builder edits (its name; empty while a new one is being started)
+// gone: published connections removed here, by kind, the service they leave and the name they carried (a configuration
+// or the service it called), each written as a remove_* edit of that service
+// (an offering the service depends on, with no configuration of it, leaves as a dependency: kind dep)
+export type Gone = { kind: CEdge['kind']; from: string; name: string };
+// id: the draft's own key in the tab (loadCanvas gives every draft one)
+// undo: the draft's undo steps, kept with it in this browser (cold test 6, C4); the builder holds them apart from the drawing
+export type Canvas = { id?: string; env: string; scope?: string; nodes: CNode[]; edges: CEdge[]; gone?: Gone[]; undo?: string[] };
+// one pair the kernel answers: the attachable offering lands on target (an offering name, service or environment) at input
+export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
+
+const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+export const validName = (n: string) => n.length <= 63 && NAME.test(n);
+// a name no node of the canvas has yet: base, else base-2, base-3, ...
+export function uniqName(c: Canvas, base: string): string {
+  const b = (base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'block').slice(0, 56);
+  let n = b, i = 2;
+  while (c.nodes.some((x) => x.name === n)) n = `${b}-${i++}`;
+  return n;
+}
+let seq = 0;
+const id = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+export const node = (c: Canvas, nid: string) => c.nodes.find((n) => n.id === nid);
+export function addNode(c: Canvas, n: Omit<CNode, 'id'>): CNode {
+  const x = { ...n, id: id('n') } as CNode;
+  c.nodes.push(x);
+  return x;
+}
+// removing a node removes every edge that touches it
+export function removeNode(c: Canvas, nid: string) {
+  c.nodes = c.nodes.filter((n) => n.id !== nid);
+  c.edges = c.edges.filter((e) => e.from !== nid && e.to !== nid);
+}
+// removing a published connection detaches it: the service it leaves drops that configuration or dependency on publish
+export function removeEdge(c: Canvas, eid: string) {
+  const e = c.edges.find((x) => x.id === eid);
+  c.edges = c.edges.filter((x) => x.id !== eid);
+  if (!e?.pub) return;
+  const leaves = e.kind === 'attach' ? ownerOf(c, e.from) : e.from, t = node(c, e.kind === 'attach' ? e.from : e.to);
+  // assigned, then read back: on a reactive canvas the array assigned is wrapped, and a push on the original is lost
+  if (!c.gone) c.gone = [];
+  // an offering the service only depends on (drawn from its dependencies, id use:) leaves as a dependency
+  if (leaves && t) c.gone.push({ kind: e.id.startsWith('use:') ? 'dep' : e.kind, from: leaves, name: e.kind === 'route' ? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${t.name}-${e.port}` : t.name });
+}
+
+// the service that claims an offering node, if any
+export const ownerOf = (c: Canvas, nid: string) => c.edges.find((e) => e.kind === 'claim' && e.to === nid)?.from;
+// is an offering attachable (the kernel answers at least one pair for it)
+export const attachable = (offering: string | undefined, pairs: readonly AttachPair[]) => !!offering && pairs.some((p) => p.attachable === offering);
+
+// After a publish, what it published is drawn live and planned no more: every service it created, and the edges of every
+// service that existed before it. The edges of a service it just created wait for the next round (changesOf later).
+export function markPublished(c: Canvas, created: readonly string[]) {
+  for (const e of c.edges) if (!created.includes(e.from)) e.pub = true;
+  c.gone = (c.gone ?? []).filter((g) => created.includes(g.from));
+  for (const n of c.nodes) {
+    if (n.kind === 'service') { n.pub = true; if (n.start?.k !== 'existing') n.start = { k: 'existing' }; n.base = { owner: n.owner ?? n.base?.owner, domain: n.domain ?? n.base?.domain, ports: n.ports ?? n.base?.ports }; }
+    else if (c.edges.some((e) => e.to === n.id && e.kind === 'claim' && e.pub)) { n.pub = true; delete n.changed; }
+  }
+}
+// the targets an attachable offering node may land on: every node whose target the kernel pairs it with, and the room's
+// environment ('env'); everything else dims. A service target needs the pair 'service'; an offering node needs to be
+// claimed by a service (the attachment is a value of that service's configuration), and so does the attachable.
+export function attachTargets(c: Canvas, nid: string, pairs: readonly AttachPair[]): string[] {
+  const a = node(c, nid);
+  return a?.offering ? targetsOf(c, a.offering, pairs, nid) : [];
+}
+// the same for an attachable offering not placed yet (dragged from the palette)
+export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPair[], except = ''): string[] {
+  const mine = pairs.filter((p) => p.attachable === offering);
+  const out = c.nodes.filter((t) => t.id !== except && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
+  return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
+}
+// the kernel's hint for an attachable: the target a starter catalog recommends, if any
+export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
+
+// connect two blocks, in either order: the kinds of the two ends say who consumes and who provides, never the drag
+// direction. An attachable lands on what accepts it (a backup dropped on a service lands on the one data store of that
+// service that accepts it, or the canvas offers them: options), a service claims an offering, a service routes one of its
+// ports through a gateway service, and a service calls another (that pair alone reads in the order drawn: caller first).
+// Answers the edge, or why the two do not connect, in plain words.
+export type Refused = { why: string; options?: string[] };
+export function connect(c: Canvas, from: string, to: string, pairs: readonly AttachPair[], port = ''): CEdge | Refused {
+  let a = node(c, from), b = to === 'env' ? null : node(c, to) ?? null;
+  if (!a || (!b && to !== 'env') || from === to) return { why: 'Pick two different blocks.' };
+  const att = (n: CNode) => n.kind === 'offering' && attachable(n.offering, pairs);
+  // the provider second: an attachable is the source, an offering a service claims the target, a gateway the target
+  if (b && ((att(b) && !att(a)) || (a.kind === 'offering' && !att(a) && b.kind === 'service') || (a.kind === 'service' && b.kind === 'service' && a.gateway && !b.gateway))) [a, b, from, to] = [b, a, to, from];
+  if (c.edges.some((e) => (e.from === from && e.to === to) || (e.from === to && e.to === from))) return { why: 'They are connected already.' };
+  let kind: CEdge['kind'];
+  if (att(a)) {
+    if (b?.kind === 'service' && !attachTargets(c, from, pairs).includes(to)) {
+      // a backup on a service goes on what holds that service's state: its claimed blocks that accept it
+      const stores = attachTargets(c, from, pairs).filter((t) => t !== 'env' && ownerOf(c, t) === to);
+      if (stores.length === 1) to = stores[0];
+      else if (stores.length) return { why: `${b.name} has ${stores.length} blocks ${a.name} attaches to: pick one.`, options: stores };
+      else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
+      b = node(c, to)!;
+    }
+    if (!attachTargets(c, from, pairs).includes(to)) return { why: `${a.name} does not attach to ${b?.name ?? c.env}: ${notAccepted(a, b, c, pairs)}` };
+    // the attachment is a value of one service's configurations: the service the target is, or the one that claims it,
+    // claims the attachable too
+    const own = b ? (b.kind === 'service' ? b.id : ownerOf(c, b.id)) : ownerOf(c, from);
+    const was = ownerOf(c, from);
+    if (b && !own) return { why: `Connect a service to ${b.name} first: the attachment is a setting of the service that claims it.` };
+    if (b && was && was !== own) return { why: `${a.name} is claimed by ${node(c, was)?.name}; attach it to a block of that service, or place another ${a.offering}.` };
+    if (own && !was) c.edges.push({ id: id('e'), kind: 'claim', from: own, to: from });
+    kind = 'attach';
+  } else if (!b) return { why: `${a.name} does not attach to ${c.env}: only an attachable offering, such as a backup, goes on an environment.` };
+  else if (a.kind === 'offering' && b.kind === 'offering') return { why: `${a.name} and ${b.name} are both offerings: connect each to the service that uses it.` };
+  else if (b.kind === 'offering') { if (ownerOf(c, to) && ownerOf(c, to) !== from) return { why: `${b.name} is claimed by ${node(c, ownerOf(c, to)!)?.name}.` }; kind = 'claim'; }
+  else if (b.gateway && a.gateway) return { why: `${a.name} and ${b.name} are both gateways: route a service through one of them.` };
+  else if (b.gateway) {
+    if (!a.ports?.length) return { why: `${a.name} declares no HTTP or gRPC interface, so ${b.name} has nothing to route. Add one to its pacto.yaml (interfaces, with a port), publish it, then connect it again.` };
+    port ||= (a.ports.find((p) => p.port > 0) ?? a.ports[0]).name;
+    const p = a.ports.find((x) => x.name === port);
+    // a gateway sends traffic to a port: an interface that names none cannot be routed until it does
+    if (p && !p.port) return { why: `${a.name}'s interface ${p.name} declares no port, so ${b.name} cannot route it. Add port: <number> to interfaces.${p.name} in ${a.name}'s pacto.yaml (with pacto_edit or in its repository), publish it, then connect it again.` };
+    kind = 'route';
+  }
+  else kind = 'dep';
+  const e: CEdge = { id: id('e'), kind, from, to, ...(kind === 'route' ? { port } : {}) };
+  c.edges.push(e);
+  return e;
+}
+// why an attachable does not land on a target, in the kernel's terms: what the attachable attaches to
+function notAccepted(a: CNode, b: CNode | null, c: Canvas, pairs: readonly AttachPair[]): string {
+  const to = [...new Set(pairs.filter((p) => p.attachable === a.offering).map((p) => p.target))];
+  const what = b ? (b.kind === 'service' ? 'a service' : b.offering) : 'an environment';
+  return to.length ? `it attaches to ${andOr(to)}, and ${what} accepts none of it (AttachmentNotAccepted)` : `the catalog declares nothing ${a.offering} attaches to (AttachmentNotAccepted)`;
+}
+const andOr = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
+// what an attachable goes on, in words: any one of its targets, so "bucket or postgresql" (cold test 5 M1)
+export const attachesTo = (offering: string | undefined, pairs: readonly AttachPair[]) => andOr([...new Set(pairs.filter((p) => p.attachable === offering).map((p) => p.target))]);
+// The values an attachable takes on the target it goes on (cold test 5 C5): a choice of its own that names what the
+// target is, by the target's catalog category or family (a backup's databaseNative on a database), is the one that
+// target recommends. From catalog data, for every attachable and target.
+// ponytail: matched by name; an x-pacto-attach-default annotation in the catalog when a choice and a category differ
+export function attachDefaults(a: Pick<Off, 'tune'> | undefined, t: Pick<Off, 'cat' | 'fam'> | undefined): Record<string, string> {
+  const words = [t?.cat, t?.fam].filter((w): w is string => !!w).map((w) => w.toLowerCase());
+  if (!a || !words.length) return {};
+  return Object.fromEntries(a.tune.flatMap((x) => { const v = (x.vals ?? []).find((y) => words.some((w) => y.toLowerCase().startsWith(w))); return v ? [[x.k, v]] : []; }));
+}
+
+// the start of a new service as the kernel takes it (block.StartKeys)
+export function startBody(n: CNode): Record<string, unknown> | undefined {
+  const s = n.start, ifs = (n.ports ?? []).map((p) => ({ name: p.name, port: p.port, protocol: p.protocol }));
+  switch (s?.k) {
+    case 'golden-path': return { golden_path: s.ref };
+    case 'scratch': return { scratch: { interfaces: ifs, ...(n.domain ? { domain: n.domain } : {}) } };
+    case 'workload': return { workload: s.workload };
+    case 'repo': return { scratch: { dir: s.dir } };
+    case 'external': return { external: { identity: s.identity, interfaces: ifs } };
+    default: return undefined;
+  }
+}
+// the reference a golden-path start names: the golden path's entity key as an oci:// reference
+export const gpRef = (g: Pick<Gp, 'key'>) => (g.key.includes('://') ? g.key : 'oci://' + g.key.replace(/^(svc|service|template):/, ''));
+export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start && n.start.k !== 'existing';
+
+// The edit one service's edges make: each claimed offering as its configuration (named after the node), each route as an
+// http-route or grpc-route configuration through the gateway, each service it calls as a dependency, and each attachment
+// as the kernel's attach path (the attachable's configuration onto the target's, or onto the service itself).
+// refs: the published reference of each service by name; a call to a service with none yet waits for the next round (wait).
+// where: the environments the service runs in, those its contract declares and each gateway's facts, read once
+export type Where = { envs: readonly string[]; declared: readonly string[]; gws: Readonly<Record<string, GwFacts>> };
+export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { edit: Record<string, unknown>; wait: boolean } {
+  const out: Record<string, unknown> = ownEdit(s);
+  let wait = false;
+  const push = (k: string, v: unknown) => ((out[k] ??= []) as unknown[]).push(v);
+  // r5 B4: a block that names a gateway answers at its public address in each environment: written once, and in the
+  // values file of each environment where it differs (declaring the service's environments the contract lacks)
+  const address = (cfg: string, gw: string, own: Record<string, string> = {}): string => {
+    const hs = addressesOf(s.name, where?.gws[gw], where?.envs ?? [], own), top = hs[0]?.host ?? '';
+    const apart = hs.slice(1).filter((h) => h.host && h.host !== top);
+    for (const h of apart) push('set_environment_values', { environment: h.env, configuration: cfg, values: { host: h.host } });
+    if (apart.length) for (const e of (where?.envs ?? []).filter((x) => !where?.declared.includes(x) && !((out.add_environments ?? []) as unknown[]).some((a) => (a as { name: string }).name === x))) push('add_environments', { name: e, file: `environments/${e}.yaml` });
+    return top;
+  };
+  // a host typed in the block's own field answers in every environment, unless an environment's address was set apart
+  const withAddress = (t: CNode) => {
+    const g = String(t.values?.gateway ?? ''), typed = t.values?.host ?? '';
+    if (!g) return t.values ?? {};
+    const top = address(t.name, g, { ...Object.fromEntries((where?.envs ?? []).map((e) => [e, typed])), ...t.hosts });
+    return top ? { ...t.values, host: top } : t.values ?? {};
+  };
+  const owned = new Set(c.edges.filter((e) => e.kind === 'claim' && e.from === s.id).map((e) => e.to));
+  for (const e of c.edges.filter((x) => x.from === s.id && !x.pub)) {
+    const t = node(c, e.to);
+    if (!t) continue;
+    if (e.kind === 'claim') {
+      const o = offs.find((x) => x.n === t.offering);
+      if (!o) continue;
+      const r = requestEdit(o, withAddress(t));
+      for (const d of (r.add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
+      const env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
+      // a catalog row read without its consume entries still names the reference its snippet pins
+      const cfgs = (r.add_configuration_refs as Record<string, unknown>[] | undefined) ?? (o.snippet?.ref ? [{ ref: o.snippet.ref, required: true }] : []);
+      for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
+    } else if (e.kind === 'route') {
+      const p = s.ports?.find((x) => x.name === e.port);
+      const route = p?.protocol === 'grpc' ? 'grpc-route' : 'http-route';
+      const o = offs.find((x) => x.n === route);
+      const name = `${route}-${t.name}-${e.port}`, host = address(name, t.name, e.hosts);
+      const values = { ...(host ? { host } : {}), visibility: 'public', gateway: t.name, interface: e.port };
+      // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
+      const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
+      if (base) push('add_configuration_refs', { ...base, name, values: { ...((base.values as object) ?? {}), ...values } });
+    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true }); else wait = true; }
+  }
+  // a published offering with changed values is written again: removed and added back with them in the same edit
+  for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
+    // (with the names the app reads its keys under, so a value change keeps them and a rename marks it changed, cold test 3 B5)
+    const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering), env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
+    if (!t?.changed || !o) continue;
+    const cfgs = (requestEdit(o, withAddress(t)).add_configuration_refs as Record<string, unknown>[] | undefined) ?? [];
+    push('remove_configuration_refs', t.name);
+    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
+  }
+  // what was detached here leaves the service on publish
+  for (const g of (c.gone ?? []).filter((x) => x.from === s.id)) push(g.kind === 'dep' ? 'remove_dependencies' : 'remove_configuration_refs', g.name);
+  // attachments land on this service: those whose attachable or target is a configuration it claims, or the service itself
+  for (const e of c.edges.filter((x) => x.kind === 'attach' && !x.pub && owned.has(x.from))) {
+    const a = node(c, e.from)!, t = e.to === s.id ? null : node(c, e.to);
+    if (e.to !== s.id && (!t || !owned.has(t.id))) continue;
+    push('attach', { attachable: a.name, target: t?.name ?? '' });
+  }
+  return { edit: out, wait };
+}
+
+// The service's own fields a person changed here (cold test 5 C12): its owner, domain and interfaces against what its
+// published revision says (base), each pacto_edit's field; an interface that changes is removed and added back. A new
+// service's fields are its start's (startBody), so they make no second version.
+const ifaceKey = (p: Port) => `${p.name}:${p.port}:${p.protocol}`;
+export function ownEdit(s: CNode): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const b = s.base;
+  if (!s.pub || !b) return out;
+  if (s.owner && s.owner !== b.owner) out.owner = s.owner;
+  if (s.domain && s.domain !== b.domain) out.domain = s.domain;
+  const was = new Set((b.ports ?? []).map(ifaceKey)), now = new Set((s.ports ?? b.ports ?? []).map(ifaceKey));
+  const gone = (b.ports ?? []).filter((p) => !now.has(ifaceKey(p))).map((p) => p.name);
+  const add = (s.ports ?? []).filter((p) => !was.has(ifaceKey(p))).map((p) => ({ name: p.name, type: p.protocol === 'grpc' ? 'grpc' : 'openapi', ...(p.port ? { port: p.port } : {}) }));
+  if (gone.length) out.remove_interfaces = gone;
+  if (add.length) out.add_interfaces = add;
+  return out;
+}
+const portWords = (p: Port) => `${p.name} (${p.protocol === 'grpc' ? 'gRPC' : 'HTTP'}${p.port ? ` on port ${p.port}` : ''})`;
+// the same edit in words, one sentence a field
+function ownItems(s: CNode): ChangeItem[] {
+  const e = ownEdit(s);
+  const add = (s.ports ?? []).filter((p) => (e.add_interfaces as { name: string }[] | undefined)?.some((x) => x.name === p.name));
+  const gone = ((e.remove_interfaces as string[] | undefined) ?? []).filter((n) => !add.some((p) => p.name === n));
+  return [...(e.owner ? [`${s.name} is owned by ${e.owner}`] : []), ...(e.domain ? [`${s.name} is in the domain ${e.domain}`] : []),
+    ...(add.length ? [`${s.name} offers ${andList(add.map(portWords))}`] : []), ...(gone.length ? [`${s.name} stops offering ${andList(gone)}`] : [])].map((text) => ({ text }));
+}
+// The form of a service's own fields, drawn by the shared SchemaForm like every other block's: its name only while it is
+// new (a published service's name is its address in the registry), its owner team and its business domain (which a new
+// service's start takes only from scratch)
+const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
+// (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
+const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
+export const serviceSchema = (isNewSvc: boolean, domain = true): JsonSchema => ({ type: 'object', required: ['owner'], properties: {
+  ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
+  owner: { ...T, pattern: NAME_RULE, examples: ['payments'], description: 'The team that answers for it: its people approve what changes it' },
+  ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
+} });
+// r4 C16: what a service picker takes when focus leaves it: the exact name, else the only name that contains what was typed
+export function pickMatch(raw: string, names: readonly string[]): string {
+  const v = raw.trim();
+  if (!v) return '';
+  if (names.includes(v)) return v;
+  const m = names.filter((n) => n.includes(v));
+  return m.length === 1 ? m[0] : '';
+}
+
+// Every block change the canvas makes, in the order the plan reads best (the ordered publish orders them again by kind):
+// each new service's start, then each service's edit. A new service's edit needs its first revision published, and a
+// call needs the called service's, so they wait for the next round (later).
+export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { now: BlockChangeBody[]; later: BlockChangeBody[] } {
+  const now: BlockChangeBody[] = [], later: BlockChangeBody[] = [];
+  for (const s of c.nodes.filter((n) => n.kind === 'service')) {
+    // a new service from a golden path is the golden-path kind's start (block.KindGoldenPath), every other start the service's
+    if (isNew(s)) now.push({ kind: s.start!.k === 'golden-path' ? 'golden-path' : 'service', name: s.name, ...(s.owner ? { owner: s.owner } : {}), start: startBody(s)!, origin: 'canvas' } as BlockChangeBody);
+    const { edit, wait } = serviceEdit(c, s, offs, refs, s.name === c.scope ? where : undefined);
+    if (Object.keys(edit).length || wait) (isNew(s) || wait ? later : now).push({ kind: 'service', name: s.name, edit, origin: 'canvas' } as BlockChangeBody);
+  }
+  return { now, later };
+}
+
+// What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
+// and the claim it brings with it are one item (its parts), and a claim names the environments it reaches.
+export type ChangeItem = { text: string; parts?: string[] };
+// was: the values each published block (by name) was published with: an edited one says each field from that value to its
+// new one, the same diff the YAML shows (cold test 5 C9)
+export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}): ChangeItem[] {
+  const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
+  const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
+  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}${n.domain ? `, in the domain ${n.domain}` : ''}` }));
+  for (const n of c.nodes.filter((x) => x.kind === 'service')) out.push(...ownItems(n));
+  const where = envs.length ? ` in ${andList([...envs])}` : '';
+  const draft = c.edges.filter((x) => !x.pub);
+  const said = (e: CEdge) => {
+    const a = nm(e.from), b = nm(e.to), t = node(c, e.to);
+    // the edges of a service this publish creates run right after it, in the same change set
+    const after = [e.from, e.kind === 'attach' ? ownerOf(c, e.from) : ''].map((i) => node(c, i ?? '')).find((n) => n && isNew(n));
+    const tail = after ? `, right after ${after.name} is created` : '';
+    // a new block is its own step (Add ...): its connection says only that the service uses it (cold test 5, C14)
+    if (e.kind === 'claim') return t?.kind === 'offering' && !t.pub && !attachable0(c, e.to) ? `${a} uses ${b}${where}${tail}` : `${a} gets ${what(t)}${attachable0(c, e.to) ? '' : where}${tail}`;
+    if (e.kind === 'route') return `${a} is reached through ${b} on its ${e.port} interface${tail}`;
+    if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
+    return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
+  };
+  // each new block placed here is one step and its connection another, so undoing the connection leaves the block listed
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && ownerOf(c, x.id) && !attachable0(c, x.id))) out.push({ text: `Add ${what(n)}` });
+  for (const e of draft) {
+    // the claim an attachment brings is said with it
+    if (e.kind === 'claim' && attachable0(c, e.to)) continue;
+    const brought = e.kind === 'attach' ? draft.find((x) => x.kind === 'claim' && x.to === e.from) : undefined;
+    out.push(brought ? { text: said(e), parts: [`${nm(brought.from)} holds ${nm(e.from)} in its contract`, `${nm(e.from)} goes on ${nm(e.to)}`] } : { text: said(e) });
+  }
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
+  for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
+  return out;
+}
+// an edited published block in words: each field from its published value to its new one; with no field changed, what
+// changed is the names its service reads it under (cold test 3 B5)
+const said = (k: string, v: string) => (!v ? 'not set' : /Millis$/.test(k) && Number.isFinite(Number(v)) ? `${Number(v) / 1000} CPU` : `${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`);
+function changedText(n: CNode, before: Readonly<Record<string, unknown>> | undefined, owner: string): string {
+  if (!before) return `Changes the settings of ${n.name}`;
+  const now = n.values ?? {}, str = (v: unknown) => (v == null ? '' : String(v));
+  const ks = [...new Set([...Object.keys(now), ...Object.keys(before)])].filter((k) => str(before[k]) !== str(now[k]));
+  const part = (k: string) => `from ${said(k, str(before[k]))} to ${said(k, str(now[k]))}`;
+  if (ks.length === 1) return `Changes ${inSentence(labelOf(ks[0]))} of ${n.name} ${part(ks[0])}`;
+  return ks.length ? `Changes ${n.name}: ${andList(ks.map((k) => `${inSentence(labelOf(k))} ${part(k)}`))}` : `Changes how ${owner} reads ${n.name}`;
+}
+// an offering in a sentence, from the reader's side: "a postgresql database", its own name added only when it differs
+// ("a postgresql database named orders-db"), never "postgresql as postgresql"
+const NOUN: Record<string, string> = { 'offering-database': 'database', 'offering-cache': 'cache', 'offering-queue': 'queue', 'offering-bucket': 'bucket' };
+function what(n: CNode | undefined): string {
+  const o = n?.offering ?? n?.name ?? '', noun = NOUN[kindOfOffering(o)];
+  const words = noun && !o.includes(noun) ? `${o} ${noun}` : o;
+  return `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}${n && n.name !== o ? ` named ${n.name}` : ''}`;
+}
+// an offering node that is attached to something (the source of an attach edge): its claim is said with the attachment
+const attachable0 = (c: Canvas, nid: string) => c.edges.some((x) => x.kind === 'attach' && x.from === nid && !x.pub);
+export const sentencesOf = (c: Canvas): string[] => changeItemsOf(c).map((i) => i.text);
+
+// ── cold test 1 (2026-12-14) ──
+// a new block's values: its defaults, and the smallest size class its enum offers (a default of large means three
+// instances nobody asked for)
+const SIZES = ['nano', 'micro', 'xsmall', 'xs', 'small', 's', 'medium', 'm', 'large', 'l', 'xlarge', 'xl', '2xlarge', 'xxl'];
+export function defaultsOf(o: Pick<Off, 'tune'>): Record<string, string> {
+  return Object.fromEntries(o.tune.flatMap((t) => {
+    const sized = /(^|\.)(class|size)$/i.test(t.k) ? (t.vals ?? []).filter((v) => SIZES.includes(v.toLowerCase())).sort((a, b) => SIZES.indexOf(a.toLowerCase()) - SIZES.indexOf(b.toLowerCase()))[0] : undefined;
+    const v = sized ?? t.def;
+    return v == null ? [] : [[t.k, String(v)]];
+  }));
+}
+// The required values a block written by this publish leaves empty: the review blocks on them, so no review says OK
+// while a field is empty. A route through a shared gateway takes the gateway's certificate, login and DNS.
+// all: every block, published ones this publish does not write included (the panel says what one lacks as it opens)
+export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node: CNode; keys: string[] }[] {
+  return c.nodes.flatMap((n) => {
+    if (n.kind !== 'offering' || n.tmpl || (n.pub && !n.changed && !all)) return [];
+    const o = offs.find((x) => x.n === n.offering);
+    const viaGw = o?.fam === 'route' && !!n.values?.gateway;
+    const keys = (o?.tune ?? []).filter((t) => t.p?.required && !t.p.sensitive && !(viaGw && /^(tls|auth|dns)\./.test(t.k)) && !String(n.values?.[t.k] ?? t.def ?? '').trim()).map((t) => t.k);
+    return keys.length ? [{ node: n, keys }] : [];
+  });
+}
+export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
+  const m = missingOf(c, offs);
+  if (!m.length) return null;
+  return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
+}
+// whether a block runs today, in plain words: only a published block a target runs does
+// undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does
+export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean; undelivered?: string }): string {
+  if (!o.pub) return 'A draft: nothing runs until you publish';
+  if (o.undelivered) return `Published in ${o.undelivered}, not delivered yet`;
+  if (o.running) return 'It runs today';
+  return o.claimed ? 'Requested: it is created where its service runs' : 'Published, not running yet';
+}
+// The services the Add list offers beside the offerings: the shared gateways first, marked; never the one it edits or
+// one already placed, never a name an offering already carries (the platform service behind it) and never a raw key
+// (k8s:…/…), which reads as no name at all.
+export function otherServicesOf(names: readonly string[], offs: readonly Off[], gws: readonly string[], scope: string, placed: readonly string[]): { n: string; gw: boolean }[] {
+  const offered = new Set(offs.map((o) => o.n));
+  return names.filter((n) => n !== scope && !placed.includes(n) && !offered.has(n) && !/[:/]/.test(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
+}
+// a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
+type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
+export function withGateways(s: Sch, gws: readonly string[]): Sch {
+  if (!gws.length || !s.properties?.gateway) return s;
+  // the gateway first: the fields it covers depend on it (cold test 3, C8)
+  const { gateway, ...rest } = s.properties;
+  // it names another block, a gateway service: a choice of the ones that exist, as every such field is (cold test 5 C16)
+  return { ...s, properties: { gateway: { ...gateway, enum: [...gws], 'x-pacto-dependency': 'gateway' }, ...rest } };
+}
+// A field that names another configuration of the service (its schema's x-pacto-dependency, cold test 3 C8) picks from
+// the configurations of that offering that exist (namesOf); with none, it keeps the offering it needs, so the form can
+// offer to add one. Any offering's schema, never one field by name.
+export function withDependencies(s: Sch, tune: readonly Tune[], namesOf: (offering: string) => string[]): Sch {
+  for (const t of tune) {
+    const dep = t.p?.dependency; if (!dep) continue;
+    const ks = t.k.split('.'); let m: Sch | undefined = s;
+    for (const k of ks.slice(0, -1)) m = m?.properties?.[k];
+    const leaf = m?.properties?.[ks.at(-1)!]; if (!leaf) continue;
+    const ns = namesOf(dep);
+    m!.properties![ks.at(-1)!] = { ...leaf, 'x-pacto-dependency': dep, ...(ns.length ? { enum: ns } : {}) };
+  }
+  return s;
+}
+// the version a plan publishes: service.version in its declarations; '' when they name none
+// A line scan, never one backtracking regular expression over the whole text (CodeQL js/redos).
+export function versionOf(decl: string): string {
+  let inService = false;
+  for (const line of decl.split('\n')) {
+    if (/^service:\s*$/.test(line)) { inService = true; continue; }
+    if (!inService) continue;
+    if (!/^[ \t]/.test(line)) { if (line.trim()) inService = false; continue; }
+    const m = /^[ \t]+version:[ \t]*["']?([^\s"']+)/.exec(line);
+    if (m) return m[1];
+  }
+  return '';
+}
+// the Secret an offering gives the app, its {name} filled with the configuration's name
+export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}', name);
+// a golden-path draft's name: the team and the template (payments-http-service), never a bare svc
+export const templateName = (c: Canvas, gp: string, team: string) => uniqName(c, team && !gp.startsWith(team + '-') ? `${team}-${gp}` : gp);
+
+// The builder's drafts (cold test 1 B7, cold test 5 B1): one per service, each under its own id, kept in this browser
+// (localStorage) as the demo's publishes and the box positions are, so a reload, a new tab or a browser opened again
+// brings the draft back (a tab's sessionStorage lost it while the publishes stayed). The environment picker only scopes
+// what the drawing shows, so the environment is no part of the key: a draft opened before the service's environments
+// are read is the same draft after. A draft ends only when the person removes everything in it; a new service started at
+// Build a service, not yet published, opens again there. A store that does not parse starts over.
+const KEY = 'pacto-canvas-draft';
+type Drafts = Record<string, Canvas>;
+const drafts = (): Drafts => { try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); return d && typeof d === 'object' && !Array.isArray(d.nodes) ? d : {}; } catch { return {}; } };
+const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges);
+const newId = () => id('cv');
+// loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
+// is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
+export function loadCanvas(env: string, scope = ''): Canvas {
+  const all = Object.values(drafts()).filter(ok).reverse();
+  const d = all.find((x) => (x.scope ?? '') === scope) ?? (scope ? undefined : all.find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope)));
+  return d ? { ...d, env, id: d.id ?? newId() } : { id: newId(), env, scope, nodes: [], edges: [] };
+}
+// saveCanvas files c under its id, as the newest draft, with its newest undo steps; a draft with nothing left in it is removed
+// ponytail: the newest 20 undo steps are kept, each a whole drawing; keep diffs if a drawing ever outgrows storage
+export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []) => {
+  if (!c) return;
+  try {
+    const all = drafts(), id = c.id ?? `${c.env}\n${c.scope ?? ''}`;
+    delete all[id];
+    if (c.nodes.length || c.edges.length) all[id] = { ...c, id, ...(undo.length ? { undo: undo.slice(-20) } : {}) };
+    if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
+  } catch { /* storage off: the draft lives in the page */ }
+};
+
+// the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as
+// a start, sorted by group and name
+// model: the isometric model the item stands as on the room, drawn beside its name
+// sum: its one-line summary, the words its Offerings card shows (cold test 2 M1)
+export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
+export function paletteOf(offs: readonly Off[], gps: readonly Gp[]): PaletteItem[] {
+  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : {}) }; });
+  for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
+  return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
+}
+// the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)
+// the Add list's tag on an attachable, from the catalog's pairs (cold test 4, C5): what it attaches to, said on the item
+export function attachTag(offering: string | undefined, pairs: readonly AttachPair[]): string {
+  const to = attachesTo(offering, pairs);
+  return to ? `attaches to ${to}` : '';
+}
+// cold test 4 C5 / 5 M2: what an Add list entry is, in one line from catalog data: what an attachable goes on; else
+// whether the platform creates one for each service (an offering of a catalog interface) or one runs that every service
+// that uses it shares (a service that offers it, run by its team): cache and redis read apart
+export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'>, pairs: readonly AttachPair[]): string {
+  return attachTag(o.n, pairs) || (o.iface ? 'The platform creates one for each service that uses it' : `Shared: ${o.owner ? `${o.owner} runs` : 'there is'} one for every service that uses it`);
+}
+export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
+  const to = attachesTo(offering, pairs);
+  return to ? `It attaches: drag it onto ${to}, and the platform sets it up there. No service calls it.` : '';
+}
+// The Add list's search (cold test 2 B5): every word typed is found in the item's name, its group, its interface's
+// category and family, its summary or a synonym of what it is ("database" finds postgresql, "tls" the certificate)
+const SYN: Record<string, string> = { 'offering-database': 'database db sql relational', 'offering-cache': 'cache key value memory', 'offering-queue': 'queue messaging topic events', 'offering-bucket': 'bucket storage object files', certificate: 'tls ssl https cert', backup: 'restore snapshot', gateway: 'ingress traffic', 'http-route': 'route ingress dns host', 'grpc-route': 'route ingress dns host' };
+export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
+const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
+// an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
+const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];
+const groupOf = (o: Off) => GROUP[o.cat ?? ''] ?? BY_NAME.find(([re]) => re.test(o.n))?.[1] ?? 'Platform';
+
+// A block change as block-style YAML for the Code view: mappings and lists indented two spaces, a string quoted only
+// when YAML would read it as something else.
+// ponytail: plain JSON values only (what a change body holds); anchors, multi-line strings and tags never appear
+export function toYaml(v: unknown, ind = ''): string {
+  const scalar = (x: unknown) => (typeof x === 'string' ? (/^[\w./@:-][\w ./@:-]*$/.test(x) && !/^(true|false|null|yes|no|on|off|~|[-+]?\d[\d._eE+-]*)$/i.test(x) && !/: |:$/.test(x) ? x : JSON.stringify(x)) : JSON.stringify(x));
+  if (Array.isArray(v)) return v.length ? v.map((x) => (x && typeof x === 'object' ? `${ind}- ${toYaml(x, ind + '  ').trimStart()}` : `${ind}- ${scalar(x)}`)).join('\n') : `${ind}[]`;
+  if (v && typeof v === 'object') {
+    const es = Object.entries(v).filter(([, x]) => x !== undefined);
+    return es.length ? es.map(([k, x]) => (x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length) ? `${ind}${k}:\n${toYaml(x, ind + '  ')}` : `${ind}${k}: ${x && typeof x === 'object' ? (Array.isArray(x) ? '[]' : '{}') : scalar(x)}`)).join('\n') : `${ind}{}`;
+  }
+  return ind + scalar(v);
+}
+
+// The canvas draft as the Code view shows it: each change as YAML, and the CLI and MCP calls that plan and publish the
+// same set
+export function codeOf(name: string, cs: readonly BlockChangeBody[]): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
+  const files = cs.map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c.kind}-${c.name ?? 'block'}.yaml`, kind: `${c.kind} change`, text: toYaml(c) }));
+  const plans = cs.map((c, i) => `pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
+  const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
+  const mcp = cs.length ? `${cs.map((c) => `pacto_block_plan ${JSON.stringify(c)}`).join('\n')}\npacto_block_publish {intent_digests: [...], change_set: "<id>"}` : 'pacto_block_plan';
+  return { title: `Build ${name}`, ref: '', cmd, mcp, files: files.length ? files : [{ name: 'changes.yaml', kind: 'draft', text: '# No changes yet: every change you make to the service appears here as its block change.' }] };
+}
+
+// The selected block's own code (cold test 3 C12): its definition as the builder holds it, then the change its service
+// makes, in the shared Code view; a service's names its owner (team: the one the builder reads when the node carries
+// none), the blocks it uses and the services it calls, beside its interfaces (r5 M8)
+const listed = (k: string, l: unknown[]) => (l.length ? { [k]: l } : {});
+export function blockCodeOf(c: Canvas, n: CNode, cs: readonly BlockChangeBody[], team = ''): ReturnType<typeof codeOf> {
+  const own = n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '') : n, on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id);
+  const def = n.kind === 'offering'
+    ? { name: n.name, offering: n.offering, ...(own ? { usedBy: own.name } : {}), ...(on ? { attachedTo: on.to === 'env' ? c.env : node(c, on.to)?.name } : {}), values: n.values ?? {} }
+    : { name: n.name, ...(n.owner || team ? { owner: n.owner || team } : {}), ...listed('uses', c.nodes.filter((x) => x.kind === 'offering' && ownerOf(c, x.id) === n.id).map((x) => ({ name: x.name, offering: x.offering ?? '' }))),
+      ...listed('calls', c.edges.filter((e) => e.kind === 'dep' && e.from === n.id).map((e) => node(c, e.to)?.name ?? '').filter(Boolean)), interfaces: n.ports ?? [] };
+  const mine = cs.filter((x) => x.name === own?.name), k = codeOf(own?.name ?? n.name, mine);
+  return { ...k, title: n.name, ref: '', files: [{ name: `${n.name}.yaml`, kind: n.pub ? 'published block' : 'draft block', text: toYaml(def) }, ...(mine.length ? k.files : [])] };
+}
+
+// ── geometry: free positions and edges routed around boxes ──
+export type Pt = { x: number; y: number };
+export type Rect = { x: number; y: number; w: number; h: number };
+// where a person put each box, per person and environment: view state, never part of what publishes
+// in whole cells of the isometric ground (the 2D canvas kept pixels under pacto-canvas-pos, which this key never reads)
+const posKey = (who: string, env: string) => `pacto-canvas-iso:${who}:${env}`;
+export function loadPos(who: string, env: string): Record<string, Pt> {
+  try { const v = JSON.parse(localStorage.getItem(posKey(who, env)) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+export function savePos(who: string, env: string, p: Record<string, Pt>) {
+  try { if (Object.keys(p).length) localStorage.setItem(posKey(who, env), JSON.stringify(p)); else localStorage.removeItem(posKey(who, env)); } catch { /* storage off: the positions live in the page */ }
+}
+
+// does the axis-aligned segment a-b cross rect r (inflated by m)
+export function segHits(a: Pt, b: Pt, r: Rect, m = 6): boolean {
+  const x0 = r.x - m, x1 = r.x + r.w + m, y0 = r.y - m, y1 = r.y + r.h + m;
+  if (a.y === b.y) return a.y > y0 && a.y < y1 && Math.max(a.x, b.x) > x0 && Math.min(a.x, b.x) < x1;
+  return a.x > x0 && a.x < x1 && Math.max(a.y, b.y) > y0 && Math.min(a.y, b.y) < y1;
+}
+const hitsAny = (ps: Pt[], obs: readonly Rect[]) => ps.some((p, i) => i > 0 && obs.some((r) => segHits(ps[i - 1], p, r)));
+const len = (ps: Pt[]) => ps.reduce((n, p, i) => (i ? n + Math.abs(p.x - ps[i - 1].x) + Math.abs(p.y - ps[i - 1].y) : 0), 0);
+
+// An orthogonal route from box a to box b that crosses no other box: it leaves a and enters b by their facing sides,
+// trying a bend in the middle, then bends through the gaps beside every obstacle, and keeps the shortest that is clear
+// (the straightest one when none is).
+// ponytail: a few candidate bends, not a full visibility graph; a room so packed none is clear draws the shortest
+// soft: what it keeps off when it can (cold test 3 M14): name plates, and the connections drawn before it, which it would
+// cross; the clear way with the fewest of them wins, the shorter on a tie
+export type Soft = { rects?: readonly Rect[]; paths?: readonly Pt[][] };
+// does segment a-b cross segment c-d at a right angle (both axis-aligned)
+const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
+  const hv = a.y === b.y && c.x === d.x ? [[a, b], [c, d]] : a.x === b.x && c.y === d.y ? [[c, d], [a, b]] : null;
+  if (!hv) return false;
+  const [h, v] = hv;
+  return v[0].x > Math.min(h[0].x, h[1].x) && v[0].x < Math.max(h[0].x, h[1].x) && h[0].y > Math.min(v[0].y, v[1].y) && h[0].y < Math.max(v[0].y, v[1].y);
+};
+const penalty = (ps: Pt[], soft: Soft) => ps.reduce((n, p, i) => i ? n + (soft.rects ?? []).filter((r) => segHits(ps[i - 1], p, r, 0)).length + (soft.paths ?? []).reduce((m, q) => m + q.filter((x, j) => j > 0 && crosses(ps[i - 1], p, q[j - 1], x)).length, 0) : 0, 0);
+export function routeEdge(a: Rect, b: Rect, obstacles: readonly Rect[], soft: Soft = {}): Pt[] {
+  const same = (r: Rect, q: Rect) => r.x === q.x && r.y === q.y && r.w === q.w && r.h === q.h;
+  const obs = obstacles.filter((r) => !same(r, a) && !same(r, b));
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const horiz = Math.abs(bc.x - ac.x) >= Math.abs(bc.y - ac.y) && (b.x > a.x + a.w || a.x > b.x + b.w);
+  const cands: Pt[][] = [];
+  if (horiz) {
+    const s = { x: bc.x > ac.x ? a.x + a.w : a.x, y: ac.y }, e = { x: bc.x > ac.x ? b.x : b.x + b.w, y: bc.y };
+    const xs = [(s.x + e.x) / 2, ...obs.flatMap((r) => [r.x - 14, r.x + r.w + 14])].filter((x) => Math.min(s.x, e.x) <= x && x <= Math.max(s.x, e.x));
+    for (const x of xs) cands.push([s, { x, y: s.y }, { x, y: e.y }, e]);
+    for (const y of [Math.min(a.y, b.y) - 18, Math.max(a.y + a.h, b.y + b.h) + 18, ...obs.flatMap((r) => [r.y - 14, r.y + r.h + 14])]) cands.push([s, { x: s.x + Math.sign(e.x - s.x) * 14, y: s.y }, { x: s.x + Math.sign(e.x - s.x) * 14, y }, { x: e.x - Math.sign(e.x - s.x) * 14, y }, { x: e.x - Math.sign(e.x - s.x) * 14, y: e.y }, e]);
+  } else {
+    const s = { x: ac.x, y: bc.y > ac.y ? a.y + a.h : a.y }, e = { x: bc.x, y: bc.y > ac.y ? b.y : b.y + b.h };
+    const ys = [(s.y + e.y) / 2, ...obs.flatMap((r) => [r.y - 14, r.y + r.h + 14])].filter((y) => Math.min(s.y, e.y) <= y && y <= Math.max(s.y, e.y));
+    for (const y of ys) cands.push([s, { x: s.x, y }, { x: e.x, y }, e]);
+    for (const x of [Math.min(a.x, b.x) - 18, Math.max(a.x + a.w, b.x + b.w) + 18, ...obs.flatMap((r) => [r.x - 14, r.x + r.w + 14])]) cands.push([s, { x: s.x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: s.y + Math.sign(e.y - s.y || 1) * 14 }, { x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, { x: e.x, y: e.y - Math.sign(e.y - s.y || 1) * 14 }, e]);
+  }
+  const score = new Map(cands.map((p) => [p, penalty(p, soft)]));
+  const clear = cands.filter((p) => !hitsAny(p, obs)).sort((p, q) => score.get(p)! - score.get(q)! || len(p) - len(q));
+  return clear[0] ?? cands[0];
+}
+// ── the isometric room: models on whole cells of a ground, spaced so a route runs between them ──
+// the model a node draws as: a service, a gateway service, an external system, or the offering's family
+const offModel = (o: Off | undefined, name = '') => kindOfOffering(`${o?.fam ?? ''} ${o?.cat ?? ''} ${name}`);
+export function modelOf(n: CNode, offs: readonly Off[]): string {
+  if (n.kind === 'service') return n.start?.k === 'external' ? 'external' : 'service';
+  return offModel(offs.find((x) => x.n === n.offering), n.offering);
+}
+// Tidy up, around the one service the builder edits, each side of it a block on a platform of its own (as the service
+// view stands its neighbours on platforms), in the four directions of the isometric view: what calls it above, the
+// services and external systems it calls to its right, what it uses below with what attaches to each beside it, and
+// anything not connected yet to its left, the nearest a CELL from it. A block is a near-square grid STEP cells apart on
+// each ground axis (156 px on screen to the next model beside it, as far as a row spaced them), so a name plate with its
+// kind line clears the models next to it and above it (cold test 2 C1, C6), and a large neighbourhood stays a compact
+// block instead of one long row in a wide empty drawing (stress.spec.ts at x1000: 7% inked).
+export const CELL = 4;
+const STEP = 6;
+const at2 = (r: number, t: number): Pt => ({ x: r + t, y: r - t });
+type Side = { label: string; ids: string[]; sx: number; sy: number };
+// cold test 5 C3: the way traffic flows on a connection, source first: a caller to what it calls or uses, and a gateway
+// into what it routes (a route, and a route block's line to the shared gateway it names, are drawn service to gateway)
+export const flowOf = (e: CEdge): [string, string] => (e.kind === 'route' ? [e.to, e.from] : [e.from, e.to]);
+function scopeSides(c: Canvas, sid: string): Side[] {
+  const placed = new Set([sid]);
+  const side = (label: string, ids: string[], sx: number, sy: number): Side => { const own = [...new Set(ids)].filter((id) => !placed.has(id)); own.forEach((id) => placed.add(id)); return { label, ids: own, sx, sy }; };
+  // an attachable it uses (a backup, a certificate) stands with what it attaches to, not on its own
+  const uses = c.edges.filter((e) => e.from === sid && e.kind === 'claim' && !c.edges.some((x) => x.kind === 'attach' && x.from === e.to)).map((e) => e.to);
+  // one rule for every block, by the way traffic flows: what sends traffic into the service or into a block it uses stands
+  // on the entry side (a shared gateway with the callers), what the service sends traffic to on the exit sides
+  const flows = [...c.edges.filter((e) => e.kind !== 'attach'), ...viaEdges(c)].map(flowOf), mine = new Set([sid, ...uses]);
+  const callers = flows.filter(([s, d]) => mine.has(d) && !mine.has(s)).map(([s]) => s);
+  const calls = c.edges.filter((e) => e.from === sid && e.kind === 'dep').map((e) => e.to);
+  const sides = [side('What calls it', callers, -1, -1), side('What it calls', calls, 1, -1), side('What it uses', uses, 1, 1)];
+  // what attaches to something already placed stands right after it on its side (first among what it uses, when it goes
+  // on the service itself)
+  const own = (id: string) => (id === sid ? sides[2] : sides.find((x) => x.ids.includes(id)));
+  for (let pass = 0; pass < 3; pass++) for (const e of c.edges.filter((x) => x.kind === 'attach')) {
+    const anchor = own(e.to) ? e.to : e.from, s = own(anchor), free = anchor === e.to ? e.from : e.to;
+    if (!s || placed.has(free) || !node(c, free)) continue;
+    s.ids.splice(s.ids.indexOf(anchor) + 1, 0, free); placed.add(free);
+  }
+  sides.push(side('Not connected yet', c.nodes.map((n) => n.id), -1, 1));
+  return sides.filter((s) => s.ids.length);
+}
+export function scopeLayout(c: Canvas, sid: string): Record<string, Pt> {
+  const at: Record<string, Pt> = {};
+  if (!node(c, sid)) { c.nodes.forEach((n, i) => (at[n.id] = at2(Math.floor(i / 4) * CELL, ((i % 4) - 1.5) * 2))); return at; }
+  at[sid] = { x: 0, y: 0 };
+  for (const { ids, sx, sy } of scopeSides(c, sid)) {
+    // square shells, so the block a side gets next never moves one already there (cold test 3 C11): the i-th stands on
+    // shell s = floor(sqrt(i)), down its outer column then back along its outer row
+    ids.forEach((id, i) => { const s = Math.floor(Math.sqrt(i)), j = i - s * s, [col, row] = j <= s ? [s, j] : [2 * s - j, s]; at[id] = { x: sx * (CELL + STEP * col), y: sy * (CELL + STEP * row) }; });
+  }
+  return at;
+}
+// The platforms Tidy up stands each side on, each named for what is on it: it spans the Tidy up places of every model of
+// its side (at), at least as wide as its name, widened away from the service. Moving a model never removes, hides or
+// shrinks its platform (maintainer blocker, 2026-12-17): the platform is drawn from the places, never from where a
+// pointer holds a model, so it stays put for the whole drag and after the drop.
+const PAD = 1.3;
+export function scopePlats(c: Canvas, sid: string, at: Record<string, Pt>): IPlat[] {
+  if (!node(c, sid)) return [];
+  return scopeSides(c, sid).flatMap(({ label, ids, sx }) => {
+    const ps = ids.filter((id) => at[id]).map((id) => at[id]);
+    if (!ps.length) return [];
+    const x0 = Math.min(...ps.map((p) => p.x)) - PAD, y0 = Math.min(...ps.map((p) => p.y)) - PAD;
+    const w = Math.max(...ps.map((p) => p.x)) + PAD - x0, d = Math.max(...ps.map((p) => p.y)) + PAD - y0, need = Math.max(w, nameUnits(label));
+    return [{ x: sx < 0 ? x0 - (need - w) : x0, y: y0, w: need, d, label }];
+  });
+}
+// the nearest free cell to p: none of the other models within a cell of it
+// (cold test 3 C11: within three cells a model and its plate touch the other, so a drop there moves on)
+export function freeCell(p: Pt, others: readonly Pt[]): Pt {
+  const busy = (q: Pt) => others.some((o) => Math.abs(o.x - q.x) < 3 && Math.abs(o.y - q.y) < 3);
+  const r = { x: Math.round(p.x), y: Math.round(p.y) };
+  for (let d = 0; d < 60; d++) for (let dx = -d; dx <= d; dx++) for (const dy of [-d + Math.abs(dx), d - Math.abs(dx)]) { const q = { x: r.x + dx, y: r.y + dy }; if (!busy(q)) return q; }
+  return r;
+}
+// a route on the ground between two models, around every other model: routeEdge works in pixels, so the ground is scaled
+// by 30 and back
+// ponytail: the drawn height of a model hides the ground behind it (toward -x and -y), so its footprint reaches 1.3
+// cells back and 0.7 in front; a route that keeps out of it never runs behind a model on screen
+// The route ends at the base of the block it goes to (cold test 3 M5: 0.4 cell from its middle, where every model's foot
+// stands), so an arrow never stops short of it on the ground. A model's name plate floats above it on screen, which is
+// the ground behind it toward -x and -y (about 1.9 cells back, 1.5 either side): o.plates are the models whose plates a
+// route keeps off when it can, o.paths the routes drawn before it, in cells.
+const GS = 30, BACK = 1.3 * GS, FRONT = 0.7 * GS, FOOT = 0.4 * GS, PL = 1.9 * GS, PLH = 1.5 * GS;
+export function groundRoute(a: Pt, b: Pt, others: readonly Pt[], o: { plates?: readonly Pt[]; paths?: readonly number[][][] } = {}): number[][] {
+  const end = (p: Pt, r: number): Rect => ({ x: p.x * GS - r, y: p.y * GS - r, w: 2 * r, h: 2 * r });
+  const ob = (p: Pt): Rect => ({ x: p.x * GS - BACK, y: p.y * GS - BACK, w: BACK + FRONT, h: BACK + FRONT });
+  const plate = (p: Pt): Rect => ({ x: p.x * GS - PL - PLH, y: p.y * GS - PL - PLH, w: 2 * PLH, h: 2 * PLH });
+  const soft = { rects: (o.plates ?? []).map(plate), paths: (o.paths ?? []).map((q) => q.map(([x, y]) => ({ x: x * GS, y: y * GS }))) };
+  const r = routeEdge(end(a, FRONT), end(b, FRONT), others.map(ob), soft);
+  // the last leg runs on to the block's foot
+  const [p, q] = r.slice(-2), at = (v: number, c: number) => (v === c ? c : v < c ? c - FOOT : c + FOOT);
+  if (p && q) r[r.length - 1] = p.x === q.x ? { x: q.x, y: at(q.y, b.y * GS) } : { x: at(q.x, b.x * GS), y: q.y };
+  return r.map((p) => [p.x / GS, p.y / GS]);
+}
+
+// Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now
+// plus add, for one already past its end): an end moved earlier would need a person to retire it
+export function extendMinutes(expires: string | undefined, now: number, add: number): number {
+  const left = expires ? Math.max(0, Math.ceil((+new Date(expires) - now) / 60000)) : 0;
+  return left + add;
+}
+
+// ── cold test 2 (2026-12-14) ──
+// M2: the variable name an app usually reads a key under: the configuration's name and the key, in capitals
+// (postgresql's uri reads POSTGRESQL_URI), never a bare lower-case key; a key already in that form stays
+export function envSuggest(cfg: string, key: string): string {
+  const up = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
+  const p = up(cfg), k = up(key);
+  return k.startsWith(p + '_') ? k : `${p}_${k}`;
+}
+// M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
+// C7 (cold test 3): a backup's schedule comes first, in words; its method in plain words; a database's own retention is
+// its write-ahead log, said once beside what a backup block adds (the agent help's "no second backup"). Every other
+// default reads with the label and unit the settings form shows (SchemaForm), its value in words.
+const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fileCopy: 'as file copies', databaseNative: "with the database's own backups" };
+export function youGet(o: Pick<Off, 'tune'>): string {
+  const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
+  return Object.entries(defaultsOf(o)).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
+    const leaf = k.split('.').pop() ?? k;
+    if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
+    if (leaf === 'method' && METHOD[v]) return METHOD[v];
+    if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
+    if (leaf === 'backupRetentionDays') return `its own write-ahead log kept ${v} days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)`;
+    return `${inSentence(labelOf(k))} ${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
+  }).join(', ');
+}
+// C4: the host a certificate on target names: a route's own host, else the target under the service under the first
+// allowed domain (a wildcard's base); '' when no allowed domain is known, so nothing is guessed
+export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[]): string {
+  const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
+  if (own) return own;
+  const d = domains[0]?.replace(/^\*\./, '');
+  if (!d) return '';
+  return target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`;
+}
+// C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
+// drawn as that attachment only, so it never reads as something the service calls or uses
+// C8: a block whose values name a shared gateway (values.gateway, the one property a service reference sits on) is drawn
+// attached to that gateway when it is on the canvas: drawing only, the plan reads the value itself
+export const viaEdges = (c: Canvas): CEdge[] => c.nodes.flatMap((n) => { const g = n.kind === 'offering' && n.values?.gateway, gw = g && c.nodes.find((x) => x.kind === 'service' && x.name === g); return gw ? [{ id: `via:${n.id}`, kind: 'route' as const, from: n.id, to: gw.id, pub: !!n.pub && !n.changed }] : []; });
+export const drawnEdges = (c: Canvas): CEdge[] => [...c.edges.filter((e) => !(e.kind === 'claim' && c.edges.some((x) => x.kind === 'attach' && x.from === e.to))), ...viaEdges(c)];
+// C6: the connections of the service and of what it uses, each in words, for the side panel's list
+const CONN: Record<CEdge['kind'], string> = { route: 'is reached through', dep: 'calls', claim: 'uses', attach: 'is attached to' };
+export function connectionsOf(c: Canvas, sid: string): { id: string; text: string }[] {
+  const mine = new Set([sid, ...c.edges.filter((e) => e.from === sid && e.kind === 'claim').map((e) => e.to)]);
+  return drawnEdges(c).filter((e) => mine.has(e.from) || mine.has(e.to)).map((e) => ({ id: e.id, text: `${node(c, e.from)?.name} ${CONN[e.kind]} ${e.to === 'env' ? c.env : node(c, e.to)?.name}` }));
+}
+
+// What a published service uses, drawn live in front of it from its newest published revision: each configuration that
+// claims a known offering, each offering it depends on with no configuration of it, and what its configurations attach to
+// each other. Keyed by configuration name (cold test 2, C6): a block drawn here that published a configuration becomes its
+// box (box:<svc>:<cfg>), its edges with it, so a reopened draft never holds the published copy and the draft copy both.
+type Seed = { name: string; offering: string; uses: readonly string[]; values?: Readonly<Record<string, string>> };
+export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps: readonly { name: string; offering?: string }[], known: (offering: string) => boolean) {
+  const owned = (f: (n: CNode) => boolean) => c.nodes.find((n) => n.kind === 'offering' && ownerOf(c, n.id) === svc.id && f(n));
+  for (const cfg of cfgs) {
+    const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
+    if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
+    // a published box shows the values it was published with (cold test 4, C10): a route keeps its gateway and host, so
+    // the drawing after a reload is the one before the publish; a box the draft changed keeps the draft's values
+    if (n && (!n.values || (n.pub && !n.changed))) n.values = { ...(cfg.values ?? {}) };
+    if (n || !known(cfg.offering)) continue;
+    c.nodes.push({ id, kind: 'offering', name: cfg.name, offering: cfg.offering, pub: true, values: { ...(cfg.values ?? {}) } });
+    c.edges.push({ id: `claim:${svc.name}:${cfg.name}`, kind: 'claim', from: svc.id, to: id, pub: true });
+  }
+  for (const d of deps) {
+    // the claim has its own id (cold test 3 C12): one shared with its box made selecting the box open the connection
+    const id = `use:${svc.name}:${d.name}`, eid = `usec:${svc.name}:${d.name}`, was = c.edges.find((x) => x.id === id);
+    if (was) was.id = eid;
+    if (c.nodes.some((x) => x.id === id) || cfgs.some((x) => x.offering === d.offering) || owned((x) => x.offering === d.offering)) continue;
+    c.nodes.push({ id, kind: 'offering', name: d.name, offering: d.offering, pub: true, values: {} });
+    c.edges.push({ id: eid, kind: 'claim', from: svc.id, to: id, pub: true });
+  }
+  for (const cfg of cfgs) for (const u of cfg.uses) {
+    const a = `box:${svc.name}:${u}`, t = `box:${svc.name}:${cfg.name}`;
+    if (!c.edges.some((x) => x.kind === 'attach' && x.from === a && x.to === t) && c.nodes.some((x) => x.id === a) && c.nodes.some((x) => x.id === t)) c.edges.push({ id: `attach:${svc.name}:${u}:${cfg.name}`, kind: 'attach', from: a, to: t, pub: true });
+  }
+}
+
+// What a route through a gateway service reaches, said from the facts (cold test 2, C8): who owns the gateway, and that its
+// owner does not accept the route (the kernel pins the gateway's published version and asks no second person; see
+// pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
+// whether a gateway and a service share no environment, once Pacto read where both run
+export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
+// What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
+export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>> };
+// r5 B4: the public address of a block named label in each environment the service runs in: the one set apart for it,
+// else label under the gateway's base domain there ('' when the gateway has none or it is unread)
+export const addressesOf = (label: string, gw: GwFacts | undefined, envs: readonly string[], own: Readonly<Record<string, string>> = {}) =>
+  envs.map((env) => ({ env, host: own[env] || (gw?.domains?.[env] ? `${label}.${gw.domains[env]}` : '') }));
+// and the finding of a gateway with no base domain where the route would serve: there is no address to publish
+export function domainCheck(route: string, gw: { name: string } & GwFacts, svc: { name: string; envs: readonly string[] }) {
+  const miss = gw.domains ? svc.envs.filter((e) => (!gw.envs.length || gw.envs.includes(e)) && !gw.domains![e]) : [];
+  if (!miss.length) return null;
+  return { code: 'GatewayHasNoBaseDomain', block: true, text: `${gw.name} has no base domain in ${andList(miss)}: ask ${gw.owner ? teamWords(gw.owner) : 'the team that runs it'} to set one.`, fix: `${route} has no public address there until it has one, or route through a gateway that has one.`, href: `#/services/${encodeURIComponent(gw.name)}` };
+}
+// Where both sides run, checked the moment two services are connected (cold test 4, B2): the same rule the review blocks
+// on, said at once; '' when they share an environment or Pacto has not read where one of them runs.
+// The fix rides with it: ask the team that owns the other end to run it where the service runs.
+export const connectWarn = (to: { name: string; envs: readonly string[]; owner?: string }, svc: { name: string; envs: readonly string[] }) =>
+  apartOf(to, svc) ? `${to.name} runs only in ${andList([...to.envs])} and ${svc.name} in ${andList([...svc.envs])}: this connection reaches nothing until they share an environment. Ask ${to.owner ? teamWords(to.owner) : 'the team that runs it'} to run ${to.name} in ${andList([...svc.envs])}.` : '';
+// The finding of a route through a gateway that runs nowhere its service runs (cold test 4, B2): the route would answer
+// nowhere, so the review says it before the publish and whom to ask.
+// ponytail: a warning, not a stop, while the demo's one shared gateway runs only where its own team does; set block: true
+// once a person can ask for the gateway in more environments from the dashboard.
+export function routeApartCheck(route: string, gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) {
+  if (!apartOf(gw, svc)) return null;
+  return { code: 'RouteServesNoEnvironment', block: true, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
+}
+// sign: false where Who publishes already says why the gateway's team does not sign (the builder's review), so the
+// sign-off is said once (cold test 5)
+export function gatewayNote(gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }, sign = true): string {
+  const who = !sign ? '' : gw.owner ? routeSign(gw) : `${gw.name} has no owner Pacto can read; nobody needs to sign the route`;
+  const apart = apartOf(gw, svc) ? `${gw.name} runs only in ${andList([...gw.envs])} and ${svc.name} in ${andList([...svc.envs])}: the route serves no environment both run in` : '';
+  return [who, apart].filter(Boolean).join('. ');
+}
+
+// Where a route answers, the gateway it goes through and whether that gateway's owner must accept it, from its values (host
+// guessed when unset; gw and svc once Pacto read where each runs): the builder's review and the request page say it in
+// these words (cold test 3, C8).
+// r4 C11: what a published route serves, as the service page says it: the environments the service runs in that the
+// gateway runs in too, its public address, and the ones it does not serve and why; Can't tell until Pacto read both
+export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string): { tone: string; word: string; what: string } {
+  if (!gw || !envs.length || !gw.envs.length) return { tone: 'unknown', word: "Can't tell", what: `routes ${route} through it; Pacto has not read where both run` };
+  const serves = envs.filter((e) => gw.envs.includes(e)), not = envs.filter((e) => !serves.includes(e));
+  if (!serves.length) return { tone: 'err', word: 'Serves nothing', what: `routes ${route} through it, which runs only in ${andList([...gw.envs])}: it serves none of ${andList([...envs])}` };
+  return { tone: not.length ? 'warn' : 'ok', word: not.length ? `Serves ${andList(serves)} only` : 'Route', what: `routes ${route} through it${host ? ` at https://${host}/` : ''}: serves ${andList(serves)}${not.length ? `, not ${andList(not)}, where ${gw.name} does not run` : ''}` };
+}
+// a gateway's base domain in words, as its page says it: one when every environment shares it, else each environment's
+export function domainWords(domains: Readonly<Record<string, string>>): string {
+  const set = Object.entries(domains).filter(([, d]) => d), none = Object.keys(domains).filter((e) => !domains[e]);
+  if (!set.length) return none.length ? 'no base domain' : '';
+  const one = new Set(set.map(([, d]) => d)).size === 1 && !none.length;
+  return `base domain ${one ? set[0][1] : andList(set.map(([e, d]) => `${d} in ${e}`))}${none.length ? `, none in ${andList(none)}` : ''}`;
+}
+// host: the one guessed, or each environment's public address (r5 B4), said once when they are the same
+export function routeWords(name: string, v: Record<string, unknown>, gw?: { owner: string; envs: readonly string[] }, svc?: { name: string; envs: readonly string[] }, host: string | readonly { env: string; host: string }[] = '', sign = true): string {
+  const g = String(v.gateway ?? ''), p = String(v.path ?? '/'), hs = typeof host === 'string' ? [] : host.filter((x) => x.host);
+  const h = typeof host === 'string' ? String(v.host ?? '') || host : new Set(hs.map((x) => x.host)).size === 1 ? hs[0].host : '';
+  const at = h ? `${name} answers at https://${h}${p}` : hs.length ? `${name} answers at ${andList(hs.map((x) => `https://${x.host}${p} in ${x.env}`))}` : `${name} answers at the host you set on it`;
+  const note = g && gw && svc ? gatewayNote({ name: g, ...gw }, svc, sign) : '';
+  return g ? `${at} through ${g}.${note ? ` ${note}.` : ''}` : `${at}.`;
+}
+
+// A certificate's issuer, said and picked from its name (cold test 3 C4): an internal issuer for a block the app reaches
+// inside the cluster, a public one for a host people open, the only one when the installation allows one.
+// ponytail: the installation's allowed list names issuers without a description, so the hint reads the name; give each
+// allowed issuer a description in the installation list when a name says nothing.
+const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/i;
+export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
+  : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';
+export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) => (issuers.length === 1 ? issuers[0] : issuers.find((i) => (inCluster ? INTERNAL : PUBLIC).test(i)) ?? '');
+
+// What the builder's details panel shows for the service it edits (cold test 3 lane J): pick with none, here while it is
+// drawn, reading until its read answers, unknown for a name Pacto never had, and gone once a service it had disappears
+// (removed from the drawing, or its read answers that Pacto no longer has it), so nothing waits on a read of what no
+// longer exists. read: the service's own read (loadIso), missing when it answered "no contract".
+export type ScopeState = 'pick' | 'here' | 'reading' | 'unknown' | 'gone';
+export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'missing', had: { drawn: boolean; found: boolean }): ScopeState =>
+  !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';

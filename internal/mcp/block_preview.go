@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"strings"
@@ -53,6 +54,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	url := ""
 	pv, err := block.RunPreview(ps, o, time.Duration(a.Preview.TTLMinutes)*time.Minute, approval.ChangeSet, time.Now(),
 		func(_ int, c block.Change) (block.Plan, error) {
 			ctx, err := b.withCaller(ctx, c, block.Approval{})
@@ -63,17 +65,38 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			if err == nil && len(p.NeedsPerson) > 0 {
 				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p))
 			}
+			url = cmp.Or(url, appURL(p))
 			return p, err
 		}, b.publishDraft(ctx, approval))
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := jsonResult(map[string]any{"preview": pv, "draft": true, "onBehalfOf": a.OnBehalfOf})
+	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	if url != "" {
+		ans["url"] = url
+	}
+	r, err := jsonResult(ans)
 	return r, nil, err
 }
 
+// appURL is the address the first route of plan p's contract serves, empty
+// when it declares none.
+func appURL(p block.Plan) string {
+	c, err := contract.Parse(bytes.NewReader(p.Declarations))
+	if err != nil {
+		return ""
+	}
+	for _, cfg := range c.Configurations {
+		if u := fleet.RouteURL(cfg.Values); u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
 // blockDiscardPreview ends the previews of a.DiscardPreview
-// (block.DiscardPreview) as drafts on behalf of a.OnBehalfOf.
+// (block.DiscardPreview), or extends those of a.ExtendPreview
+// (block.ExtendPreview), as drafts on behalf of a.OnBehalfOf.
 func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
 	if a.OnBehalfOf == "" {
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
@@ -82,19 +105,28 @@ func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) 
 	if approval.ChangeSet == "" {
 		approval.ChangeSet = block.NewChangeSet()
 	}
-	steps, err := block.DiscardPreview(a.DiscardPreview, func(c block.Change) (block.Plan, error) {
+	plan := func(c block.Change) (block.Plan, error) {
 		ctx, err := b.withCaller(ctx, c, block.Approval{})
 		if err != nil {
 			return block.Plan{}, err
 		}
 		return b.Kernel.PlanChange(ctx, c)
-	}, b.publishDraft(ctx, approval))
+	}
+	ans := map[string]any{"changeSet": approval.ChangeSet, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	var err error
+	if len(a.ExtendPreview) > 0 {
+		var x block.Extended
+		x, err = block.ExtendPreview(a.ExtendPreview, time.Duration(a.ExtendMinutes)*time.Minute, time.Now(), plan, b.publishDraft(ctx, approval))
+		ans["steps"], ans["expires"] = x.Steps, x.Expires
+	} else {
+		ans["steps"], err = block.DiscardPreview(a.DiscardPreview, plan, b.publishDraft(ctx, approval))
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 	if n := noteFrom(ctx); n != nil {
 		n.changeSet = approval.ChangeSet
 	}
-	r, err := jsonResult(map[string]any{"changeSet": approval.ChangeSet, "steps": steps, "draft": true, "onBehalfOf": a.OnBehalfOf})
+	r, err := jsonResult(ans)
 	return r, nil, err
 }

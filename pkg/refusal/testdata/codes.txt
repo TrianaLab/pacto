@@ -129,6 +129,7 @@ BindingNeedsPerson
 ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
+BackupNotAllowed
 ProviderConfigMissing
 StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson
@@ -155,11 +156,13 @@ ParameterPrivileged
 HostNotAllowed
 IssuerNotAllowed
 IdentityProviderNotAllowed
+StorageLocationNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
 UIExposedWithoutLogin
 ParameterNotBelow
+ConnectionEnvInvalid
 ENVIRONMENT_OFFERING_NOT_CLUSTER
 TargetNotAllowed
 OverlayWidens
@@ -167,6 +170,7 @@ ApplierOverlap
 ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
+AttachmentNotAccepted
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -312,3 +316,6 @@ COMPOSITES_UNCHECKED
 STAGE_UNREAD
 STAGE_HAND_WRITTEN
 PLACEMENT_HAND_WRITTEN
+RouteServesNoEnvironment
+VersionOutOfRange
+GatewayHasNoBaseDomain

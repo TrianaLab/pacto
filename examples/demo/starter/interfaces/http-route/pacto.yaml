@@ -22,6 +22,7 @@ interface:
   conditions: [Ready]
   creates:
     - {group: gateway.networking.k8s.io}
+    - {group: externaldns.k8s.io}
 interfaces:
   - name: route
     type: openapi

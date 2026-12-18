@@ -49,6 +49,8 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 	if c.Kind == KindCatalog {
 		why = "comes from " + r.String()
 		msg = places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
+	} else if routes := routesStillUse(uses, path.Base(r.Repo)); routes != "" {
+		msg = routes + " (" + places(uses) + "): move them to another gateway or remove them first"
 	}
 	if c.Kind == KindService && c.Action == ActionRetire {
 		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them

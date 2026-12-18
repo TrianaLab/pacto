@@ -3,7 +3,8 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName } from '../../kit/vocab.ts';
+import { refusalLine } from '../refusal.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -29,7 +30,7 @@ export type Adopt = components['schemas']['AdoptionPage'] | null;
 
 // The create goals and steps: the same words, each goal a kind of block.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
-  ['service', 'Create a service', 'a new service from a golden path, with its contract from the start', 'service'],
+  ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
@@ -43,11 +44,11 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
-// Where a goal starts (#600 M16 phase 9): a service from a golden path (the golden paths tab, then Create a service), an
+// Where a goal starts (#600 M16 phase 9): a service at Build a service, the one chooser of its starts (r4 C15), an
 // environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
 // adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
 // offering, a golden path and agent access walk the four steps (CF_FLOWS)
-const GOAL_HOME: Record<string, string> = { service: '#/offerings?tab=start', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
+const GOAL_HOME: Record<string, string> = { service: '#/build/service', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
   source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
 export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);
@@ -335,9 +336,12 @@ export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async 
 // many rules assign a team, a domain or a label another one; null when no map was read (unknown, never a guess)
 export function followsWords(m: PlatformMap): string | null {
   if (!m?.rules) return null;
+  // plain words (cold test 2, C11): the environments the default order lists, never the order's id alone
   const rs = Object.entries(m.rules); const def = rs.find(([, r]) => r.k === 'default')?.[0]; const other = rs.length - (def ? 1 : 0);
-  const rest = other ? `, unless ${other === 1 ? 'a rule' : `one of ${plural(other, 'rule')}`} on the platform map assigns its team, domain or label another` : '';
-  return def ? `A new service follows ladder ${def}${rest}.` : `The platform map assigns no default ladder: a new service follows the ladder ${plural(other, 'rule')} assign${other === 1 ? 's' : ''} its team, domain or label, and none otherwise.`;
+  if (!def) return 'No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.';
+  const l = m.ladders.find((x) => x.id === def || x.name === def);
+  const envs = (l?.path ?? []).map((id) => m.rungs.find((r) => r.id === id)?.name ?? id);
+  return `After you publish, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
 }
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
@@ -439,6 +443,17 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
   if (!values) try { values = parseYaml(src); } catch (e) { return { code: 'ArgumentInvalid', message: `The edited Code view is not YAML Pacto can read, ${e instanceof Error ? e.message : String(e)}. Fix that line, or Discard the edit to plan the form.` }; }
   if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a platform map: write environments and ladders as keys, or Discard the edit to plan the form.' };
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
+}
+
+// The platform map draft as the block changes one Review and publish plans (MapReview and the canvas): the draft's gate
+// blocks, the platform map (ladder/platform-map) and every placement its environments write. A draft that does not plan
+// throws its refusal. origin: canvas on a change the canvas draws, so an environment it adds denies by default.
+export function mapChanges(m: NonNullable<PlatformMap>, G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
+  const errs = edErrors(d, m);
+  if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
+  const c = ladderChange(G, d, src); if ('code' in c) throw c;
+  const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
+  return [...pol, origin ? { ...c, origin } : c, ...edPlacements(d, runsOn)];
 }
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
@@ -696,7 +711,7 @@ export function gateEdit(g: { type: string; rule: string; block?: string }, v?: 
     case 'progressive': {
       if (v && typeof v.waves === 'number') { const n = v.waves; const sizes = Array.isArray(v.sizes) ? (v.sizes as string[]).map((x) => x.replace('%', '')) : Array.from({ length: n - 1 }, (_, i) => String(Math.round(((i + 1) * 100) / n)));
         return { name, rule: { t, waves: [...sizes, '100'].join(','), wait: typeof v.wait === 'string' ? v.wait : '', budget: typeof v.budget === 'number' ? v.budget : null } }; }
-      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., holding while less than 20% ..."
+      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., waiting while less than 20% ..."
       const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
       const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
       return { name, rule: { t, waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };
@@ -797,7 +812,7 @@ export function installSettingsActs() {
   if (setActs) return;
   setActs = true;
   const plan = actions.plan, confirm = actions.confirm;
-  const planned = new Map<string, { values: Record<string, unknown>; intent: string }>();
+  const planned = new Map<string, { values: Record<string, unknown>; intent: string; ticket?: string }>();
   const P = 'settings-rollback:';
   actions.plan = async (id) => {
     if (!id.startsWith(P)) return plan(id);
@@ -810,18 +825,21 @@ export function installSettingsActs() {
     let refused: string | undefined;
     try {
       const p = await api.blockPlan({ kind: 'settings', values });
-      planned.set(id, { values, intent: p.intentDigest ?? '' });
-      if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
-    } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
+      planned.set(id, { values, intent: p.intentDigest ?? '', ticket: p.signTicket });
+      if (p.refusals?.length) refused = p.refusals.map(refusalLine).join(' ');
+    } catch (e) { refused = refusalLine(refusalOf(e)); }
     return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
   };
   actions.confirm = async (id) => {
     if (!id.startsWith(P)) return confirm(id);
     const x = planned.get(id);
     if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
-    const r = await api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent });
+    // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+    const m = await import('../freshSignIn.ts');
+    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent }));
+    if (!r) return { said: m.NOT_SIGNED };
     window.dispatchEvent(new Event('pacto:refresh'));
-    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : `Published ${r.ref}` };
+    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : publishedSaid(r.ref) };
   };
 }
 

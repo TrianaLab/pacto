@@ -22,7 +22,9 @@ const put = (C: unknown, props: Record<string, unknown>) => { const d = document
 
 describe('the check count rule', () => {
   it('counts the platform checks, then those a service added', () => {
-    expect(checkCount(STEP)).toMatchObject({ platform: 6, services: 1, text: '6 +1', said: '6 platform checks + 1 added by services' });
+    // waves and the error budget one Stage adds are one gate, Progressive rollout, as the rows draw it (cold test 7 C1)
+    expect(checkCount(STEP)).toMatchObject({ platform: 6, services: 0, text: '6', said: '6 platform checks' });
+    expect(checkCount(STEP.filter((x) => x.type !== 'waves'))).toMatchObject({ platform: 5, services: 1, text: '5 +1', said: '5 platform checks + 1 added by services' });
     expect(checkCount([g('check', 2)])).toMatchObject({ text: '1', said: '1 platform check' });
     expect(checkCount([])).toMatchObject({ text: '0', services: 0 });
     // a check the platform map names is the platform's even where only some Stages run it
@@ -37,12 +39,12 @@ describe('the check count rule', () => {
   });
 
   it('the service, the Stage and the checklist say the same count for the step', () => {
-    expect(ladderRows(svc)!.rows[1].gate!.count.text).toBe('6 +1');
+    expect(ladderRows(svc)!.rows[1].gate!.count.text).toBe('6');
     const page = put(SvcLadder as unknown, { m: svc });
     const stage = put(SvcLadder as unknown, { m: svc, here: 'prod' });
     const list = put(Checklist as unknown, { checks: [], count: checkCount(STEP) });
-    for (const d of [page, stage]) expect(d.querySelector('[data-checks]')!.getAttribute('data-checks')).toBe('6 +1');
-    expect(list.querySelector('[data-checks]')!.textContent).toBe('6 platform checks + 1 added by services');
+    for (const d of [page, stage]) expect(d.querySelector('[data-checks]')!.getAttribute('data-checks')).toBe('6');
+    expect(list.querySelector('[data-checks]')!.textContent).toBe('6 platform checks');
     expect(stage.querySelector('[aria-current=location]')!.getAttribute('data-rung')).toBe('prod');
   });
 

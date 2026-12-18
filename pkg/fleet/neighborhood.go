@@ -787,7 +787,7 @@ func (q *Query) neighborhoodEdges(depthOf map[ServiceKey]int, views []KnowledgeV
 	// edge to an external system is drawn by addExternalLeaves.
 	for _, rels := range [][]Relationship{q.snap.Relationships, q.snap.InferredRelationships} {
 		for _, rel := range rels {
-			if rel.ToService == "" || !inScope(rel.FromService) || !inScope(rel.ToService) {
+			if !rel.between(inScope) {
 				continue
 			}
 			if rel.Type != RelationshipDependency && !ConsumesEdge(rel) {
@@ -828,6 +828,12 @@ func (q *Query) neighborhoodEdges(depthOf map[ServiceKey]int, views []KnowledgeV
 		out = append(out, *e)
 	}
 	return out, truncated
+}
+
+// between says rel joins two services inScope accepts, a preview's try aside
+// (see [triedOnly]).
+func (rel *Relationship) between(inScope func(ServiceKey) bool) bool {
+	return !rel.tried && rel.ToService != "" && inScope(rel.FromService) && inScope(rel.ToService)
 }
 
 // finalizeEdge computes an edge's declared-vs-observed difference verdict over its

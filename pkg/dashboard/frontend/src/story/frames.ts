@@ -27,7 +27,7 @@ export async function readFacts(f: StoryFacts = facts): Promise<void> {
   ]);
   f.published = (page.events ?? [])[0]?.tags?.find((t) => /^\d/.test(t)) ?? '';
   const op = (inbox?.held ?? []).find((h) => h.stage === SERVICE && h.namespace === 'prod' && !!f.published && h.toVersion === f.published);
-  if (op) { f.decision = `#/delivery/decisions/${encodeURIComponent(op.name)}`; f.op = { ns: op.namespace, name: op.name }; }
+  if (op) { f.decision = decisionHref(op.namespace, op.name); f.op = { ns: op.namespace, name: op.name }; }
   else if (!f.op) f.decision = ''; // a decision already taken keeps its page: it reads Approved, then Done
 }
 
@@ -91,12 +91,19 @@ export async function goto(hash: string, ready: () => unknown): Promise<void> {
 }
 
 const fixBtn = () => q<HTMLElement>(`#me-queue [data-fix="${FIX}"]`);
-const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]');
+// the simulated sign-in every publish asks for first (data/freshSignIn.ts): the publish waits on it
+export const signin = () => q<HTMLElement>('[data-testid="demo-signin-submit"]');
+const fixOpen = () => !!q('[data-fix-line]') || !!q('[data-cf-review]') || !!q('[data-cf-publish]') || !!signin();
 const published = () => q<HTMLElement>('[data-cf-result="Published"]');
-// what the change asks for next: Publish once it is reviewed, Review and publish before, Fix before the dialog opens
-const publishStep = () => q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
+// what the change asks for next: the sign-in once Publish asked for it, Publish once it is reviewed, Review and publish
+// before, Fix before the dialog opens
+const publishStep = () => signin() ?? q<HTMLElement>('[data-cf-publish]') ?? q<HTMLElement>('[data-cf-review]') ?? fixBtn();
+// a decision's address, the app's decisionHref (kit.ts) to the letter: the story bundle carries none of the app's modules
+// (frames.test.ts holds the two equal)
+export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
 export const verdict = () => q<HTMLElement>('#app .ph-verdict');
-const waits = () => !!facts.published && !!verdict()?.textContent?.includes(`${facts.published} is waiting`);
+// the verdict says the version waits, or names the next step after a publish (the shared nextOf rule): approve it into prod
+const waits = () => { const t = verdict()?.textContent ?? ''; return !!facts.published && (t.includes(`${facts.published} is waiting`) || t.includes(`approve ${facts.published} into`)); };
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
 const where = () => q<HTMLElement>('#app section.svc-lad');
 export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
@@ -125,7 +132,7 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'publish', act: 'publish', world: 1, pace: 'hold',
-    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1 as yourself.',
+    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
     action: 'Review and publish.', detected: '2.2.1 published',
     route: () => stay(fixOpen() || !!published(), HOME),
     target: publishStep,
@@ -139,8 +146,11 @@ export const FRAMES: Frame[] = [
         await until(() => { const b = step() as HTMLButtonElement | null; return published() || (b && !b.disabled) || (!b && !!q('[data-cf-publish]')); }, 150);
         if (!step()) continue; // the flow is past this step already
         step()?.click();
-        await until(() => published() || q('[data-cf-publish]') || (step === fixBtn && q('[data-cf-review]')));
+        await until(() => published() || signin() || q('[data-cf-publish]') || (step === fixBtn && q('[data-cf-review]')));
       }
+      // Publish asks for a fresh sign-in first: sign in again as yourself
+      await until(() => published() || signin(), 150);
+      signin()?.click();
       // a publish signs and stores in the engine: seconds on a loaded machine, so the wait for it is longer
       await until(published, 200);
     },
@@ -160,6 +170,9 @@ export const FRAMES: Frame[] = [
       const r = review();
       if (r) r.click();
       else if (facts.decision) location.hash = facts.decision;
+      // the decision page reads its heading after the route loads (seconds on a slow WebKit): the skip waits for it, as
+      // the reader would, before the frame is judged
+      await until(() => this.done());
     },
   },
   {
@@ -168,7 +181,7 @@ export const FRAMES: Frame[] = [
     action: 'Approve 2.2.1.', detected: '2.2.1 approved',
     route: () => stay(path().startsWith('/delivery/decisions/'), facts.decision),
     // Approve, then its confirmation
-    target: () => q<HTMLElement>('[data-confirm]') ?? approve(),
+    target: () => q<HTMLElement>('[data-accept-gate]:not(:checked)') ?? q<HTMLElement>('[data-confirm]') ?? approve(), // an unknown gate is accepted first (cold test 7 C1)
     done: approved,
     result: verdict,
     // The reader's own path: the real Approve button and its confirmation.
@@ -176,6 +189,9 @@ export const FRAMES: Frame[] = [
       await goto(facts.decision, () => q('[data-confirm]') || approve());
       if (!q('[data-confirm]')) approve()?.click();
       await until(() => q('[data-confirm]'));
+      document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
+      // Approve enables once the ticks are drawn, a frame later: a click before that lands on a disabled button
+      await until(() => !q<HTMLButtonElement>('[data-confirm]')?.disabled);
       q<HTMLElement>('[data-confirm]')?.click();
       await until(approved);
     },

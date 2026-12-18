@@ -28,6 +28,7 @@ type ChangeArgs struct {
 	Start        json.RawMessage           `json:"start"`
 	Language     string                    `json:"language"`
 	Variables    map[string]any            `json:"variables"`
+	Without      []string                  `json:"without"`
 	Block        string                    `json:"block"`
 	Values       map[string]any            `json:"values"`
 	Environments map[string]map[string]any `json:"environments"`
@@ -49,6 +50,7 @@ type startArgs struct {
 	Scratch *struct {
 		Dir        string            `json:"dir"`
 		Interfaces []InlineInterface `json:"interfaces"`
+		Domain     string            `json:"domain"`
 	} `json:"scratch"`
 	Workload   *string     `json:"workload"`
 	Inferred   *string     `json:"inferred"`
@@ -71,7 +73,7 @@ type startArgs struct {
 }
 
 // StartKeys are the keys a start takes, as the tool documents them.
-const StartKeys = "scratch {dir} or {interfaces: [{name, port, protocol}]}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering, interfaces}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
+const StartKeys = "scratch {dir} or {interfaces: [{name, port, protocol}], domain}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering, interfaces}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
 
 // startOf is the kernel start raw names: nil for none, a refusal for an
 // unknown key or more than one start.
@@ -94,7 +96,7 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	}
 	s := &Start{Workload: a.Workload, Wrap: a.Wrap, Inferred: ref(a.Inferred), GoldenPath: ref(a.GoldenPath), Catalog: ref(a.Catalog), Import: ref(a.Import)}
 	if a.Scratch != nil {
-		s.Scratch = &Scratch{Dir: a.Scratch.Dir, Interfaces: a.Scratch.Interfaces}
+		s.Scratch = &Scratch{Dir: a.Scratch.Dir, Interfaces: a.Scratch.Interfaces, Domain: a.Scratch.Domain}
 	}
 	if a.External != nil {
 		s.External = &ExternalRef{Identity: a.External.Identity, Offering: a.External.Offering, Interfaces: a.External.Interfaces}
@@ -114,20 +116,21 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	return s, nil
 }
 
-// goldenPathOptions sets the skeleton (language) and the template variables
-// a golden-path start creates with; either one on another start is
-// ArgumentInvalid.
+// goldenPathOptions sets the skeleton (language), the template variables
+// and the offerings left out (without) a golden-path start creates with;
+// any of them on another start is ArgumentInvalid.
 func (a ChangeArgs) goldenPathOptions(start *Start) error {
 	for _, o := range []struct {
 		path, why string
 		set       bool
-	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil}} {
+	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil},
+		{"without", "without leaves out what a golden path requests", a.Without != nil}} {
 		if o.set && start.Name() != "golden-path" {
 			return refusal.New(refusal.ArgumentInvalid, o.path, o.why+": they go with start golden_path")
 		}
 	}
 	if start != nil {
-		start.Skeleton, start.Variables = a.Language, a.Variables
+		start.Skeleton, start.Variables, start.Without = a.Language, a.Variables, a.Without
 	}
 	return nil
 }

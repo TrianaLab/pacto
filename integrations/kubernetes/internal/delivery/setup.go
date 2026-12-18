@@ -227,10 +227,11 @@ func LoadClassPolicy(path, controllerUser string) (delivery.ClassPolicy, error) 
 }
 
 // BindAllowed registers --allowed-domains, --allowed-issuers,
-// --allowed-identity-providers and --allowed-models on fs, each a
+// --allowed-identity-providers, --allowed-models and
+// --allowed-storage-locations on fs, each a
 // comma-separated list of names written into *lists. *lists stays nil until
 // one is given: no list read, which checks nothing and passes nothing.
-// Given, an empty value allows nothing (the chart passes all four under
+// Given, an empty value allows nothing (the chart passes them all under
 // profile platform).
 func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 	for _, f := range []struct {
@@ -245,12 +246,14 @@ func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 			func(l *validation.AllowedLists) *[]string { return &l.IdentityProviders }},
 		{"allowed-models", "model classes",
 			func(l *validation.AllowedLists) *[]string { return &l.Models }},
+		{"allowed-storage-locations", "backup storage location names",
+			func(l *validation.AllowedLists) *[]string { return &l.StorageLocations }},
 	} {
 		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (platform.allowed): an offering field "+
-			"closed against it takes only these; empty allows nothing, and leaving all four out checks nothing.",
+			"closed against it takes only these; empty allows nothing, and leaving them all out checks nothing.",
 			func(v string) error {
 				if *lists == nil {
-					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
+					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}, StorageLocations: []string{}}
 				}
 				*f.field(*lists) = append([]string{}, flagx.SplitList(v)...)
 				return nil

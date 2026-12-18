@@ -114,7 +114,7 @@ for (const code of ['BlockRefNotPinned', 'ProducerNeedsPerson', 'ProducerNotInst
     g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
     const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     q<HTMLButtonElement>('[data-prplan]').click(); await settle();
-    expect(q('.callout.err b.mono').textContent).toBe(code);
+    expect(q('[data-refusal]').getAttribute('data-code')).toBe(code);
     expect(document.querySelector('[role=dialog] [data-prpub]')).toBeNull();
   });
 }

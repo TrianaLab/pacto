@@ -53,7 +53,7 @@ export function readPalette(el: Element = document.documentElement): Palette {
     ok: g('--c-ok'), warn: g('--c-warn'), err: g('--c-err'), info: g('--c-info'), neutral: g('--c-neutral'),
     accent: g('--c-accent'), errBg: g('--c-err-border'),
     sans: g('--font-sans') || 'sans-serif', display: g('--font-display') || 'serif',
-    dark: document.documentElement.dataset.theme !== 'light',
+    dark: document.documentElement.dataset.theme === 'dark',
   };
 }
 
@@ -177,6 +177,18 @@ function edgeFloor(c: string, bg: string): number {
 }
 
 const widths = new Map<string, number>();
+/**
+ * onFontsLoaded asks for the faces the canvas draws with (a canvas never starts a web font download itself) and calls
+ * redraw each time a face arrives, after it forgets every width measured in the fallback face. It returns the unsubscribe.
+ */
+export function onFontsLoaded(families: readonly string[], redraw: () => void): () => void {
+  const f = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!f?.addEventListener) return () => {};
+  const on = () => { widths.clear(); redraw(); };
+  f.addEventListener('loadingdone', on);
+  for (const fam of families) if (fam) f.load(`500 12px ${fam}`).catch(() => {});
+  return () => f.removeEventListener('loadingdone', on);
+}
 function textW(ctx: CanvasRenderingContext2D, s: string, font: string): number {
   const k = `${font}|${s}`;
   let w = widths.get(k);
@@ -220,6 +232,9 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   };
   const shown = a1 > 0.5 ? s.nodes.filter((p) => p.vis && inView(p.x, p.y)) : [];
   const rpx = dotRadius(k);
+  // A group's caption claims its room before cards, dots and names (r4 M15): a domain is never left unnamed
+  const order = s.groups.filter((gr) => inView(gr.x, gr.y, gr.r)).sort((a, b) => b.services - a.services);
+  if (a1 > 0) for (const gr of order) groupCaption(ctx, s, gr, a1, occ, halo);
   // Cards first: each needs room around its own service only.
   const carded = new Set<PlacedNode>();
   if (a3 > 0 && shown.length) {
@@ -245,10 +260,8 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
       if (labelNode(ctx, s, p, a2, rpx, occ, halo)) n++;
     }
   }
-  const order = s.groups.filter((gr) => inView(gr.x, gr.y, gr.r)).sort((a, b) => b.services - a.services);
   for (const gr of order) {
     if (a1 < 1) groupLabel(ctx, s, gr, 1 - a1, occ, halo, s.groups.length > 40);
-    if (a1 > 0) groupCaption(ctx, s, gr, a1, occ, halo);
     if (a1 > 0.5) subLabels(ctx, s, gr, a1, occ, halo);
   }
   ctx.globalAlpha = 1;
@@ -689,7 +702,8 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
     if (w) px += w + 3;
   }
   const fs = Math.max(MIN_FONT, Math.min(19, R * 0.3)), cs = Math.max(MIN_FONT, Math.round(fs * 0.7));
-  const tf = `600 ${fs}px ${P.display}`, cf = `400 ${cs}px ${P.sans}`;
+  // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
+  const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
   const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
   const pct = gr.match.percent;
@@ -738,9 +752,10 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const txt = `${gr.label} · ${formatCount(groupCount(gr, s.lens))}`;
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
-  const y = sy - R - 12;
-  const box: Rect = [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
-  if (onDisc(s, box, gr) || !occ.tryAdd(box)) return;
+  // over its rim, else (the HUD or a neighbour holds that room) under it
+  const at = (y: number): Rect => [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
+  const y = [sy - R - 12, sy + R + 12].find((v) => !onDisc(s, at(v), gr) && occ.tryAdd(at(v)));
+  if (y === undefined) return;
   let x = sx - (w + we) / 2;
   halo(txt, x, y, MIN_FONT, tf, P.text2, a1, 'left');
   x += w + 10;

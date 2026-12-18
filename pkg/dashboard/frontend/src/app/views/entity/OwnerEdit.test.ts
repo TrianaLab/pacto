@@ -1,6 +1,7 @@
 // Change owner plans the next version with only what changed: a team reassigned, a contact route added or removed, the
 // whole list dropped when emptied, a summary rewritten (#600 M13c2), and publishes the plan it showed (M15l services P1/P2/P9).
 import { it, expect, afterEach, vi } from 'vitest';
+import '../../data/freshSignIn.ts'; // loaded already, as after the first publish
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import OwnerEdit from './OwnerEdit.svelte';
@@ -9,7 +10,8 @@ import { api } from '../../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+// a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
+const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const frame = (f: HTMLElement) => mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
 const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
 

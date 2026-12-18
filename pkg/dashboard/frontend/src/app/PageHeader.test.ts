@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
+import { live } from '../lib/live.svelte.ts';
+import { asOfText } from './kit/kit.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
@@ -11,6 +13,42 @@ const html = (s: string) => createRawSnippet(() => ({ render: () => s }));
 describe('PageHeader', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('titles the tab "<h1> - Pacto", never the product name twice (maintainer 2026-12-17 12:45)', async () => {
+    const { tabTitle } = await import('./ui.svelte.ts');
+    expect(tabTitle('Pacto')).toBe('Pacto');
+    expect(tabTitle('  ')).toBe('Pacto');
+    expect(tabTitle('payments\n 2.1.0')).toBe('payments 2.1.0 - Pacto');
+    document.title = 'Pacto - Pacto';
+    app = mount(PageHeader, { target: document.body, props: { title: 'Home' } });
+    await vi.waitFor(() => { flushSync(); expect(document.title).toBe('Home - Pacto'); });
+  });
+
+  it('Show me how opens help for this page in place, and the guided demo only on request (cold test minor 8)', async () => {
+    const { nav } = await import('./ui.svelte.ts');
+    const host = vi.fn();
+    (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe = host;
+    nav.hash = '#/offerings';
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'Offerings' } });
+      // the help loads lazily, only where a host runs the demos
+      await vi.waitFor(() => { flushSync(); expect(document.querySelector('[data-show-me]')).not.toBeNull(); });
+      const btn = document.querySelector<HTMLButtonElement>('[data-show-me]')!;
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      btn.click(); flushSync();
+      expect(host).not.toHaveBeenCalled();
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      const help = document.getElementById(btn.getAttribute('aria-controls')!)!;
+      expect(help.textContent).toContain('Request');
+      help.querySelector<HTMLButtonElement>('[data-show-me-demo]')!.click();
+      expect(host).toHaveBeenCalledWith('request');
+      btn.click(); flushSync();
+      expect(document.getElementById(btn.getAttribute('aria-controls')!)).toBeNull();
+    } finally {
+      delete (window as unknown as { __pactoShowMe?: unknown }).__pactoShowMe;
+      nav.hash = '';
+    }
+  });
 
   it('draws every header the pages used to write inline: a lead, a version in the title, a tail after the as-of and a second action group', () => {
     app = mount(PageHeader, { target: document.body, props: {
@@ -30,6 +68,14 @@ describe('PageHeader', () => {
     expect([...ph.querySelectorAll('.ph-actions')].map((g) => g.textContent)).toEqual(['X', 'W']);
   });
 
+  it('r4 C12: the as-of follows the newest read, so a page read before a later snapshot never stays on its first time', () => {
+    live.asOf = '2026-12-08T12:30:00Z';
+    try {
+      app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-12-08T10:00:00Z' } });
+      flushSync();
+      expect(document.querySelector('.asof-t')?.textContent).toBe(asOfText('2026-12-08T12:30:00Z'));
+    } finally { live.asOf = ''; }
+  });
   it('leaves the title unfocusable and draws no empty action group by default', () => {
     app = mount(PageHeader, { target: document.body, props: { title: 'Home' } });
     flushSync();
@@ -100,7 +146,7 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     flushSync();
     const row = document.querySelector('.ph-actions')!;
     expect([...row.children].map((e) => e.className.split(' ')[0])).toEqual(['btn', 'btn', 'ap', 'ovm']);
-    expect(row.querySelector('.ph-more summary')?.textContent).toBe('More');
+    expect(row.querySelector('.ph-more > button')?.textContent).toBe('More');
     expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
     const tabs = document.querySelector('.ph + nav.tabs')!;
     expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
@@ -120,7 +166,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     const rows = [...document.querySelectorAll('.ph-more .ovm-l > *')];
     expect(rows.map((e) => e.textContent)).toEqual(['Open it', 'Retire golden path', 'Delete golden path']);
     expect(rows.slice(1).every((e) => e.hasAttribute('data-del'))).toBe(true);
-    expect(document.querySelectorAll('.ph-more details')).toHaveLength(0);
+    expect(document.querySelectorAll('.ph-more .ovm')).toHaveLength(0);
   });
 
   it('shows a person without the right only the ask, never a removal', () => {

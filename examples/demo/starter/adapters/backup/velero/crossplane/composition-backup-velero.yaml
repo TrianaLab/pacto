@@ -1,8 +1,11 @@
 # The velero adapter of the backup interface: a Velero Schedule in the
-# velero namespace that backs up the XR's namespace into the claim's storage
-# location, by CSI snapshot (with the claim's VolumeSnapshotClass when it
-# names one), file copy or (databaseNative) the namespace's objects only,
-# keeping each backup for retentionDays. A governed restore (spec.restore)
+# velero namespace that backs up one data store into the claim's storage
+# location: the objects of the XR's namespace labelled
+# pacto.trianalab.io/backup: <XR name>, which a database or bucket that
+# names the backup in its backup input carries. It backs them up by CSI
+# snapshot (with the claim's VolumeSnapshotClass when it names one), file
+# copy or (databaseNative) their objects only, keeping each backup for
+# retentionDays. A governed restore (spec.restore)
 # composes a Velero Restore of the named backup, or the newest one of the
 # schedule, into the namespace it came from or the new one a person named.
 apiVersion: apiextensions.crossplane.io/v1
@@ -39,6 +42,39 @@ spec:
             {{- $phase := "" }}
             {{- with index $observed "schedule" }}{{ $phase = default "" .resource.status.phase }}{{ end }}
             ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+            {{- /* The storage locations the installation of this environment allows (platform.allowed.storageLocations): a raw XR for any other composes nothing. */}}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else if not (has $spec.storageLocation (default (list) (fromYaml (dig "resource" "data" "storageLocations" "[]" (index $lists 0))))) }}
+            {{- $reason = "StorageLocationNotAllowed" }}
+            {{- $message = printf "storage location %s is not in this installation's platform.allowed.storageLocations" $spec.storageLocation }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Backup
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            ---
             apiVersion: velero.io/v1
             kind: Schedule
             metadata:
@@ -58,6 +94,8 @@ spec:
               useOwnerReferencesInBackup: false
               template:
                 includedNamespaces: [{{ $ns }}]
+                labelSelector:
+                  matchLabels: {pacto.trianalab.io/backup: {{ $name }}}
                 storageLocation: {{ $spec.storageLocation }}
                 ttl: {{ printf "%dh0m0s" (mul (int $spec.retentionDays) 24) }}
                 {{- if eq $spec.method "csiSnapshot" }}
@@ -69,10 +107,45 @@ spec:
                 defaultVolumesToFsBackup: true
                 {{- else }}
                 snapshotVolumes: false
-                # databaseNative: the claimed database offering backs itself up; this
-                # schedule keeps its objects so a restore can recreate them.
+                # databaseNative: the database backs itself up; this schedule keeps
+                # its objects so a restore can recreate them.
                 excludedResources: [persistentvolumeclaims, persistentvolumes]
                 {{- end }}
+            {{- /* Back up now (spec.backupNow, written by the Pacto provider adapter from a
+                 signed backup intent, the time its operation concluded): one Velero Backup
+                 of what the schedule backs up, named after the value, so a new value takes
+                 a new backup and a later apply that keeps the value keeps it. */}}
+            {{- with $spec.backupNow }}
+            {{- $bphase := "" }}
+            {{- with index $observed "backup-now" }}{{ $bphase = default "" .resource.status.phase }}{{ end }}
+            ---
+            apiVersion: velero.io/v1
+            kind: Backup
+            metadata:
+              name: {{ printf "%s-%s-now-%s" $ns $name (sha256sum . | trunc 8) }}
+              namespace: velero
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: backup-now
+                gotemplating.fn.crossplane.io/ready: {{ if eq $bphase "Completed" }}"True"{{ else }}"False"{{ end }}
+            spec:
+              includedNamespaces: [{{ $ns }}]
+              labelSelector:
+                matchLabels: {pacto.trianalab.io/backup: {{ $name }}}
+              storageLocation: {{ $spec.storageLocation }}
+              ttl: {{ printf "%dh0m0s" (mul (int $spec.retentionDays) 24) }}
+              {{- if eq $spec.method "csiSnapshot" }}
+              snapshotVolumes: true
+              snapshotMoveData: false
+              csiSnapshotTimeout: 10m0s
+              {{- else if eq $spec.method "fileCopy" }}
+              snapshotVolumes: false
+              defaultVolumesToFsBackup: true
+              {{- else }}
+              snapshotVolumes: false
+              excludedResources: [persistentvolumeclaims, persistentvolumes]
+              {{- end }}
+            {{- end }}
             {{- /* A governed restore (spec.restore, written by the Pacto provider adapter
                  from a signed restore intent): a Velero Restore of the named backup, or of
                  the newest backup of this schedule, mapped into targetNamespace. Existing
@@ -116,3 +189,4 @@ spec:
               {{- if $restore }}
               restore: {{ printf "velero/%s" $restore }}
               {{- end }}
+            {{- end }}

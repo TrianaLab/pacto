@@ -1,6 +1,7 @@
 # The http-postgres golden path: an HTTP API with a PostgreSQL database
-# whose write-ahead log and daily backups go to a bucket, in Go, Python,
-# Java, Node or .NET (pacto init --from --language picks the skeleton).
+# whose write-ahead log and daily backups go to a bucket and whose objects
+# a scheduled backup keeps, in Go, Python, Java, Node or .NET (pacto init
+# --from --language picks the skeleton).
 # Its new services follow the ladder named default: rename it to your
 # platform map's ladder in your copy. pacto block plan golden-path copies
 # it into a new service. The configuration references name the canonical
@@ -11,7 +12,7 @@
 pactoVersion: "2.6"
 service:
   name: http-postgres
-  version: 1.2.0
+  version: 1.3.0
   summary: An HTTP API with a PostgreSQL database and point-in-time recovery into a bucket
   owner:
     team: platform
@@ -41,12 +42,24 @@ configurations:
       class: small
       version: "17"
       backupBucket: backups
+      backup: database-backup
+    # The app reads the connection key uri as DATABASE_URL, the name every
+    # skeleton reads; rename it to what your app expects.
+    env:
+      uri: DATABASE_URL
   - name: backups
     ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
     configuration: provisioning
     required: true
     values:
       quotaGi: 10
+  - name: database-backup
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.1.0
+    configuration: provisioning
+    required: true
+    values:
+      method: databaseNative
+      storageLocation: default
 environments:
   - name: staging
     file: environments/staging.yaml

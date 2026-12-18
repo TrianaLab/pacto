@@ -1,20 +1,22 @@
 <script lang="ts">
   import FoldBtn from './FoldBtn.svelte';
   import Calm from './Calm.svelte';
-  import Acts from './Acts.svelte';
   import WhyLink from './WhyLink.svelte';
   import AgentPrompt from '../AgentPrompt.svelte';
   import type { PromptSpec } from '../ui.svelte.ts';
-  // The to do rail (#600 M16 phase 13d), the one rendering of a to do list: Home's beside the 2D map, and an entity
+  // The to do rail (#600 M16 phase 13d), the one rendering of a to do list: Home's above the 2D map beside the key figures, and an entity
   // page's (service, team, Stage, offering for its owner) beside that page's main drawing, every item of the attention model
   // (data/attention.svelte.ts) for the scope Home shows, in its three groups: Decide (promotions waiting for a person), Fix
   // (problems, each saying which release it keeps waiting) and Review (agent drafts, sign-offs, repositories with no CI
-  // step), with the sum shown. Each item leads with its action and offers Why? and its one primary verb; the row opens the
-  // Why? drawer (a Fix) or the page that owns it. A node selected on the map filters the list to it and offers its page.
+  // step), with the sum shown. Each item leads with its action and offers one small button, the first row's the
+  // primary (direction A): a Fix its Why?, a decision its verb (its row already opens it, so a Why? there said the same
+  // twice). The row opens the Why? drawer (a Fix) or the page that owns it. A node selected on the map filters the list
+  // to it and offers its page.
   // On an entity page the rail is that entity's slice of the same answer, counted as Home counts it ('3 of the payments
   // team's 28'); with a drawing it lays the two out side by side on wide screens and the rail above on narrow ones.
-  // Delivery's To decide is the Decide part alone (decide): its items in the page's order, every act on each (Reject and
-  // Approve, the first item's Approve the one primary) and one Ask an agent for the whole list in its header.
+  // Delivery's To decide is the Decide part alone (decide): its items in the page's order and one Ask an agent for the whole
+  // list in its header. A decision is made on its own page only (flow audit C2, D7): a Decide row's button is Review, which
+  // opens that page, never an Approve dialog over the rail.
   import type { Snippet } from 'svelte';
   import ApAll from './ApAll.svelte';
   import ModelRail from './ModelRail.svelte';
@@ -28,6 +30,7 @@
   import { live } from '../../lib/live.svelte.ts';
   import { attention, att, refreshAttention, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
+  import { findingKey } from '../data/api/findings.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
   // it; picked: that node's name and the way back to the whole fleet
@@ -53,7 +56,7 @@
   const decV = $derived(all.decide ? dec : dec.slice(0, SHOWN));
   const fixV = $derived(all.fix ? fix : fix.slice(0, SHOWN));
   const probOf = (x: AttItem) => (x.finding ? P.find((p) => p.pk === x.finding!.pk) : undefined);
-  const why = (x: AttItem) => (x.finding ? withQ(pathOf(), { drill: x.finding.pk, dp: '', df: '' }) : x.href);
+  const why = (x: AttItem) => (x.finding ? withQ(pathOf(), { drill: x.finding.pk, dp: '', df: '', dk: x.raw ? findingKey(x.raw) : '' }) : x.href);
   let cur = $state(-1);
   const rows = $derived(decV.length + fixV.length + rev.length);
   const hiAt = (e: Event, said: boolean) => {
@@ -79,18 +82,18 @@
   const WAITS = 'Not keeping a release waiting';
 </script>
 
-{#snippet title(x: AttItem)}{@const [b, rest] = head(x)}<span class="mq-t">{#if b}<b><bdi>{b}</bdi></b>: {/if}{rest}</span>{/snippet}
+{#snippet title(x: AttItem)}{@const [b, rest] = head(x)}<span class="mq-t" title="{b ? b + ': ' : ''}{rest}">{#if b}<b><bdi>{b}</bdi></b>: {/if}{rest}</span>{/snippet}
 {#snippet rail()}
 <!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
-<aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} data-ap-one={decide ? '' : undefined} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
-  {#if decide}<h2 id="mq-h" class="mq-oh">To decide <span class="more" id="mq-n">{dec.length}</span>{#if M}{' '}<span class="more">(the Decide part of {M.label}'s {M.total})</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
-  {:else}<h2 id="mq-h" class={of ? 'mq-oh' : 'visually-hidden'}>To do</h2>{/if}
+<aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
+  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n">{dec.length}</span>{#if M}{' '}<span class="more">(the Decide part of {M.label}'s {M.total})</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
+  {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !of || M}
   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more">{dec.length}</span>{/if}</h3>
-    {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}</a><div class="mq-acts"><WhyLink href={d.href} />{#if d.acts[0]}<Acts acts={decide ? d.acts : d.acts.slice(0, 1)} primary={!decide || i === 0} sm />{/if}</div></li>{/each}</ol>
+    {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.newer}<span class="mq-why" data-newer>Replaced by {d.newer}, a newer version</span>{/if}</a>{#if d.acts[0]}<div class="mq-acts"><a class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</a></div>{/if}</li>{/each}</ol>
       {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {dec.length - SHOWN} more" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}<Calm>Nothing to decide.</Calm>{/if}</section>
   {#if !decide}
@@ -99,7 +102,7 @@
       {#if fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {fix.length}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd)))} label="Ask an agent" /></p>{/if}
     {:else if M && !M.known.fix}<p class="more">Pacto could not read the problems, so what to fix is unknown.</p>{:else if M}<Calm>Nothing to fix.</Calm>{/if}</section>
   <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review {#if M}<span class="more">{rev.length}</span>{/if}</h3>
-    {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><button type="button" class="btn sm primary" data-act={x.acts[0][0]}>{x.acts[0][1]}</button></div>{/if}</li>{/each}</ol>
+    {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><button type="button" class="btn sm" class:primary={k === 0} data-act={x.acts[0][0]}>{x.acts[0][1]}</button></div>{/if}</li>{/each}</ol>
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && !of}<p class="more mq-sum" id="mq-sum">Decide {M.decide.length} + Fix {M.fix.length} + Review {M.review.length} = {M.total} for {M.label}</p>

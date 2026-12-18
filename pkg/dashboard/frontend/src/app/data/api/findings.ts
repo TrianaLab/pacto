@@ -48,3 +48,6 @@ export const FAMILY_TITLE: Record<Family, string> = {
   evidence: 'Pacto cannot confirm it', knowledge: 'Its contract leaves something out', cluster: 'A cluster needs attention', delivery: 'Its delivery needs attention',
   security: 'It runs a version with an open vulnerability',
 };
+// findingKey: one finding among its service's findings, as a Why? names it (?dk=) so the drill opens that finding and not
+// the worst of its dimension (cold test minor 2): its code, the provider it is about and the environment it was seen in
+export const findingKey = (it: Pick<AttItem, 'code' | 'provider' | 'entity'>) => [it.code, it.provider?.label, it.entity?.environment].filter(Boolean).join(':');

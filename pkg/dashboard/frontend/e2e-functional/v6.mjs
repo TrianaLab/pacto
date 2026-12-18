@@ -14,8 +14,8 @@ const isPrompt = (t, w) => ok(!/mcpServers|https?:\/\/pacto\.acme\.io\/mcp|pacto
 const isConn = (t, w) => ok(!/## Goal|## Must not|## Evidence|Use the Pacto MCP tools/.test(t), 'no task text in connect copy: ' + w);
 const viaDrawer = async (sel, w) => { await p.click(sel); await p.waitForTimeout(300); isPrompt(await p.inputValue('#ap-ta'), w + ' drawer'); await p.click('[data-ap-copyta]'); await p.waitForTimeout(200); isPrompt(await clip(), w + ' copy'); };
 try { await p.goto(BASE + R('#/')); /* a service page's findings sit in its to do rail; Home's Problems fold keeps the rows */ await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(300); // a slow runner draws the rows after the page loads
-ok(!(await p.$('.prob-row [data-ap]')), 'no second copy button on a row'); ok((await p.$$('.prob-row .ap button')).length === (await p.$$('.prob-row')).length, 'one prompt button per row');
-await p.click('#ov-needs > summary'); await p.waitForTimeout(200); /* the rows sit in the folded Problems */ await viaDrawer('.prob-row [data-ap-prev]', 'row'); await p.keyboard.press('Escape');
+ok(!(await p.$('.prob-row [data-ap], .prob-row [data-ap-prev]')), 'no prompt on a row: the page header holds the one Ask an agent (flow audit C4)'); ok((await p.$$('.ph [data-ap-prev]')).length === 1, 'one Ask an agent in the page header');
+await p.click('#ov-needs > summary'); await p.waitForTimeout(200); /* the rows sit in the folded Problems */ await viaDrawer('.ph [data-ap-prev]', 'page header'); await p.keyboard.press('Escape');
 await viaDrawer('.apall', 'fixall');
 await p.click('.dlg [data-connect]'); await p.waitForTimeout(300); ok(await p.isVisible('#cn-body'), 'drawer -> connect');
 await p.click('[data-cncopy="json"]'); await p.waitForTimeout(200); let t = await clip(); isConn(t, 'json'); ok(t.includes('mcpServers') && (ENV.REAL ? /"url": "[^"]+\/mcp"/.test(t) : t.includes('"url": "https://pacto.acme.io/mcp"')), 'connect json names mcpServers and the url');
@@ -44,7 +44,7 @@ for (const r of ENV.REAL ? ['#/sources/connect?kind=oci&step=2', '#/sources/conn
   const cmds = await p.$$eval('[data-setup] .su-cmd pre', (x) => x.map((e) => e.textContent)); ok(cmds.length, `setup ${r} ${prov}: ${cmds.length} commands`);
   if (prov !== 'generic') ok(!cmds.some((c) => /static/.test(c)), `setup ${r} ${prov}: no static key by default`); let cp = 0;
   const btns = await p.$$('[data-setup] [data-su-copy]'); for (let i = 0; i < btns.length; i++) { await btns[i].click(); await p.waitForTimeout(80); const t = await clip(); if (t !== cmds[i] || /^\s*[#$]|\n/.test(t)) fails.push(`setup copy ${r} ${prov} #${i}: ${t.slice(0, 60)}`); else cp++; } ok(cp === btns.length && cp > 0, `setup ${r} ${prov}: each Copy copies only its command (${cp}/${btns.length})`);
-  await viaDrawer('[data-setup] [data-ap-prev]', 'setup ' + r + ' ' + prov); await p.keyboard.press('Escape');
+  ok(!(await p.$('[data-setup] [data-ap-prev]')), `setup ${r} ${prov}: no prompt inside the panel (flow audit C4)`);
 } catch (e) { crash(e); } }
 try { await p.goto(BASE + '&n=1' + (ENV.REAL ? '#/sources/connect?kind=oci&step=2' : '#/offerings/dns-record')); await ENV.loaded(p).catch(() => {}); await p.waitForSelector('[data-setup]', { state: 'attached', timeout: 20000 }).catch(() => {}); await p.waitForTimeout(300); await p.click('[data-setup] [data-su-prov="aws"]'); await p.check('[data-su-static]'); await p.waitForTimeout(150); ok(/static/.test(await p.textContent('[data-setup] .su-cmd pre')), 'setup: the static key option shows the static command'); await p.uncheck('[data-su-static]'); } catch (e) { crash(e); }
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));

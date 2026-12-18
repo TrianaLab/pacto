@@ -6,7 +6,6 @@
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
   import Pv from '../../kit/Pv.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import { asOfText } from '../../kit/kit.ts';
   import type { ContributedModel } from '../../data/api/entity.ts';
   let { m }: { m: ContributedModel } = $props();
@@ -19,4 +18,3 @@
   <div class="flow"><span data-ent="src:{m.producer}"><Station name={m.producer} sub="producer{m.keyId ? ' · key ' + m.keyId : ''}" state={m.stale ? 'warn' : 'ok'} /></span><span class="arrow"></span><Station name={m.repository} sub="signed record in the registry{m.stale ? ' · stale' : ''}" state={m.stale ? 'warn' : 'ok'} /><span class="arrow"></span><Station name={m.name} sub="inferred service{m.calls.length ? ' · calls ' + m.calls.join(', ') : ''}" state="inferred" /></div>
 </Fig>
 {#if m.newerRefused}<p class="callout warn" role="status"><b>A newer record was refused</b> {m.newerRefused}. Pacto keeps showing the older one, marked stale.</p>{/if}
-<Cli s="pacto fleet get service:{m.key}" mcp="pacto_fleet_get" />

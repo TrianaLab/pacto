@@ -21,9 +21,11 @@ func TestScratchInterfaceWritesTheXRDFromItsCore(t *testing.T) {
 		return k.PlanChange(t.Context(), block.Change{Kind: block.KindInterface, Name: "object-store", Owner: "platform",
 			Start: &block.Start{Scratch: &block.Scratch{}}, Edit: &block.Edit{Set: set}})
 	}
-	set := map[string]any{"interface.category": "cache", "interface.family": "keyValue",
+	// conditions and creates are required: a contract without them publishes invalid.
+	ready, creates := []any{"Ready"}, []any{map[string]any{"group": "example.org"}}
+	set := map[string]any{"interface.category": "cache", "interface.family": "keyValue", "interface.conditions": ready, "interface.creates": creates,
 		"core.properties.sizeGiB": map[string]any{"type": "integer", "default": 1, "x-pacto-tier": "tunable"},
-		"interface.outputs":       map[string]any{"status": []any{map[string]any{"path": "endpoint", "required": true}, map[string]any{"path": "size", "echoes": "sizeGiB"}}}}
+		"interface.outputs":       map[string]any{"status": []any{map[string]any{"path": "endpoint", "required": true}, map[string]any{"path": "size", "echoes": "sizeGiB", "required": false}}}}
 	p, err := plan(set)
 	if err != nil {
 		t.Fatalf("%v %+v", err, p.Refusals)
@@ -47,12 +49,13 @@ func TestScratchInterfaceWritesTheXRDFromItsCore(t *testing.T) {
 	if spec["sizeGiB"] == nil || status["endpoint"] == nil || status["size"].(map[string]any)["type"] != "integer" {
 		t.Fatalf("the XRD disagrees with the core: %s", p.Files[scratchXRD])
 	}
-	echoes := map[string]any{"interface.category": "cache", "interface.family": "keyValue",
-		"interface.outputs": map[string]any{"status": []any{map[string]any{"path": "size", "echoes": "missing"}}}}
+	echoes := map[string]any{"interface.category": "cache", "interface.family": "keyValue", "interface.conditions": ready, "interface.creates": creates,
+		"interface.outputs": map[string]any{"status": []any{map[string]any{"path": "size", "echoes": "missing", "required": false}}}}
 	if _, err := plan(echoes); codeOf(err) != refusal.InterfaceInvalid {
 		t.Fatalf("an output echoing no core field: %v", err)
 	}
-	untiered := map[string]any{"interface.category": "cache", "interface.family": "keyValue", "core.properties.sizeGiB": map[string]any{"type": "integer", "default": 1}}
+	untiered := map[string]any{"interface.category": "cache", "interface.family": "keyValue", "interface.conditions": ready, "interface.creates": creates,
+		"interface.outputs": map[string]any{"status": []any{map[string]any{"path": "endpoint", "required": true}}}, "core.properties.sizeGiB": map[string]any{"type": "integer", "default": 1}}
 	if _, err := plan(untiered); codeOf(err) != refusal.InterfaceInvalid {
 		t.Fatalf("a core field with no tier: %v", err)
 	}

@@ -427,7 +427,8 @@ path or any other kind the installation registers.
   unset). Each change publishes as a draft prerelease
   `<version>-preview.<id>` with the environment added; the reviewed plans stay
   publishable unchanged. `discard_preview` takes the refs its steps answered
-  and ends it. See [Preview a change](preview-a-change.md).
+  and ends it; `extend_preview` takes them with `extend_minutes` and publishes
+  each again with the later end as the preview's next revision. See [Preview a change](preview-a-change.md).
 - Over stdio every start plans and `pacto_block_publish` writes. Over HTTP
   (the dashboard's `/mcp` and `pacto mcp --transport http`)
   `pacto_block_plan` plans every kind against what the registry publishes,

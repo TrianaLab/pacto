@@ -257,7 +257,8 @@ test-browser-layout-full:
 # control-effect crawler over every mapped route at 1440 and 390 (with the copy lint, layout, console and link checks
 # and the extra flow routes of e2e-functional/extra-routes.yaml), the journey specs (one happy and one edge path per
 # use case, plus the CLI/MCP parity journeys) and the detector suite (e2e-functional/run.sh; FAST=1 and ONLY="<jobs>"
-# pass through, e2e-functional/jobs.yaml lists the jobs). FN_LEG picks gate, crawl, journeys, detectors or all
+# pass through, e2e-functional/jobs.yaml lists the jobs) and path-graph, every edge of every flow (FN_LEG=paths, part i of
+# n from FN_SHARD=i/n). FN_LEG picks gate, crawl, journeys, detectors, paths or all
 # (all runs the first three); FN_SHARD=i/n slices crawl, journeys and the detector jobs; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
 # computes it from the use-case catalog). The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
 FN_PORT ?= 8026
@@ -267,10 +268,11 @@ FN_GREP ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
 	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
-	$(if $(filter crawl journeys detectors all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
+	$(if $(filter crawl journeys detectors paths all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
 	$(if $(filter detectors,$(FN_LEG)),cd pkg/dashboard/frontend && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist JOB_SHARD=$(FN_SHARD) bash e2e-functional/run.sh)
+	$(if $(filter paths,$(FN_LEG)),cd pkg/dashboard/frontend && PG_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=path-graph-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
 	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD)$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM
@@ -379,7 +381,7 @@ gen-cli-docs:
 
 # gen-agent-context writes docs/llms.txt, the agent context pacto skills prints.
 gen-agent-context:
-	go run ./cmd/pacto skills > docs/llms.txt
+	go run ./cmd/pacto skills --fleet --delivery > docs/llms.txt
 
 # --- Generated dashboard TypeScript SDK (ADR-6) ---------------------------------
 # Huma/OpenAPI is the single source of truth for dashboard HTTP transport. The

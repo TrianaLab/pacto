@@ -226,12 +226,19 @@ const ladderGatesKey = "a gates key is the segment from one environment of the l
 // ServiceEditPaths are the fields of a published service revision a change
 // sets: pacto_edit's arguments, each its typed JSON value, but the folder it
 // reads (path), the dry run and the name, which is the revision's
-// repository.
-var ServiceEditPaths = []string{"version", "owner", "domain", "offering", "summary", "add_interfaces", "remove_interfaces",
+// repository; and AttachPath, which the service planner resolves through
+// Attach into the values pacto_edit then checks.
+var ServiceEditPaths = []string{AttachPath, "version", "owner", "domain", "offering", "summary", "add_interfaces", "remove_interfaces",
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
 	"remove_environments", "set_environment_values", "set_environment_expires", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
 	"remove_metadata", "set_bindings"}
+
+// AttachPath is the service edit path that attaches configurations:
+// [{attachable, target}], each the name of a configuration of the service
+// claiming an attachable offering and the configuration it attaches to,
+// empty for the service itself.
+const AttachPath = "attach"
 
 // OfferingEditPaths are the paths of an offering's binding a change sets
 // in its producers.yaml (D8, D9): the interface it implements (a new

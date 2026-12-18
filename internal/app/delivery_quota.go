@@ -137,10 +137,12 @@ func (d *Delivery) PointInTime(ctx context.Context, ns string) (int32, string, e
 	return days, via, nil
 }
 
-// Backups lists the backups a restore in ns can name: the VolumeSnapshots
-// and CloudNativePG Backups there and the Velero Backups (in any namespace)
-// that include it, newest first. A kind the cluster does not serve lists
-// none; any other failure is the error, so none listed is never a guess.
+// Backups lists the backups in ns that completed, the ones a restore there
+// can name, or failed, with why: the VolumeSnapshots and CloudNativePG
+// Backups there and the Velero Backups (in any namespace) that include it,
+// newest first. One still running is left out. A kind the cluster does not
+// serve lists none; any other failure is the error, so none listed is never
+// a guess.
 func (d *Delivery) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
 	type obj struct {
 		Metadata struct {
@@ -155,6 +157,8 @@ func (d *Delivery) Backups(ctx context.Context, ns string) ([]delivery.Backup, e
 			CompletionTimestamp string `json:"completionTimestamp"`
 			ReadyToUse          *bool  `json:"readyToUse"`
 			Phase               string `json:"phase"`
+			FailureReason       string `json:"failureReason"`
+			Error               any    `json:"error"` // a CloudNativePG Backup's string, a VolumeSnapshot's {message}
 		} `json:"status"`
 	}
 	var out []delivery.Backup
@@ -174,11 +178,25 @@ func (d *Delivery) Backups(ctx context.Context, ns string) ([]delivery.Backup, e
 			if k.kind == "Backup.velero.io" && !slices.Contains(o.Spec.IncludedNamespaces, ns) && !slices.Contains(o.Spec.IncludedNamespaces, "*") {
 				continue
 			}
-			if o.Status.ReadyToUse != nil && !*o.Status.ReadyToUse || o.Status.Phase != "" && o.Status.Phase != "Completed" && o.Status.Phase != "completed" {
+			b := delivery.Backup{Name: o.Metadata.Name, Kind: k.kind, Taken: cmp.Or(o.Status.CompletionTimestamp, o.Status.StoppedAt, o.Status.CreationTime)}
+			switch failed := strings.Contains(strings.ToLower(o.Status.Phase), "fail") || o.Status.Error != nil; {
+			case failed:
+				b.Failed = cmp.Or(o.Status.FailureReason, backupError(o.Status.Error), o.Status.Phase)
+			case o.Status.ReadyToUse != nil && !*o.Status.ReadyToUse || o.Status.Phase != "" && o.Status.Phase != "Completed" && o.Status.Phase != "completed":
 				continue
 			}
-			out = append(out, delivery.Backup{Name: o.Metadata.Name, Kind: k.kind, Taken: cmp.Or(o.Status.CompletionTimestamp, o.Status.StoppedAt, o.Status.CreationTime)})
+			out = append(out, b)
 		}
 	}
 	return delivery.NewestBackups(out), nil
+}
+
+// backupError is the words of a backup's status.error: a CloudNativePG
+// Backup's string or a VolumeSnapshot's message.
+func backupError(e any) string {
+	if m, ok := e.(map[string]any); ok {
+		e = m["message"]
+	}
+	s, _ := e.(string)
+	return s
 }

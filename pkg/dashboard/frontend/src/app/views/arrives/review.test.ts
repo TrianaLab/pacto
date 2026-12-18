@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest';
+import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn } from './review.ts';
+import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
+import type { Off } from '../../data/api/offerings.ts';
+
+const pg = { n: 'postgresql', v: '17.2.0', fam: 'database', tune: [{ k: 'version', kind: 'enum', vals: ['16', '17', '18'], def: '17', p: { path: 'version', required: true } }, { k: 'class', kind: 'enum', vals: ['small', 'medium'], p: { path: 'class', required: true } }] } as unknown as Off;
+const route = { n: 'http-route', v: '1.0.0', fam: 'route', tune: [{ k: 'host', kind: 'any', p: { path: 'host', required: true } }, { k: 'path', kind: 'any', def: '/', p: { path: 'path' } }] } as unknown as Off;
+const bk = { n: 'backup', v: '1.0.0', fam: 'backup', tune: [] } as unknown as Off;
+
+describe('versions against the ranges a service accepts (r5 C19)', () => {
+  it('reads caret, tilde, comparisons and bare majors', () => {
+    expect(inRange('16', '^16.0.0')).toBe(true);
+    expect(inRange('17', '^16.0.0')).toBe(false);
+    expect(inRange('17.2.0', '>=16.0.0 <18.0.0')).toBe(true);
+    expect(inRange('16.3.1', '~16.2.0')).toBe(false);
+    expect(inRange('0.3.1', '^0.3.0')).toBe(true);
+    expect(inRange('0.4.0', '^0.3.0')).toBe(false);
+    expect(inRange('2.0.0', '^1.0.0 || ^2.0.0')).toBe(true);
+    expect(inRange('17', ''), 'no range accepts anything').toBe(true);
+    expect(inRange('17', 'latest'), 'a range it cannot read never warns').toBe(true);
+  });
+  it('a new block defaults to the highest version inside the accepted range', () => {
+    expect(defaultsIn(pg).version).toBe('17');
+    expect(defaultsIn(pg, '^16.0.0').version).toBe('16');
+    expect(defaultsIn(pg, '>=18.0.0').version).toBe('18');
+    expect(defaultsIn(pg, '^9.0.0').version, 'none inside: the default stays and the review says so').toBe('17');
+  });
+  it('a chosen version outside the range is a finding, and a block with no range none', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 's', kind: 'service', name: 'fee', start: { k: 'existing' }, pub: true }, { id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', values: { version: '17' } }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'p' }] };
+    const [f] = versionChecks(c, [pg], { postgresql: '^16.0.0' }, 'fee');
+    expect(f).toMatchObject({ code: 'VersionOutOfRange', text: 'postgresql uses version 17, which fee does not accept: it accepts postgresql ^16.0.0.', fix: 'Select postgresql and pick 16.' });
+    expect(f.block, 'a warning: the service can still accept it').toBeFalsy();
+    c.nodes[1].values = { version: '16' };
+    expect(versionChecks(c, [pg], { postgresql: '^16.0.0' }, 'fee')).toEqual([]);
+    expect(versionChecks(c, [pg], {}, 'fee')).toEqual([]);
+    c.nodes[1].pub = true;
+    c.nodes[1].values = { version: '17' };
+    expect(versionChecks(c, [pg], { postgresql: '^16.0.0' }, 'fee'), 'a published block this change leaves alone is not checked again').toEqual([]);
+  });
+});
+
+describe('required fields gate publishing for every block kind (r4 B3)', () => {
+  it('each block with an empty required field is a problem that names it', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 'p', kind: 'offering', name: 'orders-db', offering: 'postgresql', values: { version: '16' } }, { id: 'r', kind: 'offering', name: 'web', offering: 'http-route', values: {} }], edges: [] };
+    expect(requiredChecks(c, [pg, route])).toEqual([
+      { code: 'ParameterRequired', block: true, text: 'orders-db needs its class before it can be published.', fix: 'Select orders-db and fill it in.' },
+      { code: 'ParameterRequired', block: true, text: 'web needs its host before it can be published.', fix: 'Select web and fill it in.' },
+    ]);
+  });
+});
+
+describe('a field naming another block is checked at review (r5 C16)', () => {
+  const pgRef = { ...pg, tune: [...pg.tune, { k: 'backup', kind: 'any', p: { path: 'backup', dependency: 'backup' } }] } as unknown as Off;
+  it('a typed name that is no block of that kind in the service is a problem; one that is, is fine', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 's', kind: 'service', name: 'fee' }, { id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', values: { class: 'small', backup: 'nightly-backup' } }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'p' }] };
+    expect(referenceChecks(c, [pgRef, bk])).toEqual([{ code: 'ParameterOutOfRange', block: true, text: "postgresql's backup names nightly-backup, and no backup called nightly-backup is in this service.", fix: 'Select postgresql and pick a backup from the list, or add one.' }]);
+    c.nodes.push({ id: 'b', kind: 'offering', name: 'nightly-backup', offering: 'backup' }); c.edges.push({ id: 'e2', kind: 'claim', from: 's', to: 'b' });
+    expect(referenceChecks(c, [pgRef, bk])).toEqual([]);
+  });
+});
+
+describe('an existing block says what it lacks as it opens (r5 C17)', () => {
+  it('a published block this change does not write is still read for its empty required values', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true, values: {} }], edges: [] };
+    expect(missingOf(c, [pg]), 'not written: no finding').toEqual([]);
+    expect(missingOf(c, [pg], true).map((x) => x.keys)).toEqual([['class']]);
+  });
+});
+
+describe('an attachable takes the values its target recommends (r5 C5, M1)', () => {
+  const backup = { n: 'backup', fam: 'backup', tune: [{ k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy', 'databaseNative'], def: 'csiSnapshot' }] } as unknown as Off;
+  it('from the target catalog category or family, never a block name', () => {
+    expect(attachDefaults(backup, { cat: 'database', fam: 'relational' })).toEqual({ method: 'databaseNative' });
+    expect(attachDefaults(backup, { cat: 'storage', fam: 'object' })).toEqual({});
+    expect(attachDefaults(backup, undefined)).toEqual({});
+  });
+  it('says the targets of an attachable with or', () => {
+    expect(attachesTo('backup', [{ attachable: 'backup', target: 'bucket', input: 'x' }, { attachable: 'backup', target: 'postgresql', input: 'y' }])).toBe('bucket or postgresql');
+  });
+});
+
+describe('the next step after publishing (r5 C2)', () => {
+  it('says only what is true for the blocks in the change', () => {
+    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, deliver 1.9.0 to test and prod; then pw uses postgresql, backups start and restore becomes available.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, deliver 1.9.0 to test; then pw uses cache.');
+    expect(afterPublish({ ver: '1.9.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, deliver 1.9.0 where pw runs; then backups start and restore becomes available.');
+  });
+});
+
+describe('the review sentences say what the diff changes (r5 C9, r4 C19)', () => {
+  it('an edited published block says each field from its published value to the new one', () => {
+    const c: Canvas = { env: 'test', nodes: [{ id: 's', kind: 'service', name: 'fee', start: { k: 'existing' }, pub: true }, { id: 'p', kind: 'offering', name: 'cache', offering: 'redis', pub: true, changed: true, values: { memoryMiB: '512', evictionPolicy: 'allkeys-lru' } }], edges: [{ id: 'e', kind: 'claim', from: 's', to: 'p', pub: true }] };
+    expect(changeItemsOf(c, [], { cache: { memoryMiB: '256', evictionPolicy: 'allkeys-lru' } }).map((i) => i.text)).toEqual(['Changes memory of cache from 256 MiB to 512 MiB']);
+    c.nodes[1].values = { memoryMiB: '512', evictionPolicy: 'noeviction' };
+    expect(changeItemsOf(c, [], { cache: { memoryMiB: '256', evictionPolicy: 'allkeys-lru' } }).map((i) => i.text)).toEqual(['Changes cache: memory from 256 MiB to 512 MiB and eviction policy from least recently used keys first to nothing: writes fail when it is full']);
+    c.nodes[1].values = { memoryMiB: '256', evictionPolicy: 'allkeys-lru', class: 'small' };
+    expect(changeItemsOf(c, [], { cache: { memoryMiB: '256', evictionPolicy: 'allkeys-lru' } }).map((i) => i.text), 'a field it had no value for').toEqual(['Changes class of cache from not set to small']);
+    expect(changeItemsOf(c, []).map((i) => i.text), 'published values not read yet').toEqual(['Changes the settings of cache']);
+    expect(changeItemsOf(c, [], { cache: { memoryMiB: '256', evictionPolicy: 'allkeys-lru', class: 'small' } }).map((i) => i.text), 'no field differs: the names it is read under changed').toEqual(['Changes how fee reads cache']);
+  });
+});
+
+describe('addressChecks (r5 B4)', () => {
+  it('holds a route with no address in an environment, and leaves a gateway with no base domain to its own finding', () => {
+    const r = addressChecks([{ name: 'The route to a through gw', lines: [{ env: 'test', host: '' }, { env: 'prod', host: 'a.example.io' }, { env: 'dev', host: '' }], noDomain: ['dev'] }]);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ code: 'ParameterRequired', block: true });
+    expect(r[0].text).toContain('in test');
+    expect(r[0].text).not.toContain('dev');
+    expect(addressChecks([{ name: 'x', lines: [{ env: 'test', host: 'a.b' }], noDomain: [] }])).toEqual([]);
+  });
+});

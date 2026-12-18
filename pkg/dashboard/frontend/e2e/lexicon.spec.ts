@@ -29,7 +29,7 @@ function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
     const vis0 = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) && !e.closest('[inert], #pacto-signin') && (!e.closest('[aria-hidden=true]') || !!e.closest('svg'));
     // a closed fold's body is copy the reader opens (its summary says what is inside), so it is read too, but a Details or
     // Code fold holds machine strings: the lint once missed a team page's Delivery fold that said held
-    const MACHINE = /^(Details|Code|Show the change|Show the declarations|Advanced|Agent\b)/;
+    const MACHINE = /^(Details|Code|Show the change|Show the declarations|Advanced|Agent\b|Ask an agent\b)/;
     const folded = (e: Element): boolean => { const d = e.closest('details:not([open])'); if (!d || e.closest('summary')) return false; const s = d.querySelector(':scope > summary')?.textContent?.trim() ?? ''; return !MACHINE.test(s) && (vis0(d) || (!!d.parentElement && folded(d.parentElement))); };
     const vis = (e: Element) => vis0(e) || folded(e);
     const text: string[] = [], bare: string[] = [];

@@ -2,11 +2,8 @@
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
-import { mount } from 'svelte';
-import AgentPrompt from '../AgentPrompt.svelte';
 import { curSel } from './selection.ts';
 import { withQ, pathOf } from './kit.ts';
-import { btnSpec, emptySpec, writeSpec, promptOf, WRITE_SEL, type Spec } from './prompts.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -79,7 +76,7 @@ export function enhanceSelects(root: ParentNode = document) {
       else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(k); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); }
     });
-    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd')) { e.preventDefault(); cb.focus(); } });
+    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd, a[href], button, input, textarea')) { e.preventDefault(); cb.focus(); } });
     sync();
   }
   enhanceDatalists(root);
@@ -151,31 +148,8 @@ export function problemFor(el: HTMLElement) {
   return ek ? problems.of(ek) : null;
 }
 
-// Decorate actions that templates do not wire explicitly: same affordance, built from the button and its context. act
-// answers a data-act button's prompt from the server's plan (actSpec); unanswered, the label and context build it.
-export const decorate: { act: (id: string) => Spec | null } = { act: () => null };
-const AP_SKIP = /^(Open|Contract v|Compare|Back|Close|Cancel|See |Explain|Show|Check impact of|Save draft|Download|Get |Copy|Decline|Details|Message|keys|environments|‹|›|\+|−)/;
-// ponytail: a decorated prompt is never unmounted; it leaves with its row's DOM and its prompts entry stays (a few bytes per row).
-const apAfter = (target: Element, anchor: Node | null, s: Spec) => mount(AgentPrompt, { target, anchor: anchor ?? undefined, props: { spec: promptOf(s) } });
-// [data-ap-one]: a list whose header carries its one Ask an agent (Delivery's To decide), so its rows get none
-export function decorateAP(root: ParentNode = document) {
-  for (const b of root.querySelectorAll<HTMLElement>('[data-act], .btn.primary, .btn.target, button[data-toast], .empty, .banner')) {
-    if (!b.closest('#app') || b.dataset.apDone || b.closest('.ap, .pager, .dlg, .drawer footer, .hl-ap, .cf-wrap, [data-notfound], [data-ap-one]')) continue; b.dataset.apDone = '1';
-    if (b.matches('.empty, .banner')) {
-      const s = b.matches('.banner') ? (/no CI run/.test(b.textContent || '') ? emptySpec({ textContent: 'No repository ' + b.textContent }) : null) : emptySpec(b);
-      if (s) { const row = document.createElement('span'); row.className = 'ap-row'; b.append(row); apAfter(row, null, s); }
-      continue;
-    }
-    const label = (b.textContent || '').trim(); if (AP_SKIP.test(label) || b.parentElement!.querySelector(':scope > .ap')) continue;
-    const s = btnSpec(b, decorate); if (s) apAfter(b.parentElement!, b.nextSibling, s);
-  }
-  // rows of write actions that do not go through data-act (kernel deletes, rename, ladder edits, settings drift): one prompt per row
-  for (const w of root.querySelectorAll<HTMLElement>(WRITE_SEL)) {
-    const row = (w.closest('.mt-acts, .actions, .r, .ed-acts') || w.parentElement) as HTMLElement;
-    if (!row.closest('#app') || row.closest('.ovm-l, .dlg, .ap, .pager, .cf-wrap, .pe-chip') || row.dataset.apRow || row.querySelector(':scope > .ap')) continue; /* a row with its own prompt (a page header) gets no second one */ /* a chip's × is not a row of actions: the card's own prompt covers it */
-    row.dataset.apRow = '1'; apAfter(row, null, writeSpec(row));
-  }
-}
+// No per-row Agent prompt (flow audit C4): Ask an agent lives in the page header, a dialog or a list header only
+// (AgentPrompt.svelte), so nothing decorates the page's own buttons with one any more.
 
 // Run the post-processors whenever the page's DOM changes, plus the popups'
 // and the scrollers' page-wide handlers. Returns the uninstaller.
@@ -191,7 +165,7 @@ export function eqActions(root: ParentNode = document) {
 
 export function installPost() {
   let queued = 0;
-  const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
+  const run = () => { queued = 0; markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });

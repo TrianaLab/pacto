@@ -1,4 +1,5 @@
 import { CI_STEP } from '../../kit/vocab.ts';
+import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
@@ -118,7 +119,9 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     const ta = document.body.querySelector<HTMLTextAreaElement>('#cv-src')!;
     ta.value = ta.value + '\n'; ta.dispatchEvent(new Event('input', { bubbles: true }));
-    await vi.waitFor(() => expect(document.body.textContent).toContain('KindNotPlanned'), { timeout: 3000 });
+    // the code stays on data-code for tools and never reads as text (flow audit B6)
+    await vi.waitFor(() => expect(document.body.querySelector('#cv-errs [data-code="KindNotPlanned"]')).not.toBeNull(), { timeout: 3000 });
+    expect(document.body.querySelector('#cv-errs')?.textContent).not.toContain('KindNotPlanned');
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
     // the typed YAML is the shared draft's own text: the unsaved changes bar plans it
     expect(sessionStorage.getItem('pacto-ladder-code')).toBe(ta.value);
@@ -164,7 +167,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('#envc-nh')?.textContent).toContain('staging already exists');
     expect(document.body.querySelector('#envc-nh')?.textContent).not.toContain('NameTaken');
     expect(name.hasAttribute('aria-invalid')).toBe(false);
-    expect(document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!.disabled).toBe(true);
+    const add = document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!;
+    expect(add.disabled).toBe(true);
+    // a disabled Add to draft says why beside it (path coverage, root cause 5)
+    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent!.length).toBeGreaterThan(0);
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['dev', 'prod', 'staging']);
     unmount(ins); sessionStorage.clear();
@@ -232,7 +238,7 @@ describe('the arrives-with routes (M10)', () => {
   it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
     sessionStorage.clear();
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
     expect(JSON.parse(sessionStorage.getItem('pacto-cf-agent')!)).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
     // the address names what is edited and where it returns (#600 M15l P8)
@@ -256,6 +262,46 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cff="expDays"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/expires in|Role, read-only/);
     unmount(two);
+  });
+
+  it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
+    sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: 'reviewers', mode: 'read', ids: '', envs: [] }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Name at least one agent identity.');
+    expect(document.body.textContent).not.toContain('ParameterRequired');
+    unmount(app); document.body.innerHTML = ''; sessionStorage.clear();
+  });
+
+  it('keeps the offer flow\'s Continue disabled with its reason until something is picked (path coverage, root cause 2)', () => {
+    sessionStorage.clear();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } }); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Pick what to offer.');
+    unmount(app); document.body.innerHTML = ''; sessionStorage.clear();
+  });
+
+  // flow audit C1 and C2: a view-only person reads one sentence and gets no control that changes agent access; the agent
+  // access flow reads as a page of Settings > Agents, the one agent-access path
+  it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
+    const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
+    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
+      session.data = who as never;
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
+      expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
+      expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
+      expect(document.body.textContent!.match(/view only/gi) ?? [], 'one permission sentence').toHaveLength(1);
+      unmount(app); document.body.innerHTML = '';
+    }
+    session.data = null;
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    expect(document.body.querySelector('[data-add-agent]')!.getAttribute('href')).toContain('back=%23%2Fsettings%2Fagents');
+    unmount(app); document.body.innerHTML = '';
+    const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);
+    unmount(flow);
   });
 
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
@@ -409,7 +455,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(t).toContain('covered by an exception, expires 2026-12-20');
     // P10: one Open in Audit log on the page, the section's, which keeps every event about the services (exceptions too)
     const links = [...page.querySelectorAll('a')].filter((a) => a.textContent === 'Open in Audit log');
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['#/audit?obj=pay%2Cweb']);
+    // the drill of the one pattern: the log on the section's filter, carrying the way back
+    expect(links.map((a) => new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('obj'))).toEqual(['pay,web']);
     expect(page.querySelector('[id=v-act]')!.parentElement!.textContent).not.toContain('Open in Audit log');
     // P6: the revision drawer shows the exception and opens its drawer on that exception
     const fit = draw('#/vulnerabilities/CVE-1?focus=svc:pay', { adv, gates: null, aud });
@@ -451,6 +498,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');
     expect(document.body.querySelector('[data-bk-starter="cache"] a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
+    // a found XRD is accepted one way only (flow audit C2, D16): its Build offering page, with the accept preselected
+    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
     unmount(app);
     sessionStorage.clear();
     const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
@@ -460,11 +509,20 @@ describe('the arrives-with routes (M10)', () => {
     // Your own (build-23): I have a chart reads where it lives and continues with the helm wrap it names
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
     flushSync();
+    // No, build it here says why Pacto cannot offer it and moves on to what Pacto found (dead-end, path coverage)
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click();
+    flushSync();
+    (document.body.querySelector('[data-cfown-found]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
+    flushSync();
     (document.body.querySelector('[data-cfownmode="have"]') as HTMLButtonElement).click();
     flushSync();
     const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;
     ref.value = 'bitnami/redis'; ref.dispatchEvent(new Event('input')); flushSync();
-    expect(document.body.querySelector('#cf-own-r')?.textContent).toContain('ProducerVersionMissing');
+    expect(document.body.querySelector('#cf-own-r [data-code]')?.getAttribute('data-code')).toBe('ProducerVersionMissing');
+    expect(document.body.querySelector('#cf-own-r')?.textContent, 'the code stays off the words (flow audit B6)').not.toContain('ProducerVersionMissing');
     ref.value = 'bitnami/redis:19.0.1'; ref.dispatchEvent(new Event('input')); flushSync();
     (document.body.querySelector('[data-cfuseown]') as HTMLButtonElement).click();
     flushSync();
@@ -587,7 +645,7 @@ describe('the arrives-with routes (M10)', () => {
     input()!.value = 'reg.io/offerings/vcluster:1';
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
-    expect(document.body.textContent).toContain('BlockRefNotPinned');
+    expect(document.body.querySelector('[data-refusal][data-code="BlockRefNotPinned"]')).not.toBeNull();
     input()!.value = next;
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
@@ -654,7 +712,8 @@ describe('the arrives-with routes (M10)', () => {
     sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, {}, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[1] }));
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
-    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
+    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk [data-code]')?.getAttribute('data-code')).toBe('VersionConflict'));
+    expect(document.body.querySelector('#cf-blk')?.textContent).toContain('xbucket 0.1.0 is not above the newest');
     expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
     unmount(app);
   });
@@ -665,6 +724,10 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    // the use= link opens the picker on its card (path coverage G1, G6); its Declare opens from the card
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-cfpick')).toBe('found|xbucket'));
+    expect(ui.dialog).toBeNull();
+    (document.activeElement as HTMLButtonElement).click();
     await vi.waitFor(() => expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Declare xbucket' }));
     ui.dialog = null;
     // one path to review: nothing publishes with defaults past the version and owner steps
@@ -674,6 +737,33 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfErrs(d, false, true).map((e) => [e.step, e.code])).toEqual([[1, 'NameTaken']]);
     // a golden path published for the first time names its owner team too
     expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
+  });
+
+  it('marks a starter already in the catalog before the pick and opens its page instead (path coverage, root cause 3)', async () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), tab: 'starter', tried: { 1: true } }));
+    api.fleetEntities.mockImplementation(async (q: { text?: string; consumable?: boolean; declaration?: string }) => ({ entities: q.text === 'cache' && !q.consumable && !q.declaration ? [{ label: 'cache', key: 'offering:cache' }] : [], count: 0, total: 0, meta }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfheld="cache"]')).not.toBeNull());
+    const held = document.body.querySelector<HTMLAnchorElement>('[data-cfheld="cache"]')!;
+    expect(held.getAttribute('href')).toBe('#/offerings/cache');
+    expect(held.textContent).toContain('Already in your catalog');
+    expect(document.body.querySelector('[data-cfpick="starter|cache"]')).toBeNull();
+    // a starter not in the catalog still picks, and no later step's mistake (a first publish's owner) shows at the pick
+    document.body.querySelector<HTMLButtonElement>('[data-cfpick="starter|bucket"]')!.click(); flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfdeclared]')?.getAttribute('data-cfdeclared')).toBe('false'));
+    expect(document.body.textContent).not.toMatch(/OwnerRequired|name the team that owns it/);
+    unmount(app); sessionStorage.clear(); api.fleetEntities.mockReset();
+  });
+
+  it('says why Continue with this template waits on a golden path\'s Your own (path coverage, root cause 5)', () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('golden-path'), tab: 'own' }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfuseown]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Type where the template is first.');
+    unmount(app); sessionStorage.clear();
   });
 
   it('builds an offering from an interface: the interface pinned and the adapter each environment binds, as pacto block plan --implements --set (13b-2)', () => {
@@ -699,6 +789,8 @@ describe('the arrives-with routes (M10)', () => {
     sessionStorage.clear();
     expect(goalOf(new URLSearchParams({ goal: 'adapter' }))).toBeUndefined();
     expect(cfGoalHref('adapter')).toBe('#/build/offer?import=adapter');
+    // r4 C15: Create a service opens the builder's one chooser, golden paths and From scratch together
+    expect(cfGoalHref('service')).toBe('#/build/service');
     const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/offer'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
@@ -747,7 +839,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(gateEdit({ type: 'impact', rule: 'No consumer breaks' })?.rule.t).toBe('impact');
     for (const t of ['check', 'verify', 'soak', 'vuln', 'waves']) expect(gateEdit({ type: t, rule: '' })).toBeNull();
     // a progressive gate block: its waves, wait and budget from the rule the server writes
-    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains' }))
+    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains' }))
       .toEqual({ name: 'rollout', rule: { t: 'progressive', waves: '10,50,100', wait: '10m', budget: 20 } });
     expect(gateEdit({ type: 'waves', block: 'r', rule: 'Moves in 4 waves' })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
   });
@@ -810,7 +902,7 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
     // Delete ladder on a ladder services follow is refused at its panel with LadderInUse, and the ladder stays
-    expect(document.body.querySelector('.ladp .ed-bad')?.textContent).toContain('LadderInUse');
+    expect(document.body.querySelector('.ladp .ed-bad [data-refusal]')?.getAttribute('data-code')).toBe('LadderInUse');
     expect(edDeleteEnv(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!), 'staging')?.[0]).toBe('EnvironmentInUse');
     expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['staging', 'dev', 'prod']);
     document.body.querySelector<HTMLButtonElement>('[data-bk-bar] [data-cf-review]')!.click();
@@ -826,8 +918,11 @@ describe('platform map words (#600 M15c)', () => {
     expect(gateBlocksOf([{ name: 'rollout', values: { type: 'progressive' } }, { name: 'sec', values: { type: 'vulnerability' } }, { name: 'x' }])).toEqual({ rollout: 'waves', sec: 'vuln' });
   });
   it('names the default ladder a new service follows and the rules that assign another, unknown without a map', () => {
-    const m = { rungs: [], ladders: [], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as PlatformMap;
-    expect(followsWords(m)).toBe('A new service follows ladder test-prod, unless a rule on the platform map assigns its team, domain or label another.');
+    const m = { rungs: [{ id: 't', name: 'test' }, { id: 'p', name: 'prod' }], ladders: [{ id: 'test-prod', name: 'test-prod', path: ['t', 'p'] }], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as unknown as PlatformMap;
+    // plain words (cold test 2, C11): the environments in order, never "ladder test-prod" or "rules on the platform map"
+    expect(followsWords(m)).toBe('After you publish, its versions move through test, then prod. A team, domain or label can have an order of its own.');
+    expect(followsWords({ ...m!, ladders: [] })).toBe('After you publish, its versions move through the environments in the order named test-prod. A team, domain or label can have an order of its own.');
+    expect(followsWords({ ...m!, rules: { eu: { k: 'domain', v: 'payments' } } } as PlatformMap)).toBe('No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.');
     expect(followsWords(null)).toBeNull();
   });
 });
