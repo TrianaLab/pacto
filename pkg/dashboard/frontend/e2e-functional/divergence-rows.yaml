@@ -87,6 +87,10 @@ rows:
       - { at: '#/build/path', find: '^\+ New environment$' }
       - { at: '#/build?goal=environment' }
       - { at: '#/delivery', find: 'New environment|Add an environment' }
+    # An environment inserted into a ladder between two steps (#/build/path?focus=ins:<ladder>:<i>, 0 < i < its length)
+    # splits the step there, so its draft alone offers "Move them to the step into <new>" for the checks on that step.
+    # Inserted before the first environment or after the last, it splits no step and has no checks to move: the field
+    # would be meaningless there. goal-divergence.mjs (insAt) compares the two inserts apart, a legitimate difference.
   - id: D12
     action: Edit a release check
     na: two objects with two names (a platform release check and a Stage rule); the naming is the testers' read

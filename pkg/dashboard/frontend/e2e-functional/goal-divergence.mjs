@@ -84,7 +84,7 @@ for (const g of GOALS) { const es = driven.filter((d) => d.goal === g.id).sort((
   // that links on) is a different stage, compared within its kind
   // the same object only: two environments, offerings or golden paths draw their own fields (a temporary environment its
   // lifetime), so entries are compared when they open the same thing
-  const byKind = new Map(); for (const d of es) { const k = kindOf(d.s.hash) + (namesOf(d.href).length ? ` (${namesOf(d.href).sort().join(', ')})` : ''); (byKind.get(k) || byKind.set(k, []).get(k)).push(d); }
+  const byKind = new Map(); for (const d of es) { const k = kindOf(d.s.hash) + (namesOf(d.href).length ? ` (${namesOf(d.href).sort().join(', ')})` : '') + insAt(d.href); (byKind.get(k) || byKind.set(k, []).get(k)).push(d); }
   for (const [k, ds] of byKind) { const ss = new Map(); for (const d of ds) { const x = sig(d.s); (ss.get(x) || ss.set(x, []).get(x)).push(d); }
     if (ss.size > 1) findings.push(`goal ${g.id} ${k}: ${ss.size} different drafts from ${ds.length} entry points: ${[...ss.entries()].map(([x, v]) => `[${x}] from ${v.map((d) => d.href).slice(0, 3).join(' ')}`).join(' ≠ ')}`);
     for (const ds2 of ss.values()) { if (ds2.length < 2) continue;
@@ -93,6 +93,11 @@ for (const g of GOALS) { const es = driven.filter((d) => d.goal === g.id).sort((
       const ref = new Set(ds2.map((d) => (d.r ? `${d.r.hash === d.s.hash ? '' : 'moves '}${d.r.codes.join(',')}|${d.r.next}` : 'no primary'))); if (ref.size > 1) findings.push(`goal ${g.id} ${k}: the same draft refuses or moves on differently with nothing chosen (${[...ref].join(' ≠ ')}) from ${ds2.map((d) => d.href).slice(0, 4).join(' ')}`);
       const nx = new Set(ds2.map((d) => d.s.primary?.label || 'none')); if (nx.size > 1) findings.push(`goal ${g.id} ${k}: the same draft names its next step differently (${[...nx].join(' ≠ ')})`); } } }
 function d0(a) { return a[0]; }
+// an environment inserted between two steps of a ladder splits the step there, and only that insert offers to move its checks
+// to the new step (EnvCreate's "Move them to the step into ..."); one inserted before the first or after the last splits
+// nothing (divergence-rows.yaml, D11): the two are different drafts of one goal, never a divergence
+function insAt(h) { const f = new URLSearchParams(h.split('?')[1] || '').get('focus') || ''; const m = f.match(/^ins:([^:]+):(\d+)$/); if (!m) return '';
+  const i = +m[2]; return i > 0 && i < m[1].split('>').length ? ' between two steps' : ' at an end'; }
 // two use cases that share a flow find the same divergence once, naming both
 { const m = new Map(); for (const f of findings.splice(0)) { const x = f.match(/^goal (\S+) (.*)$/); if (!x) { findings.push(f); continue; } (m.get(x[2]) || m.set(x[2], []).get(x[2])).push(x[1]); } for (const [t, ids] of m) findings.push(`goal ${ids.join(', ')} ${t}`); }
 
