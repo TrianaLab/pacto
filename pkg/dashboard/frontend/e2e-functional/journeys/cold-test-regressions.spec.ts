@@ -36,7 +36,7 @@ import { test, expect, open, view, settled, LIVE, publishes } from './lib';
 
 const SVC = 'payments-webhooks', ENV = 'test';
 const BUILD = (s = SVC) => `#/build/service/${s}?env=${ENV}`;
-const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 const ready = (page: Page, s = SVC) => expect(named(page, s)).toBeVisible({ timeout: 30_000 });
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
@@ -170,7 +170,9 @@ test.describe('cold-test regressions', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
-    await named(page, 'certificate').click();
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
+    await named(page, `postgresql-certificate`).click();
     const host = view(page).locator('.cb-side input[name="p.host"]');
     if (await host.count()) { await host.fill('webhooks.apps.example.io'); await host.press('Tab'); }
     await view(page).locator('[data-cf-review]').click();

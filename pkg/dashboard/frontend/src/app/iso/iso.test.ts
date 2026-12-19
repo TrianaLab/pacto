@@ -573,3 +573,12 @@ describe('IsoStage layout variables', () => {
     expect(palette.filter((v) => stage.includes(`${v}:`))).toEqual([]);
   });
 });
+
+describe('cold test 12 m2: a page names its own mark', () => {
+  it('a glyph speaks over the state\'s, and an empty one shows none, so a "?" never stands for something known', () => {
+    const sc = (glyph?: string): Scene => ({ label: 'x', plats: [], edges: [], nodes: [{ kind: 'service', name: 'a', state: 'unknown', x: 0, y: 0, ...(glyph === undefined ? {} : { glyph }) }] });
+    expect(scene(sc()).nodes[0].plate?.g).toBe('?');
+    expect(scene(sc('⧗')).nodes[0].plate?.g).toBe('⧗');
+    expect(scene(sc('')).nodes[0].plate?.g).toBe('');
+  });
+});

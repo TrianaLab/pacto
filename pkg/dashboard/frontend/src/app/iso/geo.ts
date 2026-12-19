@@ -170,6 +170,9 @@ export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
   // stw: the state in the page's own words, for the tooltip (the builder's 'Not published yet' instead of Unknown)
   stw?: string;
+  // glyph: the plate's and badge's mark in the page's own words, over the state's (the builder's ⧗ for published and not
+  // running here yet, none for a draft, so a "?" never stands for something Pacto knows: cold test 12 m2)
+  glyph?: string;
   key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
@@ -290,12 +293,12 @@ export function scene(sc: Scene, ls = 1): Layout {
   // where it is, never hidden
   const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0]];
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? ST_G[n.state]) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
     let hide = occ.hit(grow(q, 2), 'n' + n.id);
     if (hide && sc.keep) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), 'n' + n.id)); if (at) { [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); } hide = false; }
     if (!hide) { occ.add(q); vbq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: ST_G[n.state], gx: f1(w - 11) }; }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
@@ -312,7 +315,7 @@ export function scene(sc: Scene, ls = 1): Layout {
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
-    const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
+    const g = n.glyph ?? ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
     return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }

@@ -8,7 +8,7 @@ import { type Page } from '@playwright/test';
 import { test, expect, view, open, settled, publishes, acceptGates, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 

@@ -7,7 +7,7 @@ import { type Page } from '@playwright/test';
 import { test, expect, open, view, settled, LIVE, publishes, signInAgain, inMore } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 // connect two blocks with the keyboard: Enter on one, Enter on the other
 const join = async (page: Page, a: string, b: string) => { await named(page, a).focus(); await page.keyboard.press('Enter'); await named(page, b).focus(); await page.keyboard.press('Enter'); };
 // an item of the Add list: found by its search, then added
@@ -81,6 +81,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
+    await expect(view(page).locator('[data-cb-undo]:enabled'), 'cold test 12 m5: nothing to undo once it is published').toHaveCount(0);
     // cold test 4: the live check that planned the draft before the publish never refuses what the publish just made
     await page.waitForTimeout(1500);
     await expect(view(page).locator('.cb-side'), 'no refusal of the published database').not.toContainText('ArgumentInvalid');
@@ -120,7 +121,32 @@ test.describe('UC-SERVICE-BUILD', () => {
     // with the database selected, a certificate from the list goes on it
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
+    // cold test 12 C1: it asks what it goes on, the selected database first
+    await expect(view(page).locator('[data-cb-choice]').first()).toHaveAttribute('data-cb-choice', 'postgresql');
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(/certificate is attached to postgresql|does not attach/);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: cold test 12 C1 an attachable asks what it goes on, by keyboard, and a loose one blocks publishing with one instruction', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    // nothing selected: the certificate never lands on the service by itself, the picker asks with the database first
+    await pal(page, 'certificate');
+    const picker = view(page).locator('[data-cb-picker]');
+    await expect(picker).toContainText('Attach certificate to');
+    await expect(picker.locator('[data-cb-choice]').first(), 'the likeliest first').toHaveAttribute('data-cb-choice', 'postgresql');
+    // Not now leaves it unattached: the panel and the review say the same one instruction
+    await picker.locator('[data-cb-pickcancel]').click();
+    await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet');
+    await named(page, 'certificate').click();
+    await expect(view(page).locator('[data-cb-attaches]')).toContainText('goes on nothing yet');
+    // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
+    await view(page).locator('[data-cb-attachpick]').click();
+    await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
   });
 
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
@@ -288,6 +314,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     // B10: the preview has its own row; its status, time left and every control fit inside it
     const fits = await page.evaluate(() => { const row = document.querySelector('.cb-pvrow')!.getBoundingClientRect(); return [...document.querySelectorAll('.cb-pvrow .btn, .cb-pvrow .cb-pvst')].every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= row.left - 1 && r.right <= row.right + 1 && r.right <= innerWidth; }) && [...document.querySelectorAll('.cb-pvst')].every((e) => e.scrollWidth <= e.clientWidth + 1); });
     expect(fits, 'nothing of the preview is cut off').toBe(true);
+    // cold test 12 m2: the drawing keeps its readable height beside a running temporary environment, and the row's command
+    // box shows whole (the room scrolls to it, never a row clipped inside its own scroll)
+    expect(await page.evaluate(() => document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight), 'never a thumbnail').toBeGreaterThan(0.5);
+    expect(await page.evaluate(() => { const r = document.querySelector('.cb-pvrow')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the command box is never clipped').toBe(true);
     const before = await mins();
     await view(page).locator('[data-cb-extend]').dblclick();
     await expect(view(page).locator('[data-cb-pvsaid]'), 'the new end is confirmed').toContainText('Extended: it now ends at', { timeout: 20_000 });
@@ -565,7 +595,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
-    await named(page, 'certificate').click();
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
+    await named(page, `postgresql-certificate`).click();
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
@@ -574,7 +606,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item, with no parts (cold test 11 C17)
-    await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
+    await expect(named(page, `postgresql-certificate`).locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
     const grouped = view(page).locator('[data-cb-changes] li', { hasText: 'postgresql gets a certificate' });
     await expect(grouped).toHaveCount(1);
@@ -680,7 +712,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row, 'the Data row says the version is not delivered').toContainText(/with backup.*not delivered to \w+ yet/, { timeout: 20_000 });
+    await expect(row, 'the Data row says the version is not delivered').toContainText(/with \S*backup.*not delivered to \w+ yet/, { timeout: 20_000 });
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
     await row.locator('a.t1').click();
@@ -770,12 +802,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
-    await named(page, 'certificate').click();
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
+    await named(page, `postgresql-certificate`).click();
     await expect(view(page).locator('[data-cb-attaches]')).toContainText('It goes on postgresql');
     await expect(view(page).locator('[data-cb-attaches]'), 'never usually gateway').not.toContainText('usually');
     const lines = await room(page).locator('.iso-e[data-key]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')));
     expect(lines, 'no line from the service to the certificate').not.toContain(`Connection: ${SVC} uses certificate`);
-    expect(lines).toContain('Connection: certificate is attached to postgresql');
+    expect(lines).toContain(`Connection: postgresql-certificate is attached to postgresql`);
     // the allowed issuers are a dropdown (the native select is drawn as the app's own combobox right after it)
     await expect(view(page).locator('.cb-side select[name="p.issuer"] + .dd [role="combobox"]'), 'C4: the issuer is a choice of the allowed ones').toBeVisible();
     // cold test 3 C4: an in-cluster target gets the internal issuer, each option says when it fits, and the host says why

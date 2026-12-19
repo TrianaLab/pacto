@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, tlsOf, tlsVars, tlsSnippet, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -480,6 +480,36 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(Math.max(Math.abs(at[cert.id].x - at[db.id].x), Math.abs(at[cert.id].y - at[db.id].y)), 'a whole block cell away').toBeGreaterThanOrEqual(CELL);
   });
 
+  it('cold test 12 C1: one attach rule ranks the targets on the drawing, the likeliest first, and a loose block blocks publishing', () => {
+    const c = empty();
+    const shop = svc(c, 'shop'), gw = offering(c, 'edge', 'gateway'), db = offering(c, 'orders-db', 'postgresql');
+    edge(connect(c, shop.id, db.id, PAIRS));
+    const cert = offering(c, 'tls', 'certificate');
+    // the database before the catalog's hint (the gateway), the service last; the block a person selected comes first
+    expect(rankedTargets(c, 'certificate', PAIRS, OFFS, '', cert.id)).toEqual([db.id, gw.id, shop.id]);
+    expect(rankedTargets(c, 'certificate', PAIRS, OFFS, shop.id, cert.id)[0]).toBe(shop.id);
+    expect(rankedTargets(c, 'backup', PAIRS, OFFS)).toEqual([db.id, 'env']);
+    // only what the edited service may change: another service, and a block another service uses, are never offered
+    const other = svc(c, 'billing'), theirs = offering(c, 'their-db', 'postgresql');
+    edge(connect(c, other.id, theirs.id, PAIRS));
+    expect(rankedTargets(c, 'certificate', PAIRS, OFFS, '', cert.id, shop.id)).toEqual([db.id, gw.id, shop.id]);
+    c.nodes = c.nodes.filter((n) => n.id !== other.id && n.id !== theirs.id); c.edges = c.edges.filter((e) => e.from !== other.id);
+    // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
+    expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
+    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'BlockNotConnected', message: 'No service uses edge yet: select it and choose Use it, or remove it.' });
+    edge(connect(c, shop.id, gw.id, PAIRS));
+    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: select it and choose Attach to, then pick one of gateway, postgresql or service.');
+    edge(connect(c, cert.id, db.id, PAIRS));
+    expect(unconnectedOf(c, PAIRS)).toEqual([]);
+    // published blocks and what a golden path brings never count
+    addNode(c, { kind: 'offering', name: 'old', offering: 'certificate', pub: true });
+    addNode(c, { kind: 'offering', name: 'tpl', offering: 'postgresql', tmpl: 'gp' });
+    expect(unconnectedOf(c, PAIRS)).toEqual([]);
+    // Find searches every target the instruction names
+    const p = paletteOf(OFFS, []);
+    expect(p.filter((x) => paletteMatch(x, 'gateway, postgresql or service')).map((x) => x.label).sort()).toEqual(['gateway', 'postgresql']);
+  });
+
   it('B5: the Add list search matches categories and synonyms, never only names', () => {
     const p = paletteOf([...OFFS, off('mysql', 'relational', { cat: 'database' }), off('redis', 'keyValue', { cat: 'cache' })], []);
     const hits = (q: string) => p.filter((x) => paletteMatch(x, q)).map((x) => x.label);
@@ -718,13 +748,41 @@ describe('seedRevision', () => {
     expect(c.nodes.find((n) => n.id === 'box:svc:r')!.values).toEqual({ gateway: 'edge', host: 'a.b' });
     expect(c.nodes.find((n) => n.id === 'box:svc:db')!.values).toEqual({ storage: '20' });
   });
-  it('cold test 11 C2: a certificate on a block the app uses says the workload change Review lists', () => {
+  it('cold test 11 C2: a certificate on a block the app uses says the workload change Review lists', async () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
       { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate', values: { host: 'pg.apps.example.io' } }],
       edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db', pub: true }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
-    expect(workloadSteps(c)).toEqual(["You change svc's workload: mount ca.crt of the Secret certificate-tls and connect to postgresql at pg.apps.example.io, checking its certificate."]);
+    expect(workloadSteps(c)).toEqual(["You change svc's workload: copy the snippet under What the app receives on svc uses postgresql. It mounts ca.crt of certificate's Secret and sets POSTGRESQL_SSLROOTCERT, so svc connects to pg.apps.example.io and checks its certificate."]);
+    // cold test 12 C2: one TLS record for What the app receives and Review: the variables the connection gains and the snippet
+    const [t] = tlsOf(c, 'db');
+    expect(t).toEqual({ cert: 'certificate', host: 'pg.apps.example.io', issuer: '', mount: '/etc/tls/certificate/ca.crt', app: 'svc', target: 'postgresql', prefix: 'POSTGRESQL_' });
+    const vars = tlsVars(t, { offering: 'postgresql', fam: 'relational', port: '5432', db: 'postgresql' });
+    expect(vars).toEqual([{ name: 'POSTGRESQL_SSLROOTCERT', value: '/etc/tls/certificate/ca.crt' }, { name: 'POSTGRESQL_TLS_URI', value: 'postgresql://app@pg.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt' }]);
+    expect(tlsVars(t, { offering: 'redis', fam: 'keyValue', port: '6379', db: '' })[1].value).toBe('rediss://pg.apps.example.io:6379');
+    const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
+    expect(snip).toContain('secretName: svc-certificate-test-tls');
+    expect(snip).toContain('mountPath: /etc/tls/certificate');
+    expect(snip, 'the Review step names a variable the snippet sets').toContain(workloadSteps(c)[0].match(/sets (\S+),/)![1]);
     c.nodes[2].values = {};
     expect(workloadSteps(c)).toEqual([]);
+    // cold test 12 C3: one naming rule for every attachable, so what the promoter names after it reads <service>-<target>-<kind>
+    expect(attachName('payments-webhooks', 'postgresql', 'certificate')).toBe('postgresql-certificate');
+    expect(attachName('payments-webhooks', 'payments-webhooks', 'certificate')).toBe('certificate');
+  });
+  it('cold test 12 m7: a block is created everywhere its service runs, never only in the environment drawn', () => {
+    expect(boxRunWords({ owner: 'svc', where: ['test', 'prod'], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test and prod');
+    expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test');
+    expect(boxRunWords({ owner: 'svc', where: ['test'], undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: test still runs an earlier version');
+  });
+  it('cold test 12 C4: the Other services count says what it counts against the fleet\'s total', () => {
+    expect(otherSvcNote(120, 157, 'payments-webhooks', false)).toBe("120 of the fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
+    expect(otherSvcNote(200, 1500, 'svc', true)).toBe('200 of 1,500: type a name to find the rest.');
+  });
+  it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
+    expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');
+    expect(await resourceName('payments', 'payments-webhooks', 'postgresql-certificate', 'prod')).toBe('payments-webhooks-postgresql-certificate-prod-a6fcea5b');
+    expect(await resourceName('', 'shop', 'db', 'dev')).toBe('shop-db-dev');
+    expect(await resourceName('', 'a-very-long-service-name-for-payments', 'postgresql-certificate', 'production')).toBe('a-very-long-service-name-for-payments-postgresql-certi-ae2b1754');
   });
   it('cold test 11 C5: a search puts the offering group before the services group whose best match is as good', () => {
     expect(svcGroupOrder(['postgresql-ha', 'billing'], 'postgres'), 'after the postgresql offering (rank 1)').toBe(1.5);

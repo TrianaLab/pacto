@@ -9,7 +9,7 @@ import { test, expect, view, open, settled, acceptGates, LIVE } from './lib';
 
 const SVC = 'payments-webhooks';
 const BUILD = `#/build/service/${SVC}?env=test`;
-const named = (page: Page, p: string) => view(page).locator(`.cb-room .iso-n[data-name^="${p}"]`).last();
+const named = (page: Page, p: string) => view(page).locator(`.cb-room .iso-n:is([data-name="${p}"], [data-name="${p}-2"], [data-name="${p}-3"])`).last();
 const changes = (page: Page) => view(page).locator('h2', { hasText: 'Your changes' });
 
 test.describe('cold test round 8', () => {

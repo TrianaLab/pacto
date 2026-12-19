@@ -127,6 +127,33 @@ export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[],
     .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
 export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
+// cold test 12 C1, the one attach rule (moldable attachments): the blocks on the drawing an attachable may go on, the most
+// likely first. The block a person selected, then what holds data (a database, then a cache, queue or bucket: what a
+// certificate or a backup protects), then the catalog's hint, then any other block, a service and last the environment.
+// From catalog data (the kernel's pairs and each block's family), the same for every attachable.
+const LIKELY: Record<string, number> = { 'offering-database': 1, 'offering-cache': 2, 'offering-queue': 2, 'offering-bucket': 2 };
+// svc: the service the builder edits (its node id): only what it may change is offered, itself, the blocks it uses or no
+// service uses yet and the environment, never another service or a block another service uses
+export function rankedTargets(c: Canvas, offering: string, pairs: readonly AttachPair[], offs: readonly Off[], selected = '', except = '', svc = ''): string[] {
+  const hint = hintOf(offering, pairs);
+  const mine = (id: string) => !svc || id === 'env' || id === svc || (node(c, id)?.kind === 'offering' && [svc, undefined].includes(ownerOf(c, id)));
+  const score = (id: string) => {
+    if (id === selected) return 0;
+    const n = node(c, id);
+    if (!n) return 7;
+    if (n.kind === 'service') return 5;
+    return LIKELY[modelOf(n, offs)] ?? (n.offering === hint ? 3 : 4);
+  };
+  return targetsOf(c, offering, pairs, except).filter(mine).map((id, i) => ({ id, i, s: score(id) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.id);
+}
+// cold test 12 C1: a draft block connected to nothing, which publishing refuses with one instruction: an attachable that
+// goes on no block, or another offering no service uses. A block a golden path brings, and one published, never count.
+export function unconnectedOf(c: Canvas, pairs: readonly AttachPair[]): CNode[] {
+  return c.nodes.filter((n) => n.kind === 'offering' && !n.pub && !n.tmpl && (attachable(n.offering, pairs) ? !c.edges.some((e) => e.kind === 'attach' && e.from === n.id) : !ownerOf(c, n.id)));
+}
+export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[]) => attachable(n.offering, pairs)
+  ? `${n.name} goes on nothing yet: select it and choose Attach to, then pick one of ${attachesTo(n.offering, pairs)}.`
+  : `No service uses ${n.name} yet: select it and choose Use it, or remove it.`;
 
 // connect two blocks, in either order: the kinds of the two ends say who consumes and who provides, never the drag
 // direction. An attachable lands on what accepts it (a backup dropped on a service lands on the one data store of that
@@ -395,13 +422,51 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
 }
-// cold test 11 C2: what the person changes in the workload, said with the change in Review (never a change of its own):
-// each attachment drawn here that names a host (a certificate, whatever its offering is called; the rule What the app
-// receives reads) on a block the app connects to asks the app to trust its CA file and connect to that host
-export const workloadSteps = (c: Canvas): string[] => c.edges.filter((e) => e.kind === 'attach' && !e.pub).flatMap((e) => {
-  const a = node(c, e.from), host = a?.values?.host, t = node(c, e.to), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name : '';
-  return a && host && t && app ? [`You change ${app}'s workload: mount ca.crt of the Secret ${a.name}-tls and connect to ${t.name} at ${host}, checking its certificate.`] : [];
-});
+// The name the promoter gives a claim of a service's configuration in an environment (delivery.ResourceName, mirrored
+// here and pinned by the same cases in canvas.test.ts): <service>-<configuration>-<environment>, with a hash of the
+// domain (or of a dashed name) so two services never share one, cut to a DNS label
+const dns = (x: string) => x.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+const hex8 = async (x: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].slice(0, 4).map((b) => b.toString(16).padStart(2, '0')).join('');
+export async function resourceName(domain: string, service: string, configuration: string, environment: string): Promise<string> {
+  let n = dns(`${service}-${configuration}-${environment}`).replace(/^-+|-+$/g, '');
+  if (domain) n += '-' + (await hex8(`${domain}/${service}`));
+  else if (dns(service).includes('-') || dns(configuration).includes('-')) n += '-' + (await hex8(`${service}/${configuration}`));
+  return n.length > 63 ? `${n.slice(0, 54).replace(/-+$/, '')}-${await hex8(n)}` : n;
+}
+// cold test 12 C2, the one TLS record: what a certificate on a block the app connects to changes for the app, read by
+// What the app receives (its variables and snippet) and by Review (its workload step), so the two never disagree. The
+// certificate issues into the Secret its composition names after its claim (<claim>-tls, tlsSecret); the workload mounts
+// its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
+export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
+export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
+export function tlsOf(c: Canvas, target: string): Tls[] {
+  const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
+  if (!t || !app) return [];
+  return c.edges.filter((e) => e.kind === 'attach' && e.to === target).flatMap((e) => {
+    const a = node(c, e.from), host = a?.values?.host ?? '';
+    return a && host ? [{ cert: a.name, host, issuer: a.values?.issuer ?? '', mount: `/etc/tls/${a.name}/ca.crt`, app, target: t.name, prefix: envSuggest(t.name, 'x').slice(0, -1) }] : [];
+  });
+}
+// the variables the connection gains: the CA file always, a URI that checks the server where the client takes one
+// (fam: the interface family, relational or keyValue; port and db as the connection's own example reads them)
+export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string; db: string; user?: string }): { name: string; value: string }[] {
+  const at = `${x.host}${o.port ? ':' + o.port : ''}`;
+  const uri = o.fam === 'relational' ? `${o.offering}://${o.user ?? 'app'}@${at}/${o.db}?sslmode=verify-full&sslrootcert=${x.mount}` : o.fam === 'keyValue' ? `rediss://${at}` : '';
+  return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
+}
+// the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
+export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
+  const vol = `${x.cert}-ca`.slice(0, 63);
+  return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+}
+// Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
+export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
+  `You change ${x.app}'s workload: copy the snippet under What the app receives on ${x.app} uses ${x.target}. It mounts ca.crt of ${x.cert}'s Secret and sets ${x.prefix}SSLROOTCERT, so ${x.app} connects to ${x.host} and checks its certificate.`);
+// cold test 12 C3, one naming rule for every attachable: a block attached to another is named <target>-<kind> (on the
+// service itself, its kind alone), so what the promoter generates from it, <service>-<block>-<environment>, reads
+// <service>-<target>-<kind> (a certificate's Secret payments-webhooks-postgresql-certificate-prod-…-tls)
+export const attachName = (svc: string, target: string, offering: string) => (target && target !== svc ? `${target}-${offering}` : offering);
 // an edited published block in words: each field from its published value to its new one; with no field changed, what
 // changed is the names its service reads it under (cold test 3 B5)
 const said = (k: string, v: string) => (!v ? 'not set' : /Millis$/.test(k) && Number.isFinite(Number(v)) ? `${Number(v) / 1000} CPU` : `${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`);
@@ -448,7 +513,9 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
+export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
+  const loose = pairs ? unconnectedOf(c, pairs) : [];
+  if (loose.length) return { code: 'BlockNotConnected', message: unconnectedWords(loose[0], pairs!) };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
@@ -461,12 +528,27 @@ export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean;
   if (o.running) return 'It runs today';
   return o.claimed ? 'Requested: it is created where its service runs' : 'Published, not running yet';
 }
+// where a published block of the service runs, from the same facts as the service page: a version published and not
+// delivered yet says so, and a service that runs elsewhere names where (cold test 2, B1); where it is created is every
+// environment its service runs in, never only the one the drawing shows (cold test 12 m7, one scope rule)
+export function boxRunWords(o: { owner: string; where: readonly string[]; undelivered: string; live: boolean; env: string }): string {
+  const w = o.where;
+  if (o.undelivered) return `Published in ${o.owner} ${o.undelivered}, not delivered yet: ${w.length ? `${andList([...w])} still run${w.length > 1 ? '' : 's'} an earlier version` : `${o.owner} runs nowhere yet`}`;
+  if (o.live) return `Requested by ${o.owner}: the platform creates it in ${w.length ? andList([...w]) : o.env}`;
+  return w.length ? `Published; ${o.owner} runs in ${andList([...w])}, not in ${o.env}` : `Published; ${o.owner} runs in no environment yet`;
+}
 // The services the Add list offers beside the offerings: the shared gateways first, marked; never the one it edits or
 // one already placed, never a name an offering already carries (the platform service behind it) and never a raw key
 // (k8s:…/…), which reads as no name at all.
 export function otherServicesOf(names: readonly string[], offs: readonly Off[], gws: readonly string[], scope: string, placed: readonly string[]): { n: string; gw: boolean }[] {
   const offered = new Set(offs.map((o) => o.n));
   return names.filter((n) => n !== scope && !placed.includes(n) && !offered.has(n) && !/[:/]/.test(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
+}
+// cold test 12 C4: the Other services count says what it counts against the fleet's, the one total Build and Home read
+// (serviceNames): the services listed, of the fleet's, and what is left out
+export function otherSvcNote(shown: number, total: number, scope: string, more: boolean): string {
+  const t = total.toLocaleString('en-US');
+  return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
 }
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
@@ -581,7 +663,9 @@ export function nameRank(name: string, q: string): number {
 // group whose best match is as good, so the offering of the kind being added comes first ('postgres' finds the
 // postgresql offering above postgresql-ha, a service), and before a worse one. null with no search.
 export const svcGroupOrder = (names: readonly string[], q: string) => (q.trim() && names.length ? Math.min(...names.map((n) => nameRank(n, q))) + 0.5 : null);
-export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
+// cold test 12 C1: "bucket or postgresql" (what Find searches for an attachable's targets) finds either: each part split
+// on "or" and commas is a search of its own, every word of one part found in the item
+export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s*(?:,|\bor\b)\s*/).map((p) => p.split(/\s+/).filter(Boolean)).filter((p) => p.length).some((p) => p.every((w) => (it.words ?? it.label.toLowerCase()).includes(w))) || !q.trim();
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
 const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];
