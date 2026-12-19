@@ -23,6 +23,10 @@
   const sugg = (k: { key: string; env: string }) => (plain(k.env) ? '' : envSuggest(cfgName || offering, k.key));
   const todo = $derived((conn?.keys ?? []).filter((k) => sugg(k) && !edge.env?.[k.key]));
   const useAll = () => onchange({ ...(edge.env ?? {}), ...Object.fromEntries(todo.map((k) => [k.key, sugg(k)])) });
+  // cold test 11 C3: a connection drawn here reads its keys under names prefixed by its block (POSTGRESQL_URI) from the
+  // start, so two blocks never give the app the same bare uri; a published one keeps the names its app already reads
+  let prefixed = false;
+  $effect(() => { if (conn && !prefixed && !edge.pub && !edge.env && !disabled && todo.length) { prefixed = true; untrack(useAll); } });
   // the bulk rename says its pattern once (POSTGRESQL_*), never every name it writes
   const prefix = $derived(envSuggest(cfgName || offering, 'x').slice(0, -1));
   // the names the app reads, each under its new name when it has one
@@ -63,16 +67,16 @@
 {:else if conn.unread}<p class="more" data-cb-conn-unread>{conn.unread}</p>
 {:else if !conn.keys?.length}<p class="more" data-cb-conn-none title={conn.none || undefined}>{offering} passes nothing to the app: no address, user name or password arrives in its environment variables. Its owner has not said what it hands over, so the app has to find it on its own; ask the owner of {offering} how to reach it.</p>
 {:else}
-  <p data-cb-conn-gets>Your app gets {gets.length} environment {gets.length > 1 ? 'variables' : 'variable'}:</p>
+  <p data-cb-conn-gets>Your app gets {gets.length} environment {gets.length > 1 ? 'variables' : 'variable'}, named exactly as the container sees them, each with an example value:</p>
   <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
-  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables the app reads">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li><code class="mono" title="Environment variable the app reads">${gets[i]}</code>{#if ex}<span class="more">such as</span><code class="mono cb-ex">{ex}</code>{/if}<span class="more">from the Secret key <code class="mono">{k.key}</code></span></li>{/each}</ul>
+  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables the app reads">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li><code class="mono" title="The environment variable exactly as the container sees it">{gets[i]}={ex || '…'}</code><span class="more">from the Secret key <code class="mono">{k.key}</code></span></li>{/each}</ul>
   <p class="more" data-cb-conn-how>Each arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span> in {env}. Every environment has its own Secret with its own values; the variable names stay the same in each.</p>
   <!-- cold test 8 C6: what the certificate changes, from this connection's own values, split into what Pacto does and what
        the person changes in the workload, each with its snippet -->
   {#each tls as t (t!.id)}{@const host = t!.values!.host}{@const mount = `/etc/tls/${t!.name}/ca.crt`}<div class="callout info" data-cb-conn-tls><p>{t!.name} protects this connection for <code class="mono">{host}</code>. Once you publish, the connection is encrypted.</p>
     <p class="h4" data-cb-tls-pacto>Pacto does this</p><ul>
       <li>Issues the certificate for <code class="mono">{host}</code>{t!.values!.issuer ? `, signed by ${t!.values!.issuer}` : ''}, into the Secret <code class="mono">{t!.name}-tls</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li>
-      <li>Keeps the variables above as they are: <code class="mono">${gets[(conn.keys ?? []).findIndex((k) => /^(host|hostname|address)$/i.test(k.key))] ?? 'host'}</code> still reads <code class="mono">{cfgName || offering}</code>.</li></ul>
+      <li>Keeps the variables above as they are: <code class="mono">{gets[(conn.keys ?? []).findIndex((k) => /^(host|hostname|address)$/i.test(k.key))] ?? 'host'}</code> still reads <code class="mono">{cfgName || offering}</code>, the name inside the cluster.</li></ul>
     <p class="h4" data-cb-tls-you>You change your workload</p><ul>
       <li>Mount the key <code class="mono">ca.crt</code> of the Secret <code class="mono">{t!.name}-tls</code> at <code class="mono">{mount}</code>.</li>
       <li>Connect to <code class="mono">{host}</code> with the client setting that checks the server certificate{CLIENT[fam] ? ':' : '.'}{#if CLIENT[fam]} <code class="mono cb-ex" data-cb-tls-snippet>{fam === 'relational' ? `${offering}://app:…@${host}${port ? ':' + port : ''}/${db}?${CLIENT[fam]}&sslrootcert=${mount}` : `${host}${port ? ':' + port : ''} ${CLIENT[fam]}`}</code>{/if}</li></ul></div>{/each}

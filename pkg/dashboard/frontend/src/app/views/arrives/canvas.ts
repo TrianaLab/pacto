@@ -384,6 +384,13 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
 }
+// cold test 11 C2: what the person changes in the workload, said with the change in Review (never a change of its own):
+// each attachment drawn here that names a host (a certificate, whatever its offering is called; the rule What the app
+// receives reads) on a block the app connects to asks the app to trust its CA file and connect to that host
+export const workloadSteps = (c: Canvas): string[] => c.edges.filter((e) => e.kind === 'attach' && !e.pub).flatMap((e) => {
+  const a = node(c, e.from), host = a?.values?.host, t = node(c, e.to), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name : '';
+  return a && host && t && app ? [`You change ${app}'s workload: mount ca.crt of the Secret ${a.name}-tls and connect to ${t.name} at ${host}, checking its certificate.`] : [];
+});
 // an edited published block in words: each field from its published value to its new one; with no field changed, what
 // changed is the names its service reads it under (cold test 3 B5)
 const said = (k: string, v: string) => (!v ? 'not set' : /Millis$/.test(k) && Number.isFinite(Number(v)) ? `${Number(v) / 1000} CPU` : `${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`);

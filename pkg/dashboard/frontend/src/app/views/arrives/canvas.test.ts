@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -715,6 +715,14 @@ describe('seedRevision', () => {
     seedRevision(c, c.nodes[0], [{ name: 'r', offering: 'http-route', uses: [], values: { gateway: 'edge', host: 'a.b' } }, { name: 'db', offering: 'postgresql', uses: [], values: { storage: '10' } }], [], () => true);
     expect(c.nodes.find((n) => n.id === 'box:svc:r')!.values).toEqual({ gateway: 'edge', host: 'a.b' });
     expect(c.nodes.find((n) => n.id === 'box:svc:db')!.values).toEqual({ storage: '20' });
+  });
+  it('cold test 11 C2: a certificate on a block the app uses says the workload change Review lists', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
+      { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate', values: { host: 'pg.apps.example.io' } }],
+      edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db', pub: true }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
+    expect(workloadSteps(c)).toEqual(["You change svc's workload: mount ca.crt of the Secret certificate-tls and connect to postgresql at pg.apps.example.io, checking its certificate."]);
+    c.nodes[2].values = {};
+    expect(workloadSteps(c)).toEqual([]);
   });
   it('cold test 11 C5: a search puts the offering group before the services group whose best match is as good', () => {
     expect(svcGroupOrder(['postgresql-ha', 'billing'], 'postgres'), 'after the postgresql offering (rank 1)').toBe(1.5);

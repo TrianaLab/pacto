@@ -483,13 +483,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables:$/);
-    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^\$[A-Za-z_]+$/);
-    await view(page).locator('[data-cb-rename] > summary').click();
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables, named exactly as the container sees them/);
+    // cold test 11 C3: NAME=example as the container sees it, prefixed by its block from the start
+    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^POSTGRESQL_[A-Z_]+=.+$/);
     await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
     await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);
-    await expect(view(page).locator('[data-cb-envsuggest]')).toHaveText('Use POSTGRESQL_* names');
-    expect((await view(page).locator('[data-cb-envsuggest]').boundingBox())!.height, 'one line').toBeLessThan(40);
+    await expect(view(page).locator('[data-cb-envsuggest-done]')).toBeVisible();
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('the variable names stay the same');
     await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
     // C1: one item in Your changes for the claim, after the block it uses (cold test 5 C14: two steps a person can undo apart)

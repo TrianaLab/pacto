@@ -146,7 +146,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-back]').click();
     await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await expect(view(page).locator('.cb-side h2')).not.toContainText(/Connection (uses|calls)/);
-    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('such as', { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('=', { timeout: 15_000 });
   });
   // ── phase 3: public addresses, where a route serves and where the other end runs ──
   test('[UC-SERVICE-BUILD] edge: r5 B4: a route through a gateway shows its public address in each environment, under the gateway\'s base domain', async ({ page }) => {
