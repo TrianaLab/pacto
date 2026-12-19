@@ -509,3 +509,34 @@ func TestRestoreHandsOffWithoutPointerMove(t *testing.T) {
 		t.Fatalf("the Stage moved: %+v", s)
 	}
 }
+
+// TestRaiseProvisionAgainOnStalePlan: a held provision whose plan changed
+// under it (a fill resolved after a promoter restart) is refused as stale,
+// and the new plan is raised under a new name, even by a pass that reads the
+// Stage from before that conclusion took its seq: the promoter's own earlier
+// raise is no squat.
+func TestRaiseProvisionAgainOnStalePlan(t *testing.T) {
+	e := provisionEnv(t, delivery.LevelAdvise)
+	e.raiseProvision()
+	held := e.drive(e.onlyProvision().Name)
+	if held.Status.Phase != delivery.PhaseHeld {
+		t.Fatalf("an advising Stage asks a person: %+v", held.Status)
+	}
+	stale := e.getStage() // a cached read from before the conclusion
+	b := withDatabase("1.0.0", 10)
+	b.Contract.Configurations[0].Values["class"] = "large"
+	e.reg.bundles[contractRef(c1)] = b
+	e.approve(held, "yes", "carol@example.com", held.Status.Plan.Floor.Decision)
+	if o := e.drive(held.Name); o.Status.Outcome != delivery.Rejected || !slices.ContainsFunc(o.Status.Verdicts, func(v delivery.Verdict) bool {
+		return v.Citation["code"] == string(refusal.PlanStale)
+	}) {
+		t.Fatalf("want the held provision refused as stale: %+v", o.Status)
+	}
+	must(t, e.st.raiseProvision(context.Background(), stale))
+	if got := e.provisions(); len(got) != 2 {
+		t.Fatalf("want the new plan raised under a new name, got %d", len(got))
+	}
+	if s := e.getStage(); s.Status.Frozen {
+		t.Fatalf("the promoter's own raise is no squat: %s", s.Status.FrozenReason)
+	}
+}
