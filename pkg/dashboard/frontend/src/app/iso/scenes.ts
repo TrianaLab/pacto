@@ -8,7 +8,7 @@ import { detailHref, withQ, complianceTone, plural, domainName } from '../kit/ki
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, gateRecordOf, type Gate } from '../data/api/delivery.ts';
-import { checkCount, changeGates, gatesTone, type Check, type CheckCount } from '../data/verdict.ts';
+import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
 // the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown
@@ -49,7 +49,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
       held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown),
       // a change of the service waiting here reads its gates from the one evaluator's record (cold test 10 B1)
-      gate: gs.length ? (({ checks }) => ({ checks, count: checkCount(gs), tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs) }) : null,
+      gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs) }) : null,
       clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === 'this cluster' ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };
