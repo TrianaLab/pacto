@@ -66,6 +66,26 @@ func TestOutside(t *testing.T) {
 // in one change holding both (cold test 12 B4); a later value wins, a reset
 // and a set of one key cancel, and a start, a removal or another block do
 // not join.
+// joinRefusals: a change that starts, removes or names another block, or a
+// different overlay, cannot join; a block and an overlay can.
+func joinRefusals(t *testing.T, adapter block.Change) {
+	t.Helper()
+	ref := block.ParseRef("r/b:1@sha256:a")
+	for name, pair := range map[string][2]block.Change{
+		"start":    {adapter, {Kind: block.KindOffering, Name: "postgresql", Start: &block.Start{}}},
+		"delete":   {adapter, {Kind: block.KindOffering, Name: "postgresql", Action: block.ActionDelete}},
+		"other":    {adapter, {Kind: block.KindOffering, Name: "redis"}},
+		"overlays": {{Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Overlay: []byte("a")}}, {Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Overlay: []byte("b"), Block: &ref}}},
+	} {
+		if _, ok := Join(pair[0], pair[1]); ok {
+			t.Errorf("%s joined", name)
+		}
+	}
+	if j, ok := Join(block.Change{Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Block: &ref}}, block.Change{Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Overlay: []byte("b")}}); !ok || j.Edit.Block != &ref || string(j.Edit.Overlay) != "b" {
+		t.Fatalf("a block and an overlay: %+v %v", j, ok)
+	}
+}
+
 func TestJoin(t *testing.T) {
 	adapter := block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": "oci://r/aws:1", "x": 1}, Reset: []string{"y", "z"},
 		Values: map[string]any{"v": 1}, Environments: map[string]map[string]any{"prod": {"a": 1}}, Accept: []block.AcceptRange{{Field: "f", Range: "^1"}, {Field: "g", Range: "^1"}}}}
@@ -88,20 +108,7 @@ func TestJoin(t *testing.T) {
 	if j, ok := Join(block.Change{Kind: block.KindOffering, Name: "postgresql"}, accounts); !ok || j.Edit != accounts.Edit {
 		t.Fatalf("an empty open draft: %+v %v", j, ok)
 	}
-	ref := block.ParseRef("r/b:1@sha256:a")
-	for name, pair := range map[string][2]block.Change{
-		"start":    {adapter, {Kind: block.KindOffering, Name: "postgresql", Start: &block.Start{}}},
-		"delete":   {adapter, {Kind: block.KindOffering, Name: "postgresql", Action: block.ActionDelete}},
-		"other":    {adapter, {Kind: block.KindOffering, Name: "redis"}},
-		"overlays": {{Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Overlay: []byte("a")}}, {Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Overlay: []byte("b"), Block: &ref}}},
-	} {
-		if _, ok := Join(pair[0], pair[1]); ok {
-			t.Errorf("%s joined", name)
-		}
-	}
-	if j, ok := Join(block.Change{Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Block: &ref}}, block.Change{Kind: block.KindOffering, Name: "p", Edit: &block.Edit{Overlay: []byte("b")}}); !ok || j.Edit.Block != &ref || string(j.Edit.Overlay) != "b" {
-		t.Fatalf("a block and an overlay: %+v %v", j, ok)
-	}
+	joinRefusals(t, adapter)
 }
 
 // TestOpen: a person's open draft on a block, never another author's,

@@ -965,12 +965,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		return nil, nil, planRefusal(err, req)
 	}
 	c.Registry = cmp.Or(c.Registry, b.Registry)
-	if b.Drafts {
-		if ctx, err = b.inView(ctx, req, c); err != nil {
-			return nil, nil, planRefusal(err, req)
-		}
-	}
-	if ctx, err = b.withCaller(ctx, c, block.Approval{}); err != nil {
+	if ctx, err = b.planCaller(ctx, req, c); err != nil {
 		return nil, nil, planRefusal(err, req)
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
@@ -1011,6 +1006,18 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		}
 	}
 	return planWithin(req, m, answer, keep), nil, nil
+}
+
+// planCaller is ctx carrying the caller of a plan of c: refused when a
+// drafts session's view of the fleet hides c.
+func (b *BlockMode) planCaller(ctx context.Context, req *mcpsdk.CallToolRequest, c block.Change) (context.Context, error) {
+	if b.Drafts {
+		var err error
+		if ctx, err = b.inView(ctx, req, c); err != nil {
+			return ctx, err
+		}
+	}
+	return b.withCaller(ctx, c, block.Approval{})
 }
 
 // planRefusal is err, a pacto_block_plan refusal, as callerNext words it;

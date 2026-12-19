@@ -30,40 +30,47 @@ func (h usageHook) Write(p []byte) (int, error) {
 // registry that lists the starter catalog's offerings, imported under the
 // organization, through the command its usage prints, and stops on an
 // interrupt.
+// checkUsage: the usage seedregistry prints names a registry that lists the
+// starter offerings, a trust config with both keys, and commands that parse.
+func checkUsage(t *testing.T, usage string) {
+	t.Helper()
+	m := regexp.MustCompile(`pacto block list --registry (\S+) --kind offering`).FindStringSubmatch(usage)
+	trust := regexp.MustCompile(`PACTO_DELIVERY_TRUST=(\S+)`).FindStringSubmatch(usage)
+	if m == nil || trust == nil || !strings.Contains(usage, "export PACTO_INSECURE_REGISTRIES=") || !strings.Contains(usage, "--sign-key ") {
+		t.Errorf("usage:\n%s", usage)
+		return
+	}
+	var out bytes.Buffer
+	if err := pacto(t.Context(), &out, "block", "list", "--registry", m[1], "--kind", "offering"); err != nil {
+		t.Errorf("%v\n%s", err, out.String())
+	}
+	// every command the usage prints parses: its flags are the command's own
+	for _, line := range strings.Split(usage, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "pacto" {
+			continue
+		}
+		root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{})
+		cmd, rest, err := root.Find(fields[1:])
+		if err != nil || cmd.ParseFlags(rest) != nil {
+			t.Errorf("the usage prints %q, which does not parse: %v", line, err)
+		}
+	}
+	if raw, err := os.ReadFile(trust[1]); err != nil || strings.Count(string(raw), "role: template") != 2 {
+		t.Errorf("trust config: %s %v", raw, err)
+	}
+	for _, name := range []string{"postgresql", "bucket", "backup", "certificate", "http-route", "gateway"} {
+		if !strings.Contains(out.String(), "\t"+name+"\t"+m[1]+"/"+name+":") {
+			t.Errorf("no offering %s:\n%s", name, out.String())
+		}
+	}
+}
+
 func TestSeedServesTheStarterCatalog(t *testing.T) {
 	checked := false
 	check := func(usage string) {
 		checked = true
-		m := regexp.MustCompile(`pacto block list --registry (\S+) --kind offering`).FindStringSubmatch(usage)
-		trust := regexp.MustCompile(`PACTO_DELIVERY_TRUST=(\S+)`).FindStringSubmatch(usage)
-		if m == nil || trust == nil || !strings.Contains(usage, "export PACTO_INSECURE_REGISTRIES=") || !strings.Contains(usage, "--sign-key ") {
-			t.Errorf("usage:\n%s", usage)
-			return
-		}
-		var out bytes.Buffer
-		if err := pacto(t.Context(), &out, "block", "list", "--registry", m[1], "--kind", "offering"); err != nil {
-			t.Errorf("%v\n%s", err, out.String())
-		}
-		// every command the usage prints parses: its flags are the command's own
-		for _, line := range strings.Split(usage, "\n") {
-			fields := strings.Fields(line)
-			if len(fields) < 2 || fields[0] != "pacto" {
-				continue
-			}
-			root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{})
-			cmd, rest, err := root.Find(fields[1:])
-			if err != nil || cmd.ParseFlags(rest) != nil {
-				t.Errorf("the usage prints %q, which does not parse: %v", line, err)
-			}
-		}
-		if raw, err := os.ReadFile(trust[1]); err != nil || strings.Count(string(raw), "role: template") != 2 {
-			t.Errorf("trust config: %s %v", raw, err)
-		}
-		for _, name := range []string{"postgresql", "bucket", "backup", "certificate", "http-route", "gateway"} {
-			if !strings.Contains(out.String(), "\t"+name+"\t"+m[1]+"/"+name+":") {
-				t.Errorf("no offering %s:\n%s", name, out.String())
-			}
-		}
+		checkUsage(t, usage)
 	}
 	interrupt := func() { _ = syscall.Kill(os.Getpid(), syscall.SIGINT) }
 	stdout = usageHook{check, interrupt}

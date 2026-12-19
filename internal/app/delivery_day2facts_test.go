@@ -21,10 +21,19 @@ func TestDay2Facts(t *testing.T) {
 	if err != nil || r.Replicas == nil || *r.Replicas != 3 || r.Quota != "tight" || *r.Pods != 40 || *r.PodsUsed != 36 || r.Why != "" || len(r.Snapshots) != 2 || r.Snapshots[0].Name != "new" || len(r.Runs) != 2 {
 		t.Fatalf("Day2Facts = %+v, %v", r, err)
 	}
+}
+
+// TestDay2FactsRecovery: the point in time a database returns to, and each
+// log with its first moment, which a data box's recovery record starts at
+// (cold test 11 B3).
+func TestDay2FactsRecovery(t *testing.T) {
+	r, err := day2Delivery().Day2Facts(t.Context(), "prod", "payments-prod")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if r.PointInTimeDays == nil || *r.PointInTimeDays != 28 || r.PointInTimeVia != "Cluster.postgresql.cnpg.io payments-db retentionPolicy 4w" {
 		t.Fatalf("point in time = %v %q", r.PointInTimeDays, r.PointInTimeVia)
 	}
-	// each log with its first moment, which a data box's recovery record starts at (cold test 11 B3)
 	if len(r.Logs) != 1 || r.Logs[0].Name != "payments-db" || r.Logs[0].Days != 28 || r.Logs[0].Since != "2026-12-14T09:00:00Z" {
 		t.Fatalf("logs = %+v", r.Logs)
 	}

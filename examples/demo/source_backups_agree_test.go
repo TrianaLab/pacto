@@ -129,6 +129,31 @@ func TestDemoEveryStarterOfferingResolves(t *testing.T) {
 // that moment, never a week, in the Backups answer the data page and the
 // dialog read; the restore gate refuses a point before it, or after now,
 // and admits one inside, from the same record.
+// gateAgreesWithDialog: the restore gate refuses exactly the moments the
+// recovery record v the dialog reads refuses.
+func gateAgreesWithDialog(t *testing.T, d *demoDelivery, v *fleet.BackupsView, since time.Time) {
+	t.Helper()
+	for _, c := range []struct {
+		at      time.Time
+		refused bool
+	}{{since.Add(-48 * time.Hour), true}, {time.Now().Add(time.Hour), true}, {since.Add(5 * time.Minute), false},
+		// cold test 12 B1: inclusive at both ends, and the whole minutes the dialog's field offers (the earliest rounded
+		// up, now rounded down) are inside it
+		{since, false}, {since.Add(-time.Second), true}, {since.Add(time.Minute - 1).Truncate(time.Minute), false}, {time.Now().Truncate(time.Minute), false}} {
+		p, err := d.Plan(t.Context(), delivery.Request{Namespace: backupsNamespace, Stage: backupsService, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: stamp(c.at)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused := false
+		for _, g := range p.Verdicts {
+			refused = refused || g.Gate == delivery.GateRestore && strings.Contains(g.Message, "to restore to")
+		}
+		if dialog := v.Range.Refusal(c.at) != ""; refused != c.refused || dialog != c.refused {
+			t.Errorf("%s: gate refused %v, dialog refused %v, want %v: %+v", c.at, refused, dialog, c.refused, p.Verdicts)
+		}
+	}
+}
+
 func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 	d, err := newDemoDelivery(time.Now, func(func()) {})
 	if err != nil {
@@ -158,25 +183,7 @@ func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 	if v.Range == nil || !v.Range.Continuous || v.Range.From != stamp(since) || v.Range.Since != "created" {
 		t.Fatalf("record = %+v in %+v", v.Range, v)
 	}
-	for _, c := range []struct {
-		at      time.Time
-		refused bool
-	}{{since.Add(-48 * time.Hour), true}, {time.Now().Add(time.Hour), true}, {since.Add(5 * time.Minute), false},
-		// cold test 12 B1: inclusive at both ends, and the whole minutes the dialog's field offers (the earliest rounded
-		// up, now rounded down) are inside it
-		{since, false}, {since.Add(-time.Second), true}, {since.Add(time.Minute - 1).Truncate(time.Minute), false}, {time.Now().Truncate(time.Minute), false}} {
-		p, err := d.Plan(t.Context(), delivery.Request{Namespace: backupsNamespace, Stage: backupsService, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: stamp(c.at)}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		refused := false
-		for _, g := range p.Verdicts {
-			refused = refused || g.Gate == delivery.GateRestore && strings.Contains(g.Message, "to restore to")
-		}
-		if dialog := v.Range.Refusal(c.at) != ""; refused != c.refused || dialog != c.refused {
-			t.Errorf("%s: gate refused %v, dialog refused %v, want %v: %+v", c.at, refused, dialog, c.refused, p.Verdicts)
-		}
-	}
+	gateAgreesWithDialog(t, d, v, since)
 }
 
 // TestDemoBackUpNowListsWhereTheBoxRuns (cold test 11 C10): a Back up now

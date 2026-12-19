@@ -203,7 +203,16 @@ func TestBlockPreviewUnsignedAgent(t *testing.T) {
 	if m, _ := res.StructuredContent.(map[string]any); m["written"] != false || m["plans"] == nil || m["preview"] == nil {
 		t.Fatalf("%v", res.StructuredContent)
 	}
-	res = blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana", "change_set": "cs-2"})
+	unsignedAgentSetAndPreviews(t, s)
+	unsignedAgentFailures(t, s, pl)
+}
+
+// unsignedAgentSetAndPreviews: a set, a discard and an extend an agent
+// cannot sign each answer the person's own command.
+func unsignedAgentSetAndPreviews(t *testing.T, s *mcpsdk.ClientSession) {
+	t.Helper()
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana", "change_set": "cs-2"})
+	var r *refusal.Refusal
 	if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.SignerUnavailable ||
 		!strings.HasSuffix(r.CLI, "run pacto block publish --plan plan-1.json --change-set cs-2") {
 		t.Fatalf("set: %+v", r)
@@ -218,8 +227,15 @@ func TestBlockPreviewUnsignedAgent(t *testing.T) {
 			t.Fatalf("%s: %+v", args, r)
 		}
 	}
+}
+
+// unsignedAgentFailures: a failure that is no signer's is said as itself,
+// and nothing is published.
+func unsignedAgentFailures(t *testing.T, s *mcpsdk.ClientSession, pl *previewPlanner) {
+	t.Helper()
 	pl.pubErr = errors.New("registry down")
-	res = blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana"})
+	var r *refusal.Refusal
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana"})
 	if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.Contains(r.Message, "registry down") {
 		t.Fatalf("a plain failure: %s", contentText(res))
 	}

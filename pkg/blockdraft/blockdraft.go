@@ -165,32 +165,35 @@ func Join(open, next block.Change) (block.Change, bool) {
 		j.Edit = cmpPtr(b, a)
 		return j, true
 	}
-	e := &block.Edit{}
+	e, ok := joinEdits(a, b)
+	if !ok {
+		return next, false
+	}
+	j.Edit = e
+	return j, true
+}
+
+// joinEdits is edit b planned on top of edit a, false when both set a
+// different overlay, values block or vulnerability exception.
+func joinEdits(a, b *block.Edit) (*block.Edit, bool) {
 	for _, pair := range [][2]any{{a.Overlay, b.Overlay}, {a.Block, b.Block}, {a.Vulnerability, b.Vulnerability}} {
 		if !empty(pair[0]) && !empty(pair[1]) && !reflect.DeepEqual(pair[0], pair[1]) {
-			return next, false
+			return nil, false
 		}
 	}
+	e := &block.Edit{}
 	e.Overlay = cmpBytes(b.Overlay, a.Overlay)
 	e.Block, e.Vulnerability = cmpPtr(b.Block, a.Block), cmpPtr(b.Vulnerability, a.Vulnerability)
 	e.Set = joined(a.Set, b.Set)
 	e.Values = joined(a.Values, b.Values)
-	if a.Environments != nil || b.Environments != nil {
-		e.Environments = map[string]map[string]any{}
-		for env, v := range a.Environments {
-			e.Environments[env] = maps.Clone(v)
-		}
-		for env, v := range b.Environments {
-			e.Environments[env] = joined(e.Environments[env], v)
-		}
-	}
+	e.Environments = joinedEnvironments(a.Environments, b.Environments)
 	for _, r := range a.Accept {
 		if !slices.ContainsFunc(b.Accept, func(x block.AcceptRange) bool { return x.Field == r.Field }) {
 			e.Accept = append(e.Accept, r)
 		}
 	}
 	e.Accept = append(e.Accept, b.Accept...)
-	// a key next sets is no longer reset, and a key next resets is no longer set
+	// a key b sets is no longer reset, and a key b resets is no longer set
 	for _, k := range a.Reset {
 		if _, set := b.Set[k]; !set && !slices.Contains(b.Reset, k) {
 			e.Reset = append(e.Reset, k)
@@ -200,8 +203,21 @@ func Join(open, next block.Change) (block.Change, bool) {
 	for _, k := range b.Reset {
 		delete(e.Set, k)
 	}
-	j.Edit = e
-	return j, true
+	return e, true
+}
+
+func joinedEnvironments(a, b map[string]map[string]any) map[string]map[string]any {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := map[string]map[string]any{}
+	for env, v := range a {
+		out[env] = maps.Clone(v)
+	}
+	for env, v := range b {
+		out[env] = joined(out[env], v)
+	}
+	return out
 }
 
 func joined(a, b map[string]any) map[string]any {

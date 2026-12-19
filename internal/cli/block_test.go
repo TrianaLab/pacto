@@ -237,6 +237,20 @@ func isCode(err error, code refusal.Code) bool {
 	return ok && r.Code == code
 }
 
+// planNamesPreviewAndJSON: a service plan also names the preview (cold test
+// r11, lane agent), and -o json answers the plan document.
+func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
+	t.Helper()
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json\n") {
+		t.Fatalf("%v %q", err, out)
+	}
+	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
+	var v app.BlockPlanDoc
+	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
 func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
@@ -252,15 +266,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: run pacto block publish with the same arguments and --intent sha256:i\n" {
 		t.Fatalf("%v %q", err, out)
 	}
-	// a service plan also names the preview (cold test r11, lane agent)
-	if out, _, err = w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json\n") {
-		t.Fatalf("%v %q", err, out)
-	}
-	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
-	var v app.BlockPlanDoc
-	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
-		t.Fatalf("%v %s", err, out)
-	}
+	planNamesPreviewAndJSON(t, w)
 }
 
 func TestBlockCLIPlanRefused(t *testing.T) {

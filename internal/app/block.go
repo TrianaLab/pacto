@@ -484,17 +484,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	rd, err := g.index(ctx, q.Registry)
+	rd, start, err := g.indexAt(ctx, q)
 	if err != nil {
 		return block.ListPage{}, err
-	}
-	if rd.status == impact.IndexNotFound {
-		return block.ListPage{}, indexMissing(q.Registry)
-	} // else read whole: index refused an index it could not read
-	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
-	if err != nil || start < 0 || start > len(rd.entries) {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
 	}
 	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
 	if q.Consumable && start == 0 && len(page.Blocks) == 0 {
@@ -504,6 +496,25 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
+}
+
+// indexAt reads the organization index of q.Registry and the position
+// q.Cursor names in it: an index that is missing is IndexMissing, and a
+// cursor that names no position in it is ArgumentInvalid.
+func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRead, int, error) {
+	rd, err := g.index(ctx, q.Registry)
+	if err != nil {
+		return nil, 0, err
+	}
+	if rd.status == impact.IndexNotFound {
+		return nil, 0, indexMissing(q.Registry)
+	} // else read whole: index refused an index it could not read
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(rd.entries) {
+		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	}
+	return rd, start, nil
 }
 
 // noneConsumable is why a consumable listing of registry holds nothing:

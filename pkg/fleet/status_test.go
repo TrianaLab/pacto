@@ -196,6 +196,25 @@ func TestStatusDependencyStates(t *testing.T) {
 
 // TestStatusWorstReason: the worst part leads, its reason is the strip's,
 // and on a tie the first part wins.
+// badFieldReason: cold test 11 B2: the reason names the first error's field
+// and message, in the plan's words, and the block and field a person's
+// editor opens; the attention item says the same.
+func badFieldReason(t *testing.T, q *Query, bad *ContractRevision) {
+	t.Helper()
+	bad.Contract.Configurations = []contract.Configuration{{Name: "web"}}
+	bad.Validation = []finding.Finding{{Severity: finding.SeverityWarning, ContractPath: "x", Message: "a warning"},
+		{Severity: finding.SeverityError, ContractPath: "configurations[0].values.host", Message: "host is required"}}
+	cp := part(t, q.StatusOf(KindService, "bad"), PartContract)
+	if cp.Reason != "the contract bad 1.0.0 is not valid at configurations[0].values.host: host is required" || cp.Field != "web.host" {
+		t.Errorf("contract part = %+v", cp)
+	}
+	for _, it := range q.revisionAttention(bad) {
+		if it.Code == "INVALID_CONTRACT" && (it.Reason != cp.Reason || it.Field != cp.Field) {
+			t.Errorf("the attention item says %q at %q, the status %q at %q", it.Reason, it.Field, cp.Reason, cp.Field)
+		}
+	}
+}
+
 func TestStatusWorstReason(t *testing.T) {
 	f := newStripFix()
 	_, bad, tg := f.svc("bad")
@@ -215,20 +234,7 @@ func TestStatusWorstReason(t *testing.T) {
 	if st.Worst != 0 || !strings.Contains(st.Reason, "bad 1.0.0 is not valid") || part(t, st, PartContract).Code != "INVALID_CONTRACT" {
 		t.Errorf("bad = %+v", st)
 	}
-	// cold test 11 B2: the reason names the first error's field and message, in the plan's words, and the
-	// block and field a person's editor opens; the attention item says the same
-	bad.Contract.Configurations = []contract.Configuration{{Name: "web"}}
-	bad.Validation = []finding.Finding{{Severity: finding.SeverityWarning, ContractPath: "x", Message: "a warning"},
-		{Severity: finding.SeverityError, ContractPath: "configurations[0].values.host", Message: "host is required"}}
-	cp := part(t, q.StatusOf(KindService, "bad"), PartContract)
-	if cp.Reason != "the contract bad 1.0.0 is not valid at configurations[0].values.host: host is required" || cp.Field != "web.host" {
-		t.Errorf("contract part = %+v", cp)
-	}
-	for _, it := range q.revisionAttention(bad) {
-		if it.Code == "INVALID_CONTRACT" && (it.Reason != cp.Reason || it.Field != cp.Field) {
-			t.Errorf("the attention item says %q at %q, the status %q at %q", it.Reason, it.Field, cp.Reason, cp.Field)
-		}
-	}
+	badFieldReason(t, q, bad)
 	st = q.StatusOf(KindService, "low")
 	p := part(t, st, PartReadiness)
 	if st.Worst != 4 || p.State != PartWarn || p.Code != codeReadinessBelow || !slices.Equal(p.Checks, []string{"runbook", "slo"}) ||

@@ -456,23 +456,10 @@ func TestScratchPublishes(t *testing.T) {
 // writes the folder; its publish writes only the changed files into the
 // folder and names the command that pushes it. A remote caller reads no
 // folder, and a path that is no checkout says so.
-func TestRevisionEditOnCheckout(t *testing.T) {
-	e := newRevisionEnv(t)
-	dir := filepath.Join(t.TempDir(), "invoices")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, DefaultContractPath), []byte(invoicesYAML("0.1.0", "")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("kept as it is\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ctx := e.ctx(t, nil)
-	pl := servicePlanner{e.svc}
-	c := summarize("Invoices for every order")
-	c.Name = dir
-	// the editor's failure and an edited contract that does not parse are refused
+// checkoutEditFailures: the editor's failure and an edited contract that
+// does not parse are refused.
+func checkoutEditFailures(t *testing.T, e *revisionEnv, pl servicePlanner, c block.Change) {
+	t.Helper()
 	gone := func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) {
 		return nil, errors.New("the edit failed")
 	}
@@ -484,6 +471,33 @@ func TestRevisionEditOnCheckout(t *testing.T) {
 			t.Fatalf("a failed checkout edit: %v", err)
 		}
 	}
+}
+
+// invoicesCheckout is a service checkout of invoices 0.1.0 beside a file
+// the edit keeps as it is.
+func invoicesCheckout(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "invoices")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, DefaultContractPath), []byte(invoicesYAML("0.1.0", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("kept as it is\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestRevisionEditOnCheckout(t *testing.T) {
+	e := newRevisionEnv(t)
+	dir := invoicesCheckout(t)
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	c := summarize("Invoices for every order")
+	c.Name = dir
+	checkoutEditFailures(t, e, pl, c)
 	p, err := pl.Plan(ctx, c)
 	if err != nil {
 		t.Fatal(err)
@@ -505,7 +519,13 @@ func TestRevisionEditOnCheckout(t *testing.T) {
 	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatalf("a plan of a folder changed since: %v", err)
 	}
-	// with no registry the folder's own version is the base
+	checkoutPlanRefusals(t, ctx, pl, c, dir)
+}
+
+// checkoutPlanRefusals: with no registry the folder's own version is the
+// base, and a remote caller, a missing checkout and a bare name are refused.
+func checkoutPlanRefusals(t *testing.T, ctx context.Context, pl servicePlanner, c block.Change, dir string) {
+	t.Helper()
 	fresh := summarize("x")
 	fresh.Name = dir
 	noReg := WithBlockCaller(t.Context(), BlockCaller{EditContract: summaryEditor(t, nil)})

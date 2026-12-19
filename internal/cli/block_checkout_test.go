@@ -20,6 +20,22 @@ import (
 // TestBlockPlanCheckout (cold test r12 B7): the documented service/./dir
 // plans an edit on the checkout, and its publish writes the folder and
 // names pacto publish as the next step, as text and as JSON.
+// checkoutPlannedAgain: planned again on the edited folder, its JSON names
+// the checkout and no registry ref.
+func checkoutPlannedAgain(t *testing.T, run func(...string) (string, error)) {
+	t.Helper()
+	plan, _ := run("block", "plan", "service/./svc", "--set", `summary="Bills"`, "-o", "json")
+	_ = os.WriteFile("plan.json", []byte(plan), 0o600)
+	out, err := run("block", "publish", "--plan", "plan.json", "-o", "json")
+	var got struct{ Ref, Checkout, Next string }
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Ref != "" || got.Checkout != "./svc" || got.Next != "pacto publish ./svc" {
+		t.Fatal(err, out)
+	}
+	if refText(block.Ref{Repo: "reg.io/x", Version: "1.0.0"}) != "oci://reg.io/x:1.0.0" || checkoutNext(block.Ref{Repo: "reg.io/x"}) != "" {
+		t.Fatal("a registry ref read as a checkout")
+	}
+}
+
 func TestBlockPlanCheckout(t *testing.T) {
 	noKube(t)
 	t.Chdir(t.TempDir())
@@ -56,17 +72,7 @@ func TestBlockPlanCheckout(t *testing.T) {
 	if !strings.Contains(string(raw), "Bills every order") {
 		t.Fatalf("%s", raw)
 	}
-	// planned again on the edited folder, its JSON names the checkout and no registry ref
-	plan, _ = run("block", "plan", "service/./svc", "--set", `summary="Bills"`, "-o", "json")
-	_ = os.WriteFile("plan.json", []byte(plan), 0o600)
-	out, err = run("block", "publish", "--plan", "plan.json", "-o", "json")
-	var got struct{ Ref, Checkout, Next string }
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Ref != "" || got.Checkout != "./svc" || got.Next != "pacto publish ./svc" {
-		t.Fatal(err, out)
-	}
-	if refText(block.Ref{Repo: "reg.io/x", Version: "1.0.0"}) != "oci://reg.io/x:1.0.0" || checkoutNext(block.Ref{Repo: "reg.io/x"}) != "" {
-		t.Fatal("a registry ref read as a checkout")
-	}
+	checkoutPlannedAgain(t, run)
 }
 
 // exampleArgs is a one-line help example as pacto's arguments, its single

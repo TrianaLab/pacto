@@ -234,16 +234,7 @@ func (s *Server) askDraft(ctx context.Context, list BlockDrafts, st BlockAsker, 
 	if open != nil && open.BaseDigest != p.BaseDigest {
 		return nil, blockError(draftConflict(open.ID, "the "+string(c.Kind)+" was published again since it was planned"))
 	}
-	st0 := s.authState(ctx)
-	src, class := "reviewed", "person"
-	if st0.User == "" {
-		src = "local"
-	}
-	// ponytail: the agent rule the frontend's actorOf reads; the delivery
-	// classification is the stricter source when it is served
-	if strings.HasPrefix(st0.User, "system:serviceaccount:") || slices.Contains(st0.Groups, "pacto:agents") {
-		class = "agent"
-	}
+	src, class := s.draftAuthor(ctx)
 	d, err := st.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: c, IntentDigest: p.IntentDigest, BaseDigest: p.BaseDigest, Author: who, AuthorSource: src, ActorClass: class})
 	if err != nil {
 		return nil, blockError(err)
@@ -256,6 +247,22 @@ func (s *Server) askDraft(ctx context.Context, list BlockDrafts, st BlockAsker, 
 		out.Joined = open.ID
 	}
 	return &blockAskOutput{Body: out}, nil
+}
+
+// draftAuthor is how the caller of a draft ask is known (local when no one
+// signed in) and whether they are a person or an agent.
+func (s *Server) draftAuthor(ctx context.Context) (src, class string) {
+	st0 := s.authState(ctx)
+	src, class = "reviewed", "person"
+	if st0.User == "" {
+		src = "local"
+	}
+	// ponytail: the agent rule the frontend's actorOf reads; the delivery
+	// classification is the stricter source when it is served
+	if strings.HasPrefix(st0.User, "system:serviceaccount:") || slices.Contains(st0.Groups, "pacto:agents") {
+		class = "agent"
+	}
+	return src, class
 }
 
 // draftBase sets out's base, the declarations the review of draft d diffs

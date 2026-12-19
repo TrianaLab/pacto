@@ -83,6 +83,32 @@ func starterFixture(t *testing.T) (host, trust, key string) {
 // TestBlockStarter: pacto block starter imports a catalog once, does
 // nothing on a rerun, proposes a newer one as one pending draft and
 // imports nothing from a dev build that names none.
+// starterProposesOnce: a newer catalog is proposed once, the same draft on
+// a second run; with no catalog the command refuses (flow audit C17).
+func starterProposesOnce(t *testing.T, run func(...string) (string, error), pack string) {
+	t.Helper()
+	var first, second struct{ Outcome, Draft string }
+	for _, got := range []*struct{ Outcome, Draft string }{&first, &second} {
+		out, err := run("--catalog", pack+"1.1.0", "-o", "json")
+		if err != nil || json.Unmarshal([]byte(out), got) != nil {
+			t.Fatal(err, out)
+		}
+	}
+	if first.Outcome != app.StarterProposed || first.Draft == "" || second.Draft != first.Draft {
+		t.Fatalf("%+v %+v", first, second)
+	}
+	// A build with no starter catalog of its own refuses with the flag to
+	// name, and exits non-zero (flow audit C17).
+	if out, err := run(); err == nil || !strings.Contains(err.Error(), "--catalog <repository>:<version>") {
+		t.Fatal(err, out)
+	}
+	var b2 bytes.Buffer
+	printStarter(&b2, app.StarterResult{Outcome: app.StarterProposed, Imported: "1.0.0", Catalog: pack + "1.1.0"}, nil)
+	if !strings.Contains(b2.String(), "waits for a person") {
+		t.Fatal(b2.String())
+	}
+}
+
 func TestBlockStarter(t *testing.T) {
 	noKube(t)
 	host, trust, key := starterFixture(t)
@@ -109,26 +135,7 @@ func TestBlockStarter(t *testing.T) {
 	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "was imported already") {
 		t.Fatal(err, out)
 	}
-	var first, second struct{ Outcome, Draft string }
-	for _, got := range []*struct{ Outcome, Draft string }{&first, &second} {
-		out, err := run("--catalog", pack+"1.1.0", "-o", "json")
-		if err != nil || json.Unmarshal([]byte(out), got) != nil {
-			t.Fatal(err, out)
-		}
-	}
-	if first.Outcome != app.StarterProposed || first.Draft == "" || second.Draft != first.Draft {
-		t.Fatalf("%+v %+v", first, second)
-	}
-	// A build with no starter catalog of its own refuses with the flag to
-	// name, and exits non-zero (flow audit C17).
-	if out, err := run(); err == nil || !strings.Contains(err.Error(), "--catalog <repository>:<version>") {
-		t.Fatal(err, out)
-	}
-	var b2 bytes.Buffer
-	printStarter(&b2, app.StarterResult{Outcome: app.StarterProposed, Imported: "1.0.0", Catalog: pack + "1.1.0"}, nil)
-	if !strings.Contains(b2.String(), "waits for a person") {
-		t.Fatal(b2.String())
-	}
+	starterProposesOnce(t, run, pack)
 }
 
 // TestProposeStarterUnreadableDrafts: a drafts repository that cannot be

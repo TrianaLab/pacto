@@ -24,6 +24,24 @@ func listerOf(objs map[string][]map[string]any, fail string, err error) ObjectLi
 // first (one still running left out, a Velero backup only when it includes
 // the namespace) and each WAL archive with its first point, else when its
 // cluster was created; a list that fails is the error.
+// listFailuresAndRetention: a list the cluster refuses is said as that
+// error, and a retention policy reads in whole days.
+func listFailuresAndRetention(t *testing.T, objs map[string][]map[string]any) {
+	t.Helper()
+	boom := errors.New("forbidden")
+	if _, err := ListBackups(context.Background(), listerOf(objs, "velero.io/backups", boom), "prod"); err != boom {
+		t.Fatalf("a failed list: %v", err)
+	}
+	if _, err := ListContinuousLogs(context.Background(), listerOf(objs, "postgresql.cnpg.io/clusters", boom), "prod"); err != boom {
+		t.Fatalf("a failed cluster list: %v", err)
+	}
+	for p, want := range map[string]int32{"7d": 7, "4w": 28, "3m": 90, "1y": 0, "d": 0, "0d": 0, "xd": 0} {
+		if n, _ := RetentionDays(p); n != want {
+			t.Errorf("RetentionDays(%q) = %d, want %d", p, n, want)
+		}
+	}
+}
+
 func TestListBackupsAndLogs(t *testing.T) {
 	objs := map[string][]map[string]any{
 		"snapshot.storage.k8s.io/volumesnapshots": {
@@ -66,16 +84,5 @@ func TestListBackupsAndLogs(t *testing.T) {
 	if _, ok := LongestLog(nil); ok {
 		t.Fatal("no log is a longest log")
 	}
-	boom := errors.New("forbidden")
-	if _, err := ListBackups(context.Background(), listerOf(objs, "velero.io/backups", boom), "prod"); err != boom {
-		t.Fatalf("a failed list: %v", err)
-	}
-	if _, err := ListContinuousLogs(context.Background(), listerOf(objs, "postgresql.cnpg.io/clusters", boom), "prod"); err != boom {
-		t.Fatalf("a failed cluster list: %v", err)
-	}
-	for p, want := range map[string]int32{"7d": 7, "4w": 28, "3m": 90, "1y": 0, "d": 0, "0d": 0, "xd": 0} {
-		if n, _ := RetentionDays(p); n != want {
-			t.Errorf("RetentionDays(%q) = %d, want %d", p, n, want)
-		}
-	}
+	listFailuresAndRetention(t, objs)
 }

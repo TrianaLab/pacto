@@ -155,9 +155,18 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	if len(unread) > 0 {
 		page.Partial = "not read whole: the catalogs " + strings.Join(unread, ", ") + ", whose entries are unknown"
 	}
+	if err := k.catalogPage(ctx, q, all, &page); err != nil {
+		return ListPage{}, err
+	}
+	return page, nil
+}
+
+// catalogPage fills page with the entries of all from the position
+// q.Cursor names, each judged, and the cursor of the next page.
+func (k *Kernel) catalogPage(ctx context.Context, q ListQuery, all []Block, page *ListPage) error {
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+		return refusal.New(refusal.ArgumentInvalid, "cursor",
 			fmt.Sprintf("cursor %q is no position in these catalogs' %d entries: pass the next a page answered", q.Cursor, len(all)))
 	}
 	end := min(start+q.Limit, len(all))
@@ -168,7 +177,7 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	if end < len(all) {
 		page.Next = strconv.Itoa(end)
 	}
-	return page, nil
+	return nil
 }
 
 // importedCatalogs are listed, the trust list's catalogs, then those the

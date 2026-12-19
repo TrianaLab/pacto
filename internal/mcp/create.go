@@ -643,31 +643,9 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if dir == "" {
 		dir = "."
 	}
-	if err := missingLocalRef(dir, input); err != nil {
-		return nil, err
-	}
-
-	pactoPath := filepath.Join(dir, "pacto.yaml")
-	rawYAML, err := os.ReadFile(pactoPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read %s: %w", pactoPath, err)
-	}
-
-	rawYAML, raise, err := o.raiseForEdit(ctx, validate, dir, rawYAML, input)
+	pactoPath, m, raise, err := o.readForEdit(ctx, validate, dir, input)
 	if err != nil {
 		return nil, err
-	}
-
-	// contract.DecodeYAML, not yaml.Unmarshal: an unquoted date scalar
-	// (readiness.expires, readiness.history[].date — what `pacto init` scaffolds)
-	// would otherwise decode to time.Time and be written back as RFC3339, which
-	// readiness validation then rejects.
-	var m map[string]any
-	if err := contract.DecodeYAML(rawYAML, &m); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", pactoPath, err)
-	}
-	if m == nil {
-		m = map[string]any{} // an empty contract
 	}
 
 	files, changes, err := editFiles(dir, m, input)
@@ -714,6 +692,37 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 		return nil, err
 	}
 	return result, nil
+}
+
+// readForEdit reads the contract in dir that input edits, raised first when
+// the edit needs a newer contract version (raiseForEdit), and decodes it.
+func (o fileOps) readForEdit(ctx context.Context, validate Validator, dir string, input EditInput) (pactoPath string, m map[string]any, raise string, err error) {
+	if err := missingLocalRef(dir, input); err != nil {
+		return "", nil, "", err
+	}
+
+	pactoPath = filepath.Join(dir, "pacto.yaml")
+	rawYAML, err := os.ReadFile(pactoPath)
+	if err != nil {
+		return "", nil, "", fmt.Errorf("failed to read %s: %w", pactoPath, err)
+	}
+
+	rawYAML, raise, err = o.raiseForEdit(ctx, validate, dir, rawYAML, input)
+	if err != nil {
+		return "", nil, "", err
+	}
+
+	// contract.DecodeYAML, not yaml.Unmarshal: an unquoted date scalar
+	// (readiness.expires, readiness.history[].date — what `pacto init` scaffolds)
+	// would otherwise decode to time.Time and be written back as RFC3339, which
+	// readiness validation then rejects.
+	if err := contract.DecodeYAML(rawYAML, &m); err != nil {
+		return "", nil, "", fmt.Errorf("failed to parse %s: %w", pactoPath, err)
+	}
+	if m == nil {
+		m = map[string]any{} // an empty contract
+	}
+	return pactoPath, m, raise, nil
 }
 
 // editFiles applies input's edits to m and returns the bundle files the edit
