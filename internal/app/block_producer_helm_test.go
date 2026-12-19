@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
+
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
 
@@ -332,7 +334,7 @@ func TestHelmImportRefusals(t *testing.T) {
 
 func TestHelmFetch(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/ok":
 			_, _ = w.Write([]byte("12345"))
@@ -342,7 +344,6 @@ func TestHelmFetch(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer srv.Close()
 	helmFetch := helmFetcher(srv.Client())
 	if b, err := helmFetch(t.Context(), srv.URL+"/ok", 5); err != nil || string(b) != "12345" {
 		t.Fatal(b, err)

@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"io"
 	"log"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,8 +30,7 @@ func TestPushSignKeyAcceptsKeygenSeed(t *testing.T) {
 	old := ocireferrer.Probes
 	ocireferrer.Probes = &ocireferrer.Prober{}
 	t.Cleanup(func() { ocireferrer.Probes = old })
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	key := filepath.Join(t.TempDir(), "my-idp.key")

@@ -5,7 +5,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/registry"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -37,13 +37,12 @@ func newDashboardAcceptEnv(t *testing.T) *dashboardAcceptEnv {
 	t.Setenv("PACTO_NO_UPDATE_CHECK", "1")
 	e := &dashboardAcceptEnv{}
 	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if e.watch.Load() && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			e.writes.Add(1)
 		}
 		reg.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	a := &acceptE2E{ciEnv: &ciEnv{root: t.TempDir(), host: host}, repo: host + "/acme/reports"}

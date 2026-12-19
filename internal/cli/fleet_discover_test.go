@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,8 +23,7 @@ func discoverFixture(t *testing.T, catalogStatus int) (*ciEnv, *app.Service) {
 	statsOff(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("PACTO_NO_UPDATE_CHECK", "1")
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{CatalogStatus: catalogStatus}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{CatalogStatus: catalogStatus}))
 	e := &ciEnv{root: t.TempDir(), host: strings.TrimPrefix(srv.URL, "http://")}
 	t.Setenv("PACTO_INSECURE_REGISTRIES", e.host)
 	tpl := func(name, version string) string {

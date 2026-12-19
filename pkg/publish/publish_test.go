@@ -12,7 +12,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +19,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -153,8 +154,7 @@ var anonymous = authn.NewMultiKeychain()
 
 func newRegistry(t *testing.T) (string, *Client) {
 	t.Helper()
-	srv := httptest.NewServer(registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	return host, NewClient(anonymous, host)
 }
@@ -694,14 +694,13 @@ func (candidates) Candidates(authn.Resource) ([]oci.CredSource, error) {
 // first.
 func TestClientFallsThroughRejectedCredentials(t *testing.T) {
 	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, pw, ok := r.BasicAuth(); ok && pw != "fresh" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		reg.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	c := NewClient(candidates{anonymous}, host)
 	d, err := c.Write(context.Background(), host+"/x", empty.Image)
@@ -849,13 +848,12 @@ func TestMakePlanPreflight(t *testing.T) {
 // complete list.
 func TestClientReferrerDescriptorsPaginated(t *testing.T) {
 	h := registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/referrers/") {
 			w.Header().Set("Link", `<`+r.URL.Path+`?last=x>; rel="next"`)
 		}
 		h.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := NewClient(anonymous, host)
 	repo, d := signedImage(t, reg, host)

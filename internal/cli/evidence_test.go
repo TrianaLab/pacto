@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 )
@@ -314,11 +314,10 @@ func TestEvidenceSend(t *testing.T) {
 	dir, keyPath, ev := setup(t)
 	envPath := signTo(t, dir, keyPath, ev, "--id", "env-1", "--issued-at", "2020-01-01T00:00:00Z")
 
-	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	ok := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
-	defer ok.Close()
 
 	out, err := runEvidence(t, "evidence", "send", "--url", ok.URL, envPath)
 	if err != nil {
@@ -329,10 +328,9 @@ func TestEvidenceSend(t *testing.T) {
 	}
 
 	// Non-2xx -> non-zero exit, body still printed.
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	bad := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
-	defer bad.Close()
 	if _, err := runEvidence(t, "evidence", "send", "--url", bad.URL, envPath); err == nil {
 		t.Error("expected non-2xx exit")
 	}

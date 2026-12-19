@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -18,6 +17,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -40,8 +40,7 @@ func (d digestImage) Digest() (v1.Hash, error) { return d.h, nil }
 // start and the in-process kernel plan the same copy, to the intent digest.
 func TestCatalogStartSameAnswerOnEverySurface(t *testing.T) {
 	noKube(t)
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	ctx := context.Background()

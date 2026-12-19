@@ -23,6 +23,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -564,11 +565,10 @@ func TestDashboardIdentityReadsProvisioningReports(t *testing.T) {
 	if id := identityFor(t, viper.New(), "127.0.0.1", nil); id.provisioned != nil {
 		t.Fatal("no Evidence Server, yet the dashboard reads provisioning reports")
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		_, _ = rw.Write([]byte(`{"schemaVersion":"pacto.dev/evidence-source/v6","health":{"status":"ready"},` +
 			`"targets":[],"truncated":false}`))
 	}))
-	defer srv.Close()
 	v := viper.New()
 	v.Set("evidence-source-url", srv.URL)
 	id := identityFor(t, v, "127.0.0.1", nil)

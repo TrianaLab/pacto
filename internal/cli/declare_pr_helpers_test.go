@@ -2,10 +2,11 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 // argoKubeAt is argoKube whose Deployment runs image and whose Application's
@@ -15,7 +16,7 @@ func argoKubeAt(t *testing.T, image, repoURL string) {
 	list := func(items ...string) string {
 		return `{"kind":"List","apiVersion":"v1","metadata":{},"items":[` + strings.Join(items, ",") + `]}`
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api":
@@ -41,7 +42,6 @@ func argoKubeAt(t *testing.T, image, repoURL string) {
 			_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`))
 		}
 	}))
-	t.Cleanup(srv.Close)
 	cfg := filepath.Join(t.TempDir(), "kubeconfig")
 	mustWriteFile(t, cfg, "apiVersion: v1\nkind: Config\ncurrent-context: own\nclusters:\n- name: own\n  cluster:\n    server: "+srv.URL+
 		"\ncontexts:\n- name: own\n  context:\n    cluster: own\n    user: own\nusers:\n- name: own\n  user: {}\n")

@@ -7,11 +7,12 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/google/go-containerregistry/pkg/registry"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -40,14 +41,13 @@ func newExceptionWorld(t *testing.T) *exceptionWorld {
 	t.Helper()
 	w := &exceptionWorld{}
 	h := registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if s := w.fail.Load(); s != nil && strings.Contains(r.URL.Path, *s) {
 			rw.WriteHeader(http.StatusForbidden)
 			return
 		}
 		h.ServeHTTP(rw, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	repo, err := ocireferrer.Open(host+"/r/reports", ocireferrer.Options{Insecure: []string{host}})
 	if err != nil {

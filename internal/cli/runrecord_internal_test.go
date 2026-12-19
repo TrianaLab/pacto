@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,8 +35,7 @@ func validRecord() runrecord.Record {
 }
 
 func TestDefaultPublishRunRecord(t *testing.T) {
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
-	defer srv.Close()
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	for _, v := range []string{"PACTO_REGISTRY_USERNAME", "PACTO_REGISTRY_PASSWORD", "PACTO_REGISTRY_TOKEN"} {
@@ -54,8 +52,7 @@ func TestDefaultPublishRunRecord(t *testing.T) {
 }
 
 func TestDefaultPublishRunRecordTimeout(t *testing.T) {
-	hang := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
-	defer hang.Close()
+	hang := testutil.NewServer(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	host := strings.TrimPrefix(hang.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	old := statsTimeout

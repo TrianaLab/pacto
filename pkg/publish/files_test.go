@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
+
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
@@ -69,7 +71,7 @@ func TestClientFilesVerifiesLayerDigest(t *testing.T) {
 	ctx := t.Context()
 	inner := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
 	tamper := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if tamper && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/blobs/") {
 			rec := httptest.NewRecorder()
 			inner.ServeHTTP(rec, r)
@@ -89,7 +91,6 @@ func TestClientFilesVerifiesLayerDigest(t *testing.T) {
 		}
 		inner.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := NewClient(anonymous, host)
 	repo := host + "/platform/producers/aws"

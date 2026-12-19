@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,8 +30,7 @@ func targetsEnv(t *testing.T) (host, key string, pub ed25519.PublicKey) {
 	old := ocireferrer.Probes
 	ocireferrer.Probes = &ocireferrer.Prober{}
 	t.Cleanup(func() { ocireferrer.Probes = old })
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
 	host = strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)

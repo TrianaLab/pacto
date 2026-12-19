@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,40 +81,11 @@ func newRecordEnvOn(t *testing.T, opts testutil.ReferrersOptions, objs ...runtim
 	return e
 }
 
-// probedServer serves h on an address no earlier probedServer in this process
-// had. The process prober (ocireferrer.Probes) remembers each registry host for
-// the life of the process, so a server on a reused port would take what an
-// earlier test's registry supported. Every server a test probes comes from
-// here, so the tests share that prober and may run in parallel.
+// probedServer serves h on an address no earlier server in this process had
+// (testutil.NewServer): every server a test probes comes from here.
 func probedServer(t *testing.T, h http.Handler) *httptest.Server {
 	t.Helper()
-	return uniqueServer(t, func() *httptest.Server { return httptest.NewServer(h) })
-}
-
-var probedAddrs struct {
-	sync.Mutex
-	seen map[string]bool
-}
-
-// uniqueServer starts servers until one is on a new address and closes the rest.
-func uniqueServer(t *testing.T, start func() *httptest.Server) *httptest.Server {
-	t.Helper()
-	for {
-		srv := start()
-		addr := srv.Listener.Addr().String()
-		probedAddrs.Lock()
-		used := probedAddrs.seen[addr]
-		if probedAddrs.seen == nil {
-			probedAddrs.seen = map[string]bool{}
-		}
-		probedAddrs.seen[addr] = true
-		probedAddrs.Unlock()
-		if !used {
-			t.Cleanup(srv.Close)
-			return srv
-		}
-		srv.Close()
-	}
+	return testutil.NewServer(t, h)
 }
 
 func (e *recordEnv) repo(path string) *remote.Repository {

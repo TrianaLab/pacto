@@ -10,7 +10,6 @@ import (
 	"encoding/pem"
 	"io"
 	"log"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -21,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -35,8 +35,7 @@ import (
 // and the catalogs starter-catalog 1.0.0 and 1.1.0 listing it under
 // vendor/, the vendor key's trust file and an installation key file.
 func starterFixture(t *testing.T) (host, trust, key string) {
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(true)))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(true)))
 	host = strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	ctx := context.Background()
@@ -129,7 +128,7 @@ func TestBlockStarter(t *testing.T) {
 // listed fails the proposal.
 func TestProposeStarterUnreadableDrafts(t *testing.T) {
 	ctx := context.Background()
-	dead := httptest.NewServer(registry.New())
+	dead := testutil.NewServer(t, registry.New())
 	deadHost := strings.TrimPrefix(dead.URL, "http://")
 	dead.Close()
 	t.Setenv("PACTO_INSECURE_REGISTRIES", deadHost)

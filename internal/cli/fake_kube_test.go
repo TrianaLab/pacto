@@ -2,9 +2,10 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 // fakeKubeAPI serves the Kubernetes API reads the k8s fleet sources make:
@@ -25,7 +26,7 @@ func fakeKubeAPI(t *testing.T, pactos string, workloads map[string]string) {
 	for _, r := range []struct{ gv, resource string }{{"apps/v1", "deployments"}, {"apps/v1", "statefulsets"}, {"apps/v1", "daemonsets"}, {"batch/v1", "cronjobs"}} {
 		body["/apis/"+r.gv+"/"+r.resource] = `{"apiVersion":"` + r.gv + `","kind":"List","metadata":{},"items":[` + workloads[r.resource] + `]}`
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		b, ok := body[r.URL.Path]
 		if !ok {
@@ -34,7 +35,6 @@ func fakeKubeAPI(t *testing.T, pactos string, workloads map[string]string) {
 		}
 		_, _ = w.Write([]byte(b))
 	}))
-	t.Cleanup(srv.Close)
 	cfg := filepath.Join(t.TempDir(), "kubeconfig")
 	mustWriteFile(t, cfg, "apiVersion: v1\nkind: Config\ncurrent-context: fake\n"+
 		"clusters:\n- name: fake\n  cluster:\n    server: "+srv.URL+"\n"+
