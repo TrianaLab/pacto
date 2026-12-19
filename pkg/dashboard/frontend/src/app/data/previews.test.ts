@@ -97,3 +97,28 @@ describe('previewPublished', () => {
     expect(previewPublished(null, 'svc', '1.9.0')).toBe('');
   });
 });
+
+describe('cold test 11 m9: Discard reuses the 10 s Undo window', () => {
+  it('ends nothing before the window closes, and Undo keeps it running', async () => {
+    const { discardHeld } = await import('./previews.ts');
+    const { undoAct } = await import('../kit/acting.ts');
+    const { api } = await import('../../lib/api.ts');
+    const { ui } = await import('../ui.svelte.ts');
+    vi.useFakeTimers();
+    try {
+      const gone = vi.spyOn(api, 'blockPreviewDiscard').mockResolvedValue({} as never);
+      const done = vi.fn(), undone = vi.fn();
+      discardHeld('preview-a', ['oci://r/a@sha256:1'], '', { done, undone });
+      expect(ui.act?.msg).toBe('Discarded the temporary environment preview-a');
+      await undoAct();
+      vi.advanceTimersByTime(11_000);
+      expect(gone).not.toHaveBeenCalled();
+      expect(undone).toHaveBeenCalled();
+      discardHeld('preview-a', ['oci://r/a@sha256:1'], '', { done });
+      vi.advanceTimersByTime(11_000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(gone).toHaveBeenCalledWith(['oci://r/a@sha256:1'], undefined);
+      expect(done).toHaveBeenCalled();
+    } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+  });
+});

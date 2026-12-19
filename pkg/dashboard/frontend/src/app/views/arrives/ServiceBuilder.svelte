@@ -32,7 +32,7 @@
   import { plural, withQ, q, andList, localStamp, offWhy } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask } from '../../data/core.ts';
-  import { keepPreview, keptPreview, dropPreview, discardPreview, previewStatus, previewPublished, resourceWord } from '../../data/previews.ts';
+  import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
@@ -770,10 +770,17 @@
     if (pv?.environment === env0) pvState = e ? e.status || 'provisioning' : 'requested';
   }
   let dsBusy = $state(false);
-  async function discard() {
+  // Discard is held in the one 10 s Undo window (data/previews.ts discardHeld, cold test 11 m9): the temporary environment
+  // stays drawn until the discard is written, and Undo keeps it running
+  function discard() {
     if (!pv || dsBusy) return;
+    const p = pv, gone = p.environment;
     dsBusy = true;
-    try { await discardPreview(pv.environment, (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), pv.changeSet); const gone = pv.environment; dropPreview(gone); pv = null; pst = null; pvState = ''; mode = 'draft'; say(`Temporary environment ${gone} discarded: nothing runs there now.`); } catch (e) { pvErr = refusalOf(e); } finally { dsBusy = false; }
+    discardHeld(gone, (p.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), p.changeSet ?? '', {
+      done: () => { dsBusy = false; if (pv?.environment === gone) { pv = null; pst = null; pvState = ''; mode = 'draft'; } say(`Temporary environment ${gone} discarded: nothing runs there now.`); },
+      fail: (e) => { dsBusy = false; pvErr = refusalOf(e); },
+      undone: () => { dsBusy = false; },
+    });
   }
   // Extend: two more hours past its end; each preview revision publishes again with the later end, and the refs it answers
   // are the ones a later extend, discard or publish names (never a superseded one, which would bring a discarded one back)

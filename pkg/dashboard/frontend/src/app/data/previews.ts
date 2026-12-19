@@ -5,6 +5,7 @@
 // again. A preview past its end is dropped when read; Discard and Publish drop it at once.
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
+import { windowed, toastAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
   service: string;
@@ -67,6 +68,13 @@ export async function discardPreview(environment: string, refs: string[] = [], c
   if (!rs.length) throw Object.assign(new Error(`Pacto reads no revision that runs ${environment} now: it has ended or was discarded.`), { code: 'NotFound' });
   await api.blockPreviewDiscard(rs, changeSet || kept?.changeSet || undefined);
   dropPreview(environment);
+}
+
+// cold test 11 m9: a person's Discard reuses the one 10 s Undo window (kit/acting.ts windowed): the toast says it with
+// Undo, nothing ends until the window closes, and Undo keeps the temporary environment running. The builder and Delivery
+// take this path; done and fail run once the discard is written or refused.
+export function discardHeld(environment: string, refs: string[], changeSet: string, o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } = {}) {
+  toastAct(`Discarded the temporary environment ${environment}`, `discard:${environment}`, windowed(() => discardPreview(environment, refs, changeSet), { done: () => o.done?.(), fail: (e) => o.fail?.(e), undoHeld: () => o.undone?.() }));
 }
 
 // ── the one preview status (cold test 9 B2): what the builder, the service page and Delivery say about a temporary
