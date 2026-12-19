@@ -8,7 +8,8 @@ export type CodeFile = { name: string; kind: string; text: string; diff?: [strin
 export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string };
+// signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string; signs?: boolean };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
@@ -34,6 +35,8 @@ export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boole
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every
 // keystroke, so the data layer can search the server and add what it finds to items. pending is true from a keystroke
 // until that search answered, and failed when it did not answer: the palette never says No match while either holds.
+// typed is the query itself, kept here from the moment the palette opens (cold test 11 B1): keys pressed before the palette
+// has drawn are buffered into it (Frame), and no load or redraw resets it; enter is an Enter pressed before it drew.
 export const palette = $state<{
   items: PaletteItem[];
   query: (q: string) => void;
@@ -42,7 +45,9 @@ export const palette = $state<{
   examples: { service?: string; team?: string; version?: string };
   pending: boolean;
   failed: boolean;
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false });
+  typed: string;
+  enter: boolean;
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, typed: '', enter: false });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
@@ -76,6 +81,7 @@ export function closeDialog() {
 export function openSearch() {
   remember();
   ui.dialog = null;
+  if (!ui.palette) { palette.typed = ''; palette.enter = false; }
   ui.palette = true;
 }
 export function closeSearch() {

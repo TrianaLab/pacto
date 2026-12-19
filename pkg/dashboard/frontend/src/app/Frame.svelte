@@ -3,7 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
-  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, palette, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
   import { commitOnLeave } from './kit/acting.ts';
@@ -161,6 +161,16 @@
   let gPrefix = 0;
   function onkeydown(e: KeyboardEvent) {
     if (menuOpen && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
+    // the palette opened and has not drawn yet (its first open loads it): what is typed goes into its query, never to a page
+    // shortcut behind it, and an Enter waits for its results (cold test 11 B1)
+    if (ui.palette && !document.getElementById('sq') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === 'Escape') closeSearch();
+      else if (e.key === 'Enter') palette.enter = true;
+      else if (e.key === 'Backspace') palette.typed = palette.typed.slice(0, -1);
+      else if (e.key.length === 1) palette.typed += e.key;
+      else return;
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     // focus stays inside an open dialog, palette, drill or drawer; Escape closes the dialog or the palette
     const d = document.querySelector('#dlg-root .dlg, #search .spal, .drill, .drawer');
     if (d) {

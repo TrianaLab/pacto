@@ -122,7 +122,9 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its
   // keywords find; then a word found inside a name; then a match in what a result says about itself (cold test minor 7)
   const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3);
-  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
+  // other match, so a fast Enter never lands on one)
+  res.sort((a, b) => (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
   const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => !seen.has(r.h) && !!seen.add(r.h));
   const top: PaletteItem[] = [], more: PaletteItem[] = [];

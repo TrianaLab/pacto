@@ -42,7 +42,15 @@ describe('paletteGroups', () => {
     expect(paletteGroups('regis', its, [], () => []).groups).toEqual([]);
     expect(paletteGroups('temporary', its, [], () => []).groups[0].list[0].h).toBe('#/try');
   });
-    it('answers name@major from the versions callback', () => {
+  it('puts an exact name first, above a pinned command, and every result that signs or approves after the rest (cold test 11 B1)', () => {
+    const its = [
+      { k: 'Action', t: 'Promote: payments-webhooks 1.8.0 to prod', h: 'act:approve:x', signs: true },
+      { k: 'Action', t: 'Go to payments-webhooks', h: '#/pinned', pin: 1 },
+      { k: 'Service', t: 'payments-webhooks', h: '#/services/payments-webhooks' },
+    ];
+    expect(paletteGroups('payments-webhooks', its, [], () => []).groups[0].list.map((r) => r.h)).toEqual(['#/services/payments-webhooks', '#/pinned', 'act:approve:x']);
+  });
+  it('answers name@major from the versions callback', () => {
     const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
     expect(v.groups[0].list.map((r) => r.t)).toEqual(['billing@1.2.0']);
   });
