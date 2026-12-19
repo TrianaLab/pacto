@@ -815,7 +815,7 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     await settled(page);
     // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
     const owned = view(page).locator('.owner-line');
-    if (await owned.count()) { await expect(owned).toContainText('view only'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
+    if (await owned.count()) { await expect(owned).toContainText('Your changes go to them as drafts they review'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
     await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('button[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');

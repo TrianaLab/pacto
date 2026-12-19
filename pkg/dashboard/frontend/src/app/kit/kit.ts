@@ -22,8 +22,12 @@ export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.sli
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 // an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
-export const claimSaid = (claims: string[], what = 'it') =>
-  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.`;
+// decider: the team that decides its changes until they agree (cold test 12 C19: one ownership story, the one every
+// control and the propose rule read)
+export const claimSaid = (claims: string[], what = 'it', decider = '') =>
+  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.${decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes.` : ''}`;
+// the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
+export const ownerOnlySaid = (team: string) => `Owned by team ${team.replace(/^team-/, '')}. Your changes go to them as drafts they review.`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');

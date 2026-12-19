@@ -119,7 +119,7 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'ask-1' } as never);
     const g = await show(offeringDelItems('postgresql', '1.0.0', []));
     expect(g.querySelector('[data-del]')).toBeNull();
-    expect(g.querySelector('.owner-line')?.textContent).toBe('Owned by team platform, view only.');
+    expect(g.querySelector('.owner-line')?.textContent).toBe('Owned by team platform. Your changes go to them as drafts they review.');
     g.querySelector<HTMLButtonElement>('.ovm-ask')!.click();
     await settle();
     expect(ask).toHaveBeenCalledWith(removal('offering', 'postgresql', 'Retire', '1.0.0'));
