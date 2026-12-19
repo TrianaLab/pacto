@@ -1,7 +1,7 @@
 # Argo CD health customization that makes a violated Pacto contract turn its
 # Application red.
 #
-# This file is published verbatim in integrations/kubernetes/docs/gitops.md.
+# This file is published verbatim in integrations/kubernetes/docs/delivery-operations.md.
 # Apply it as a MERGE PATCH, never as a plain `kubectl apply` -- argocd-cm holds
 # Argo's own keys and a full apply would drop them:
 #

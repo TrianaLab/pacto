@@ -44,7 +44,7 @@
 </script>
 
 <Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><PageHeader title="Add a cluster" code={code} /><p class="purpose">A member joins through the registry; a person approves it.</p>
-<p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/member-clusters/" target="_blank" rel="noopener">Reference</a></p>
+<p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/multi-cluster/#member-clusters" target="_blank" rel="noopener">Reference</a></p>
 {#if name}<ol class="del-steps join-life" aria-label="Join lifecycle">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
   {:else if m.state === 'pending'}<p class="join-st" role="status"><Sw status="warn" word="member installed: waiting for your approval" /> <a class="btn primary sm" href={wq('#/sources', { focus: 'src:cl:' + name })}>Approve</a></p>

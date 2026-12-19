@@ -37,7 +37,7 @@ func TestCIDocsFlagsExist(t *testing.T) {
 		" init": cliSection(t, ref, "### `pacto ci init`") + global,
 	}
 	seen := 0
-	for _, page := range []string{"ci.md", "ci-from-pipeline.md", "github-actions.md"} {
+	for _, page := range []string{"ci.md"} {
 		for n, line := range strings.Split(readRepoFile(t, "docs", page), "\n") {
 			for _, cmd := range ciCommand.FindAllStringSubmatch(line, -1) {
 				for _, f := range ciFlag.FindAllStringSubmatch(cmd[0], -1) {

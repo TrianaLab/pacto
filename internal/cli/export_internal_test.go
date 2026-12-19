@@ -206,7 +206,7 @@ func TestExportBackstageK8sScopeNotice(t *testing.T) {
 
 // TestExportBackstageDemoFleet exports the demo fleet: one Component per
 // non-template service, one System per known domain, and the excerpt in
-// docs/backstage.md is cut from this output (as-of normalized on both sides).
+// docs/any-platform.md is cut from this output (as-of normalized on both sides).
 func TestExportBackstageDemoFleet(t *testing.T) {
 	bundles := filepath.Join("..", "..", "examples", "demo", "bundles")
 	targets := filepath.Join("..", "..", "examples", "demo", "fleet-targets.yaml")
@@ -234,12 +234,12 @@ func TestExportBackstageDemoFleet(t *testing.T) {
 	if got := strings.Count(out, "\nkind: System\n"); got != len(domains) {
 		t.Errorf("Systems = %d, want %d", got, len(domains))
 	}
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "backstage.md"))
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "any-platform.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(doc), "## Who sees the file") {
-		t.Error(`docs/backstage.md lacks the "Who sees the file" section`)
+		t.Error(`docs/any-platform.md lacks the "Who sees the file" section`)
 	}
 	_, block, ok := strings.Cut(string(doc), "## An exported Component")
 	if ok {
@@ -249,7 +249,7 @@ func TestExportBackstageDemoFleet(t *testing.T) {
 		block, _, ok = strings.Cut(block, "```")
 	}
 	if !ok {
-		t.Fatal("docs/backstage.md lacks the exported Component YAML block")
+		t.Fatal("docs/any-platform.md lacks the exported Component YAML block")
 	}
 	asOf := regexp.MustCompile(`(pacto.trianalab.io/as-of: ).*`)
 	if norm := asOf.ReplaceAllString(block, "${1}T"); !strings.Contains(asOf.ReplaceAllString(out, "${1}T"), norm) {

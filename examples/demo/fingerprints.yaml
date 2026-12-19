@@ -9,13 +9,13 @@ promoters:
     offer:
       id: kargo-analysis-template
       text: Gate every Kargo promotion with one shared AnalysisTemplate
-      doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+      doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
   - product: Kargo
     crd: warehouses.kargo.akuity.io
     offer:
       id: kargo-analysis-template
       text: Gate every Kargo promotion with one shared AnalysisTemplate
-      doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+      doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
   - product: Argo CD Image Updater
     annotation: argocd-image-updater.argoproj.io/image-list
   - product: Flux ImageUpdateAutomation

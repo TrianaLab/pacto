@@ -9,7 +9,7 @@
 # (tests/acceptance/local/demo-arc.sh) runs each beat and asserts on the bytes it
 # prints. The transcript generator (release/scripts/gen_demo_transcripts.sh) runs
 # the same beats and publishes those bytes to examples/demo/generated/. The guided
-# tour (docs/examples/demo-tour.md) includes what was published. One copy, so a
+# tour (docs/examples/dashboard-demo.md) includes what was published. One copy, so a
 # beat cannot be asserted one way in CI and printed another way on the page.
 #
 # Arguments only — no binary, no redirection, no quoting of the whole string: the

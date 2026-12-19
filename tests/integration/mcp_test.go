@@ -126,7 +126,7 @@ func TestMCPSchema(t *testing.T) {
 	result := mcpCallTool(t, svc, "pacto_schema", map[string]any{})
 	text := mcpResultText(t, result)
 	assertContains(t, text, "pactoVersion")
-	assertContains(t, text, "tells you which services a change breaks before it ships")
+	assertContains(t, text, "the control plane for what agents and people change in your platform")
 }
 
 func TestMCPCommandHelp(t *testing.T) {

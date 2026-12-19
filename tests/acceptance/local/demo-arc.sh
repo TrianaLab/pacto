@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Demo-arc acceptance — no Docker, no cluster, no network. Drives the beats the
-# guided tour publishes (docs/examples/demo-tour.md) against the committed demo
+# guided tour publishes (docs/examples/dashboard-demo.md) against the committed demo
 # fixture and asserts on the real bytes a reader will see, so the tour cannot
 # quietly stop being true.
 #

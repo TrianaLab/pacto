@@ -110,13 +110,13 @@ func TestNoAlphaInDeliveryCopy(t *testing.T) {
 // delivery how to keep Flux verifying Pacto's signatures, including a private
 // Sigstore root, and the docs nav lists it.
 func TestDeliveryExitPageKeepsVerification(t *testing.T) {
-	page := readRepoFile(t, "integrations", "kubernetes", "docs", "delivery-exit.md")
+	page := readRepoFile(t, "integrations", "kubernetes", "docs", "delivery-operations.md")
 	for _, want := range []string{"trustedRootSecretRef", "spec.verify", "provider: cosign", "deleteNamespaces"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("delivery-exit.md does not mention %s", want)
+			t.Errorf("delivery-operations.md (leave Pacto delivery) does not mention %s", want)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "mkdocs.yml"), "integrations/kubernetes/delivery-exit.md") {
-		t.Error("mkdocs.yml does not list delivery-exit.md")
+	if !strings.Contains(readRepoFile(t, "mkdocs.yml"), "integrations/kubernetes/delivery-operations.md") {
+		t.Error("mkdocs.yml does not list delivery-operations.md")
 	}
 }
