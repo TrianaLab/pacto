@@ -48,12 +48,13 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
     await expect(view(page).locator('[data-identity-link]')).toHaveAttribute('href', '#/sources?focus=src:crossplane&offering=postgresql');
   });
 
-  test('[UC-OFFER-AUTHOR] edge: r10 C23 who may not change the offering sees every editor disabled with the reason, never an active control', async ({ page }) => {
+  test('[UC-OFFER-AUTHOR] edge: r10 C23 and r11 B5 who may not change the offering proposes each change instead, the reason in visible text', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built');
     const edit = view(page).locator('[data-bind-edit="prod"]');
-    await expect(edit).toBeDisabled({ timeout: 30_000 });
-    await expect(view(page).locator('[data-blocked]')).toHaveText('Only team platform changes how this offering is built.');
-    await expect(view(page).locator('[data-accounts-edit]')).toBeDisabled();
+    await expect(edit).toHaveText('Propose this change', { timeout: 30_000 });
+    await expect(view(page).locator('[data-propose-why]').first()).toHaveText('Only team platform changes how this offering is built: your change goes to them as a draft they review.');
+    await expect(view(page).locator('[data-accounts-edit]')).toHaveText('Propose this change');
+    await expect(view(page).locator('[data-blocked]')).toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: r10 C15 gateway search puts the named shared gateway first and Undo waits for a change', async ({ page }) => {

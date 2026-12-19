@@ -54,7 +54,7 @@ test.describe('UC-BACKUP', () => {
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`); clicks++;
-    await d.getByRole('button', { name: /^Restore$/ }).click(); clicks++;
+    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click(); clicks++;
     await expect(page.locator('#toast'), 'it is proposed, and a person approves it').toContainText(/Restore of subscriptions/, { timeout: 20_000 });
     expect(clicks, 'restored to an earlier point in at most 5 clicks from Home').toBeLessThanOrEqual(5);
     // the Backups section is reachable at the top of the page after the dialog closes

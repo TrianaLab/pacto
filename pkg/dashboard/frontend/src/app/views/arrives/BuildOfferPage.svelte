@@ -26,8 +26,8 @@
   const users = $derived([...new Set((page?.d?.offering?.consumers.items ?? []).map((c) => c.consumer.label))]);
   const envs = $derived(page?.d?.offering?.availability.byEnvironment ?? []);
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
-  // the one ownership selector (cold test 11 C23): the header, the YAML view and every control read this team
-  const owner = $derived(o ? offeringOwner(o, page?.decl) : PLATFORM);
+  // the one ownership selector (cold test 11 C23): the header, Change owner and every How it is built control read this team
+  const owner = $derived(o ? offeringOwner(o) : PLATFORM);
 </script>
 
 {#snippet primary()}{#if o && inferred}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/snippet}
