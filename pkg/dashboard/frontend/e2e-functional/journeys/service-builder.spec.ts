@@ -81,6 +81,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
+    await expect(view(page).locator('[data-cb-undo]'), 'cold test 12 m5: nothing to undo once it is published').toBeDisabled();
     // cold test 4: the live check that planned the draft before the publish never refuses what the publish just made
     await page.waitForTimeout(1500);
     await expect(view(page).locator('.cb-side'), 'no refusal of the published database').not.toContainText('ArgumentInvalid');

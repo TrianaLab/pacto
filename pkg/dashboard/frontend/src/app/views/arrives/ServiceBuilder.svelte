@@ -40,7 +40,7 @@
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, attachName, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, attachName, boxRunWords, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -336,7 +336,8 @@
     // the edges of the created services published too, unless what ran right after was refused
     const claimed = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => node(c, e.to)?.offering ?? '').filter(Boolean);
     // the live check planned the draft before it was published: planned again now it would refuse what is already there
-    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } keep(); published = publishedWords(flow.steps?.steps ?? [], claimed); say(published.text); });
+    // cold test 12 m5: what is published is no step Undo takes back, so Undo is disabled with 0 changes after a publish
+    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) { edSave(null); md = map ? edLoad(map) : null; } keep(); published = publishedWords(flow.steps?.steps ?? [], claimed); say(published.text); });
   });
   // what a publish says: each service and the version it published, whether a running preview keeps running, and a
   // link that follows each offering it asked for to Ready
@@ -845,7 +846,7 @@
       if (!r) return;
       const bad = r.steps?.find((x) => x.status === 'failed');
       if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
-      markPublished(c, []); keep(); flow.reset();
+      markPublished(c, []); undo.length = 0; keep(); flow.reset();
       window.dispatchEvent(new Event('pacto:refresh'));
       const was = pv.environment;
       const words = publishedWords(r.steps ?? [], []).text.replace(/ The temporary environment.*$/, '');
@@ -906,12 +907,7 @@
   const liveOf = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? ''; return n.kind === 'service' ? stages[n.name] || (n.name === model?.name && model.targets.some((t) => t.env === env) ? 'running' : '') : n.pub && !undeliveredOf(o) ? (stages[o] ? 'claimed' : '') : ''; };
   // where a published block of the service runs, from the same facts as the service page: a version published and not
   // delivered yet says so, and a service that runs elsewhere names where (cold test 2, B1)
-  const boxRuns = (n: CNode) => {
-    const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service', where = o === scope ? runsIn : [];
-    if (o === scope && model?.undelivered) return `Published in ${o} ${model.undelivered}, not delivered yet: ${where.length ? `${andList(where)} still run${where.length > 1 ? '' : 's'} an earlier version` : `${o} runs nowhere yet`}`;
-    if (liveOf(n)) return `Requested by ${o}: the platform creates it in ${env}`;
-    return where.length ? `Published; ${o} runs in ${andList(where)}, not in ${env}` : `Published; ${o} runs in no environment yet`;
-  };
+  const boxRuns = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service'; return boxRunWords({ owner: o, where: o === scope ? runsIn : [], undelivered: o === scope ? model?.undelivered ?? '' : '', live: !!liveOf(n), env }); };
   const stOf = (n: CNode) => { const r = refusedOf(n); return r.length ? 'err' : n.pub ? (liveOf(n) ? 'ok' : 'wait') : 'draft'; };
 
   const selN = $derived(node(c, sel));

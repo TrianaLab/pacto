@@ -525,6 +525,15 @@ export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean;
   if (o.running) return 'It runs today';
   return o.claimed ? 'Requested: it is created where its service runs' : 'Published, not running yet';
 }
+// where a published block of the service runs, from the same facts as the service page: a version published and not
+// delivered yet says so, and a service that runs elsewhere names where (cold test 2, B1); where it is created is every
+// environment its service runs in, never only the one the drawing shows (cold test 12 m7, one scope rule)
+export function boxRunWords(o: { owner: string; where: readonly string[]; undelivered: string; live: boolean; env: string }): string {
+  const w = o.where;
+  if (o.undelivered) return `Published in ${o.owner} ${o.undelivered}, not delivered yet: ${w.length ? `${andList([...w])} still run${w.length > 1 ? '' : 's'} an earlier version` : `${o.owner} runs nowhere yet`}`;
+  if (o.live) return `Requested by ${o.owner}: the platform creates it in ${w.length ? andList([...w]) : o.env}`;
+  return w.length ? `Published; ${o.owner} runs in ${andList([...w])}, not in ${o.env}` : `Published; ${o.owner} runs in no environment yet`;
+}
 // The services the Add list offers beside the offerings: the shared gateways first, marked; never the one it edits or
 // one already placed, never a name an offering already carries (the platform service behind it) and never a raw key
 // (k8s:…/…), which reads as no name at all.
