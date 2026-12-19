@@ -51,7 +51,7 @@
     if (waitEnter && !palette.pending) { waitEnter = false; pick(cur); }
   });
   $effect(() => {
-    box.querySelector(`#sr${cur}`)?.scrollIntoView({ block: 'nearest' });
+    box.querySelector<HTMLElement>(`#sr${cur}`)?.scrollIntoView?.({ block: 'nearest' });
   });
 
   function run(h: string, newTab = false) {

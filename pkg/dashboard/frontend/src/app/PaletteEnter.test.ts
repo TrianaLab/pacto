@@ -5,7 +5,6 @@ import { mount, unmount, flushSync } from 'svelte';
 import Palette from './Palette.svelte';
 import { palette, ui, openSearch, closeSearch } from './ui.svelte.ts';
 
-Element.prototype.scrollIntoView ??= () => {};
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; closeSearch(); Object.assign(palette, { pending: false, items: [], typed: '', enter: false }); location.hash = ''; });
