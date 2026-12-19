@@ -584,14 +584,16 @@ steps:
       - pass: "every XR names its adapter's Composition: postgresql through cloudnativepg, the route through gatewayApi"
       # Restore (KB-S8-5, A7): planned, never run. Into the namespace the
       # backup came from, which holds invoices' workloads, it asks a person
-      # and lists them (DestructiveNeedsPerson); into another existing
+      # (DestructiveNeedsPerson) in plain words, and the change lists the
+      # objects it replaces (cold test 11 C11); into another existing
       # namespace it is refused (RestoreNotAllowed).
       - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
         save: NOW
       - platformJQ:
           pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --point-in-time, "${NOW}", --output-format, json]
           anyExit: true
-          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | test("StatefulSet/|PersistentVolumeClaim/")))'
+          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | contains("replaces the data in " + $$ns))) and any(.provision.changes[]; any(.replaces[]?; test("^(StatefulSet|PersistentVolumeClaim)/")))'
+          args: {ns: "${APP_NS}"}
         because: a restore of invoices' database over ${APP_NS} asks a person listing what it replaces
       - platformJQ:
           pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --target-namespace, "${OTHER_NS}", --output-format, json]
