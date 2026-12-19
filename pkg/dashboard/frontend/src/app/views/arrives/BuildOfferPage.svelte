@@ -26,14 +26,16 @@
   const users = $derived([...new Set((page?.d?.offering?.consumers.items ?? []).map((c) => c.consumer.label))]);
   const envs = $derived(page?.d?.offering?.availability.byEnvironment ?? []);
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
+  // the one ownership selector (cold test 11 C23): the header, the YAML view and every control read this team
+  const owner = $derived(o ? offeringOwner(o, page?.decl) : PLATFORM);
 </script>
 
 {#snippet primary()}{#if o && inferred}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/snippet}
-{#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} menu />{/if}{/snippet}
+{#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
-{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string)}<ImplEdit impl={i} {name} bind={route.query.get('bind')} {asks} owner={o ? offeringOwner(o) : PLATFORM} />{/snippet}
+{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string)}<ImplEdit impl={i} {name} bind={route.query.get('bind')} {asks} {owner} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(envs.length, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
-<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(offeringOwner(o)) ? todo : undefined }} />
+<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(owner) ? todo : undefined }} />

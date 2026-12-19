@@ -11,6 +11,7 @@ import { ask, cached, kept } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
+import { parseYaml } from '../../yaml.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -210,8 +211,11 @@ export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string
 // Who runs an offering in words: 'team data', 'teams platform and data' when its providers disagree, else team platform.
 // offeringOwner (builder round 10 C23): the one team that changes an offering, read by its header, its Edit in Build, its
 // How it is built editors and its to do rail alike: its owner, else platform (an offering found running, or one whose
-// providers disagree, which the header names as claims until they agree)
-export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov === 'inferred' ? PLATFORM : o.owner || PLATFORM);
+// providers disagree, which the header names as claims until they agree). Cold test 11 C23: when the claims disagree, the
+// owner the published offering.yaml declares (decl) is who publishes its next version, so the header, the YAML view and
+// every control read that one team.
+const declOwner = (decl?: { text: string }): string => { try { const o = (parseYaml(decl?.text ?? '') as { service?: { owner?: { team?: string } } } | null)?.service?.owner; return typeof o?.team === 'string' ? o.team : ''; } catch { return ''; } };
+export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>, decl?: { text: string }): string => (o.prov === 'inferred' ? PLATFORM : o.owner || declOwner(decl) || PLATFORM);
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
   const o = await offering(name).catch(() => null);
