@@ -80,9 +80,9 @@ test.describe('UC-HOME', () => {
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
       // measured once both are drawn: the map draws after its own read, which this reload may hold back
       await expect(g, `reload ${n}: the map is drawn`).toBeVisible({ timeout: 30_000 });
-      const [a, b] = [await q.boundingBox(), await g.boundingBox()];
-      expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);
-      expect(a && b && a.y < b.y + b.height && b.y < a.y + a.height, `reload ${n}: on the same row`).toBe(true);
+      // the layout once every read has answered, the held-back one included
+      const beside = async () => { const [a, b] = [await q.boundingBox(), await g.boundingBox()]; return !!(a && b && a.x + a.width <= b.x + 1 && a.y < b.y + b.height && b.y < a.y + a.height); };
+      await expect.poll(beside, { message: `reload ${n}: the queue is left of the map, on the same row`, timeout: 30_000 }).toBe(true);
     }
   });
 });

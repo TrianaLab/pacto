@@ -301,6 +301,8 @@
   const lo = (s: JsonSchema) => s.minimum ?? s.exclusiveMinimum;
   const hi = (s: JsonSchema) => s.maximum ?? s.exclusiveMaximum;
   const set = (k: string, v: string) => { touched = true; vals[k] = v; onset?.(k, v); };
+  // a fold opens when one of its fields has an error and otherwise keeps what the person chose: a re-render never closes it
+  function openWhen(node: HTMLDetailsElement, v: boolean) { if (v) node.open = true; return { update(x: boolean) { if (x) node.open = true; } }; }
 </script>
 
 <fieldset class="fld ci-envv" data-cienv={env || undefined} data-schemaform="1"><legend>{env ? `Values in ${env}` : 'Values'}</legend>
@@ -324,6 +326,6 @@
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}
-  {#if split.adv.length}<details class="sf-more" data-sf-adv open={split.adv.some((l) => at(l.k).length)}><summary>Advanced <span class="more">{split.adv.length}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
-  {#if split.folded.length}<details class="sf-more" data-sf-more open={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? ''))}><summary>More settings <span class="more">{split.folded.length}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced <span class="more">{split.adv.length}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? ''))}><summary>More settings <span class="more">{split.folded.length}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
 </fieldset>
