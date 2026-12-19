@@ -1956,7 +1956,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 @media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-1); }
-.cb-app.cb-wait { opacity: 0.6; cursor: progress; } .cb-app.cb-wait * { pointer-events: none; } /* minor 7 (cold test 11): controls look and are unusable until they work */
+.cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; } /* minor 7 (cold test 11): controls look and are unusable until they work; grey, never faded, so every word keeps its contrast while it reads */
 /* cold test 12 m2: a temporary environment keeps the drawing at its readable height and its row whole; the room scrolls */
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
 /* cold test 11 C19: at 1280 the row and its controls fit: the drawing gives up height while a preview runs, and the row
