@@ -35,7 +35,7 @@
   const counts = $derived<Record<string, string>>({
     service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
     platform: map ? `${plural(map.rungs.length, 'environment')} · ${plural(map.ladders.length, 'ladder')}` : `environments ${unk}`,
-    catalog: cat ? `${plural(cat.offTotal, 'offering')} · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
+    catalog: cat ? `${plural(cat.offTotal, 'offering')} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });
   let hidden = $state((() => { try { return localStorage.getItem('pacto-build-start') === 'hide'; } catch { return false; } })());
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };

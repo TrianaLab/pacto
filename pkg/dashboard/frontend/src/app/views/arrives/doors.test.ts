@@ -63,7 +63,7 @@ it('draws the three doors on Build, each with its level and count, and no second
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
     ['service', '#/build/service', 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
   expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe('Level 1: service');
-  expect(document.querySelector('[data-bk-count="catalog"]')?.textContent).toBe('3 offerings · 2 golden paths');
+  expect(document.querySelector('[data-bk-count="catalog"]')?.textContent).toBe('3 offerings declared · 2 golden paths');
   expect(document.querySelector('[data-createm]')).toBeNull();
 });
 
