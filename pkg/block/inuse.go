@@ -103,7 +103,18 @@ func unreadUses(code refusal.Code, r Ref, err error) *refusal.Refusal {
 	if errors.As(err, &pu) && len(pu.Uses) > 0 {
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(pu.Uses)+", and the rest of what uses it could not be read ("+pu.Reason+"): move or retire them first")
 	}
-	return refusal.New(code, r.String(), "what uses "+r.String()+" could not be read, so it is not deleted or retired").WithCause(err)
+	return refusal.New(unreadCode(err, code), r.String(), "what uses "+r.String()+" could not be read, so it is not deleted or retired").WithCause(err)
+}
+
+// unreadCode is the code of a read that failed with err: the refusal err
+// carries (a cluster that does not answer is ClusterUnreachable), never a
+// finding about what was not read; fallback when err names none (cold
+// test r11 M13).
+func unreadCode(err error, fallback refusal.Code) refusal.Code {
+	if r, ok := refusal.Of(err); ok {
+		return r.Code
+	}
+	return fallback
 }
 
 // removedRef is the block a removal names.

@@ -29,7 +29,11 @@ interfaces, adapters, offerings and golden paths) into --registry through
 the catalog start of the offering kind, as pacto block plan offering
 --start catalog and pacto block publish --plan do. The operator runs it
 once per version on install (starterCatalog.import), signed with the
-installation key.
+installation key. With no --catalog it imports the starter catalog of this
+Pacto version, ghcr.io/trianalab/pacto/starter-catalog:<version>; a
+development build names none, so pass --catalog. Like pacto block plan it
+reads the fleet, through the current kubeconfig context, to tell which
+blocks are in use.
 
 With no import recorded in <registry>/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
