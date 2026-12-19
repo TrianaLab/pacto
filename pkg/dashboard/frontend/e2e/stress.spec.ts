@@ -110,8 +110,12 @@ function recordServed() {
               // (problems without their notes, a tally by severity). A limit=1 read asks for the answer's facts (its
               // facets, a tally, the newest record), never a list. Every other page size, however small (a top eight,
               // the six newest events), is a list that states its true total. Recorded in the plan, M13b3 decisions.
+              // An answer whose items nest (a page of histories counting their records) holds its whole collection when
+              // its first page's limit covers the total.
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((x) => (x as unknown[]).length));
-              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
+              const pg = d?.page ?? d?.meta;
+              const whole = !pg?.offset && typeof pg?.limit === 'number' && pg.limit > 0 && t <= pg.limit;
+              if (typeof t === 'number' && t > got && !whole && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
