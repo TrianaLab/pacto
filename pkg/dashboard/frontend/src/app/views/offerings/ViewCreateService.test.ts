@@ -26,7 +26,8 @@ it('sends the template variables and shows the plan\'s ParameterOutOfRange refus
   ta.value = 'replicas=9'; ta.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
   g.querySelector<HTMLButtonElement>('[data-gpub]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ variables: { replicas: 9 } }));
-  expect(g.querySelector('[role=alert] b.mono')!.textContent).toBe('ParameterOutOfRange');
+  expect(g.querySelector('[role=alert] [data-code]')!.getAttribute('data-code')).toBe('ParameterOutOfRange');
+  expect(g.querySelector('[role=alert]')!.textContent, 'cold test 11: no raw code shown').not.toContain('ParameterOutOfRange');
   expect(accept).not.toHaveBeenCalled();
 });
 

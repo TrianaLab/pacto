@@ -15,7 +15,7 @@
   import { actor, canChange, PLATFORM, session } from '../../../lib/session.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
-  import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema, plainRefusal } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import { doorOf } from '../../kit/vocab.ts';
@@ -1102,7 +1102,7 @@
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
         {/if}
-        {#each refusedOf(selN) as r (r.code + r.message)}<p class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}</p>{/each}
+        {#each refusedOf(selN) as r (r.code + r.message)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
       {:else if tab === 'produces' && renderOf(selN).length}
         <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}
@@ -1119,7 +1119,7 @@
         <ul class="rows" data-cb-conns>{#each cs as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if blocked}<p class="callout warn" role="alert" data-cb-blocked>{blocked.message}</p>{/if}
       {#if items.length && runsIn.length && !runsIn.some((e) => /prod/.test(e)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
-      {#if probe.errs.length}<ul class="rows" role={probe.errs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each probe.errs as r (r.code + r.message)}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<b class="mono">{r.code}</b> {r.message}{/if}</li>{/each}</ul>{/if}
+      {#if probe.errs.length}<ul class="rows" role={probe.errs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each probe.errs as r (r.code + r.message)}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{/if}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}
 </div>

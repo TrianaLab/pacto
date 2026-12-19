@@ -6,6 +6,7 @@
   // A person without the platform right asks for the draft instead: each change it plans is kept as a pending draft in the
   // platform team's Review (POST /api/block/drafts/ask), as the owner line asks elsewhere. An agent reads that agents propose.
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { plainRefusal, labelOf } from '../../kit/SchemaForm.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { api, type BlockChangeBody } from '../../../lib/api.ts';
@@ -74,6 +75,6 @@
     {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
     {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'unsaved change')}`, change }]} primary onasked={asked} /></p>{/if}
     {#if said && sentences.length}<p class="more" role="status">{said}</p>{/if}
-    {#if unErr}<p class="callout err" role="alert"><b class="mono">{unErr.code}</b> {unErr.message}</p>{/if}
+    {#if unErr}<p class="callout err" role="alert" data-code={unErr.code}>{plainRefusal({ code: unErr.code, path: '', message: unErr.message }, labelOf)}</p>{/if}
   </div>
 {/if}

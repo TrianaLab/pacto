@@ -465,7 +465,7 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;
     ref.value = 'bitnami/redis'; ref.dispatchEvent(new Event('input')); flushSync();
-    expect(document.body.querySelector('#cf-own-r')?.textContent).toContain('ProducerVersionMissing');
+    expect(document.body.querySelector('#cf-own-r')?.getAttribute('data-code'), 'cold test 11: the code stays in data, the words name the field').toBe('ProducerVersionMissing');
     ref.value = 'bitnami/redis:19.0.1'; ref.dispatchEvent(new Event('input')); flushSync();
     (document.body.querySelector('[data-cfuseown]') as HTMLButtonElement).click();
     flushSync();
