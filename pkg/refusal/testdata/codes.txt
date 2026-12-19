@@ -320,4 +320,5 @@ PLACEMENT_HAND_WRITTEN
 RouteServesNoEnvironment
 VersionOutOfRange
 GatewayHasNoBaseDomain
+PlannedOnCheckout
 DATA_KEPT

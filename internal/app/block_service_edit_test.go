@@ -442,3 +442,77 @@ func TestScratchPublishes(t *testing.T) {
 		t.Fatalf("no registry: %v", err)
 	}
 }
+
+// TestRevisionEditOnCheckout (cold test r12 B7): service/./dir plans the
+// edit on the checkout's files, versioned over the newer of the folder's
+// version and the newest published one, with a note that publishing
+// writes the folder; its publish writes only the changed files into the
+// folder and names the command that pushes it. A remote caller reads no
+// folder, and a path that is no checkout says so.
+func TestRevisionEditOnCheckout(t *testing.T) {
+	e := newRevisionEnv(t)
+	dir := filepath.Join(t.TempDir(), "invoices")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, DefaultContractPath), []byte(invoicesYAML("0.1.0", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	c := summarize("Invoices for every order")
+	c.Name = dir
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 0.3.0 is the newest published, newer than the folder's 0.1.0
+	if p.Detail != "edited 0.1.0" || !strings.Contains(string(p.Declarations), "version: 0.3.1") || len(p.Notes) == 0 ||
+		p.Notes[len(p.Notes)-1].Code != refusal.PlannedOnCheckout || p.Notes[len(p.Notes)-1].Next != "pacto publish "+dir {
+		t.Fatalf("%+v\n%s", p.Notes, p.Declarations)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{Agent: true})
+	if err != nil || ref.Repo != dir || ref.Version != "0.3.1" || ref.Digest != "" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, DefaultContractPath))
+	if !strings.Contains(string(raw), "Invoices for every order") || !strings.Contains(string(raw), "version: 0.3.1") {
+		t.Fatalf("the checkout:\n%s", raw)
+	}
+	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("a plan of a folder changed since: %v", err)
+	}
+	// with no registry the folder's own version is the base
+	fresh := summarize("x")
+	fresh.Name = dir
+	noReg := WithBlockCaller(t.Context(), BlockCaller{EditContract: summaryEditor(t, nil)})
+	if p, err := pl.Plan(noReg, fresh); err != nil || !strings.Contains(string(p.Declarations), "version: 0.3.2") {
+		t.Fatalf("%v\n%s", err, p.Declarations)
+	}
+	if _, err := pl.Plan(refusal.Remote(ctx), c); !isRefusal(err, refusal.ExecuteNeedsStdio) {
+		t.Fatalf("a remote caller: %v", err)
+	}
+	missing := summarize("x")
+	missing.Name = "./no-such-checkout"
+	if _, err := pl.Plan(ctx, missing); !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "is no service checkout") {
+		t.Fatalf("a missing checkout: %v", err)
+	}
+	if d, ok := CheckoutDir("invoices"); ok || d != "" {
+		t.Fatal("a name read as a checkout")
+	}
+}
+
+// TestWriteCheckoutRefusesAnUnwritableFolder: a checkout the publish
+// cannot write is refused.
+func TestWriteCheckoutRefusesAnUnwritableFolder(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(f, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"sub/pacto.yaml": []byte("x")}
+	d := revisionDraft{checkout: f, files: files, from: &contract.Bundle{FS: mapFS(nil)}}
+	if _, err := writeCheckout(d, block.Plan{IntentDigest: filesDigest(files)}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}

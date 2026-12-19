@@ -628,6 +628,10 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan accepting every proposed range of reports
   pacto block plan service/oci://ghcr.io/acme/reports --proposed
 
+  # Plan an edit of the checkout pacto init wrote, then write it into the folder (pacto publish pushes it)
+  pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json
+  pacto block publish --plan plan.json
+
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
 

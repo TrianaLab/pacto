@@ -1168,6 +1168,12 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	if dir, ok := app.CheckoutDir(ref.Repo); ok {
+		// A checkout edit wrote its folder (cold test r12 B7): the person pushes it.
+		r, err := jsonResult(map[string]any{"written": true, "checkout": dir, "version": ref.Version, "onBehalfOf": a.OnBehalfOf,
+			"next": "the person runs pacto publish " + dir + ", which signs and pushes the checkout"})
+		return r, nil, err
+	}
 	ans := map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": a.OnBehalfOf}
 	if cmd := acceptCommand(ctx); cmd != "" {
 		ans["acceptCommand"] = cmd

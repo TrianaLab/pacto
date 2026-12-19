@@ -530,6 +530,13 @@ func revisionEditor(svc *app.Service) app.ContractEditor {
 	})
 }
 
+// checkoutPlanExample and checkoutPublishExample are the help's checkout
+// edit, run as they are by TestBlockPlanCheckout (cold test r12 B7).
+const (
+	checkoutPlanExample    = `pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json`
+	checkoutPublishExample = `pacto block publish --plan plan.json`
+)
+
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
 	var explain string
@@ -635,6 +642,10 @@ block get --detail schema --path does.
 
   # Plan accepting every proposed range of reports
   pacto block plan service/oci://ghcr.io/acme/reports --proposed
+
+  # Plan an edit of the checkout pacto init wrote, then write it into the folder (pacto publish pushes it)
+  ` + checkoutPlanExample + `
+  ` + checkoutPublishExample + `
 
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
@@ -1074,11 +1085,13 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 		rf, _ := refusal.As(err)
 		return printJSONExit(cmd, struct {
 			Ref      string                 `json:"ref,omitempty"`
+			Checkout string                 `json:"checkout,omitempty"`
+			Next     string                 `json:"next,omitempty"`
 			Result   *app.DeclareResult     `json:"result,omitempty"`
 			Accepted *app.AcceptResult      `json:"accepted,omitempty"`
 			Catalog  []app.CatalogPublished `json:"catalog,omitempty"`
 			Refusal  *refusal.Refusal       `json:"refusal,omitempty"`
-		}{refText(r), res, acc, seen.Catalog, rf}, err)
+		}{refText(r), checkoutOf(r), checkoutNext(r), res, acc, seen.Catalog, rf}, err)
 	}
 	w := cmd.OutOrStdout()
 	for _, c := range seen.Catalog {
@@ -1093,16 +1106,37 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	case acc != nil && acc.Executed:
 		_, _ = fmt.Fprintln(w, acceptOutcome(acc))
 	case seen.Catalog != nil:
+	case err == nil && checkoutOf(r) != "":
+		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
 	case err == nil:
 		_, _ = fmt.Fprintf(w, "published %s\n", refText(r))
 	}
 	return err
 }
 
-// refText is r as printed, "" for none.
+// refText is r as printed, "" for none or for a checkout, which is no
+// registry reference.
 func refText(r block.Ref) string {
-	if r.Repo == "" {
+	if r.Repo == "" || checkoutOf(r) != "" {
 		return ""
 	}
 	return "oci://" + r.String()
+}
+
+// checkoutOf is the folder r names when a publish wrote a checkout (cold
+// test r12 B7), else "".
+func checkoutOf(r block.Ref) string {
+	if dir, ok := app.CheckoutDir(r.Repo); ok {
+		return dir
+	}
+	return ""
+}
+
+// checkoutNext is the command that pushes the checkout r names, "" for
+// any other ref.
+func checkoutNext(r block.Ref) string {
+	if dir := checkoutOf(r); dir != "" {
+		return "pacto publish " + dir
+	}
+	return ""
 }

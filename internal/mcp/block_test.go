@@ -94,6 +94,9 @@ func (e *echoPlanner) Publish(_ context.Context, p block.Plan, a block.Approval)
 		return block.Ref{}, e.pubErr
 	}
 	e.published = append(e.published, a)
+	if strings.HasPrefix(p.Change.Name, "./") { // a checkout edit writes its folder
+		return block.Ref{Repo: p.Change.Name, Version: "1.0.1"}, nil
+	}
 	return block.Ref{Repo: "reg.io/acme/" + p.Name, Version: "draft-1"}, nil
 }
 
@@ -389,6 +392,22 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	}
 	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other", "on_behalf_of": "ana"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
+	}
+}
+
+// TestBlockPublishCheckout (cold test r12 B7): an agent's publish of a
+// checkout edit answers the folder it wrote and that the person pushes it
+// with pacto publish, never a draft in the registry.
+func TestBlockPublishCheckout(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "svc", Change: block.Change{Kind: block.KindService, Name: "./svc"}, IntentDigest: "sha256:svc"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:svc", "on_behalf_of": "ana"}))
+	if m["written"] != true || m["checkout"] != "./svc" || m["version"] != "1.0.1" || m["draft"] != nil || !strings.Contains(m["next"].(string), "pacto publish ./svc") {
+		t.Fatalf("%v", m)
 	}
 }
 
