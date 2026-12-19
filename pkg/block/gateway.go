@@ -78,8 +78,31 @@ func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 		if cfg.Values["visibility"] == "public" && tls == "" {
 			out.refusals = append(out.refusals, *publicRouteWithoutTLS(cfg.Name, name, gwCfg, owner))
 		}
+		if n := routeCertificate(cfg, name, gwCfg, owner); n != nil {
+			out.notes = append(out.notes, *n)
+		}
 	}
 	return out
+}
+
+// routeCertificate notes a certificate attached to route cfg, which routes
+// through the shared gateway service gw (cold test r12 M17): the gateway
+// serves its own certificate on gwCfg, so the route's is never served, and
+// the note names the team that owns gw.
+func routeCertificate(cfg contract.Configuration, gw, gwCfg, owner string) *Note {
+	t, _ := cfg.Values["tls"].(map[string]any)
+	cert, _ := t["certificate"].(string)
+	if cert == "" {
+		return nil
+	}
+	who := "the owner of " + gw
+	if owner != "" {
+		who = "team " + owner
+	}
+	return &Note{Code: refusal.AttachmentNotAccepted, Path: "configurations." + cfg.Name + ".values.tls.certificate",
+		Message: "route " + cfg.Name + " goes through the shared gateway " + gw + ", which serves the certificate on " + gwCfg +
+			": the certificate " + cert + " attached to the route is never served. A certificate belongs on " + gw + ", which " + who + " owns",
+		Next: "drop the attach from the route; to change the certificate, ask " + who + " to attach one to " + gwCfg + " of " + gw}
 }
 
 // publicRouteWithoutTLS refuses route, public through gateway service gw
