@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -295,5 +296,10 @@ type Day2Facts struct {
 	// keeps a continuous WAL archive for that long. Nil when none does.
 	PointInTimeDays *int32 `json:"pointInTimeDays,omitempty" doc:"How many days back a point-in-time restore reaches: the retention policy of the namespace's CloudNativePG cluster; absent when none keeps a continuous archive"`
 	PointInTimeVia  string `json:"pointInTimeVia,omitempty" doc:"What keeps that window, as Kind name and its retention policy"`
-	Why             string `json:"why,omitempty" doc:"What could not be read"`
+	// Logs are the continuous logs in the namespace, each with its first
+	// moment: a data box's recovery record reads the one its claim names
+	// (fleet.BoxLogs), so a database created minutes ago never offers a
+	// week (cold test 11 B3).
+	Logs []fleet.ContinuousLog `json:"logs,omitempty" doc:"The continuous logs in the namespace a point-in-time restore replays, each with how long it keeps and its first moment"`
+	Why  string                `json:"why,omitempty" doc:"What could not be read"`
 }

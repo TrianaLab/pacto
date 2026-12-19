@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -137,7 +138,9 @@ func TestDemoGatewayOffering(t *testing.T) {
 // TestDemoDataStagesPlanBackupAndRestore: subscriptions runs 1.0.0 on its
 // production Stage, so a restore of its database to a point in time holds
 // for a person (it replaces what runs in namespace subscriptions) and a
-// back up now plans; bookings-api's dev Stage plans a restore the same way.
+// back up now plans; bookings-api's database names no backup bucket, so it
+// keeps no write-ahead log and the gate refuses a point in time from the
+// same recovery record its data page reads (cold test 11 B3).
 func TestDemoDataStagesPlanBackupAndRestore(t *testing.T) {
 	d, err := newDemoDelivery(time.Now, func(func()) {})
 	if err != nil {
@@ -158,7 +161,11 @@ func TestDemoDataStagesPlanBackupAndRestore(t *testing.T) {
 	for _, st := range [][2]string{{backupsNamespace, backupsService}, {"dev", "bookings-api"}} {
 		p, err := d.Plan(t.Context(), delivery.Request{Namespace: st[0], Stage: st[1], Type: delivery.TypeRestore,
 			Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: at}})
-		if err != nil || p.Predicted != delivery.PredictHeld || !verdictCode(p.Plan, refusal.DestructiveNeedsPerson) {
+		if st[1] == "bookings-api" {
+			if err != nil || p.Predicted != delivery.PredictRejected || !strings.Contains(fmt.Sprint(p.Verdicts), "no backup and no continuous log") {
+				t.Errorf("%s restore: %s %+v %v", st[1], p.Predicted, p.Verdicts, err)
+			}
+		} else if err != nil || p.Predicted != delivery.PredictHeld || !verdictCode(p.Plan, refusal.DestructiveNeedsPerson) {
 			t.Errorf("%s restore: %s %+v %v", st[1], p.Predicted, p.Verdicts, err)
 		}
 		p, err = d.Plan(t.Context(), delivery.Request{Namespace: st[0], Stage: st[1], Type: delivery.TypeBackup,

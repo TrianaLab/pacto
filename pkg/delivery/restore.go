@@ -59,18 +59,21 @@ func restoreRefusal(spec OperationSpec) string {
 	return ""
 }
 
-// BackupInventory is the backups in a namespace as a reader lists them,
-// or why it could not (Why, never empty then).
+// BackupInventory is the backups and continuous logs in a namespace as a
+// reader lists them, or why it could not (Why, never empty then).
 type BackupInventory struct {
 	Runs []Backup
+	Logs []fleet.ContinuousLog
 	Why  string
 }
 
-// BackupSource is the PlanSources that also lists the backups in a
-// namespace: the restore gate reads the same inventory the restore dialog
-// lists (fleet.BoxRuns over it).
+// BackupSource is the PlanSources that also lists the backups and the
+// continuous logs in a namespace: the restore gate reads the same
+// inventory the restore dialog lists (fleet.BoxRuns and fleet.BoxLogs over
+// it, into one recovery record, fleet.Recovery).
 type BackupSource interface {
 	Backups(ctx context.Context, namespace string) ([]Backup, error)
+	ContinuousLogs(ctx context.Context, namespace string) ([]fleet.ContinuousLog, error)
 }
 
 // ReadBackups is the inventory of namespace through src, nil when src lists
@@ -84,7 +87,11 @@ func ReadBackups(ctx context.Context, src any, namespace string) *BackupInventor
 	if err != nil {
 		return &BackupInventory{Why: err.Error()}
 	}
-	return &BackupInventory{Runs: runs}
+	logs, err := bs.ContinuousLogs(ctx, namespace)
+	if err != nil {
+		return &BackupInventory{Why: err.Error()}
+	}
+	return &BackupInventory{Runs: runs, Logs: logs}
 }
 
 // assembleRestore gathers a restore's input: the revision running in the
@@ -281,7 +288,7 @@ func restoreChange(in PlanInput) (*ProvisionChange, []note) {
 	}
 	r.Configuration = conf
 	r.TargetNamespace = cmp.Or(r.TargetNamespace, in.Namespace)
-	notes = append(restoreSourceNotes(req, r, in.Namespace), restoreInventoryNotes(in, r)...)
+	notes = append(restoreSourceNotes(req, r, in.Namespace), restoreInventoryNotes(in, r, schemax.Restores(req.doc))...)
 	c := keptChange(in, ProvisionRestore, conf, req)
 	c.Restore = &r
 	return c, append(notes, restoreTargetNotes(in, c)...)
@@ -311,14 +318,15 @@ func restoreSourceNotes(req *request, r RestoreParams, ns string) []note {
 	return notes
 }
 
-// restoreInventoryNotes judges whether the backup a restore asks for
-// exists, from the inventory the restore dialog lists (fleet.BoxRuns): a
-// named snapshot must be a completed backup of the box, and a restore that
-// names neither a snapshot nor a point in time needs one completed backup.
-// A point in time is judged against the offering only; an inventory not
-// read is not judged, and one that could not be read is unknown.
-func restoreInventoryNotes(in PlanInput, r RestoreParams) []note {
-	if in.Backups == nil || r.PointInTime != "" {
+// restoreInventoryNotes judges whether what a restore asks for exists,
+// from the recovery record the restore dialog reads (fleet.Recovery over
+// fleet.BoxRuns and fleet.BoxLogs): a named snapshot must be a completed
+// backup of the box, a point in time must fall inside the record (cold
+// test 11 B3), and a restore that names neither needs one completed
+// backup. An inventory not read is not judged, and one that could not be
+// read is unknown.
+func restoreInventoryNotes(in PlanInput, r RestoreParams, restore []string) []note {
+	if in.Backups == nil {
 		return nil
 	}
 	if in.Backups.Why != "" {
@@ -336,11 +344,23 @@ func restoreInventoryNotes(in PlanInput, r RestoreParams) []note {
 			confs = append(confs, v)
 		}
 	}
-	mine := fleet.BoxRuns(runs, in.Stage.Service.Name, in.Stage.Environment, confs...)
+	svc, env := in.Stage.Service.Name, in.Stage.Environment
+	mine := fleet.BoxRuns(runs, svc, env, confs...)
+	if r.PointInTime != "" && in.Now.IsZero() {
+		return []note{{result: Unknown, msg: "Pacto cannot tell the time, so it cannot tell whether " + r.PointInTime + " is inside the range " + r.Configuration + " can return to"}}
+	}
+	if r.PointInTime != "" {
+		at, _ := time.Parse(time.RFC3339, r.PointInTime) // restoreRefusal admitted it
+		if why := fleet.Recovery(mine, fleet.BoxLogs(in.Backups.Logs, svc, env, confs...), restore, in.Now).Refusal(at); why != "" {
+			return []note{{Fail, refusal.RestoreNotAllowed, "pick a moment inside the range " + r.Configuration + " can return to, or one of its backups",
+				"no point " + r.PointInTime + " to restore to: " + why}}
+		}
+		return nil
+	}
 	switch {
 	case len(mine) == 0:
 		return []note{{Fail, refusal.RestoreNotAllowed, "back it up first, or restore a point in time",
-			"no backup to restore from: " + r.Configuration + " has no completed backup in " + in.Stage.Environment}}
+			"no backup to restore from: " + r.Configuration + " has no completed backup in " + env}}
 	case r.Snapshot != "" && !slices.ContainsFunc(mine, func(b fleet.BackupRun) bool { return b.Name == r.Snapshot }):
 		return []note{{Fail, refusal.RestoreNotAllowed, "pick one of the completed backups of " + r.Configuration,
 			"no backup " + r.Snapshot + " to restore from: it is not a completed backup of " + r.Configuration}}

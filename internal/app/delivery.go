@@ -570,6 +570,12 @@ func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup,
 	return p.d.Backups(ctx, ns)
 }
 
+// ContinuousLogs lists the continuous logs in ns, so the restore gate
+// judges a point in time by the record the restore dialog reads.
+func (p planSources) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return p.d.ContinuousLogs(ctx, ns)
+}
+
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
 	if err != nil {

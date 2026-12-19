@@ -15,8 +15,12 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -111,6 +115,49 @@ func TestPlanSourcesNamespace(t *testing.T) {
 	e.fails["get/Namespace"] = true
 	if v := src.Namespace(context.Background(), ns); v.Exists || v.Why == "" {
 		t.Errorf("unreadable: %+v", v)
+	}
+}
+
+// TestPlanSourcesBackupInventory (cold test 11 B3): the promoter's restore
+// gate reads the backups and the continuous logs the dashboard's restore
+// dialog reads, through the same reader (delivery.ListBackups and
+// delivery.ListContinuousLogs): a completed snapshot and a CloudNativePG
+// cluster's WAL archive with its first point; a kind the cluster does not
+// serve lists none, and one the promoter may not list is the error.
+func TestPlanSourcesBackupInventory(t *testing.T) {
+	e := baseEnv(t, nil)
+	src := planSources{e.op.Cluster}
+	for _, o := range []map[string]any{
+		{"apiVersion": "snapshot.storage.k8s.io/v1", "kind": "VolumeSnapshot", "metadata": map[string]any{"name": "payments-db-prod-0600", "namespace": ns},
+			"status": map[string]any{"readyToUse": true, "creationTime": "2026-12-18T06:00:00Z"}},
+		{"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "metadata": map[string]any{"name": "payments-db-prod", "namespace": ns},
+			"spec": map[string]any{"backup": map[string]any{"retentionPolicy": "7d"}}, "status": map[string]any{"firstRecoverabilityPoint": "2026-12-18T05:00:00Z"}},
+	} {
+		if err := e.c.Create(context.Background(), &unstructured.Unstructured{Object: o}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bs, err := src.Backups(context.Background(), ns)
+	if err != nil || len(bs) != 1 || bs[0] != (delivery.Backup{Name: "payments-db-prod-0600", Kind: "VolumeSnapshot", Taken: "2026-12-18T06:00:00Z"}) {
+		t.Fatalf("backups: %+v %v", bs, err)
+	}
+	logs, err := src.ContinuousLogs(context.Background(), ns)
+	if err != nil || len(logs) != 1 || logs[0].Name != "payments-db-prod" || logs[0].Days != 7 || logs[0].Since != "2026-12-18T05:00:00Z" {
+		t.Fatalf("logs: %+v %v", logs, err)
+	}
+	if inv := delivery.ReadBackups(context.Background(), src, ns); inv == nil || len(inv.Runs) != 1 || len(inv.Logs) != 1 || inv.Why != "" {
+		t.Fatalf("the gate's inventory: %+v", inv)
+	}
+	e.fails["list/Cluster"] = true
+	if _, err := src.ContinuousLogs(context.Background(), ns); err == nil {
+		t.Error("an unlistable cluster kind reads as no log")
+	}
+	// a cluster that serves none of the kinds lists none, without error
+	unserved := fake.NewClientBuilder().WithInterceptorFuncs(interceptor.Funcs{List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+		return &meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: "postgresql.cnpg.io", Kind: "Cluster"}}
+	}}).Build()
+	if inv := delivery.ReadBackups(context.Background(), planSources{Cluster{Client: unserved}}, ""); inv == nil || len(inv.Runs) != 0 || len(inv.Logs) != 0 || inv.Why != "" {
+		t.Fatalf("unserved: %+v", inv)
 	}
 }
 

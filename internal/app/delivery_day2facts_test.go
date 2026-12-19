@@ -6,6 +6,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // TestDay2Facts: the Stage's Deployment runs 3 replicas and the tightest
@@ -22,6 +24,10 @@ func TestDay2Facts(t *testing.T) {
 	if r.PointInTimeDays == nil || *r.PointInTimeDays != 28 || r.PointInTimeVia != "Cluster.postgresql.cnpg.io payments-db retentionPolicy 4w" {
 		t.Fatalf("point in time = %v %q", r.PointInTimeDays, r.PointInTimeVia)
 	}
+	// each log with its first moment, which a data box's recovery record starts at (cold test 11 B3)
+	if len(r.Logs) != 1 || r.Logs[0].Name != "payments-db" || r.Logs[0].Days != 28 || r.Logs[0].Since != "2026-12-14T09:00:00Z" {
+		t.Fatalf("logs = %+v", r.Logs)
+	}
 }
 
 // TestDay2FactsNamespaceAlone: with no Stage the namespace is read alone.
@@ -33,8 +39,8 @@ func TestDay2FactsNamespaceAlone(t *testing.T) {
 
 func TestRetentionDays(t *testing.T) {
 	for p, want := range map[string]int32{"7d": 7, "2w": 14, "1m": 30, "": 0, "7x": 0, "0d": 0} {
-		if n, _ := retentionDays(p); n != want {
-			t.Errorf("retentionDays(%q) = %d, want %d", p, n, want)
+		if n, _ := delivery.RetentionDays(p); n != want {
+			t.Errorf("RetentionDays(%q) = %d, want %d", p, n, want)
 		}
 	}
 }
@@ -55,6 +61,6 @@ func day2Delivery() *Delivery {
 	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
 		map[schema.GroupVersionResource]string{gvrStages: "StageList", gvrResourceQuotas: "ResourceQuotaList", gvrVolumeSnapshots: "VolumeSnapshotList", gvrCNPGBackups: "BackupList", gvrVeleroBackups: "BackupList", gvrCNPGClusters: "ClusterList"},
 		stage, deploy, q("loose", pods("100", "10")), q("tight", pods("40", "36")), q("cpu", map[string]any{"hard": map[string]any{"cpu": "8"}}), snap("old", "2026-12-01T06:00:00Z"), snap("new", "2026-12-04T06:00:00Z"),
-		obj("postgresql.cnpg.io/v1", "Cluster", "prod", "payments-db", map[string]any{"spec": map[string]any{"backup": map[string]any{"retentionPolicy": "4w"}}}))
+		obj("postgresql.cnpg.io/v1", "Cluster", "prod", "payments-db", map[string]any{"spec": map[string]any{"backup": map[string]any{"retentionPolicy": "4w"}}, "status": map[string]any{"firstRecoverabilityPoint": "2026-12-14T09:00:00Z"}}))
 	return &Delivery{Dynamic: c, Versions: map[string]string{DeliveryGroup: "v1"}}
 }

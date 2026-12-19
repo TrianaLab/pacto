@@ -232,6 +232,11 @@ func (d *demoDelivery) dataStages(src *EmbedSource, byRef map[string]*contract.B
 		refs, _ := validation.ResolveConfigRefs(context.Background(), r.Bundle.Contract, r.Bundle.FS, validation.ConfigRefOptions{Resolver: d.refs})
 		d.locked[r.Digest] = delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle, ConfigRefs: refs}
 		st.Status.Pointer, st.Status.Verified, st.Status.Offered, st.Status.Published = r.Digest, []string{r.Digest}, []string{r.Digest}, []string{r.Digest}
+		since := d.now().Add(-48 * time.Hour) // a seeded database has run since its revision was fetched
+		if r.FetchedAt != nil {
+			since = *r.FetchedAt
+		}
+		d.startLogs(st, d.locked[r.Digest], stamp(since))
 		d.judge(st, stamp(d.clock()))
 	}
 	subs, _ := demoBackupsRevision(src, byRef)
