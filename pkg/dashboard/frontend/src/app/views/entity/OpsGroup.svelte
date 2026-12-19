@@ -58,7 +58,7 @@
   import { readCaller } from '../../data/api/delivery.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
-  import { restoreChoices, recoveryOf, restoreImpact, addBackupHref, type Recovery } from '../../data/api/databox.ts';
+  import { restoreChoices, recoveryOf, restoreImpact, addBackupHref, opBlocked, type Recovery, type Backups } from '../../data/api/databox.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { checkTri } from '../../data/verdict.ts';
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
@@ -123,6 +123,8 @@
   let boxWhy = $state('');
   // the box's recovery record (cold test 11 B3): the moments a restore reaches, read with its runs; the gate judges the same
   let boxRange = $state<Recovery | null>(null);
+  // the box as read in the environment the dialog acts in (null: not read): what the one availability check reads
+  let boxRead = $state<Backups | null>(null);
   let boxSeq = 0;
   // cold test 12 B1: the one recovery record, read at now: its latest moment is now while the dialog stays open, so now
   // moves on while a restore is being chosen
@@ -222,20 +224,30 @@
   $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => { open(o); history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
-    boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; f = F0();
-    const cfg = o[0] === 'restore' ? cfgQ(o) : '';
+    boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; boxRead = null; f = F0();
+    // cold test 12 C9: with no environment chosen nothing is read for one: the dialog asks where first
+    const cfg = box || (o[0] === 'restore' ? cfgQ(o) : '');
+    if (cfg && (env || !box)) readBox(o, env, cfg);
+    openDialog({ kind: 'custom', label: `${o[1]} ${svc}`, body: dlg });
+    void findStage();
+  };
+  // the box as read in environment e: what a restore can start from there, and whether the version there has it
+  function readBox(o: Op, e: string, cfg = box) {
     const seq = ++boxSeq; // a dialog opened since drops this answer
-    if (cfg) void api.fleetBackups(svc, cfg, env).then((b) => {
+    void api.fleetBackups(svc, cfg, e).then((b) => {
       if (seq !== boxSeq) return;
+      boxRead = b;
+      if (o[0] !== 'restore') return;
       boxRestore = b.restore ?? [];
       boxRange = b.range ?? null;
       boxRuns = (b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => ({ name: r.name, kind: r.kind, taken: r.at, status: r.status }));
       if (boxRuns.length && !boxRuns.some((r) => r.name === f.snap)) f.snap = boxRuns[0].name;
       f.from = restoreChoices(cfg, boxRuns, boxRange).from === 'pitr' ? 'pitr' : 'snapshot';
-    }, (e: unknown) => { if (seq === boxSeq) boxWhy = `Pacto could not read the backups of ${cfg}: ${e instanceof Error ? e.message : String(e)}`; });
-    openDialog({ kind: 'custom', label: `${o[1]} ${svc}`, body: dlg });
-    void findStage();
-  };
+    }, (err: unknown) => { if (seq === boxSeq) boxWhy = `Pacto could not read the backups of ${cfg}: ${err instanceof Error ? err.message : String(err)}`; });
+  }
+  // the one availability check (databox.ts opBlocked), as the data page's buttons read it: where it runs, the environment
+  // chosen and the box as read there
+  const blocked = $derived(box && op && ON_BOX.includes(op[0]) ? opBlocked({ svc, box, where: stage ? [at || env] : others.map((x) => x.environment), env: stage ? at || env : '', backups: boxRead, op: op[0] as 'restore' | 'backup' }) : '');
 
   // the page's own buttons (the Stage page's Roll back and More > Emergency access) open an operation's dialog here
   export function openOp(id: string) { const o = DAY2.find((x) => x[0] === id); if (o) open(o); }
@@ -338,7 +350,7 @@
 {#snippet dlg()}{#if op}
   <h2 tabindex="-1">{op[1]} <span class="more">{svc}{at ? ` in ${at}` : ''}</span></h2><p>{op[2]}.</p>
   <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who may run it</dt><dd>{policy(op)}{#if asks(op) && teams.length && level !== 'observe'}<Approvers {teams} {me} />{/if}</dd><dt>how it runs</dt><dd>{level === 'observe' ? 'Pacto shows the command and the prompt here; it runs nothing' : runs(op) ? op[0] === 'rollback' ? 'Pacto checks the undo of the change the Stage runs now, then sends it as you' : 'Pacto checks it on the Stage first, then sends it as you' : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
-    {#if runs(op) || op[0] === 'rollback'}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>{env ? `Pacto sees no Stage of ${svc} in ${env}; pick one of its Stages` : `Choose where it acts: Pacto never picks an environment for you`} <select data-opf="stage" onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; delete err.stage; } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}{@render ferr('undoes')}</dd>{/if}
+    {#if runs(op) || op[0] === 'rollback'}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>{env ? `Pacto sees no Stage of ${svc} in ${env}; pick one of its Stages` : `Choose where it acts: Pacto never picks an environment for you`} <select data-opf="stage" onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; delete err.stage; if (box && op) readBox(op, r.environment); } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}{@render ferr('undoes')}</dd>{/if}
     <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>
   {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {top}: the contract allows {REPLICAS[0]} to {REPLICAS[1]}; {quota}</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>
   {:else if op[0] === 'promote'}<p class="promote-to">{#if cand?.ok}Promotes <b>{cand.version || short(cand.to)}</b> into {at || env}.{:else if looked}{cand?.why || `The Stage of ${svc} offers no candidate to promote.`}{:else}reading…{/if}</p>{@render ferr('to')}{#if agent}<div class="form"><label class="fld"><span>Who asked you for this</span><input type="email" data-opf="behalf" placeholder="name@example.com" autocomplete="off" bind:value={f.behalf} aria-invalid={err.behalf ? 'true' : undefined}><small>You sign in as an agent: Pacto records the person you act for beside you</small></label>{@render ferr('behalf')}</div>{/if}
@@ -349,7 +361,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if plan && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || (op[0] === 'restore' && !!choice && !choice.from)} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || (looked && !!blocked) || (!blocked && op[0] === 'restore' && !!choice && !choice.from)} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if looked && blocked}<span class="more" data-why-disabled>{blocked}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 {#if !box}<section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env} · level {level}</span></h3><p class="more">Every operation is planned, shows its impact, follows the operation policy and lands in the Audit log. Agents may prepare; {env === 'production' ? 'production waits for an approval where the Stage asks for one' : 'a person confirms'}. No shell, no exec.</p>

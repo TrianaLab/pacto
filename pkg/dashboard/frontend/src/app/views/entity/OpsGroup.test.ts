@@ -7,6 +7,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import OpsGroup, { backupLabel } from './OpsGroup.svelte';
+import { opBlocked } from '../../data/api/databox.ts';
 import { ui, closeDialog } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
@@ -429,6 +430,29 @@ describe('a data box\'s restore and backup dialogs', () => {
     await settle();
     expect(b.querySelector('.kv')!.textContent).toContain('nobody else approves');
     expect(b.querySelector('.kv [data-approvers]'), 'no "Who can approve" under "nobody else approves"').toBeNull();
+  });
+
+  it('cold test 12 C9: opened with no environment chosen, it asks where first, reads nothing for any, and gives the reason the page gives', async () => {
+    envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
+    const read = vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never);
+    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: '', box: 'postgresql', backup: 'backup' } }); apps.push(app);
+    flushSync(); await settle();
+    (app as unknown as { openOp: (id: string) => void }).openOp('restore'); await settle();
+    const d = document.querySelector('[role=dialog]')!;
+    expect(d.querySelector('h2')!.textContent, 'no environment named').toBe('Restore payments');
+    expect(read, 'nothing is read for an environment nobody chose').not.toHaveBeenCalled();
+    const why = opBlocked({ svc: 'payments', box: 'postgresql', where: ['test', 'prod'], env: '', backups: null, op: 'restore' });
+    expect(d.querySelector('[data-why-disabled]')!.textContent, 'the page\'s own reason').toBe(why);
+    expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled).toBe(true);
+    // prod is chosen: it reads prod, and says what the page says for prod
+    const sel = d.querySelector<HTMLSelectElement>('select[data-opf=stage]')!;
+    sel.value = String([...sel.options].findIndex((o) => o.text.startsWith('prod')) - 1); sel.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+    expect(read).toHaveBeenCalledWith('payments', 'postgresql', 'prod');
+    expect(d.querySelector('[data-why-disabled]')!.textContent).toBe(opBlocked({ svc: 'payments', box: 'postgresql', where: ['prod'], env: 'prod', backups: { notDelivered: { version: '1.9.0', running: '1.8.0' } } as never, op: 'restore' }));
+    expect(d.querySelector('[data-why-disabled]')!.textContent).toBe('Deliver payments 1.9.0 to prod first: prod runs payments 1.8.0, which does not have postgresql yet.');
   });
 
   it('clears the prediction once the restore\'s inputs change (M9)', async () => {

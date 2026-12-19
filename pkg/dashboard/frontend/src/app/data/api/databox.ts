@@ -6,7 +6,7 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
 import { pageRevision, loadIso, type Revs } from './entity.ts';
-import { withQ, localStamp, plural } from '../../kit/kit.ts';
+import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
@@ -195,6 +195,17 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: s
 // Kind.group; an unknown kind reads as a backup
 const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
 export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+// Why Back up now or Restore cannot act on a box yet, '' when it can (cold test 12 C9): the one availability check the
+// data page's buttons, the palette's Restore and the dialog all read, so every entry point gives the same reason. where:
+// the environments it runs in; env: the one chosen ('' when none is: Pacto never picks one for a destructive action);
+// backups: the box as read in env.
+export function opBlocked(o: { svc: string; box: string; where: readonly string[]; env: string; backups: Backups | null; op: 'restore' | 'backup' }): string {
+  if (!o.where.length) return `${o.svc} runs in no environment yet: back up and restore act on what runs.`;
+  if (!o.env) return `Choose where first: ${o.svc} runs in ${andList([...o.where])}, and Pacto never picks one for a backup or a restore.`;
+  const nd = o.backups?.notDelivered;
+  if (nd) return `Deliver ${o.svc} ${nd.version} to ${o.env} first: ${o.env} runs ${o.svc} ${nd.running}, which does not have ${o.box} yet.`;
+  return '';
+}
 // Where a box runs (cold test 10 C9, C16): the environments its service's Stages deliver where the version that has the
 // box actually runs, never one that still runs an older version (blocked). Every environment list of the box reads this.
 export const runsIn = (b: Pick<DataBox, 'envs' | 'blocked'>) => b.envs.filter((e) => !b.blocked?.[e]);
