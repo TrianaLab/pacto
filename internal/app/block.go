@@ -490,10 +490,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if rd.status == impact.IndexNotFound {
 		return block.ListPage{}, indexMissing(q.Registry)
-	}
-	if rd.status != impact.IndexRead {
-		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
-	}
+	} // else read whole: index refused an index it could not read
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(rd.entries) {
 		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",

@@ -465,10 +465,25 @@ func TestRevisionEditOnCheckout(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, DefaultContractPath), []byte(invoicesYAML("0.1.0", "")), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("kept as it is\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ctx := e.ctx(t, nil)
 	pl := servicePlanner{e.svc}
 	c := summarize("Invoices for every order")
 	c.Name = dir
+	// the editor's failure and an edited contract that does not parse are refused
+	gone := func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) {
+		return nil, errors.New("the edit failed")
+	}
+	broken := func(_ context.Context, d string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+		return nil, os.WriteFile(filepath.Join(d, DefaultContractPath), []byte("service: ["), 0o600)
+	}
+	for _, ed := range []ContractEditor{gone, broken} {
+		if _, err := pl.Plan(e.ctx(t, func(bc *BlockCaller) { bc.EditContract = ed }), c); !isRefusal(err, refusal.ContractInvalid) {
+			t.Fatalf("a failed checkout edit: %v", err)
+		}
+	}
 	p, err := pl.Plan(ctx, c)
 	if err != nil {
 		t.Fatal(err)
