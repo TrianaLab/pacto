@@ -121,6 +121,8 @@ spec:
                     secretKeyRef:
                         key: user
                         name: fixture-grafana-db-app
+            extraConfigmapMounts: []
+            extraInitContainers: []
             fullnameOverride: fixture-grafana
             grafana.ini:
                 auth:

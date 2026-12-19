@@ -196,6 +196,7 @@ spec:
                     apiServer:
                         extraArgs:
                             - --service-account-issuer=https://fixture.fixture.svc
+                            - --service-account-jwks-uri=https://fixture.fixture.svc/openid/v1/jwks
                             - --api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,https://fixture.fixture.svc
                     enabled: true
                     image:
@@ -252,6 +253,12 @@ spec:
                         metadata: {name: pacto-composition-installer}
                         roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
                         subjects: [{kind: ServiceAccount, name: pacto-composition-installer, namespace: fixture}]
+                        ---
+                        apiVersion: rbac.authorization.k8s.io/v1
+                        kind: ClusterRoleBinding
+                        metadata: {name: pacto-service-account-issuer-discovery}
+                        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:service-account-issuer-discovery"}
+                        subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:unauthenticated"}]
         exportKubeConfig:
             additionalSecrets:
                 - name: fixture-vcluster-kubeconfig
