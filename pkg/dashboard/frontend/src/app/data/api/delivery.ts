@@ -385,7 +385,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
     const l = ladders.find((x) => x.id === t.lad); const rd = t.from && l ? (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).find((g) => g.type === 'readiness') : undefined;
     const ask: [string, string][] = [
-      ['Consumers', consumerWords(isRaise(h?.type), h ? h.consumers ?? [] : null).fact],
+      ['Consumers', consumerWords(isRaise(h?.type), h ? consumersOf(h.service, h.consumers) : null).fact],
       ['Readiness', rd ? `${GST[rd.state] ?? rd.state}: ${rd.label}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
@@ -580,10 +580,23 @@ const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed',
 export async function fleetCallers(svc: string): Promise<string[] | null> {
   const { loadIso, callersOf } = await import('./entity.ts');
   const m = await loadIso(svc).catch(() => null);
-  return m ? callersOf(m).map((c) => c.name) : null;
+  const c = m ? callersOf(m).map((x) => x.name) : null;
+  callersSeen.set(svc, c);
+  return c;
 }
-export function consumerWords(raise: boolean, c: string[] | null): { fact: string; impact: string } {
+// the fleet's callers of each service read so far, so every surface (the board's popover, the decision, its confirm step)
+// counts a change's consumers by the one rule (cold test 11 C6: the popover said none while the dialog said 1)
+const callersSeen = new Map<string, string[] | null>();
+// consumersOf: who calls the service a change moves: the consumers it names, else the fleet's callers; undefined while
+// they are read (the surface redraws once they are)
+export function consumersOf(svc: string, named?: string[] | null): string[] | null | undefined {
+  if (named?.length) return named;
+  if (!callersSeen.has(svc)) { callersSeen.set(svc, undefined as never); void fleetCallers(svc).then(() => lmRefresh(), () => {}); return undefined; }
+  return callersSeen.get(svc);
+}
+export function consumerWords(raise: boolean, c: string[] | null | undefined): { fact: string; impact: string } {
   if (raise) return { fact: 'none change: this raises autonomy only', impact: '' };
+  if (c === undefined) return { fact: 'Pacto is reading who calls it', impact: 'Pacto is reading which services call it.' };
   if (!c) return { fact: 'unknown: Pacto could not read who calls it', impact: 'Pacto could not read which services call it.' };
   return c.length ? { fact: c.join(', '), impact: `${plural(c.length, 'service')} call${c.length === 1 ? 's' : ''} it: ${c.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
 }
@@ -697,7 +710,7 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const cw = consumerWords(isRaise(h.type), h.consumers?.length || callers === undefined ? h.consumers ?? [] : callers);
+  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service, h.consumers) : h.consumers?.length ? h.consumers : callers);
   const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
