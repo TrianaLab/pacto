@@ -16,7 +16,7 @@
   import { canChange, session } from '../../../lib/session.svelte.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
-  import { showsBackups, addBackupHref, runsIn, perEnvironment, type DataBox } from '../../data/api/databox.ts';
+  import { showsBackups, addBackupHref, runsIn, perEnvironment, recoveryWords, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
@@ -62,12 +62,12 @@
   {#if showsBackups(b)}
     <section class="card db-bk" aria-labelledby="db-bk-h" data-db-backups="1"><h2 class="h4" id="db-bk-h">Backups <span class="more">{heading}</span></h2>
       {#if nd}<p class="callout" data-db-notdelivered>{svc} {nd.version} adds {name}; {ndEnv} runs {svc} {nd.running}, which does not have {name} yet. Back up now and Restore act on what runs. <a href={deliverHref(attention(), svc, nd.version, ndEnv)} data-db-deliver="1">Deliver {nd.version} to {ndEnv} first</a></p>{/if}
-      {#if b!.range}<p data-db-range>You can return to any moment from {fmtT(b!.range.from) || 'the oldest backup'} to {fmtT(b!.range.to) || 'now'}.</p>{/if}
+      {#if b!.range}<p data-db-range>{recoveryWords(b!.range)}</p>{:else if !nd}<p class="more" data-db-range-none>Nothing to return to yet: no backup has finished and {name} keeps no write-ahead log.</p>{/if}
       {#if asked.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each asked as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${x.by.replace(/@.*$/, '')}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{x.phase === 'Held' ? waitsOn(x) : 'running'}</span></li>{/each}</ul>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
       {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === ndEnv ? 'page' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
-      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy!.configuration} /><Act class="btn" why={ndWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act><Act class="btn" aria-haspopup="dialog" why={ndWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy?.configuration ?? ''} />{#if b!.policy}<Act class="btn" why={ndWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act class="btn" aria-haspopup="dialog" why={ndWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>

@@ -777,13 +777,16 @@ const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fil
 // cold test 10 C11: vals, the block's own values, speak over the defaults, so the words never contradict what is picked
 export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unknown>> = {}): string {
   const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
+  const bucket = typeof vals.backupBucket === 'string' ? vals.backupBucket : '';
   const set = Object.fromEntries(o.tune.flatMap((t) => (vals[t.k] == null || vals[t.k] === '' || typeof vals[t.k] === 'object' ? [] : [[t.k, String(vals[t.k])]])));
   return Object.entries({ ...defaultsOf(o), ...set }).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
     const leaf = k.split('.').pop() ?? k;
     if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
     if (leaf === 'method' && METHOD[v]) return METHOD[v];
     if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
-    if (leaf === 'backupRetentionDays') return `its own write-ahead log kept ${v} days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)`;
+    // cold test 11 B3: the write-ahead log is archived only into a backup bucket, the rule the recovery record reads
+    // (delivery.ListContinuousLogs): without one the words never promise a moment it cannot return to
+    if (leaf === 'backupRetentionDays') return bucket ? `its write-ahead log archived in ${bucket} for ${v} days, so it can return to any moment since it was created, up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : 'no backup and no write-ahead log archive until a backup bucket is set';
     return `${inSentence(labelOf(k))} ${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
   }).join(', ');
 }

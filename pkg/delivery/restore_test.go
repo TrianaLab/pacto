@@ -43,18 +43,17 @@ func TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects(t *testing.T) {
 		NamespaceView{Exists: true, Objects: []string{"StatefulSet/invoices", "PersistentVolumeClaim/data-invoices-0"}})
 	p := planOf(in)
 	d := verdictOf(t, p, GateDestructive)
-	if d.Result != Unknown || d.Citation["code"] != string(refusal.DestructiveNeedsPerson) ||
-		!strings.Contains(d.Message, "StatefulSet/invoices, PersistentVolumeClaim/data-invoices-0") {
+	if d.Result != Unknown || d.Citation["code"] != string(refusal.DestructiveNeedsPerson) || strings.Contains(d.Message, "StatefulSet/") {
 		t.Fatalf("destructive = %+v", d)
 	}
-	// cold test 10 C10: what it replaces is named by the restore's target first, the configuration's data
-	if c := p.Provision.Changes[0]; c.Configuration == "" || !strings.HasPrefix(d.Message, "restoring into team-billing replaces the data of "+c.Configuration+" (") {
+	// cold test 11 C11: what it replaces is built from the restore's target and mode, with no raw kinds
+	if c := p.Provision.Changes[0]; c.Configuration == "" || d.Message != "restoring "+c.Configuration+" from backup nightly replaces the data in team-billing; the current data is snapshotted before anything changes, so you can go back to it" {
 		t.Fatalf("destructive message = %q", d.Message)
 	}
 	if v := verdictOf(t, p, GateRestore); v.Result != Pass {
 		t.Fatalf("restore = %+v", v)
 	}
-	if !p.Floor.Human || p.Predicted != PredictHeld || !strings.Contains(p.Question, "replacing StatefulSet/invoices") {
+	if !p.Floor.Human || p.Predicted != PredictHeld || !strings.Contains(p.Question, "from backup nightly into team-billing, replacing the data invoices reads there.") {
 		t.Fatalf("plan = %+v", p)
 	}
 	c := p.Provision.Changes[0]

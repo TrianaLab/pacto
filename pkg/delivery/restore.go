@@ -405,18 +405,31 @@ func restoreDestructive(c *ProvisionChange) Verdict {
 }
 
 // restoreReplaces names what a destructive restore replaces by its target
-// first, the configuration's data (cold test 10 C10), then the objects it
-// lists.
+// and its mode (cold test 11 C11): the data the service reads there comes
+// back from the backup or the moment asked, in the words the restore
+// dialog uses. The objects it replaces stay in the change (Replaces) for
+// the record, never as raw kinds in the sentence.
 func restoreReplaces(c *ProvisionChange) string {
-	return "restoring into " + c.Restore.TargetNamespace + " replaces the data of " + cmp.Or(c.Configuration, "its configuration") +
-		" (" + strings.Join(c.Replaces, ", ") + ")"
+	return "restoring " + cmp.Or(c.Configuration, "its configuration") + " from " + restoreFrom(*c.Restore) + " replaces the data in " + c.Restore.TargetNamespace +
+		"; the current data is snapshotted before anything changes, so you can go back to it"
+}
+
+// restoreFrom names where restore r starts from: the backup or the moment
+// asked, else the newest backup.
+func restoreFrom(r RestoreParams) string {
+	switch {
+	case r.Snapshot != "":
+		return "backup " + r.Snapshot
+	case r.PointInTime != "":
+		return "the moment " + r.PointInTime
+	}
+	return "the newest backup"
 }
 
 // restoreQuestion asks a person about the restore and why Pacto cannot
 // answer.
 func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) string {
 	r := in.Spec.Params.Restore
-	from := cmp.Or(r.Snapshot, r.PointInTime, "the newest backup")
 	conf := r.Configuration
 	if c != nil {
 		conf = c.Configuration
@@ -424,9 +437,9 @@ func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) strin
 	if in.Spec.Type == TypeBackup {
 		return unknownsQuestion("Back up "+in.Stage.Service.Name+" configuration "+cmp.Or(conf, "that keeps a backup")+" now.", verdicts)
 	}
-	q := "Restore " + in.Stage.Service.Name + " configuration " + cmp.Or(conf, "that keeps a backup") + " from " + from + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
-	if c != nil && len(c.Replaces) > 0 {
-		q = strings.TrimSuffix(q, ".") + ", replacing " + strings.Join(c.Replaces, ", ") + "."
+	q := "Restore " + in.Stage.Service.Name + " configuration " + cmp.Or(conf, "that keeps a backup") + " from " + restoreFrom(*r) + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
+	if c != nil && c.Destructive {
+		q = strings.TrimSuffix(q, ".") + ", replacing the data " + in.Stage.Service.Name + " reads there."
 	}
 	return unknownsQuestion(q, verdicts)
 }

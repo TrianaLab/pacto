@@ -501,7 +501,9 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'note', kind: 'any' },
     ] as never });
     // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, its own write-ahead log kept 7 days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)');
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, no backup and no write-ahead log archive until a backup bucket is set');
+    // cold test 11 B3: the log is promised only with the bucket it is archived in
+    expect(youGet(pg, { backupBucket: 'archive' })).toBe('class small, storage 10 GiB, version 16, its write-ahead log archived in archive for 7 days, so it can return to any moment since it was created, up to 7 days back (a backup block adds scheduled copies kept elsewhere)');
     // a backup's schedule in words first, never raw cron, and its method in plain words
     const bk = off('backup', 'backup', { tune: [
       { k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy'], def: 'csiSnapshot' },
