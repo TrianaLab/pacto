@@ -55,7 +55,6 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     const review = page.locator('[role=dialog]');
     await expect(review).toContainText('What changes', { timeout: 30_000 });
     const keys = await review.locator('[data-delta]').evaluateAll((ls) => ls.map((l) => l.getAttribute('data-delta')));
-    console.log('deltas', keys);
     expect(keys.some((k) => /allowedAccounts/.test(k ?? ''))).toBe(true);
     expect(keys.some((k) => /^(pactoVersion|service\.name|service\.owner)/.test(k ?? ''))).toBe(false);
   });
