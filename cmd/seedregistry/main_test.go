@@ -8,6 +8,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/cli"
 )
 
 // usageHook runs check on the usage run prints, while the registry still
@@ -40,6 +43,18 @@ func TestSeedServesTheStarterCatalog(t *testing.T) {
 		var out bytes.Buffer
 		if err := pacto(t.Context(), &out, "block", "list", "--registry", m[1], "--kind", "offering"); err != nil {
 			t.Errorf("%v\n%s", err, out.String())
+		}
+		// every command the usage prints parses: its flags are the command's own
+		for _, line := range strings.Split(usage, "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 || fields[0] != "pacto" {
+				continue
+			}
+			root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{})
+			cmd, rest, err := root.Find(fields[1:])
+			if err != nil || cmd.ParseFlags(rest) != nil {
+				t.Errorf("the usage prints %q, which does not parse: %v", line, err)
+			}
 		}
 		if raw, err := os.ReadFile(trust[1]); err != nil || strings.Count(string(raw), "role: template") != 2 {
 			t.Errorf("trust config: %s %v", raw, err)

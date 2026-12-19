@@ -120,7 +120,7 @@ func (s seeded) usage() string {
 Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
-  pacto mcp --registry %[2]s --trust-key %[4]s --delivery-trust %[5]s
+  pacto mcp --registry %[2]s --delivery-trust %[5]s
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
 paths, and KUBECONFIG names no cluster, so nothing reads one.
