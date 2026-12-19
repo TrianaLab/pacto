@@ -55,6 +55,11 @@ type BackupsView struct {
 	// blocker 1): the restores and backups of this data box that are asked
 	// for and not done, read from their operation records.
 	Pending []PendingOperation `json:"pending,omitempty" doc:"The restores and backups of the data box asked for and not done yet, newest first, from their operation records"`
+	// Ended is filled the same way (cold test 12 B3): the restores and
+	// backups of this data box that ended without running (superseded,
+	// expired, withdrawn, refused or failed), so a request never vanishes:
+	// it stays listed with why it ended.
+	Ended []PendingOperation `json:"ended,omitempty" doc:"The restores and backups of the data box that ended without succeeding (superseded, expired, withdrawn, refused, failed), newest first, at most 5, each with its outcome and why"`
 }
 
 // PendingOperation is a restore or a backup of a data box that was asked
@@ -67,6 +72,9 @@ type PendingOperation struct {
 	Question  string `json:"question,omitempty" doc:"What a person is asked, and of whom, when it waits"`
 	By        string `json:"by,omitempty" doc:"Who asked for it"`
 	Created   string `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
+	Outcome   string `json:"outcome,omitempty" doc:"How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored"`
+	Reason    string `json:"reason,omitempty" doc:"Why it ended, for an ended one"`
+	Finished  string `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
 }
 
 // BackupsNotDelivered names the version that adds a data box and the one

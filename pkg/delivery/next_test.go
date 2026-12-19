@@ -14,7 +14,7 @@ func TestPlanNext(t *testing.T) {
 	stage := StageSpec{Service: ServiceRef{Name: "payments"}, Approval: ApprovalPolicy{Always: true}, Deadlines: Deadlines{Approval: "90m"}}
 	for p, want := range map[Prediction]string{
 		PredictRejected: "Proposing this is refused and nothing changes",
-		PredictProceeds: "Nobody needs to approve it",
+		PredictProceeds: "Nobody else needs to approve it: once you send it, Pacto makes this change",
 		PredictWaits:    "it waits until the conflict clears",
 	} {
 		if got := PlanNext(Plan{Predicted: p}, ClassAgent, stage); len(got) != 1 || !strings.Contains(got[0], want) {

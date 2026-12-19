@@ -146,7 +146,7 @@ func planRestoreOp(in PlanInput, p *Plan) {
 	}
 	gate, pass := GateRestore, "the backup of "+what+" may be restored as asked"
 	if backup {
-		gate, pass = GateBackup, "a backup of "+what+" may be taken now"
+		gate, pass = GateBackup, "a backup of "+protectedBy(in.To, what)+" may be taken now"
 	}
 	v := gateVerdict(gate, pass, notes)
 	if v.Result == Unknown {
@@ -435,10 +435,19 @@ func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) strin
 	if c != nil {
 		conf = c.Configuration
 	}
+	svc := in.Stage.Service.Name
 	if in.Spec.Type == TypeBackup {
-		return unknownsQuestion("Back up "+in.Stage.Service.Name+" configuration "+cmp.Or(conf, "that keeps a backup")+" now.", verdicts)
+		what := "the data of " + svc
+		if conf != "" {
+			what = protectedBy(in.To, conf) + " of " + svc
+		}
+		return unknownsQuestion("Back up "+what+" now.", verdicts)
 	}
-	q := "Restore " + in.Stage.Service.Name + " configuration " + cmp.Or(conf, "that keeps a backup") + " from " + restoreFrom(*r) + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
+	what := "the data of " + svc
+	if conf != "" {
+		what = conf + " of " + svc
+	}
+	q := "Restore " + what + " from " + restoreFrom(*r) + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
 	if c != nil && c.Destructive {
 		q = strings.TrimSuffix(q, ".") + ", replacing the data " + in.Stage.Service.Name + " reads there."
 	}
@@ -461,4 +470,26 @@ func unknownsQuestion(q string, verdicts []Verdict) string {
 // restore, a backup or a delete-data. None moves the pointer.
 func HandsOffIntent(typ string) bool {
 	return typ == TypeProvision || typ == TypeRestore || typ == TypeBackup || typ == TypeDeleteData
+}
+
+// protectedBy is what a backup of configuration conf of rev protects, as
+// a person names it (cold test 12 C10): the configurations whose values
+// name conf (a backup policy attached to a database), else conf itself.
+func protectedBy(rev Revision, conf string) string {
+	if rev.Bundle == nil || rev.Bundle.Contract == nil {
+		return conf
+	}
+	var by []string
+	for _, c := range rev.Bundle.Contract.Configurations {
+		for _, v := range c.Values {
+			if s, _ := v.(string); s == conf && c.Name != conf {
+				by = append(by, c.Name)
+				break
+			}
+		}
+	}
+	if len(by) == 0 {
+		return conf
+	}
+	return strings.Join(by, " and ")
 }

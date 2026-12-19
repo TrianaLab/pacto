@@ -70,7 +70,7 @@ func PlanNext(p Plan, class ActorClass, stage StageSpec) []string {
 		}
 		return next
 	case PredictProceeds:
-		return []string{"Nobody needs to approve it: once proposed, the promoter makes this change."}
+		return []string{"Nobody else needs to approve it: once you send it, Pacto makes this change."}
 	case PredictWaits:
 		return []string{"Nobody needs to approve it, but once proposed it waits until the conflict clears."}
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -58,7 +59,7 @@ func TestBackupRefusedOrUnknown(t *testing.T) {
 	in.RunningWhy = "no Pacto"
 	p = planOf(in)
 	if v := verdictOf(t, p, GateBackup); v.Result != Unknown || !p.Floor.Human || p.Floor.Decision != AcceptUnknown ||
-		!strings.HasPrefix(p.Question, "Back up invoices configuration that keeps a backup now. pacto.backup: ") {
+		!strings.HasPrefix(p.Question, "Back up the data of invoices now. pacto.backup: ") {
 		t.Fatalf("unknown: %+v", p)
 	}
 }
@@ -124,5 +125,25 @@ func TestBackupReader(t *testing.T) {
 	failing := BackupReader(func(context.Context, string, string) (Day2Facts, error) { return Day2Facts{}, errors.New("no Stage") })
 	if _, _, err = failing(context.Background(), "shop"); err == nil {
 		t.Fatal("a failed read is the error")
+	}
+}
+
+// TestBackupNamesWhatItProtects is cold test 12 C10: a backup that names
+// the backup policy attached to a database is said as a backup of the
+// database, never "a backup of backup"; a configuration nothing names is
+// said as itself.
+func TestBackupNamesWhatItProtects(t *testing.T) {
+	rev := Revision{Bundle: &contract.Bundle{Contract: &contract.Contract{Configurations: []contract.Configuration{
+		{Name: "postgresql", Values: map[string]any{"backup": "backup", "class": "small"}},
+		{Name: "backup", Values: map[string]any{"schedule": "0 2 * * *"}},
+		{Name: "cache"},
+	}}}}
+	for conf, want := range map[string]string{"backup": "postgresql", "cache": "cache", "postgresql": "postgresql"} {
+		if got := protectedBy(rev, conf); got != want {
+			t.Errorf("protectedBy(%q) = %q, want %q", conf, got, want)
+		}
+	}
+	if got := protectedBy(Revision{}, "backup"); got != "backup" {
+		t.Errorf("an unread revision: %q", got)
 	}
 }
