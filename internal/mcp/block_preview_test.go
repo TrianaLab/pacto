@@ -240,3 +240,50 @@ func TestPreviewCommand(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestBlockPreviewOfferingFromRegistry: a server with no fleet view finds
+// the preview's offering by name in the fleet the plan's registry
+// publishes, as pacto block preview does; a caller it cannot build or an
+// offering it cannot find writes nothing (cold test r11 C26).
+func TestBlockPreviewOfferingFromRegistry(t *testing.T) {
+	pl := &previewPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	ch := block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", Change: ch, IntentDigest: "sha256:orders"})
+	var asked string
+	var failCaller bool
+	mode := &BlockMode{Kernel: k, Writes: true, PreviewOffering: func(_ context.Context, registry, name string) (contract.EnvironmentOffering, error) {
+		asked = registry + " " + name
+		if name == "missing" {
+			return contract.EnvironmentOffering{}, refusal.New(refusal.NotFound, "offering", "none")
+		}
+		return contract.EnvironmentOffering{Ref: "oci://reg.io/acme/vcluster@sha256:ab", Compatibility: "^1.0.0"}, nil
+	}, Caller: func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+		if failCaller {
+			return nil, errors.New("no cluster")
+		}
+		return ctx, nil
+	}}
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, mode, plans)
+	s := catalogSession(t, server)
+	call := func(preview map[string]any) *mcpsdk.CallToolResult {
+		return blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana", "preview": preview})
+	}
+	m := blockAnswer(t, call(map[string]any{"values": map[string]any{"class": "vcluster-small"}}))
+	entry, _ := pl.published[0].Change.Edit.Set["add_environments"].([]any)
+	if asked != "reg.io/acme " || m["preview"] == nil || len(entry) != 1 || entry[0].(map[string]any)["offering"].(map[string]any)["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" {
+		t.Fatalf("%s %v %+v", asked, m, entry)
+	}
+	if r := structuredRefusal(t, call(map[string]any{"offering": "missing"})); r == nil || r.Code != refusal.NotFound {
+		t.Fatalf("%+v", r)
+	}
+	failCaller = true
+	if res := call(map[string]any{}); !res.IsError {
+		t.Fatal(contentText(res))
+	}
+	if len(pl.published) != 1 {
+		t.Fatalf("%+v", pl.published)
+	}
+}

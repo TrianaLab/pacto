@@ -29,14 +29,24 @@ type blockPreviewArgs struct {
 
 // offering is the environment offering a names: its ref as given (an
 // oci:// reference), else the one named (vcluster when none) in the
-// caller's view of the fleet, which a server with no view cannot read.
-func (a blockPreviewArgs) offering(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode) (contract.EnvironmentOffering, error) {
+// caller's view of the fleet, or, on a server with no view, in the fleet
+// registry publishes, as pacto block preview reads it (cold test r11 C26).
+func (a blockPreviewArgs) offering(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, c block.Change) (contract.EnvironmentOffering, error) {
 	if strings.HasPrefix(a.Offering, contract.OCIScheme) {
 		return contract.EnvironmentOffering{Ref: a.Offering, Compatibility: a.Compatibility, Values: a.Values}, nil
 	}
+	if registry := cmp.Or(c.Registry, b.Registry); b.view == nil && b.PreviewOffering != nil && registry != "" {
+		ctx, err := b.withCaller(ctx, c, block.Approval{})
+		if err != nil {
+			return contract.EnvironmentOffering{}, err
+		}
+		o, err := b.PreviewOffering(ctx, registry, a.Offering)
+		o.Values = a.Values
+		return o, err
+	}
 	if b.view == nil {
-		return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "preview.offering", "this server reads no fleet, so it cannot find "+
-			cmp.Or(a.Offering, "the default preview offering "+fleet.DefaultPreviewOffering)+" by name: pass preview.offering as an oci:// reference, such as oci://<registry>/"+
+		return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "preview.offering", "this server reads no fleet and names no registry, so it cannot find "+
+			cmp.Or(a.Offering, "the default preview offering "+fleet.DefaultPreviewOffering)+" by name: plan against a registry, or pass preview.offering as an oci:// reference, such as oci://<registry>/"+
 			cmp.Or(a.Offering, fleet.DefaultPreviewOffering)+"@sha256:<digest>, with preview.compatibility")
 	}
 	q, err := b.view(ctx, req)
@@ -52,7 +62,7 @@ func (a blockPreviewArgs) offering(ctx context.Context, req *mcpsdk.CallToolRequ
 // as drafts under approval: each derived change is planned for the caller
 // and one that needs a person writes nothing.
 func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, ps []block.Plan, a blockPublishArgs, approval block.Approval) (*mcpsdk.CallToolResult, any, error) {
-	o, err := a.Preview.offering(ctx, req, b)
+	o, err := a.Preview.offering(ctx, req, b, ps[0].Change)
 	if err != nil {
 		return nil, nil, err
 	}

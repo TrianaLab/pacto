@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -47,6 +48,10 @@ type BlockMode struct {
 	// that names none plans against: an agent on the dashboard's /mcp
 	// knows no registry host. "" leaves the change as it is.
 	Registry string
+	// PreviewOffering, on a server with no fleet view, reads the
+	// environment offering a preview names (vcluster when "") from the
+	// fleet registry publishes, as pacto block preview does.
+	PreviewOffering func(ctx context.Context, registry, name string) (contract.EnvironmentOffering, error)
 	// Pending, on a draft server, stores every draft plan as a pending
 	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
 	// pacto_block_withdraw; nil stores nothing.
@@ -168,7 +173,7 @@ type blockView struct {
 
 func viewOfBlock(b block.Block) blockView {
 	p := b.Provenance
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
+	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.OCI(), Origin: p.Origin, Signer: p.Signer,
 		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
 }
 

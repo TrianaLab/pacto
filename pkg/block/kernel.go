@@ -1004,6 +1004,10 @@ func (r Ref) String() string {
 	return s
 }
 
+// OCI is r as an oci:// reference, the form every ref argument takes, so a
+// ref a listing answers is passed on as it is (cold test r11 C25).
+func (r Ref) OCI() string { return contract.OCIScheme + r.String() }
+
 // ParseRef reads an OCI reference (oci:// optional) into a Ref.
 func ParseRef(s string) Ref {
 	repo, tag, digest := contract.SplitOCIRef(contract.TrimOCIScheme(s))

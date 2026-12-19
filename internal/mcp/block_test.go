@@ -1203,7 +1203,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 func TestBlockGetTakesKindName(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
 	res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/postgresql", "registry": "reg.io/acme"})
-	if res.IsError || blockAnswer(t, res)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
+	if res.IsError || blockAnswer(t, res)["ref"] != pgRef { // the oci:// form every ref argument takes (cold test r11 C25)
 		t.Fatalf("offering/postgresql: %s", contentText(res))
 	}
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/mysql", "registry": "reg.io/acme"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
@@ -1309,5 +1309,23 @@ func TestBlockPlanCallerNext(t *testing.T) {
 	res := blockCall(t, blockServer(t, true, &echoPlanner{}), "pacto_block_plan", map[string]any{"kind": "nope"})
 	if r := structuredRefusal(t, res); r == nil || !res.IsError {
 		t.Fatalf("%s", contentText(res))
+	}
+}
+
+// TestBlockListRefRoundTrips: a ref pacto_block_list answers is the
+// oci:// form, and pacto_block_get takes it as it is (cold test r11 C25).
+func TestBlockListRefRoundTrips(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"registry": "reg.io/acme"}))
+	blocks, _ := m["blocks"].([]any)
+	if len(blocks) == 0 {
+		t.Fatalf("%v", m)
+	}
+	ref, _ := blocks[0].(map[string]any)["ref"].(string)
+	if !strings.HasPrefix(ref, "oci://") {
+		t.Fatalf("list answers %q", ref)
+	}
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": ref}); res.IsError {
+		t.Fatal(contentText(res))
 	}
 }
