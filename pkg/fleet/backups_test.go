@@ -192,6 +192,8 @@ func TestRecoveryRefusesMomentsOutsideTheRecord(t *testing.T) {
 		want string
 	}{
 		"inside":         {created, "2026-12-14T11:30:00Z", ""},
+		"the earliest":   {created, "2026-12-14T11:00:00Z", ""}, // cold test 12 B1: inclusive at both ends
+		"now itself":     {created, backupsNow.UTC().Format(time.RFC3339), ""},
 		"before created": {created, "2026-12-08T12:00:00Z", "the earliest moment it can return to is 2026-12-14T11:00:00Z: the database did not exist before then"},
 		"after now":      {created, "2026-12-14T12:30:00Z", "the latest moment it can return to is 2026-12-14T12:00:00Z"},
 		"retention":      {kept, "2026-12-11T12:00:00Z", "the earliest moment it can return to is 2026-12-12T12:00:00Z: its log keeps 2 days"},
