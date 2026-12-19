@@ -489,6 +489,11 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(rankedTargets(c, 'certificate', PAIRS, OFFS, '', cert.id)).toEqual([db.id, gw.id, shop.id]);
     expect(rankedTargets(c, 'certificate', PAIRS, OFFS, shop.id, cert.id)[0]).toBe(shop.id);
     expect(rankedTargets(c, 'backup', PAIRS, OFFS)).toEqual([db.id, 'env']);
+    // only what the edited service may change: another service, and a block another service uses, are never offered
+    const other = svc(c, 'billing'), theirs = offering(c, 'their-db', 'postgresql');
+    edge(connect(c, other.id, theirs.id, PAIRS));
+    expect(rankedTargets(c, 'certificate', PAIRS, OFFS, '', cert.id, shop.id)).toEqual([db.id, gw.id, shop.id]);
+    c.nodes = c.nodes.filter((n) => n.id !== other.id && n.id !== theirs.id); c.edges = c.edges.filter((e) => e.from !== other.id);
     // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
     expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
     expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'BlockNotConnected', message: 'No service uses edge yet: select it and choose Use it, or remove it.' });

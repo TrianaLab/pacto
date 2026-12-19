@@ -539,7 +539,7 @@
   let pickEl = $state<HTMLElement>();
   $effect(() => { if (choices && pickEl) untrack(() => requestAnimationFrame(() => pickEl?.querySelector<HTMLElement>('[data-cb-choice]')?.focus())); });
   // Attach to on a placed block opens the same picker as adding it
-  const attachPick = (n: CNode) => { const ts = rankedTargets(c, n.offering ?? '', P, offs, '', n.id); if (ts.length) choices = { from: n.id, ids: ts }; else { say(`Nothing on the drawing takes ${n.name} yet.`); need = attachesTo(n.offering, P); } };
+  const attachPick = (n: CNode) => { const ts = rankedTargets(c, n.offering ?? '', P, offs, '', n.id, me?.id); if (ts.length) choices = { from: n.id, ids: ts }; else { say(`Nothing on the drawing takes ${n.name} yet.`); need = attachesTo(n.offering, P); } };
   // quiet: a block added from the list keeps Your changes on the right (cold test 2 M2); its connection opens on request
   // fold: the connection a place makes itself rides on the place's undo step, so one Undo takes the block and its
   // connection back together (cold test 6); Undo connect still removes the connection alone
@@ -642,7 +642,7 @@
     // cold test 12 C1, the one attach rule: an attachable dropped onto a block (or added from that block's own action) goes
     // on it; added any other way it asks what it goes on, the compatible blocks on the drawing the most likely first
     // (rankedTargets), so a click never puts it somewhere nobody chose. Anything else is used by the service this builder edits.
-    const att = attachable(o.n, P), ts = att ? rankedTargets(c, o.n, P, offs, selBefore, n!.id) : me ? [me.id] : [];
+    const att = attachable(o.n, P), ts = att ? rankedTargets(c, o.n, P, offs, selBefore, n!.id, me?.id) : me ? [me.id] : [];
     const target = onto || (!att && ts.length === 1 ? ts[0] : '');
     if (target && att) { from = n!.id; join(target, '', true, true); }
     else if (att && ts.length) { say(`Placed ${n!.name}. What does it go on?`); choices = { from: n!.id, ids: ts, fold: true }; }

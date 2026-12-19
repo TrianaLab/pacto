@@ -81,7 +81,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(d.locator('[data-cf-publish]')); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '0');
-    await expect(view(page).locator('[data-cb-undo]'), 'cold test 12 m5: nothing to undo once it is published').toBeDisabled();
+    await expect(view(page).locator('[data-cb-undo]:enabled'), 'cold test 12 m5: nothing to undo once it is published').toHaveCount(0);
     // cold test 4: the live check that planned the draft before the publish never refuses what the publish just made
     await page.waitForTimeout(1500);
     await expect(view(page).locator('.cb-side'), 'no refusal of the published database').not.toContainText('ArgumentInvalid');
@@ -314,6 +314,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     // B10: the preview has its own row; its status, time left and every control fit inside it
     const fits = await page.evaluate(() => { const row = document.querySelector('.cb-pvrow')!.getBoundingClientRect(); return [...document.querySelectorAll('.cb-pvrow .btn, .cb-pvrow .cb-pvst')].every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= row.left - 1 && r.right <= row.right + 1 && r.right <= innerWidth; }) && [...document.querySelectorAll('.cb-pvst')].every((e) => e.scrollWidth <= e.clientWidth + 1); });
     expect(fits, 'nothing of the preview is cut off').toBe(true);
+    // cold test 12 m2: the drawing keeps its readable height beside a running temporary environment, and the row's command
+    // box shows whole (the room scrolls to it, never a row clipped inside its own scroll)
+    expect(await page.evaluate(() => document.querySelector('.cb-stage')!.getBoundingClientRect().height / innerHeight), 'never a thumbnail').toBeGreaterThan(0.5);
+    expect(await page.evaluate(() => { const r = document.querySelector('.cb-pvrow')!; return r.scrollHeight <= r.clientHeight + 1; }), 'the command box is never clipped').toBe(true);
     const before = await mins();
     await view(page).locator('[data-cb-extend]').dblclick();
     await expect(view(page).locator('[data-cb-pvsaid]'), 'the new end is confirmed').toContainText('Extended: it now ends at', { timeout: 20_000 });

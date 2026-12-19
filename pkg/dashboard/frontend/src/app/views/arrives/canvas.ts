@@ -132,8 +132,11 @@ export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.
 // certificate or a backup protects), then the catalog's hint, then any other block, a service and last the environment.
 // From catalog data (the kernel's pairs and each block's family), the same for every attachable.
 const LIKELY: Record<string, number> = { 'offering-database': 1, 'offering-cache': 2, 'offering-queue': 2, 'offering-bucket': 2 };
-export function rankedTargets(c: Canvas, offering: string, pairs: readonly AttachPair[], offs: readonly Off[], selected = '', except = ''): string[] {
+// svc: the service the builder edits (its node id): only what it may change is offered, itself, the blocks it uses or no
+// service uses yet and the environment, never another service or a block another service uses
+export function rankedTargets(c: Canvas, offering: string, pairs: readonly AttachPair[], offs: readonly Off[], selected = '', except = '', svc = ''): string[] {
   const hint = hintOf(offering, pairs);
+  const mine = (id: string) => !svc || id === 'env' || id === svc || (node(c, id)?.kind === 'offering' && [svc, undefined].includes(ownerOf(c, id)));
   const score = (id: string) => {
     if (id === selected) return 0;
     const n = node(c, id);
@@ -141,7 +144,7 @@ export function rankedTargets(c: Canvas, offering: string, pairs: readonly Attac
     if (n.kind === 'service') return 5;
     return LIKELY[modelOf(n, offs)] ?? (n.offering === hint ? 3 : 4);
   };
-  return targetsOf(c, offering, pairs, except).map((id, i) => ({ id, i, s: score(id) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.id);
+  return targetsOf(c, offering, pairs, except).filter(mine).map((id, i) => ({ id, i, s: score(id) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.id);
 }
 // cold test 12 C1: a draft block connected to nothing, which publishing refuses with one instruction: an attachable that
 // goes on no block, or another offering no service uses. A block a golden path brings, and one published, never count.

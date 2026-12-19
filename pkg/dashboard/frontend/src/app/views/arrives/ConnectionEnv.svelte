@@ -89,7 +89,7 @@
     <ul class="rows cb-vars" aria-label="TLS variables the app reads">{#each vs as v (v.name)}<li><code class="mono">{v.name}={v.value}</code></li>{/each}</ul>
     <p class="h4" data-cb-tls-you>You change your workload</p>
     <p class="more">Add this to {t.app}'s workload: it sets the variables above and mounts <code class="mono">ca.crt</code> of <code class="mono">{sec}</code> at <code class="mono">{t.mount}</code>. The password stays in its own variable.</p>
-    <pre class="code" data-cb-tls-snippet>{snip}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(snip, 'Copied the workload snippet')}>Copy the snippet</button></p></div>{/each}
+    <pre class="code cb-snip" data-cb-tls-snippet>{snip}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(snip, 'Copied the workload snippet')}>Copy the snippet</button></p></div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>
     <p class="more" data-cb-rename-why>{disabled ? 'Only a person who may change this service renames them.' : 'Only when your app reads a key under a different variable; leave a field empty to keep its name.'}</p>
     {#if todo.length && !disabled}<p><button type="button" class="btn sm" data-cb-envsuggest="1" onclick={useAll}>Use {prefix}* names</button></p>{:else if prefix && !todo.length && (conn.keys ?? []).length}<p class="more" data-cb-envsuggest-done>Every key already has its own name.</p>{/if}
