@@ -16,7 +16,6 @@
   let { svc, offering, st, route }: { svc: string; offering: string; st: RequestStatus | null; route: Route } = $props();
   const ref = $derived(route.query.get('ref') ?? '');
   const draft = $derived(route.query.get('draft') === '1');
-  const at = $derived(requestAt(draft, !!ref && !draft, st, !!me?.undelivered));
   // whether its offering's family produces a connection Secret (read from the catalog); true until read
   let secret = $state(true);
   $effect(() => { const o = offering; secret = true; void familyOf(o).then((f) => { if (offering === o) secret = producesSecret(f); }, () => {}); });
@@ -24,6 +23,7 @@
   // the version that asks for it: the one the publish named (?ref), else (a reload, a link) the service's newest published one
   let me = $state<{ version?: string; undelivered?: string } | null>(null);
   $effect(() => { const s = svc; me = null; void loadIso(s).then((m) => { if (svc === s) me = m; }, () => {}); });
+  const at = $derived(requestAt(draft, !!ref && !draft, st, !!me?.undelivered));
   const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] || me?.undelivered || me?.version || '');
   // Creating says what it waits for (r4 M8): the provider's own reason, else the version not delivered yet, else the provider
   const waits = $derived(st?.provisioning.find((p) => p.reason)?.reason || (me?.undelivered ? `it waits until ${svc} ${me.undelivered} is delivered: the provider creates it in each environment that runs that version` : 'the provider creates it in each environment that runs it'));
