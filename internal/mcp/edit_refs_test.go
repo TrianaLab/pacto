@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -1046,4 +1047,58 @@ func TestEditAddEnvironmentsWithOffering(t *testing.T) {
 			}
 		},
 	}})
+}
+
+// TestEditTakesJSONValuesOrStrings (cold test r12 C24): a JSON argument of
+// pacto_edit takes the array or object itself, the shape pacto_block_plan's
+// edit takes, or a string that holds it, and both edit alike; its schema
+// declares both.
+func TestEditTakesJSONValuesOrStrings(t *testing.T) {
+	server := mustNew("test", Authoring{Validate: realValidator}, Modes{})
+	var got []string
+	for _, refs := range []any{
+		[]any{map[string]any{"name": "db", "ref": "../pg", "configuration": "provisioning", "values": map[string]any{"size": "small"}}},
+		`[{"name":"db","ref":"../pg","configuration":"provisioning","values":{"size":"small"}}]`,
+	} {
+		dir := refRoot(t, orders23, nil)
+		res := callToolOn(t, server, "pacto_edit", map[string]any{"path": dir, "add_configuration_refs": refs, "lifecycle": map[string]any{"deprecated": "2026-01-01"}})
+		if res.IsError {
+			t.Fatalf("%T: %s", refs, resultText(t, res))
+		}
+		raw, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+		got = append(got, string(raw))
+	}
+	if got[0] != got[1] || !strings.Contains(got[0], "name: db") {
+		t.Fatalf("the array and the string edit differently:\n%s\n---\n%s", got[0], got[1])
+	}
+	schema, _ := json.Marshal(listTools(t, server)["pacto_edit"].InputSchema)
+	for _, want := range []string{`"add_configuration_refs":{"description":"JSON array`, `"type":["array","string","null"]`, `"type":["object","string","null"]`} {
+		if !strings.Contains(string(schema), want) {
+			t.Errorf("the schema lacks %s", want)
+		}
+	}
+	if kind := jsonKind(property{Type: "boolean", Description: "JSON array"}); kind != "" {
+		t.Fatal(kind)
+	}
+}
+
+// TestEditRefusesABareOfferingName (cold test r12 C25): pacto_edit reads a
+// reference with no scheme as a folder beside the service only when one is
+// there; a bare offering name is refused with the offering listing as its
+// next step and no staging folder in the message, and a dependency may
+// still name an unpublished service.
+func TestEditRefusesABareOfferingName(t *testing.T) {
+	dir := refRoot(t, orders23, nil)
+	server := mustNew("test", Authoring{Validate: realValidator}, Modes{})
+	res := callToolOn(t, server, "pacto_edit", map[string]any{"path": dir, "add_configuration_refs": []any{map[string]any{"name": "db", "ref": "postgresql"}}})
+	r := structuredRefusal(t, res)
+	if !res.IsError || r == nil || r.Path != "add_configuration_refs[0].ref" || !strings.HasPrefix(r.MCP, "pacto_block_list") || !strings.HasSuffix(r.MCP, `{"kind":"offering"}`) || strings.Contains(contentText(res), ".pacto-edit") {
+		t.Fatalf("%+v\n%s", r, contentText(res))
+	}
+	if err := missingLocalRef(dir, EditInput{AddEnvironments: []EnvironmentInput{{Name: "x", Offering: &contract.EnvironmentOffering{Ref: "vcluster"}}}}); err == nil {
+		t.Fatal("a bare environment offering read as a folder")
+	}
+	if err := missingLocalRef(dir, EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg"}}}); err != nil {
+		t.Fatal(err)
+	}
 }

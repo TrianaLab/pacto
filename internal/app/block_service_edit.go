@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -312,12 +313,55 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 		return revisionDraft{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no published revision: edit the service's folder with pacto_edit")
 	}
 	return s.revisionDraftWith(ctx, c, func(name string, old map[string][]byte) (map[string][]byte, any, error) {
-		files, set, err := s.attachInto(ctx, subjectRepo(c, caller.Declare.Registry), old, c.Edit.Set)
+		named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), c.Edit.Set)
+		if err != nil {
+			return nil, nil, err
+		}
+		files, set, err := s.attachInto(ctx, subjectRepo(c, caller.Declare.Registry), old, named)
 		if err != nil {
 			return nil, nil, err
 		}
 		return editInFolder(ctx, caller, name, files, set)
 	})
+}
+
+// offeringNames is set with every configuration reference that names an
+// offering by its bare name (no scheme and no path) pinned to the newest
+// version registry publishes under that name (cold test r12 C25): a bare
+// name is never read as a folder. A name registry does not publish, or no
+// registry, is refused with the listing that names the offerings.
+func (s *Service) offeringNames(ctx context.Context, registry string, set map[string]any) (map[string]any, error) {
+	refs, _ := set["add_configuration_refs"].([]any)
+	var out []any
+	for i, raw := range refs {
+		m, _ := raw.(map[string]any)
+		ref, _ := m["ref"].(string)
+		if ref == "" || strings.ContainsAny(ref, "/:.") {
+			continue
+		}
+		at := fmt.Sprintf("edit.add_configuration_refs[%d].ref", i)
+		d := ""
+		if registry != "" {
+			d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
+		}
+		if d == "" {
+			return nil, refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
+				" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
+				WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(`pacto_block_list {"kind":"offering"}`)
+		}
+		if out == nil {
+			out = slices.Clone(refs)
+		}
+		pinned := maps.Clone(m)
+		pinned["ref"] = contract.OCIScheme + registry + "/" + ref + "@" + d
+		out[i] = pinned
+	}
+	if out == nil {
+		return set, nil
+	}
+	set = maps.Clone(set)
+	set["add_configuration_refs"] = out
+	return set, nil
 }
 
 // fileEditor edits old, every file of the revision of the block name, and

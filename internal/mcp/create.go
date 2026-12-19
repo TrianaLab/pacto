@@ -643,6 +643,9 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if dir == "" {
 		dir = "."
 	}
+	if err := missingLocalRef(dir, input); err != nil {
+		return nil, err
+	}
 
 	pactoPath := filepath.Join(dir, "pacto.yaml")
 	rawYAML, err := os.ReadFile(pactoPath)

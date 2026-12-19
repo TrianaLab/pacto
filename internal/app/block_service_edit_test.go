@@ -516,3 +516,31 @@ func TestWriteCheckoutRefusesAnUnwritableFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRevisionEditResolvesOfferingNames (cold test r12 C25): a
+// configuration reference that names an offering by its bare name is
+// pinned to the newest version the registry publishes under it; a name it
+// does not publish, or no registry, is refused with the offering listing
+// and never read as a folder.
+func TestRevisionEditResolvesOfferingNames(t *testing.T) {
+	e := newRevisionEnv(t)
+	set := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": "invoices"}, map[string]any{"ref": "oci://x/y@sha256:1"}}, "summary": "x"}
+	got, err := e.svc.offeringNames(t.Context(), e.registry, set)
+	refs, _ := got["add_configuration_refs"].([]any)
+	if err != nil || len(refs) != 2 || !strings.HasPrefix(refs[0].(map[string]any)["ref"].(string), "oci://"+e.registry+"/invoices@sha256:") ||
+		refs[1].(map[string]any)["ref"] != "oci://x/y@sha256:1" || set["add_configuration_refs"].([]any)[0].(map[string]any)["ref"] != "invoices" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if same, _ := e.svc.offeringNames(t.Context(), e.registry, map[string]any{"summary": "x"}); same["summary"] != "x" {
+		t.Fatal(same)
+	}
+	c := summarize("x")
+	c.Edit.Set["add_configuration_refs"] = []any{map[string]any{"ref": "postgresql"}}
+	_, err = servicePlanner{e.svc}.Plan(e.ctx(t, nil), c)
+	if r, _ := refusal.As(err); r == nil || r.Path != "edit.add_configuration_refs[0].ref" || r.MCP != `pacto_block_list {"kind":"offering"}` || strings.Contains(r.Message, "pacto-revision") {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := e.svc.offeringNames(t.Context(), "", c.Edit.Set); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
