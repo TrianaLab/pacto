@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/runtimewatch"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/ebpf"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/evalsink"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/runtimefacts"
@@ -505,13 +505,12 @@ func TestRunCommand_Evidence(t *testing.T) {
 	}
 	var mu sync.Mutex
 	posts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		mu.Lock()
 		posts++
 		mu.Unlock()
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
-	defer srv.Close()
 	r := runRun(t, d, "--contract=oci://r/a@sha256:"+strings.Repeat("a", 64), "--bind=api=8080", "--proc-root="+t.TempDir(),
 		"--evidence-url="+srv.URL, "--evidence-key="+kp.PrivateKeyPath, "--evidence-key-id="+kp.KeyID, "--evidence-producer=ci", "--", "true")
 	mu.Lock()

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -702,10 +701,9 @@ func TestFleetPartialWarning(t *testing.T) {
 // TestFleetEvidenceURL proves the --evidence-url flag reaches EvidenceURLs and
 // its read-only HTTP contribution appears in the snapshot.
 func TestFleetEvidenceURL(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"schemaVersion":"pacto.dev/evidence-source/v2","health":{"status":"ready","subjects":1},"targets":[{"subject":"svc-a","producer":"prod-eu","compliance":"Compliant","coverage":{"evaluated":3,"required":5},"evidenceAt":"2026-07-29T11:00:00Z","acceptedAt":"2026-07-29T11:00:00Z"}]}`))
 	}))
-	defer srv.Close()
 
 	out, _, err := execFleet(t, "fleet", "snapshot", "--local", t.TempDir(), "--evidence-url", srv.URL, "--output-format", "json")
 	if err != nil {

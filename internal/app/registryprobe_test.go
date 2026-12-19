@@ -2,9 +2,6 @@ package app
 
 import (
 	"context"
-	"net"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -56,37 +53,5 @@ func TestFleetWiresRegistryProbe(t *testing.T) {
 	}
 	if len(probed) != 1 || len(snap.Providers) != 1 || snap.Providers[0].ID != fleet.ProviderRegistryPrefix+"ghcr.io" || snap.Providers[0].Source != "oci" {
 		t.Fatalf("probed %q, rows %+v", probed, snap.Providers)
-	}
-}
-
-// TestProbedServerNeverReusesAnAddress: a test server on the port of an
-// earlier one with native referrers would take that server's remembered
-// answer from the process prober, and a publish reading back its signature
-// fails (CI run 44700352090, TestCIPublishRefusedKeepsThePlanModeNote). So
-// probedServer drops a server on an address it already handed out.
-func TestProbedServerNeverReusesAnAddress(t *testing.T) {
-	t.Parallel()
-	first := probedServer(t, http.NotFoundHandler())
-	addr := first.Listener.Addr().String()
-	first.Close()
-	reused := 0
-	srv := uniqueServer(t, func() *httptest.Server {
-		srv := httptest.NewUnstartedServer(http.NotFoundHandler())
-		if reused == 0 {
-			l, err := net.Listen("tcp", addr)
-			if err != nil {
-				t.Skipf("the port was taken meanwhile: %v", err)
-			}
-			_ = srv.Listener.Close()
-			srv.Listener = l
-		}
-		reused++
-		srv.Start()
-		return srv
-	})
-	// Parallel tests hand out addresses too, so the fresh server may itself
-	// land on one and be dropped: at least two starts, never the reused one.
-	if got := srv.Listener.Addr().String(); got == addr || reused < 2 {
-		t.Fatalf("probedServer handed out %s again (%d servers started)", got, reused)
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +15,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/registry"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -26,8 +26,7 @@ import (
 // seed key file.
 func inferredRegistry(t *testing.T) (string, string) {
 	t.Helper()
-	srv := httptest.NewServer(registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0))))
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	key := filepath.Join(t.TempDir(), "installation.key")
 	mustWrite(t, key, base64.StdEncoding.EncodeToString(priv.Seed()))

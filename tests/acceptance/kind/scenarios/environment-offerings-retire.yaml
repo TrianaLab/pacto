@@ -1,7 +1,7 @@
 # Environments as offerings (#633), phase retire, the declarative port of
 # environment-offerings.sh (ENV_OFFERINGS_PHASES=retire): payments 0.9.0
 # declares pr-482 on the vcluster offering, expiring EXPIRES_IN ahead
-# (default 35m), with a route and its certificate; the hub's member plan
+# (default 25m), with a route and its certificate; the hub's member plan
 # holds payments with READINESS_UNKNOWN while the environment is not ready;
 # after the join a person's signed member request applies payments there;
 # the organization provisions a recorder key and an Evidence Server trust in
@@ -22,7 +22,7 @@ name: environment-offerings-retire
 summary: a member request is held until the preview environment is ready, applies payments, its route answers over HTTPS through the member's gateway and the environment retires with no person once it expires
 profile: platform-starter
 # The CI step allows 60 minutes and kind-scenario.sh 55: the expiry alone
-# is 35 minutes after the publish, so past 52 the step that is running
+# is 25 minutes after the publish, so past 52 the step that is running
 # fails named.
 budget: 52m
 vars:
@@ -49,8 +49,12 @@ vars:
     configurations:
       - {name: route, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${PAY_HOST}, visibility: public, tls: {certificate: tls}}}
       - {name: tls, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: ${PAY_HOST}, issuer: e2e-ca}}
-  # How long after the publish pr-482 expires (EXPIRES_IN).
-  EO_EXPIRES_IN: ${EXPIRES_IN:-35m}
+  # How long after the publish pr-482 expires (EXPIRES_IN). The declare to
+  # the route takes 12-13 minutes on CI (2026-12-19) and must end before the
+  # expiry; every minute past it is the job waiting. 35m left 22 idle minutes
+  # and made this the slowest kind job; 25m keeps the declare to route twice
+  # the room it needs.
+  EO_EXPIRES_IN: ${EXPIRES_IN:-25m}
 clusters:
   member: ${VC_KUBECONFIG}
 

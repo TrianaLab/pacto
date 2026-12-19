@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 const backstageReaderToken = "reader-token-value"
@@ -14,11 +16,10 @@ const backstageReaderToken = "reader-token-value"
 // and records the Authorization header it got.
 func ordersCatalog(t *testing.T, auth *string) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*auth = r.Header.Get("Authorization")
 		_, _ = w.Write([]byte(`{"items":[{"kind":"Component","metadata":{"name":"orders"},"spec":{"owner":"group:team-orders"}}],"pageInfo":{}}`))
 	}))
-	t.Cleanup(srv.Close)
 	return srv
 }
 
@@ -60,7 +61,7 @@ func TestBackstageTokenNeverLeaks(t *testing.T) {
 	}
 	// An unreachable catalog: the source is unavailable and the state names
 	// no token.
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := testutil.NewServer(t, http.NotFoundHandler())
 	srv.Close()
 	out, errOut, err = execFleet(t, "fleet", "status", "--local", root, "--backstage-url", srv.URL, "--output-format", "json")
 	if err != nil || !strings.Contains(out, `"backstage-catalog"`) || strings.Contains(out+errOut, backstageReaderToken) {

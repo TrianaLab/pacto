@@ -3,10 +3,10 @@ package cli_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -14,11 +14,10 @@ import (
 // catalog that serves one software template lists it as inferred in JSON.
 func TestFleetEntitiesAgainstStubCatalog(t *testing.T) {
 	t.Setenv("PACTO_BACKSTAGE_TOKEN", "")
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"items":[{"apiVersion":"scaffolder.backstage.io/v1beta3","kind":"Template",` +
 			`"metadata":{"name":"springboot-service","namespace":"default","title":"Spring Boot"}}],"pageInfo":{}}`))
 	}))
-	defer srv.Close()
 	out, _, err := execFleet(t, "fleet", "entities", "--template", "--local", filepath.Join("..", "..", "examples", "demo", "bundles"),
 		"--backstage-url", srv.URL, "--output-format", "json")
 	if err != nil {

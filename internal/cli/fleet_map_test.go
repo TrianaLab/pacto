@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/fleetgen"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -255,8 +255,7 @@ func TestFleetMapSameAnswerEverywhere(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcpAns); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(dashboard.NewServer(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}).APIHandler())
-	defer srv.Close()
+	srv := testutil.NewServer(t, dashboard.NewServer(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}).APIHandler())
 	resp, err := http.Get(srv.URL + "/api/fleet/map?groupBy=environment")
 	if err != nil {
 		t.Fatal(err)

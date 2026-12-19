@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -33,7 +33,7 @@ func sourceDiscovery(t *testing.T) *rest.Config {
 			`{"name":"sourcekinds","singularName":"sourcekind","namespaced":false,"kind":"SourceKind","verbs":["get","update"]},` +
 			`{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["get","update"]}]}`,
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		b, ok := body[r.URL.Path]
 		if !ok {
@@ -42,7 +42,6 @@ func sourceDiscovery(t *testing.T) *rest.Config {
 		}
 		_, _ = w.Write([]byte(b))
 	}))
-	t.Cleanup(srv.Close)
 	return &rest.Config{Host: srv.URL}
 }
 

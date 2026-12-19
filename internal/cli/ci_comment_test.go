@@ -3,11 +3,12 @@ package cli
 import (
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 )
 
 // noDashboard answers every capabilities request with an error, as an
@@ -37,8 +38,7 @@ func TestCICommentPrints(t *testing.T) {
 }
 
 func TestCICommentLinksTheAuditLogWhenServed(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"auditLog": true}`)) }))
-	defer srv.Close()
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"auditLog": true}`)) }))
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "comment", filepath.Join("..", "ci", "testdata", "comment", "breaking.json"), "--dashboard-url", srv.URL)
 	if err != nil || !strings.Contains(out, "[Audit log]("+srv.URL+"/#/audit)") {
 		t.Fatalf("err %v, stdout:\n%s", err, out)
@@ -77,7 +77,7 @@ func postEnv(t *testing.T, api, event string) string {
 
 func TestCICommentPostsAndNeverFails(t *testing.T) {
 	var paths []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.Method+" "+r.URL.Path)
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/check-runs"):
@@ -88,7 +88,6 @@ func TestCICommentPostsAndNeverFails(t *testing.T) {
 			_, _ = w.Write([]byte("{}"))
 		}
 	}))
-	defer srv.Close()
 	summary := postEnv(t, srv.URL, "pr")
 	plan := filepath.Join("..", "ci", "testdata", "comment", "breaking.json")
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "comment", plan, "--post", "--path", "services")

@@ -3,12 +3,13 @@ package app
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/trianalab/pacto/v5/pkg/publish"
 )
@@ -115,7 +116,7 @@ func TestCIScanScannerError(t *testing.T) {
 func TestCIScanRunningFrom(t *testing.T) {
 	t.Parallel()
 	svc, dir, _ := scannedService(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/fleet/snapshot" {
 			http.NotFound(w, r)
 			return
@@ -123,7 +124,6 @@ func TestCIScanRunningFrom(t *testing.T) {
 		_, _ = w.Write([]byte(`{"revisions":{"r1":{"service":"payments","version":"0.9.0"},"r2":{"service":"payments","version":"1.0.0"},"r3":{"service":"other","version":"2.0.0"}},
 			"targets":{"t1":{"contractRevision":"r1"},"t2":{"contractRevision":"r2"},"t3":{"contractRevision":"r1"},"t4":{}}}`))
 	}))
-	t.Cleanup(srv.Close)
 	res, err := svc.CIScan(context.Background(), CIScanOptions{Root: dir, RunningFrom: srv.URL + "/", MaxScanAge: DefaultMaxScanAge})
 	if err != nil || strings.Join(res.Services[0].Versions, ",") != "1.0.0,0.9.0" || !strings.Contains(strings.Join(res.Services[0].Notes, ""), "payments 0.9.0: not published") {
 		t.Fatalf("result: %v %+v", err, res)
@@ -135,15 +135,14 @@ func TestCIScanRunningFrom(t *testing.T) {
 // dropped from the URL.
 func TestRunningVersionsFailures(t *testing.T) {
 	t.Parallel()
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	bad := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/fail/api/fleet/snapshot" {
 			http.Error(w, "no", http.StatusForbidden)
 			return
 		}
 		_, _ = w.Write([]byte("not json"))
 	}))
-	t.Cleanup(bad.Close)
-	closed := httptest.NewServer(http.NotFoundHandler())
+	closed := testutil.NewServer(t, http.NotFoundHandler())
 	closed.Close()
 	for base, want := range map[string]string{
 		"http://u:secret@[::1":                              "--running-from http://",
