@@ -59,7 +59,7 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 		t.Fatalf("clusters %v", clusters)
 	}
 	rec := restored["spec"].(map[string]any)["bootstrap"].(map[string]any)["recovery"].(map[string]any)
-	if rec["recoveryTarget"].(map[string]any)["targetTime"] != "2026-11-30T10:00:00Z" {
+	if rec["recoveryTarget"].(map[string]any)["targetTime"] != "2026-11-30 10:00:00.000000+00" {
 		t.Fatalf("recovery %v", rec)
 	}
 

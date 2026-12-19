@@ -130,7 +130,7 @@ func TestInterfaceGuaranteesMovedVerbatim(t *testing.T) {
 func TestInterfaceOutputsPinned(t *testing.T) {
 	want := map[string]string{
 		"postgresql":    "keys [uri host port dbname user password]; status secretName! restored!(restore)",
-		"vcluster":      "keys [kubeconfig]; status kubeconfigSecret! cluster.oidcIssuer! cluster.uid cluster.memberKeyID expiresAt",
+		"vcluster":      "keys [kubeconfig]; status kubeconfigSecret! cluster.oidcIssuer! cluster.uid cluster.memberKeyID cluster.issuerCA expiresAt",
 		"model":         "keys []; status endpoint! model! audience!",
 		"bucket":        "keys [AWS_ENDPOINT_URL BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY]; status secretName!",
 		"queue":         "keys [NATS_URL NATS_STREAM NATS_SUBJECTS]; status configMapName!",
