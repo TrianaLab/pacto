@@ -189,8 +189,21 @@ func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfa
 		}
 		return true, out, dyn.Tracker().Update(xrGVR, out, pa.GetNamespace())
 	})
+	// Crossplane reads a paused XR paused.
+	dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		u, err := dyn.Tracker().Get(xrGVR, a.GetNamespace(), a.(k8stesting.GetAction).GetName())
+		if err != nil || u.(*unstructured.Unstructured).GetAnnotations()[annotationPaused] != "true" || pausedUnread {
+			return false, nil, nil
+		}
+		o := u.(*unstructured.Unstructured).DeepCopy()
+		_ = unstructured.SetNestedSlice(o.Object, []any{map[string]any{"type": "Synced", "status": "False", "reason": "ReconcilePaused"}}, "status", "conditions")
+		return true, o, nil
+	})
 	return dyn
 }
+
+// pausedUnread makes the fake Crossplane never read a paused XR paused.
+var pausedUnread bool
 
 // xrFieldManager is the API server's field manager of the PostgreSQLInstance
 // kind, schemaless as for a CRD that preserves unknown fields.
@@ -826,6 +839,99 @@ func TestRunnerReportsADeleteAboutTheObjectsRevision(t *testing.T) {
 	defer e.mu.Unlock()
 	if len(e.got) != 2 || e.got[1].EvidenceSet.ContractRef != "oci://"+consumerRef {
 		t.Fatalf("reports %+v", e.got)
+	}
+}
+
+// An Orphan delete pauses the XR, deletes it only once Crossplane reads it
+// paused, and resumes it after: a compose in flight would otherwise put back
+// the controller references the garbage collector strips, and the collector
+// then deletes what the delete keeps once the XR is gone.
+func TestRunnerOrphanDeletePausesFirst(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	var did []string
+	e.dyn.PrependReactor("*", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		switch a := a.(type) {
+		case k8stesting.PatchActionImpl:
+			if a.GetPatchType() == types.MergePatchType {
+				did = append(did, "patch "+string(a.GetPatch()))
+			}
+		case k8stesting.DeleteActionImpl:
+			did = append(did, "delete "+string(*a.DeleteOptions.PropagationPolicy))
+		}
+		return false, nil, nil
+	})
+	pausedUnread = true
+	e.push(e.key, intent(2, delivery.ProvisionDelete, nil))
+	if err := e.runner.Tick(t.Context()); err == nil || !strings.Contains(err.Error(), "was not paused") {
+		t.Fatalf("tick %v", err)
+	}
+	if e.object() == nil || len(did) != 1 || !strings.Contains(did[0], `"crossplane.io/paused":"true"`) {
+		t.Fatalf("deleted before Crossplane read it paused: %v", did)
+	}
+	pausedUnread = false
+	e.tick()
+	if e.object() != nil || len(did) != 4 || did[2] != "delete Orphan" || !strings.Contains(did[3], `"crossplane.io/paused":null`) {
+		t.Fatalf("actions %v", did)
+	}
+}
+
+// deleteXR fails, and is retried on the next tick, when the pause cannot be
+// written or the XR cannot be read, and waits while the garbage collector
+// has not orphaned a terminating XR's composed resources, for ReadyBound or
+// until the tick is cancelled.
+func TestDeleteXRWaitsForTheCollector(t *testing.T) {
+	orphan := metav1.DeletePropagationOrphan
+	opts := metav1.DeleteOptions{PropagationPolicy: &orphan}
+	xr := func(finalizers ...string) *unstructured.Unstructured {
+		u := newXR()
+		u.SetNamespace("team-billing")
+		u.SetName("db")
+		now := metav1.Now()
+		u.SetDeletionTimestamp(&now)
+		u.SetFinalizers(finalizers)
+		return u
+	}
+	fail := func(verb string) *dynfake.FakeDynamicClient {
+		dyn := fakeCluster(t, func() bool { return true }, xr(metav1.FinalizerOrphanDependents))
+		dyn.PrependReactor(verb, "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errors.New(verb + " refused")
+		})
+		return dyn
+	}
+	r := &Runner{ReadyBound: time.Hour, ReadyPoll: time.Nanosecond}
+	live := xr(metav1.FinalizerOrphanDependents)
+	live.SetDeletionTimestamp(nil)
+	if err := r.deleteXR(t.Context(), fail("patch").Resource(xrGVR).Namespace("team-billing"), live, opts); err == nil || err.Error() != "patch refused" {
+		t.Fatalf("pause refused: %v", err)
+	}
+	if err := r.deleteXR(t.Context(), fail("get").Resource(xrGVR).Namespace("team-billing"), xr(), opts); err == nil || err.Error() != "get refused" {
+		t.Fatalf("read refused: %v", err)
+	}
+	// The collector drops the orphan finalizer on its second read.
+	dyn := fakeCluster(t, func() bool { return true }, xr(metav1.FinalizerOrphanDependents))
+	reads := 0
+	dyn.PrependReactor("get", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if reads++; reads > 1 {
+			return true, xr("composite.apiextensions.crossplane.io"), nil
+		}
+		return false, nil, nil
+	})
+	ri := dyn.Resource(xrGVR).Namespace("team-billing")
+	if err := r.deleteXR(t.Context(), ri, xr(metav1.FinalizerOrphanDependents), opts); err != nil || reads != 2 {
+		t.Fatalf("orphaned after %d reads: %v", reads, err)
+	}
+	ri = fakeCluster(t, func() bool { return true }, xr(metav1.FinalizerOrphanDependents)).Resource(xrGVR).Namespace("team-billing")
+	short := &Runner{ReadyBound: time.Nanosecond}
+	if err := short.deleteXR(t.Context(), ri, xr(), opts); err == nil || !strings.Contains(err.Error(), "orphaned by the garbage collector") {
+		t.Fatalf("bound: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	slow := &Runner{ReadyBound: time.Hour, ReadyPoll: time.Hour}
+	if err := slow.deleteXR(ctx, ri, xr(), opts); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled: %v", err)
 	}
 }
 

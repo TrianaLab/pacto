@@ -561,6 +561,15 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # The .debs install-deps downloads, kept between runs so a slow mirror
+      # costs one run, not every run. Keyed on the lockfile that pins
+      # Playwright, so a Playwright bump fetches its own library set.
+      - name: Restore the Playwright system library packages
+        if: matrix.leg != 'layout'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: playwright-apt-${{ runner.os }}-${{ hashFiles('pkg/dashboard/frontend/package-lock.json') }}
       # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
       # own 10-minute bound with retries: a stalled mirror fails here instead
       # of eating the browser acceptance's 35. test-browser's
@@ -569,11 +578,16 @@ jobs:
         if: matrix.leg != 'layout'
         timeout-minutes: 10
         run: |
+          # apt downloads into, and keeps, the cached directory.
+          mkdir -p "$HOME/apt-archives/partial"
+          printf 'Dir::Cache::Archives "%s";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" |
+            sudo tee /etc/apt/apt.conf.d/99playwright-apt-cache >/dev/null
           cd pkg/dashboard/frontend && npm ci --ignore-scripts
           # No per-try timeout: killing npx leaves its apt-get holding the dpkg
           # lock. A failed try waits for any apt-get to finish before the next.
           for try in 1 2 3; do
-            npx playwright install-deps chromium webkit && exit 0
+            # apt writes the packages as root; the cache saves them as the runner.
+            npx playwright install-deps chromium webkit && { sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"; exit 0; }
             echo "attempt $try failed; retrying"
             while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
           done
@@ -881,7 +895,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The daemon's own BuildKit: the docker-container driver pulls
+      # moby/buildkit from Docker Hub, anonymously, on every run.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
       - name: Build operator image (production context, no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

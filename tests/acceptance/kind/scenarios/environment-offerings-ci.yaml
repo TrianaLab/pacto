@@ -77,20 +77,19 @@ macros:
     - pass: the member's ClusterIssuer e2e-ca is in place
     # The member's public proxy Service takes no node ports, which kind's
     # MetalLB never uses. Envoy Gateway creates that Service by server-side
-    # apply, which vcluster's create redirect (verb create only) does not
-    # see, so vcluster recreates it with the host's cluster IP while Envoy
-    # Gateway writes it too; the virtual API server then keeps the host's
-    # node port allocated with no owner, the syncer cannot copy it back
-    # ("provided port is already allocated") and the Gateway is not
-    # Programmed until the node-port repair loop frees the port about ten
-    # minutes later: the adapter's ReadyBound.
+    # apply, which vcluster's create redirect (verb create only) does not see,
+    # so vcluster recreates it with the host's cluster IP while Envoy Gateway
+    # writes it too; the virtual API server then keeps the host's node port
+    # allocated with no owner, the syncer cannot copy it back ("provided port
+    # is already allocated") and the Service gets no address, so the Gateway
+    # is not Programmed, until the node-port repair loop frees the port about
+    # ten minutes later: the adapter's ReadyBound.
     # ponytail: harness-only; a product fix needs vcluster to redirect
     # server-side applies of Services (loft-sh/vcluster pkg/server/filters/service.go).
     - wait:
-        timeout: 180s
+        timeout: 60s
         check:
-          run: [kubectl, -n, "${NS}", patch, envoyproxies.gateway.envoyproxy.io, pacto, --type=merge,
-            -p, '{"spec":{"provider":{"kubernetes":{"envoyService":{"allocateLoadBalancerNodePorts":false}}}}}']
+          run: [kubectl, -n, "${NS}", patch, envoyproxies.gateway.envoyproxy.io, pacto, --type=merge, -p, '{"spec":{"provider":{"kubernetes":{"envoyService":{"allocateLoadBalancerNodePorts":false}}}}}']
           cluster: member
           because: the member's EnvoyProxy pacto takes allocateLoadBalancerNodePorts false
     - pass: the member's public proxy Service allocates no node ports
@@ -365,14 +364,28 @@ steps:
       - pass: "${RETIRE_OP}: carol retired ${ENV2} from a full read; its composite, pacto-env-${ENV2} and data-e2e are gone, ${ENV} and ${VCNS} stay"
 
 diagnostics:
-  - run: [kubectl, get, "gateways.gateway.networking.k8s.io,envoyproxies.gateway.envoyproxy.io", -A, -o, yaml]
+  # Why a member Gateway is not Programmed: the member's Envoy Gateway
+  # controller, its GatewayClasses and EnvoyProxies, the proxy Deployments,
+  # Services and events, and the vcluster syncer's errors and the host events
+  # of the proxy pods.
+  - run: [kubectl, -n, "${GWNS}", get, pods, -l, control-plane=envoy-gateway, -o, wide]
     cluster: member
     expect: {exit: any}
-  - run: [kubectl, -n, envoy-gateway-system, logs, deploy/envoy-gateway, --tail=60]
+  - run: [kubectl, -n, "${GWNS}", logs, deploy/envoy-gateway, --tail=60]
     cluster: member
     expect: {exit: any}
-  - run: [kubectl, -n, envoy-gateway-system, get, "deploy,svc,events", -o, wide]
+  - run: [kubectl, get, "gatewayclasses.gateway.networking.k8s.io,envoyproxies.gateway.envoyproxy.io", -A, -o, yaml]
     cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${GWNS}", get, "deploy,svc", -l, app.kubernetes.io/managed-by=envoy-gateway, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${GWNS}", get, events, --sort-by=.lastTimestamp]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", logs, -l, app=vcluster, -c, syncer, --tail=400]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", get, events, --sort-by=.lastTimestamp]
     expect: {exit: any}
   - run: [kubectl, -n, "${DNS}", get, operations, -l, delivery.pacto.trianalab.io/environment, -o, yaml]
     expect: {exit: any}

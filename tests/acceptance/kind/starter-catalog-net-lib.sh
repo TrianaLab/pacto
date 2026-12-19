@@ -597,12 +597,13 @@ net_check_model() {
   }
   eventually 40 ask || sc_fail "$endpoint/chat/completions did not answer through the gateway: ${out:0:300}; $(kubectl -n "$APP_NS" get securitypolicies.gateway.envoyproxy.io,aigatewayroutes.aigateway.envoyproxy.io,httproutes.gateway.networking.k8s.io,backends.gateway.envoyproxy.io -o json 2>/dev/null | jq -c '[.items[]? | select(.metadata.name | startswith("'"$xr"'")) | {kind, name: .metadata.name, status: [.status.ancestors[]?.conditions[]?, .status.parents[]?.conditions[]?, .status.conditions[]? | select(.status != "True") | {type, reason, message}]}]' 2>&1 | cut -c1-1500); proxy log: $(kubectl -n "$GWNS" logs -l "gateway.envoyproxy.io/owning-gateway-name=$xr,gateway.envoyproxy.io/owning-gateway-namespace=$APP_NS" --all-containers --tail=200 2>&1 | grep -iE 'chat/completions|jwks|jwt|ext_proc|extproc|ratelimit|error' | tail -15 | cut -c1-600)"
   unauthenticated="$(kubectl -n "$APP_NS" run "llmq-$RANDOM" --rm -i --restart=Never --quiet --image="$AGNHOST_IMG" --command -- \
-    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
+    curl -sS -o /dev/null -w '\n%{http_code}\n' --max-time 10 -H 'Content-Type: application/json' -H "x-ai-eg-model: $model" \
     -d '{"messages": []}' "$endpoint/chat/completions" 2>&1 || true)"
   # kubectl run -i can lose the attach race to a short-lived pod and print a
-  # "couldn't attach ... falling back to streaming logs" warning before the
-  # pod's output; the status is the last line either way.
-  [ "$(tail -n1 <<<"$unauthenticated")" = 401 ] || sc_fail "a call with no workload token answered '$unauthenticated', want 401"
+  # "couldn't attach ... falling back to streaming logs" warning around the
+  # pod's output, on the same line as an unterminated status (run
+  # 50386973849): the status is written on a line of its own and read as one.
+  grep -qx 401 <<<"$unauthenticated" || sc_fail "a call with no workload token answered '$unauthenticated', want 401"
   pass "model in $env: $endpoint serves $model to a workload token (the inference stub answers) and refuses a call without one (401)"
 }
 

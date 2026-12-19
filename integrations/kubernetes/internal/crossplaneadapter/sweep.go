@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
@@ -88,7 +87,7 @@ func (r *Runner) sweep(ctx context.Context, ri dynamic.NamespaceableResourceInte
 		log.Info("expired instance not deleted: it composes a wrapped workload or its composed resources are unreadable", "error", err)
 		return
 	}
-	if err := ri.Namespace(u.GetNamespace()).Delete(ctx, u.GetName(), opts); err != nil && !apierrors.IsNotFound(err) {
+	if err := r.deleteXR(ctx, ri.Namespace(u.GetNamespace()), u, opts); err != nil {
 		log.Error(err, "expired sandbox instance not deleted; retrying on the next tick")
 		return
 	}

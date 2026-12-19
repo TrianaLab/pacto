@@ -108,7 +108,10 @@ type watchedTag struct {
 }
 
 // signersRead is who signed one digest, read once: a digest with a verified
-// signer keeps it, an error is read again after signerRetry.
+// signer keeps it, a failed read is read again after signerRetry and a digest
+// with no signature yet (publish.ErrNoSignature) on the next pass, so a
+// signature a release attaches after the watch first saw its tag is accepted
+// then rather than signerRetry later.
 type signersRead struct {
 	at      time.Time
 	signers []delivery.PublisherIdentity
@@ -183,7 +186,9 @@ func (p *Publishers) signersOf(ctx context.Context, reg publish.Registry, tm roo
 	p.mu.Lock()
 	s, ok := p.signers[digest]
 	p.mu.Unlock()
-	if ok && (s.err == nil || now.Sub(s.at) < signerRetry) {
+	// ponytail: an unsigned tag costs one referrers read per pass, up to
+	// MaxWatchedTags; back it off like a failed read if a registry rate-limits.
+	if ok && (s.err == nil || (!errors.Is(s.err, publish.ErrNoSignature) && now.Sub(s.at) < signerRetry)) {
 		return s.signers, s.err
 	}
 	signers, err := publish.SignersOf(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest)
