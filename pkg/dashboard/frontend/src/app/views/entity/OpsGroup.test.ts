@@ -418,10 +418,14 @@ describe('a data box\'s restore and backup dialogs', () => {
     const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], held);
     const d = await open('restore');
     await settle();
+    // the button keeps the operation's name (cold test 12 C23); the approval line is the one evaluation for every source
     const btn = () => d.querySelector('.dlg-foot .btn.primary')!.textContent;
-    expect(btn(), 'from a backup').toBe('Send for approval');
+    const must = () => d.querySelector('[data-must-approve]')?.textContent ?? '';
+    expect(btn(), 'from a backup').toBe('Restore');
+    const line = must();
+    expect(line, 'from a backup').toContain('approves');
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync(); await settle();
-    expect(btn(), 'from a point in time, no moment typed yet: the same approval').toBe('Send for approval');
+    expect(must(), 'from a point in time, no moment typed yet: the same approval').toBe(line);
     expect(d.textContent).not.toContain('DestructiveNeedsPerson');
     closeDialog(); await settle();
     // a backup nobody else approves names nobody who could
