@@ -205,3 +205,26 @@ func TestParametersRequiredUnderARequiredParent(t *testing.T) {
 		t.Errorf("tls.issuer = %+v, want required: its parent is required and requires it", got["tls.issuer"])
 	}
 }
+
+// TestWithDefaults: an unset leaf takes its default inside an object the
+// values hold, never inside one they leave out; a set leaf keeps its value
+// and values that are not an object stay as they are.
+func TestWithDefaults(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{
+		"version": map[string]any{"type": "string", "default": "1.36"},
+		"class":   map[string]any{"type": "string", "default": "small"},
+		"backup": map[string]any{"type": "object", "properties": map[string]any{
+			"days": map[string]any{"type": "integer", "default": float64(7)},
+		}},
+		"extra": map[string]any{"type": "object", "properties": map[string]any{
+			"n": map[string]any{"type": "integer", "default": float64(1)},
+		}},
+	}}
+	got := WithDefaults(doc, map[string]any{"class": "big", "backup": map[string]any{}}).(map[string]any)
+	if got["version"] != "1.36" || got["class"] != "big" || got["backup"].(map[string]any)["days"] != float64(7) || got["extra"] != nil {
+		t.Fatalf("%v", got)
+	}
+	if WithDefaults(doc, "x") != "x" {
+		t.Fatal("a value that is no object changed")
+	}
+}
