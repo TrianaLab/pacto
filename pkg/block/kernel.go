@@ -544,6 +544,7 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
+	c = withOCIRefs(c)
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
 		return k.unplannedInUse(ctx, c, err)
@@ -1004,9 +1005,71 @@ func (r Ref) String() string {
 	return s
 }
 
-// OCI is r as an oci:// reference, the form every ref argument takes, so a
-// ref a listing answers is passed on as it is (cold test r11 C25).
-func (r Ref) OCI() string { return contract.OCIScheme + r.String() }
+// editRefKeys are the edit fields whose entries name a contract by ref.
+var editRefKeys = []string{"add_configuration_refs", "add_dependencies", "add_policy_refs"}
+
+// withOCIRefs is c with every ref its edit names as a registry reference
+// with no scheme (host/path[:tag][@digest], as pacto block list answers a
+// ref) given oci://, the one form a published contract's refs take: a
+// listing's ref is passed on as it is (cold test r11 C25). c itself is left
+// as it was; a local path is left for the planner to refuse.
+func withOCIRefs(c Change) Change {
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return c
+	}
+	set := maps.Clone(c.Edit.Set)
+	for _, key := range editRefKeys {
+		if list, ok := set[key]; ok {
+			set[key] = mapEntries(list, func(e map[string]any) {
+				if r, ok := e["ref"]; ok {
+					e["ref"] = ociRef(r)
+				}
+			})
+		}
+	}
+	if list, ok := set["add_environments"]; ok {
+		set["add_environments"] = mapEntries(list, func(e map[string]any) {
+			if o, ok := e["offering"].(map[string]any); ok && o["ref"] != nil {
+				o = maps.Clone(o)
+				o["ref"] = ociRef(o["ref"])
+				e["offering"] = o
+			}
+		})
+	}
+	e := *c.Edit
+	e.Set, c.Edit = set, &e
+	return c
+}
+
+// mapEntries is list, a JSON array, with fn applied to a copy of each
+// object entry; anything else is list as it is.
+func mapEntries(list any, fn func(map[string]any)) any {
+	items, ok := list.([]any)
+	if !ok {
+		return list
+	}
+	out := make([]any, len(items))
+	for i, it := range items {
+		out[i] = it
+		if m, ok := it.(map[string]any); ok {
+			m = maps.Clone(m)
+			fn(m)
+			out[i] = m
+		}
+	}
+	return out
+}
+
+// ociRef is v with oci:// added when it is a registry reference with no
+// scheme: a host (holding a dot or a port, or localhost) and a path.
+func ociRef(v any) any {
+	s, ok := v.(string)
+	host, _, path := strings.Cut(s, "/")
+	if !ok || !path || strings.Contains(s, "://") || !(strings.ContainsAny(host, ".:") || host == "localhost") || strings.HasPrefix(host, ".") {
+		return v
+	}
+	return contract.OCIScheme + s
+}
 
 // ParseRef reads an OCI reference (oci:// optional) into a Ref.
 func ParseRef(s string) Ref {

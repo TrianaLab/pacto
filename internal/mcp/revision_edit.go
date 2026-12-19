@@ -121,7 +121,8 @@ func localRef(in EditInput) error {
 	for _, r := range refs {
 		if r.ref != "" && !strings.HasPrefix(r.ref, contract.OCIScheme) { // an empty one fails validation
 			return refusal.New(refusal.ExecuteNeedsStdio, r.at, r.ref+" is a local contract, read from a folder, and a published revision has none beside it: "+
-				"reference the published contract by oci://, or edit the service's folder with pacto_edit over pacto mcp --transport stdio beside it")
+				"reference the published contract by oci://, or edit the service's folder beside it: pacto block plan service/./<dir> on the CLI, or pacto_edit over pacto mcp --transport stdio").
+				WithCLI("pacto block plan service/./<dir>")
 		}
 	}
 	return nil

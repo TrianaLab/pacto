@@ -1203,7 +1203,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 func TestBlockGetTakesKindName(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
 	res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/postgresql", "registry": "reg.io/acme"})
-	if res.IsError || blockAnswer(t, res)["ref"] != pgRef { // the oci:// form every ref argument takes (cold test r11 C25)
+	if res.IsError || blockAnswer(t, res)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
 		t.Fatalf("offering/postgresql: %s", contentText(res))
 	}
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/mysql", "registry": "reg.io/acme"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
@@ -1312,20 +1312,24 @@ func TestBlockPlanCallerNext(t *testing.T) {
 	}
 }
 
-// TestBlockListRefRoundTrips: a ref pacto_block_list answers is the
-// oci:// form, and pacto_block_get takes it as it is (cold test r11 C25).
+// TestBlockListRefRoundTrips: a ref pacto_block_list answers is taken as
+// it is: pacto_block_get reads it, and a plan that names it in an edit
+// plans it as oci:// (cold test r11 C25).
 func TestBlockListRefRoundTrips(t *testing.T) {
-	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	pl := &echoPlanner{}
+	s := blockServer(t, true, pl, pgBlock(t))
 	m := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"registry": "reg.io/acme"}))
 	blocks, _ := m["blocks"].([]any)
 	if len(blocks) == 0 {
 		t.Fatalf("%v", m)
 	}
 	ref, _ := blocks[0].(map[string]any)["ref"].(string)
-	if !strings.HasPrefix(ref, "oci://") {
-		t.Fatalf("list answers %q", ref)
-	}
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": ref}); res.IsError {
+		t.Fatal(contentText(res))
+	}
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders",
+		"edit": map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": ref}}}})
+	if res.IsError || !strings.Contains(contentText(res), `"ref":"oci://`+ref+`"`) {
 		t.Fatal(contentText(res))
 	}
 }

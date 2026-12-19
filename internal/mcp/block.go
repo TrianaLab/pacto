@@ -173,7 +173,7 @@ type blockView struct {
 
 func viewOfBlock(b block.Block) blockView {
 	p := b.Provenance
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.OCI(), Origin: p.Origin, Signer: p.Signer,
+	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
 		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
 }
 
