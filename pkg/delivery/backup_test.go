@@ -146,4 +146,22 @@ func TestBackupNamesWhatItProtects(t *testing.T) {
 	if got := protectedBy(Revision{}, "backup"); got != "backup" {
 		t.Errorf("an unread revision: %q", got)
 	}
+	in := backupIn(pgRestoreSchema, &RestoreParams{Configuration: "database"})
+	in.RunningWhy = "no Pacto"
+	if p := planOf(in); !strings.HasPrefix(p.Question, "Back up database of invoices now. ") {
+		t.Errorf("question %q", p.Question)
+	}
+}
+
+// TestRestoreQuestionNamesTheData: a restore Pacto cannot judge asks about
+// the data by its name and the service, never "configuration <name>"
+// (cold test 12 C11), and one that names none asks about the service's data.
+func TestRestoreQuestionNamesTheData(t *testing.T) {
+	for conf, want := range map[string]string{"database": "Restore database of invoices from ", "": "Restore the data of invoices from "} {
+		in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{})
+		in.Spec.Params.Restore.Configuration, in.RunningWhy = conf, "no Pacto"
+		if p := planOf(in); !strings.HasPrefix(p.Question, want) {
+			t.Errorf("%q: %q, want prefix %q", conf, p.Question, want)
+		}
+	}
 }
