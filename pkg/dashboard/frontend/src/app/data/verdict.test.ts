@@ -172,6 +172,10 @@ describe('cold test 8 C1: a decided change reads its gates from its operation re
     expect(done[0].wait).toBeUndefined();
     expect(done[1].text).toMatch(/^Progressive rollout.*: Pacto could not tell, accepted by .+ at /);
   });
+  it('dates an approval by when the person decided (its access review), never by their earlier sign-in (cold test 11 C9)', () => {
+    const done = decisionChecklist(op({ outcome: 'Succeeded', approvals: [{ by: 'alice@acme.io', decision: 'approve', name: 'a', authTime: '2026-12-17T15:03:00Z', accessAt: '2026-12-17T15:06:00Z' }] }), STEP);
+    expect(done[0].text).toMatch(/^Approval: approved by .+ at 2026-12-17 \d\d:06$/);
+  });
   it('still waits before anyone decided', () => {
     const held = decisionChecklist(op({ phase: 'Held' }), STEP);
     expect(held[0].text).toBe('Approval: waits for a person from team payments');

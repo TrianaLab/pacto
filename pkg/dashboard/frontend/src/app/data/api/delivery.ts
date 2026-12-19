@@ -15,7 +15,7 @@ import { cached, forget } from '../core.ts';
 import { loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
-import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
+import { localStamp, localTime, plural, decisionHref, short } from '../../kit/kit.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
@@ -326,7 +326,7 @@ export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows
 // A Stage whose promoter is down or degraded (the board row's paused, from the promoter heartbeat or the DeliveryPaused it
 // reported): a held chip on the map that says why first, and that what it shows is Unknown, never counted as passed
 // ("paused: promoter not seen").
-const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${new Date(t).toISOString().slice(11, 16)})`; };
+const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${localTime(t)})`; };
 export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, string>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return rows.flatMap((r): Tok[] => {
@@ -749,7 +749,10 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
   // cold test 8 C1: the operation's own record answers once a person decided it: the approval reads who approved and when,
   // and a gate they accepted reads accepted by them, never the step's hourglass or Can't tell after it moved
   const said = (d: string) => (op.status.approvals ?? []).filter((a) => a.decision === d);
-  const whoWhen = (as: { by: string; authTime?: string }[]) => `${as.map((a) => actorWord(a.by)).join(', ')}${as[0].authTime ? ' at ' + localStamp(as[0].authTime) : ''}`;
+  // who approved and when they decided: the access review taken as they decided (accessAt), never their earlier sign-in
+  // as if it were the approval's (cold test 11 C9: it read 13:03 beside the Audit log's 13:06); the sign-in time only when
+  // no review time was recorded
+  const whoWhen = (as: { by: string; authTime?: string; accessAt?: string }[]) => { const at = as[0].accessAt || as[0].authTime; return `${as.map((a) => actorWord(a.by)).join(', ')}${at ? ' at ' + localStamp(at) : ''}`; };
   const approved = said('approve'), accepted = said('accept-unknown');
   const out = changeGates(ownGates(gs, vs, left), vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
     .map((c): Check => {

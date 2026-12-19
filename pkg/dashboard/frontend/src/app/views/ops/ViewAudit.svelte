@@ -13,7 +13,7 @@
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
-  import { fmt, plural, withQ } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, localTime } from '../../kit/kit.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -41,8 +41,9 @@
   const q2 = $derived(auditQuery(p));
   const lo = $derived(q2.since ? Date.parse(q2.since) : span[0]);
   const hi = $derived(q2.until ? Date.parse(q2.until) : span[1]);
-  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${new Date(lo).toISOString().slice(11, 16)} – ${q2.until ? new Date(hi).toISOString().slice(11, 16) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
+  // every time on the page is on the reader's clock, as each row's (cold test 11 C9)
+  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${localTime(lo)} – ${q2.until ? localTime(hi) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
 
   const ags = (k: string, flag: string) => (sel(k).length ? ` --${flag} ${sel(k).join(',')}` : '');
   const sinceArg = $derived(q2.since ? ` --since ${q2.since.slice(0, 16)}` : '');

@@ -35,6 +35,11 @@ export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_
 export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 // A time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on 24 hours, like the header's as-of: the one way every page
 // writes a time (cold test 5 B3, M10: the builder, Delivery and the Audit log); what is no time comes back as is.
+// the reader's time zone, named once beside a list of times (cold test 11 C9): every time the dashboard writes is on the
+// reader's clock (localStamp), so one label names the zone of them all
+export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
+// hh:mm on the reader's clock
+export const localTime = (t: number) => localStamp(new Date(t).toISOString()).slice(11, 16);
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
