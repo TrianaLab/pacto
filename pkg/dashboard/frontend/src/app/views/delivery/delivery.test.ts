@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
-import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf } from '../../data/api/decision.ts';
+import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -395,7 +395,11 @@ describe('a decision and a Stage', () => {
     const done = { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), st: 'done' as const, env: 'test', svc: 'payments-service', ver: '1.5.0' };
     // the next step's operation can carry the same name in another namespace: the address names both
     const inbox = { held: [{ namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }, { namespace: 'prod', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', toVersion: '1.5.0', readOnly: false }] } as unknown as DeliveryInbox;
-    expect(handoverOf(done, inbox, () => 'prod')).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2' });
+    const next = handoverOf(done, inbox, () => 'prod');
+    expect(next).toEqual({ text: 'Test is done; prod now needs your approval', href: '#/delivery/decisions/prod/payments-promote-2', env: 'prod', sub: 'waits for your approval' });
+    // cold test 12 M1: the prod box reads what the heading says
+    expect(withHandover([{ name: 'test', sub: 'runs here', state: 'ok' }, { name: 'prod', sub: 'next, after its gate', state: 'pending' }], next)).toEqual([{ name: 'test', sub: 'runs here', state: 'ok' }, { name: 'prod', sub: 'waits for your approval', state: 'wait' }]);
+    expect(withHandover([{ name: 'prod', sub: '', state: 'pending' }], null)).toEqual([{ name: 'prod', sub: '', state: 'pending' }]);
     expect(handoverOf({ ...done, st: 'waiting' }, inbox, () => 'prod')).toBeNull();
     expect(handoverOf(done, { held: [] } as unknown as DeliveryInbox, () => 'prod')).toBeNull();
   });
