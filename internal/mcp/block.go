@@ -963,6 +963,9 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
+	if err != nil {
+		view.Next = nil // a refused plan's next step is its refusal's
+	}
 	if b.Drafts && err == nil && p.IntentDigest != "" {
 		if err := b.asDraft(ctx, req, p, &view); err != nil {
 			return nil, nil, err

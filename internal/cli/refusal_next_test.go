@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -137,16 +138,24 @@ func literals(e ast.Expr) string {
 }
 
 // TestAgentPersonCommandsExist: the commands pacto_block_publish names for
-// the person when it holds no signer (internal/mcp unsignedSet) exist with
-// every flag they pass (cold test r11 B6).
+// the person when it holds no signer (internal/mcp unsignedSet) and the
+// next steps of a plan (app.BlockPlanNext) exist with every flag they pass
+// (cold test r11 B6, M12).
 func TestAgentPersonCommandsExist(t *testing.T) {
 	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
+	var cmds []string
 	for _, c := range []string{
 		"pacto block preview --plan plan-1.json --registry r --offering o --compatibility '^1' --values '{}' --ttl 60m --change-set cs",
 		"pacto block preview --discard oci://r/a:1@sha256:9 --change-set cs",
 		"pacto block preview --extend oci://r/a:1@sha256:9 --ttl 60m --change-set cs",
 		"pacto block publish --plan plan-1.json --change-set cs",
 	} {
+		cmds = append(cmds, c)
+	}
+	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a"}) {
+		cmds = append(cmds, s.Command)
+	}
+	for _, c := range cmds {
 		if msg := checkNextCommand(root, c); msg != "" {
 			t.Errorf("%s: %s", c, msg)
 		}

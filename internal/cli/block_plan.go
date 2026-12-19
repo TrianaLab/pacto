@@ -743,6 +743,9 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	case blockJSON(v, output):
 		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
+		if err != nil {
+			view.Next = nil // a refused plan's next step is its refusal's
+		}
 		return printJSONExit(cmd, view, err)
 	case output == "patch":
 		_, _ = io.WriteString(w, adoptionPatch(p))
@@ -758,6 +761,11 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
 		_, _ = fmt.Fprintf(w, "nothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
+		for _, s := range app.BlockPlanNext(p) {
+			if strings.Contains(s.Command, " preview ") {
+				_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
+			}
+		}
 	}
 	return err
 }

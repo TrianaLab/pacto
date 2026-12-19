@@ -37,6 +37,42 @@ type BlockPlanDoc struct {
 	Environment *EnvironmentPlan `json:"environment,omitempty"`
 	// Detail is the planner's own plan, such as an adoption's.
 	Detail any `json:"detail,omitempty"`
+	// Next is what follows a plan that holds an intent digest and needs
+	// no person (BlockPlanNext).
+	Next []BlockPlanStep `json:"next,omitempty"`
+}
+
+// BlockPlanStep is one step after a plan, the same on every surface: the
+// MCP call an agent makes, the command a person runs and why.
+type BlockPlanStep struct {
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments"`
+	Command   string         `json:"command"`
+	Why       string         `json:"why"`
+}
+
+// BlockPlanNext is what follows plan p: publish it, and, for a service, try
+// it in a preview first (cold test r11, lane agent). None for a plan with
+// no intent digest or one that needs a person, whose next step is the
+// decision it prepares.
+func BlockPlanNext(p block.Plan) []BlockPlanStep {
+	if p.IntentDigest == "" || len(p.NeedsPerson) > 0 {
+		return nil
+	}
+	args := func(preview bool) map[string]any {
+		a := map[string]any{"intent_digest": p.IntentDigest, "on_behalf_of": "<ask the person>"}
+		if preview {
+			a["preview"] = map[string]any{}
+		}
+		return a
+	}
+	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: "pacto block publish --plan plan.json",
+		Why: "publish it: a person runs the command over this plan saved as plan.json; an agent writes a draft the person accepts"}}
+	if p.Kind == block.KindService {
+		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json",
+			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
+	}
+	return steps
 }
 
 // BlockPlanView is p as every surface shows it, with the engine's own plan
@@ -44,7 +80,8 @@ type BlockPlanDoc struct {
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail}
+		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail,
+		Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
 		if seen.DeclarePlan != nil {
