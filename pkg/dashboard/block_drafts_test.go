@@ -294,7 +294,7 @@ func TestBlockDraftAskJoinsOpenDraft(t *testing.T) {
 // cannot be read is refused rather than compared with nothing.
 func TestBlockDraftPlanBase(t *testing.T) {
 	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen",
-		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: seen\n")}}}}
+		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: seen\n"), "a.json": []byte(`{"was":1}`)}}}}
 	_, st, _, o := draftHost(t)
 	o.Blocks = block.NewKernel(block.Options{Registry: reg})
 	o.BlockWrites = baseWriter{o.BlockWrites.(*fakeBlockWriter)}
@@ -302,7 +302,7 @@ func TestBlockDraftPlanBase(t *testing.T) {
 	st.pending[0].BaseDigest = "sha256:1"
 	var plan BlockPlan
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusOK, &plan)
-	expect(t, plan.Base == "service:\n  name: seen\n", "base = %q", plan.Base)
+	expect(t, plan.Base == "service:\n  name: seen\n" && plan.BaseFiles["a.json"] == `{"was":1}` && len(plan.BaseFiles) == 1, "base = %q %v", plan.Base, plan.BaseFiles)
 	st.pending[0].BaseDigest = "sha256:0"
 	var bad map[string]any
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusUnprocessableEntity, &bad)
@@ -371,4 +371,12 @@ func TestChangedFields(t *testing.T) {
 	got := changedFields(c)
 	expect(t, slices.Equal(got, []string{"a", "b", "dependencies.x", "environments.prod.w", "values.v"}), "fields = %v", got)
 	expect(t, changedFields(block.Change{}) == nil, "a change with no edit names fields")
+}
+
+// TestPlanViewSaysEachMeaningOnce: two codes of one meaning, or one code
+// twice, say it once (cold test 12 C22: a wall of repeated words).
+func TestPlanViewSaysEachMeaningOnce(t *testing.T) {
+	e, _ := refusal.Lookup(refusal.NotAllowed)
+	v := planView(block.Plan{NeedsPerson: []refusal.Code{refusal.NotAllowed, refusal.NotAllowed}}, "")
+	expect(t, v.NeedsPersonWhy == e.Meaning && len(v.NeedsPerson) == 2, "why = %q", v.NeedsPersonWhy)
 }

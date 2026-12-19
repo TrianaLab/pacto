@@ -2993,6 +2993,10 @@ export interface components {
         BlockPlan: {
             /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against */
             base?: string;
+            /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
+            baseFiles?: {
+                [key: string]: string;
+            };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
             /** @description The exact declarations the change would publish */
@@ -5671,6 +5675,10 @@ export interface components {
         DeliveryError: {
             /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against */
             base?: string;
+            /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
+            baseFiles?: {
+                [key: string]: string;
+            };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
             cli: string;

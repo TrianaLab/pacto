@@ -277,6 +277,12 @@ func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan
 		return refusal.New(refusal.NotPublished, "draft", "Pacto cannot read the revision "+d.ID+" changes, so it cannot show what it changes: "+err.Error())
 	}
 	out.Base = block.RedactSecrets(string(b.Declarations()))
+	for path := range out.Files {
+		if out.BaseFiles == nil {
+			out.BaseFiles = map[string]string{}
+		}
+		out.BaseFiles[path] = block.RedactSecrets(string(b.Files[path]))
+	}
 	return nil
 }
 

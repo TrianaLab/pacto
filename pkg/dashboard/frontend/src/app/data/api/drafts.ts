@@ -15,15 +15,16 @@ import { untilServed } from '../blockFlow.svelte.ts';
 import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine } from '../errors.ts';
-import { andList } from '../../kit/kit.ts';
-import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
-import { whoSaid } from '../../../lib/session.svelte.ts';
+import { draftTitle, draftCredit } from '../draftWords.ts';
 import type { AskedRow } from './delivery.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
+export { draftTitle, draftCredit };
 
+// the drafts last listed, by id: the review dialog names and credits a draft as its row did, whichever page listed it
+const listed = new Map<string, Draft>();
 // a dashboard with no drafts store answers 404; any other failure leaves the drafts unknown, never "none pending"
-export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).catch(() => null);
+export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).then((l) => { for (const d of l.drafts ?? []) listed.set(d.id, d); return l; }, () => null);
 
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
 // The page that lists a draft beside what it changes (kit/PendingDrafts), with the same Review and publish and Withdraw as
@@ -39,16 +40,6 @@ export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => ownPage(d) || OWNE
 export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
 const hrefOf = draftHref;
 
-// A draft's title says what it changes, from the fields the server lists (cold test 12 C18: two drafts read the same);
-// its credit names who planned it, and says agent only when an agent did.
-const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').split('.')[0]));
-export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields'>): string {
-  const ws = [...new Set((d.fields ?? []).map(fieldWord))];
-  return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);
-}
-export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'>) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}` : `proposed by ${whoSaid(d.author)}`);
-// the drafts last listed, by id: the review dialog names the draft as its row did
-const listed = new Map<string, Draft>();
 
 // One Needs-you line per draft the person may publish, newest first, as the server orders them; the drafts the view hides
 // are counted on the last. A draft the server says they may not publish (cold test 12 B8: their own, or a block they may not
@@ -87,8 +78,11 @@ async function publishPlan(id: string): Promise<ActionPlan> {
   const r = p.refusals?.[0];
   const fresh = !!p.signTicket || hostSignsIn();
   // the draft opens on what it changes, before and after, against the revision it was planned on, which the server answers
-  // (cold test 12 B5); a draft with none starts a block (every field is new) or changes a document published elsewhere
-  const deltas = beforeAfter(p.base ?? (p.name ? await publishedOf(p.kind, p.name) : ''), p.declarations ?? '');
+  // (cold test 12 B5); a draft with none starts a block (every field is new) or changes a document published elsewhere.
+  // The files beside the declarations (an offering's producers file, where its adapter and accounts live) diff the same way
+  const all = [...beforeAfter(p.base ?? (p.name ? await publishedOf(p.kind, p.name) : ''), p.declarations ?? ''),
+    ...Object.keys(p.files ?? {}).filter((f) => p.baseFiles && f in p.baseFiles).flatMap((f) => beforeAfter(p.baseFiles![f], p.files![f]))];
+  const deltas = all.filter((x, i) => all.findIndex((y) => y.key === x.key) === i); // a field both name is said once
   return {
     title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'} (${id})`, deltas,
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',

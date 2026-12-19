@@ -109,7 +109,7 @@ describe('agent drafts in Needs you', () => {
   // cold test 12 C18: a draft's title says what it changes and credits whoever planned it; agent only for an agent
   it('titles each draft by what it changes and credits the person who planned it', async () => {
     const { draftTitle, draftCredit } = await import('./drafts.ts');
-    const d = { id: 'a1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '2026-12-14T10:00:00Z',
+    const d = { id: 'a1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed' as const, actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '2026-12-14T10:00:00Z',
       fields: ['adapters.prod.ref', 'adapters.prod.values.region', 'allowedAccounts'] };
     expect(draftTitle(d)).toBe('Change adapters and allowed accounts of offering postgresql');
     expect(draftTitle({ ...d, fields: ['service.owner.team'] })).toBe('Change owner of offering postgresql');
@@ -124,7 +124,7 @@ describe('agent drafts in Needs you', () => {
   // on others, with the server's reason
   it('keeps a draft the person may not publish out of Needs you, their own under Waiting with the reason', async () => {
     const { draftAsked } = await import('./drafts.ts');
-    const mine = { id: 'a1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '2026-12-14T10:00:00Z',
+    const mine = { id: 'a1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed' as const, actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '2026-12-14T10:00:00Z',
       fields: ['allowedAccounts'], notPublishable: 'you planned this draft yourself: a person who may publish offering postgresql reviews and publishes it' };
     const theirs = { ...mine, id: 'b1', author: 'bob@example.com', notPublishable: 'only team platform publishes a offering' };
     const l = list({ drafts: [mine, theirs, ...list().drafts!] });
@@ -146,5 +146,8 @@ describe('agent drafts in Needs you', () => {
     const sp = await actions.plan('draft-publish:one');
     expect(sp!.deltas).toEqual([{ key: 'allowedAccounts', from: '', to: '123456789012' }]);
     expect(blockGet).not.toHaveBeenCalled();
+    // an offering's adapter lives in its producers file: the file diffs against the same revision
+    plan.mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:g', base, declarations: base, files: { 'producers.yaml': 'adapter: aws\nregion: eu\n' }, baseFiles: { 'producers.yaml': 'adapter: cnpg\nregion: eu\n' } });
+    expect((await actions.plan('draft-publish:two'))!.deltas).toEqual([{ key: 'adapter', from: 'cnpg', to: 'aws' }]);
   });
 });

@@ -16,6 +16,7 @@ import { itemHref } from './api/findings.ts';
 import { plural, decisionHref, andList } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
+import { draftTitle } from './draftWords.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -217,10 +218,12 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
   return [...all.values()];
 }
 
-// draftsOf: one Review item per draft the viewer may see; an agent's draft asks for a review, a person's for a sign-off
+// draftsOf: one Review item per draft the viewer may publish; an agent's draft asks for a review, a person's for a sign-off,
+// each titled by what it changes (draftWords). A draft the server says they may not publish (cold test 12 B8: their own, or a
+// block they may not publish) is not theirs to review and counts nothing (C4)
 export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string) {
-  return (l?.drafts ?? []).map((d) => ({
-    key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${actorWord(d.author).replace(/ \(agent\)$/, '')}'s draft of` : 'Sign off'} ${d.kind}${d.name ? ' ' + d.name : ''}`,
+  return (l?.drafts ?? []).filter((d) => !d.notPublishable).map((d) => ({
+    key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${actorWord(d.author).replace(/ \(agent\)$/, '')}'s draft` : 'Sign off'}: ${draftTitle(d)}`,
     why: `Planned by ${actorWord(d.author)}; nothing is applied until a person publishes it`, href: hrefOf(d),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][],
   }));

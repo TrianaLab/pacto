@@ -1,0 +1,16 @@
+// A draft's words, one rule for every surface that lists one (Needs you, Home's Review, Pending drafts, the review dialog).
+import type { BlockDraftList } from '../../lib/api.ts';
+import { andList } from '../kit/kit.ts';
+import { labelOf, inSentence } from '../kit/SchemaForm.svelte';
+import { whoSaid } from '../../lib/session.svelte.ts';
+
+type Draft = NonNullable<BlockDraftList['drafts']>[number];
+const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
+// A draft's title says what it changes, from the fields the server lists (cold test 12 C18: two drafts read the same);
+// its credit names who planned it, and says agent only when an agent did.
+const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').split('.')[0]));
+export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields'>): string {
+  const ws = [...new Set((d.fields ?? []).map(fieldWord))];
+  return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);
+}
+export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'>) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}` : `proposed by ${whoSaid(d.author)}`);

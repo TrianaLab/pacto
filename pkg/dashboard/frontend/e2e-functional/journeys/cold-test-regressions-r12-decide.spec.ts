@@ -1,0 +1,62 @@
+// Cold test round 12 (docs/superpowers/plans/2026-12-19-builder-cold-test-12.md), the drafts, permissions and decisions lane:
+// each test reproduces what a tester hit and passes now. Pinned without a browser as well: B4 pkg/blockdraft TestJoin and
+// pkg/dashboard TestBlockDraftAskJoinsOpenDraft; B5 TestBlockDraftPlanBase and src/app/data/api/drafts.test.ts; B8
+// TestBlockDraftPublishPermission, examples/demo TestDemoWriterMayPublish and drafts.test.ts; C5 src/app/data/attention.test.ts;
+// C23 views/offerings/Impl.test.ts; B4 wording kit/propose.test.ts.
+import type { Page } from '@playwright/test';
+import { test, expect, view, open, LIVE } from './lib';
+
+async function switchTo(page: Page, id: string) {
+  await page.locator('#user-btn').click();
+  await page.locator(`[data-person="${id}"]`).click();
+  await expect(page.locator(`[data-person="${id}"][aria-current="true"]`)).toHaveCount(1, { timeout: 15_000 }).catch(() => {});
+}
+
+test.describe('cold test round 12, drafts, permissions and decisions', () => {
+  test.skip(LIVE, 'the demo seeds the personas and the offering these journeys use');
+
+  test('[UC-OFFER-AUTHOR] edge: r12 B4 B5 B8 an adapter change then an accounts change end in one draft, its review shows only what changed, and only the platform team may publish it', async ({ page }) => {
+    await open(page, '#/build/offer/postgresql?tab=built', { as: 'alice' });
+    // C23: the control keeps its action's name; the propose rule changes only what it does
+    const edit = view(page).locator('[data-bind-edit="prod"]');
+    await expect(edit).toHaveText(/^Change adapter/, { timeout: 30_000 });
+    await edit.click();
+    const dlg = page.locator('[role=dialog]');
+    const cnpg = await dlg.locator('[data-bind-pick="prod"] option').filter({ hasText: /cloudnativepg/ }).first().getAttribute('value', { timeout: 20_000 });
+    await dlg.locator('[data-bind-pick="prod"]').selectOption(cnpg!, { force: true });
+    await dlg.locator('[data-bind-plan]').click();
+    // C21: the plan's result and its Send are in view
+    const send = dlg.locator('[data-bind-pub]');
+    await expect(send).toBeInViewport({ timeout: 30_000 });
+    await send.click();
+    await expect(dlg.locator('[data-bind-done]')).toContainText("Proposed. It waits in team platform's Review.", { timeout: 20_000 });
+    await page.keyboard.press('Escape');
+    // the second change joins the open draft instead of reverting the first
+    await view(page).locator('[data-accounts-edit]').click();
+    await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');
+    await dlg.locator('[data-bind-plan]').click();
+    await expect(dlg.getByText(/Sending it adds it to your open draft/)).toBeVisible({ timeout: 30_000 });
+    await dlg.locator('[data-bind-pub]').click();
+    await expect(dlg.locator('[data-bind-done]')).toContainText('Added to your open draft', { timeout: 20_000 });
+    await page.keyboard.press('Escape');
+    // one draft, titled by what it changes and credited to Alice; she may not approve it herself, and the page says why
+    const rows = view(page).locator('.pend-drafts [data-draft]');
+    await expect(rows).toHaveCount(1, { timeout: 20_000 });
+    await expect(rows.first()).toContainText('Change adapters and allowed accounts of offering postgresql');
+    await expect(rows.first()).toContainText('proposed by alice@example.com');
+    await expect(rows.first()).not.toContainText('agent');
+    await expect(rows.first().locator('[data-act^="draft-publish:"]')).toBeDisabled();
+    await expect(rows.first().locator('[data-not-publishable]')).toContainText('You planned this draft yourself');
+    // Pat, on team platform, reviews it: the diff holds the two changes and nothing else
+    await switchTo(page, 'pat');
+    const row = view(page).locator('.pend-drafts [data-draft]').first();
+    await expect(row.locator('[data-act^="draft-publish:"]')).toBeEnabled({ timeout: 25_000 });
+    await row.locator('[data-act^="draft-publish:"]').click();
+    const review = page.locator('[role=dialog]');
+    await expect(review).toContainText('What changes', { timeout: 30_000 });
+    const keys = await review.locator('[data-delta]').evaluateAll((ls) => ls.map((l) => l.getAttribute('data-delta')));
+    console.log('deltas', keys);
+    expect(keys.some((k) => /allowedAccounts/.test(k ?? ''))).toBe(true);
+    expect(keys.some((k) => /^(pactoVersion|service\.name|service\.owner)/.test(k ?? ''))).toBe(false);
+  });
+});
