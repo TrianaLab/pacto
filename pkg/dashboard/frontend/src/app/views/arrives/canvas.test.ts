@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -715,6 +715,19 @@ describe('seedRevision', () => {
     seedRevision(c, c.nodes[0], [{ name: 'r', offering: 'http-route', uses: [], values: { gateway: 'edge', host: 'a.b' } }, { name: 'db', offering: 'postgresql', uses: [], values: { storage: '10' } }], [], () => true);
     expect(c.nodes.find((n) => n.id === 'box:svc:r')!.values).toEqual({ gateway: 'edge', host: 'a.b' });
     expect(c.nodes.find((n) => n.id === 'box:svc:db')!.values).toEqual({ storage: '20' });
+  });
+  it('cold test 11 C5: a search puts the offering group before the services group whose best match is as good', () => {
+    expect(svcGroupOrder(['postgresql-ha', 'billing'], 'postgres'), 'after the postgresql offering (rank 1)').toBe(1.5);
+    expect(svcGroupOrder(['billing'], 'billing')).toBe(0.5);
+    expect(svcGroupOrder(['billing'], '')).toBeNull();
+    expect(svcGroupOrder([], 'x')).toBeNull();
+  });
+  it('cold test 11 C4: a block lists every attachable the attach pairs let go on it, offered and not on it yet', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc' }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql' }, { id: 'b', kind: 'offering', name: 'backup', offering: 'backup' }],
+      edges: [{ id: 'a1', kind: 'attach', from: 'b', to: 'db' }] };
+    const P = [{ attachable: 'certificate', target: 'postgresql' }, { attachable: 'backup', target: 'postgresql' }, { attachable: 'certificate', target: 'http-route' }, { attachable: 'policy', target: 'service' }, { attachable: 'secret', target: 'postgresql' }] as AttachPair[];
+    expect(attachablesOn(c, c.nodes[1], P, (a) => a !== 'secret'), 'the backup is on it, the secret not offered').toEqual(['certificate']);
+    expect(attachablesOn(c, c.nodes[0], P, () => true)).toEqual(['policy']);
   });
   it('cold test 11 C13: a published route is one connection to its gateway, never a block of its own beside it', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true, ports: [{ name: 'api', port: 8080, protocol: 'http' }] },

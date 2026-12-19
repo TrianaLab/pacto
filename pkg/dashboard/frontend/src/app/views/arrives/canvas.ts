@@ -120,6 +120,11 @@ export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPai
   const out = c.nodes.filter((t) => t.id !== except && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
   return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
 }
+// cold test 11 C4 (moldable attachments): each attachable the kernel's attach pairs let go on block n (a service takes
+// the service target) that offered keeps and that is not on n yet, for the block's own actions
+export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[], offered: (a: string) => boolean) =>
+  [...new Set(pairs.filter((p) => p.target === (n.kind === 'service' ? 'service' : n.offering)).map((p) => p.attachable))]
+    .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
 export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
 
@@ -554,6 +559,10 @@ export function nameRank(name: string, q: string): number {
   const n = name.toLowerCase(), w = q.trim().toLowerCase();
   return !w ? 3 : n === w ? 0 : n.startsWith(w) ? 1 : n.includes(w) ? 2 : 3;
 }
+// where the Other services group sorts among the offering groups while searching (cold test 11 C5): after an offering
+// group whose best match is as good, so the offering of the kind being added comes first ('postgres' finds the
+// postgresql offering above postgresql-ha, a service), and before a worse one. null with no search.
+export const svcGroupOrder = (names: readonly string[], q: string) => (q.trim() && names.length ? Math.min(...names.map((n) => nameRank(n, q))) + 0.5 : null);
 export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
