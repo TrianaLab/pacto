@@ -23,6 +23,7 @@ const CORE = {
   diagrams: [
     ['Registry', 'Pacto compares', 'Operational graph', 'How much Pacto saw', 'Agents'],
     ['New revision', 'Semantic diff', 'Release gate', 'Stages', 'A person'],
+    ['1 Service', '2 Offering', '3 Interface', '4 Adapter', '5 Producer and scope', 'The platform'],
   ],
 };
 
