@@ -143,14 +143,11 @@ func literals(e ast.Expr) string {
 // (cold test r11 B6, M12).
 func TestAgentPersonCommandsExist(t *testing.T) {
 	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
-	var cmds []string
-	for _, c := range []string{
+	cmds := []string{
 		"pacto block preview --plan plan-1.json --registry r --offering o --compatibility '^1' --values '{}' --ttl 60m --change-set cs",
 		"pacto block preview --discard oci://r/a:1@sha256:9 --change-set cs",
 		"pacto block preview --extend oci://r/a:1@sha256:9 --ttl 60m --change-set cs",
 		"pacto block publish --plan plan-1.json --change-set cs",
-	} {
-		cmds = append(cmds, c)
 	}
 	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
 		cmds = append(cmds, s.Command)

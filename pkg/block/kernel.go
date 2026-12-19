@@ -1065,7 +1065,7 @@ func mapEntries(list any, fn func(map[string]any)) any {
 func ociRef(v any) any {
 	s, ok := v.(string)
 	host, _, path := strings.Cut(s, "/")
-	if !ok || !path || strings.Contains(s, "://") || !(strings.ContainsAny(host, ".:") || host == "localhost") || strings.HasPrefix(host, ".") {
+	if !ok || !path || strings.Contains(s, "://") || !strings.ContainsAny(host, ".:") && host != "localhost" || strings.HasPrefix(host, ".") {
 		return v
 	}
 	return contract.OCIScheme + s
