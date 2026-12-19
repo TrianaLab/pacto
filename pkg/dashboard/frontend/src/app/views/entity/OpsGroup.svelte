@@ -217,7 +217,9 @@
     if (snaps.length && !f.snap) f.snap = snaps[0].name;
   }
   // the panel names the replicas, the quota and the snapshots before any dialog opens
-  $effect(() => { void svc; void env; void findStage(); });
+  // the Stage read in flight: an operation sent before it lands waits for it, never refused as no Stage (CI r7 B1)
+  let stageRead: Promise<void> = Promise.resolve();
+  $effect(() => { void svc; void env; stageRead = findStage(); });
   // ?configuration=<name> names which configuration a restore brings back (the canvas's Restore on a backed-up block)
   const cfgQ = (o = op) => (box ? (o?.[0] === 'backup' ? backup : box) : new URLSearchParams(location.hash.split('?')[1] ?? '').get('configuration') ?? '');
   // ?op=<id> opens that operation's dialog once (Ask again with changes, after a request is withdrawn)
@@ -230,7 +232,7 @@
     const cfg = box || (o[0] === 'restore' ? cfgQ(o) : '');
     if (cfg && (env || !box)) readBox(o, env, cfg);
     openDialog({ kind: 'custom', label: `${o[1]} ${svc}`, body: dlg });
-    void findStage();
+    stageRead = findStage();
   };
   // the box as read in environment e: what a restore can start from there, and whether the version there has it
   function readBox(o: Op, e: string, cfg = box) {
@@ -305,6 +307,7 @@
   // verdicts. The operation policy and the Stage's approvals decide what happens next.
   async function go(o: Op) {
     if (busy) return;
+    await stageRead;
     // a rollback names the change it undoes (undoes): with none on the Stage there is nothing to plan, said beside the Stage
     if (o[0] === 'rollback') { err = !stage ? { stage: `Pacto plans a rollback on a Stage, and it sees none of ${svc}.` } : !undo?.ok ? { undoes: undo?.why || `The Stage ${stage.stage} runs no change Pacto can roll back: nothing to undo.` } : {}; if (Object.keys(err).length) return; }
     else if (!check(o)) return;
