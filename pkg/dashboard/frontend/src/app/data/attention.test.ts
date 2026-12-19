@@ -145,6 +145,16 @@ describe('the one attention count', () => {
     expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
   });
 
+  it('r12 C5: a replaced decision offers no Approve and counts nothing; its Reject stays to dismiss it', () => {
+    const d = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'payments-webhooks', ver, env, type: PROMOTE, title: '', why: 'Waiting for a person.', href: '',
+      acts: [[`approve:${env}/${ver}`, 'Approve'], [`hold:${env}/${ver}`, 'Reject']] as [string, string][] });
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null })!;
+    const old = A.decide.find((x) => x.ver === '1.8.0')!;
+    expect(old.acts).toEqual([['hold:prod/1.8.0', 'Reject']]);
+    expect(A.decide.find((x) => x.ver === '1.9.0')!.acts.map(([id]) => id)).toEqual(['approve:test/1.9.0', 'hold:test/1.9.0']);
+    expect(A.total).toBe(1);
+  });
+
   it('r4 C1: the version a link names opens the decision for that version, else its Stage page', () => {
     const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/delivery/decisions/pay-${ver}-${env}`, acts: [] as [string, string][] });
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], drafts: [], ciGap: null })!;

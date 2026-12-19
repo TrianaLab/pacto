@@ -106,7 +106,12 @@ export function attentionOf(i: AttInput): Attention | null {
   // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1)
   const newest = new Map<string, string>();
   for (const d of promos) if (!newest.has(d.svc) || cmpVer(d.ver, newest.get(d.svc)!) > 0) newest.set(d.svc, d.ver);
-  for (const d of promos) { const n = newest.get(d.svc)!; add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: d.acts, ...(cmpVer(n, d.ver) > 0 ? { newer: n } : {}) }); }
+  // cold test 12 C5: a replaced decision is withdrawn: it offers no Approve (only Reject, which dismisses it) and counts
+  // nothing, while its label says which version replaced it
+  for (const d of promos) {
+    const n = newest.get(d.svc)!, replaced = cmpVer(n, d.ver) > 0;
+    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}) });
+  }
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
   const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
   const waits = i.waits.filter((w) => !decided.has(`${w.svc}\u0000${w.env}`));
@@ -139,7 +144,7 @@ export function attentionOf(i: AttInput): Attention | null {
   const rank = (x: AttItem) => (mine.has(`${x.svc}@${x.ver}`) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b)), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
-  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.length, known: i.known ?? { decide: true, fix: true } };
+  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.filter((x) => !x.newer).length, known: i.known ?? { decide: true, fix: true } };
 }
 
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
@@ -171,7 +176,7 @@ export function deliverWords(envs: readonly string[] | null): string {
 }
 export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null {
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
-  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && (!ver || x.ver === ver))[0];
+  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver))[0]; // a replaced decision is never next
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
