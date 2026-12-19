@@ -98,7 +98,7 @@ func TestErrorBudgetParity(t *testing.T) {
 		code      string
 		result    delivery.Result
 	}{
-		{"low", &low, string(refusal.ErrorBudgetLow), delivery.Unknown},
+		{"low", &low, string(refusal.ErrorBudgetLow), delivery.Fail},
 		{"enough", &enough, "", delivery.Pass},
 		{"unknown", nil, string(refusal.ErrorBudgetUnknown), delivery.Unknown},
 	} {

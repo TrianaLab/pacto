@@ -474,6 +474,25 @@ test.describe('UC-SECURITY-LENS', () => {
     await expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
     await expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 });
   });
+  // an advisory once drew What to do under its model; it keeps the actions in the rail beside the model, as every page does
+  for (const [width, height] of [[1280, 800], [1440, 900]]) test(`[UC-SECURITY-LENS] happy: an advisory keeps its actions in the rail beside its model at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // from Home's Security lens, the way a person opens a security issue
+    await open(page, '#/?show=all&lens=security');
+    await view(page).locator('#sec-list [data-secadv="CVE-2026-48213"] a').click();
+    await expect(page).toHaveURL(/#\/vulnerabilities\/CVE-2026-48213/);
+    const rail = view(page).locator('#todo-rail'), model = view(page).locator('.todo-draw .iso-stage');
+    await expect(model, 'the advisory draws its model').toBeVisible();
+    const acts = rail.locator('[data-rail-acts]');
+    for (const name of [/^Notify \d+ owners?$/, 'Plan the upgrade', 'Download a VEX document', 'Add an exception']) await expect(acts.getByRole('button', { name }).or(acts.getByRole('link', { name })).first(), `${name} sits in the rail`).toBeVisible();
+    const r = (await rail.boundingBox())!, m = (await model.boundingBox())!;
+    expect(r.x + r.width, 'the rail stands left of the model').toBeLessThanOrEqual(m.x + 1);
+    expect(r.y, 'the rail starts beside the model, not under it').toBeLessThan(m.y + m.height);
+    const plan = (await acts.getByRole('link', { name: 'Plan the upgrade' }).boundingBox())!;
+    expect(plan.y, 'the actions sit beside the model, never below it').toBeLessThan(m.y + m.height);
+    const fit = view(page).locator('.todo-draw .iso-fit');
+    expect(await fit.evaluate((b) => { const g = document.createRange(); g.selectNodeContents(b); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; }), 'the model\'s fit button keeps its label on one line').toBe(1);
+  });
   test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
     await unknownEntity(page, '#/vulnerabilities/CVE-0000-00000');
   });

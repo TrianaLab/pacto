@@ -17,6 +17,7 @@
     "tests/ciselect/**",
     "scripts/ci/**",
     "tests/acceptance/kind/lib.sh",
+    "tests/acceptance/kind/xpkgcache/**",
     "internal/testutil/**",
     "pkg/signing/testutil/**"
   ],

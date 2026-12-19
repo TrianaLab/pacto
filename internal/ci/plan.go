@@ -3,6 +3,7 @@ package ci
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -416,6 +417,9 @@ func (p *Plan) Settle(root string) {
 	count := map[string]int{}
 	for i, r := range p.Rows {
 		count[r.Impact.Gate]++
+		if r.Impact.Gate == impact.GateBlocked {
+			p.Rows[i].Notes = append(p.Rows[i].Notes, ignoreHint(r.Dir)...)
+		}
 		if r.Impact.Sources == nil {
 			p.Rows[i].Impact.Sources = []string{}
 		}
@@ -435,6 +439,22 @@ func (p *Plan) Settle(root string) {
 	p.Reason = fmt.Sprintf("%s: %d of %d services", p.Gate, count[p.Gate], len(p.Rows))
 }
 
+// testFolders hold test inputs, never a service to publish.
+var testFolders = map[string]bool{"tests": true, "testdata": true, "scenarios": true}
+
+// ignoreHint is the note naming the .pactoignore line that leaves out the
+// test folder the slash path dir sits in, none when it sits in none.
+func ignoreHint(dir string) []string {
+	parts := strings.Split(dir, "/")
+	for i, part := range parts {
+		if testFolders[part] {
+			line := strings.Join(parts[:i+1], "/") + "/"
+			return []string{"a test folder: if it is no service, add " + line + " to .pactoignore to leave it out"}
+		}
+	}
+	return nil
+}
+
 // SettlePublish redacts the plan, then sets a publish run's gate, exit code
 // and reason from its rows: 1 when the run was refused, found no pacto.yaml
 // under root, skipped a folder it could not read (a service there may have
@@ -444,7 +464,10 @@ func (p *Plan) Settle(root string) {
 func (p *Plan) SettlePublish(root string) {
 	p.redact()
 	bad := 0
-	for _, r := range p.Rows {
+	for i, r := range p.Rows {
+		if r.State == StateBlocked {
+			p.Rows[i].Notes = append(p.Rows[i].Notes, ignoreHint(r.Dir)...)
+		}
 		if r.State == StateFailed || r.State == StateBlocked || r.State == StateRefused {
 			bad++
 		}

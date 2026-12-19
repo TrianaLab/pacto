@@ -171,6 +171,18 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 	return a.ix.Sync(context.Background(), path)
 }
 
+// operation records o in the Audit log as the recorder's registry index
+// lists an operation record (deliveryrecord.IndexAnnotations): the action by
+// who asked, about the service, in the Stage's environment, tagged in the
+// repository of that environment's decisions about the service.
+func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action string, at time.Time) error {
+	env := o.Metadata.Namespace
+	p := storyAuditRegistry + "decisions/" + env + "/" + svc
+	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, svc, "", at)
+	d.Annotations[ociindex.AnnEnvironment] = env
+	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
+}
+
 // check is the Audit log's existence and verdict check over the store.
 func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, string, error) {
 	if _, err := a.reg.Manifest(ctx, e.Registry+"/"+e.Repository, e.Digest); err != nil {
@@ -311,6 +323,9 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 func auditDemoObjects(services []string, versions map[string][]string, extra []auditDemoObject) []auditDemoObject {
 	var objects []auditDemoObject
 	for i, s := range services[:min(len(services), 12)] {
+		if s == "" { // a canonical record's place (auditServices)
+			continue
+		}
 		objects = append(objects, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 2 + i%4})
 	}
 	for _, o := range []string{"postgresql", "bucket", "queue"} {
@@ -376,16 +391,27 @@ func auditDemoDesc(path, id, kind, action, actor, object, subject string, at tim
 }
 
 // auditServices are the declared services of q by name, sorted: the objects
-// of the demo's history.
+// of the demo's history. An event about one opens its service page, so a name
+// only a starter interface or adapter carries (a canonical record, listed as
+// its own kind with no service page) is "": it keeps its place, so every
+// service keeps the history its position gives it, and names no object.
 func auditServices(q *fleet.Query) []string {
 	var out []string
+	page := map[string]bool{}
 	for _, s := range q.SnapshotForSerialization().Services {
 		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
+			page[s.Name] = page[s.Name] || s.Canonical == ""
 		}
 	}
 	slices.Sort(out)
-	return slices.Compact(out)
+	out = slices.Compact(out)
+	for i, n := range out {
+		if !page[n] {
+			out[i] = ""
+		}
+	}
+	return out
 }
 
 // auditVersions are the versions the fleet q holds for each service, oldest

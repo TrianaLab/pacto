@@ -505,9 +505,8 @@ func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
 		Long: `Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering,
-golden-path, producer, environment-offering or adoption; the name is the
-block's.
+digest pacto block publish binds to. The kind is ` + blockKindNames() + `;
+the name is the block's.
 
 A service plan also names the parts of each head (the configurations a head
 needs, folded under it) and each required need a configuration leaves empty,

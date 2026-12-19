@@ -24,7 +24,7 @@ func TestWavesAndBudgetHolds(t *testing.T) {
 	if w == nil || w.Status.Phase != delivery.PhasePending || w.Status.Plan.Waves == nil || w.Status.Verdicts[0].Gate != delivery.GateWaves {
 		t.Fatalf("waves hold: %+v", w)
 	}
-	if b == nil || b.Status.Plan.ErrorBudget == nil || *b.Status.Plan.ErrorBudget.Remaining != budgetLeft || b.Status.Verdicts[0].Gate != delivery.GateErrorBudget {
+	if b == nil || b.Status.Plan.ErrorBudget == nil || *b.Status.Plan.ErrorBudget.Remaining != budgetLeft || b.Status.Verdicts[0].Gate != delivery.GateErrorBudget || b.Status.Verdicts[0].Result != delivery.Fail {
 		t.Fatalf("budget hold: %+v", b)
 	}
 	st := d.stage(wavesRegions[1], wavesService)

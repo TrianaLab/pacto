@@ -9,9 +9,10 @@ package delivery
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"maps"
-	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,9 @@ import (
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/declscope"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 var fluxGateNow = time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
@@ -119,7 +122,7 @@ func TestFluxGateLiftsOnlyItsOwnHold(t *testing.T) {
 	if s, held := readKs(t, c); s || held != "" {
 		t.Fatalf("an undeclared object keeps no hold of Pacto's: suspend %v held %q", s, held)
 	}
-	if a, ok := g.Last(paymentsKsObject); !ok || a.Step != delivery.AdoptionObserve || !strings.HasPrefix(a.GateReason, "GateRemoved:") {
+	if a, ok := g.Last(paymentsKsObject); !ok || a.Step != delivery.AdoptionObserve || a.GateReason != "unverified: GateRemoved" || a.Refusal.Code != refusal.GateRemoved {
 		t.Fatalf("the removal that lifted Pacto's hold is recorded (SEC-C-019): %+v", a)
 	}
 	g.Resync(context.Background())
@@ -142,8 +145,33 @@ func TestAnnotationsWriterNamesTheLastEditor(t *testing.T) {
 	if who := AnnotationsWriter(entries); who != "kubectl-annotate" {
 		t.Fatalf("AnnotationsWriter = %q", who)
 	}
-	if r := delivery.GateRemovedReason(""); !strings.Contains(r, "an unknown manager") {
-		t.Fatalf("%s", r)
+}
+
+// TestFluxGateReasonsOpen: every gate reason the Flux gate records, its
+// removal included, opens in a signed adoptions statement.
+func TestFluxGateReasonsOpen(t *testing.T) {
+	removedKs := gatedKs(map[string]string{delivery.AnnotationHeld: "unverified"}, true)
+	delete(removedKs.Object["metadata"].(map[string]any)["annotations"].(map[string]any), delivery.AnnotationGate)
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	for want, objs := range map[string][]client.Object{
+		"blocked: GateFailed":     append(blockedWorld(), gatedKs(nil, false)),
+		"clear":                   append(clearWorld(), gatedKs(nil, false)),
+		"unverified":              {gatedKs(nil, false)},
+		"unverified: GateRemoved": append(blockedWorld(), removedKs),
+	} {
+		g, _ := newFluxGate(t, objs...)
+		g.Resync(context.Background())
+		a, _ := g.Last(paymentsKsObject)
+		st := delivery.NewTargetAdoptionsStatement(delivery.TargetAdoptions{Cluster: "11111111-2222-3333-4444-555555555555", AsOf: a.AsOf, Adoptions: []delivery.Adoption{a},
+			Sources: []delivery.SnapshotSource{{Kind: delivery.SourceKindKubernetesAdoptions, AsOf: a.AsOf, Completeness: fleet.CompletenessComplete}}})
+		b, err := delivery.SignTargetAdoptions(context.Background(), signing.Keyed(kp, ""), st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := delivery.OpenTargetAdoptions(b, nil, signing.OpenKey); err != nil || a.GateReason != want {
+			t.Errorf("want %q, got %q: %v", want, a.GateReason, err)
+		}
 	}
 }
 

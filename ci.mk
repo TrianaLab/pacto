@@ -37,7 +37,7 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # packages: go test hands anything after the first flag that follows a
 # package to the test binary, so packages listed after -timeout never ran.
 ci-gates: ci-scenario-runner
-	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/...
+	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
 
 # The declarative kind runner's own unit tests, on fakes, at 100% coverage
 # (it lives under /tests/, which ci-test's gate excludes), and every scenario

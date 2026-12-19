@@ -355,7 +355,7 @@ pacto block list [flags]
       --environment string        with --touched, keep only the objects of this environment
   -h, --help[=true|false]         help for list
       --installation string       with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial
-      --kind string               list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)
+      --kind string               list only blocks of this kind: service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
       --q string                  keep only the blocks or objects whose name holds this text, ignoring case
@@ -372,9 +372,8 @@ pacto block list [flags]
 
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering,
-golden-path, producer, environment-offering or adoption; the name is the
-block's.
+digest pacto block publish binds to. The kind is service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage;
+the name is the block's.
 
 A service plan also names the parts of each head (the configurations a head
 needs, folded under it) and each required need a configuration leaves empty,
@@ -1310,9 +1309,9 @@ Launches an operational dashboard over the fleet snapshot: the same
 operational graph the CLI's `pacto fleet` commands query, served as a web UI.
 
 The dashboard is the exploration and observability layer of the Pacto system.
-It visualizes the same contracts the CLI manages and the operator verifies,
-organised around four workflows: an operational Overview, the Services
-inventory, the Operational Graph and Change analysis.
+It shows the same contracts the CLI manages and the operator verifies: Home
+(what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
+Metrics, Data sources, the Audit log and Settings.
 
 Each positional argument is a contract source reference:
   - oci://registry/repo  → OCI registry source (can be repeated)
@@ -4118,7 +4117,7 @@ SKIP closure            not requested (--closure)
 Next: fix workload at svc/pacto.yaml:6:1 [SCHEMA_VIOLATION], then run pacto validate svc
 ```
 
-Errors within a stage are listed in file order. An unknown field or an enum value close to a known one carries a `did you mean` hint. A failed `lock` stage names the `pacto lock` command that repairs it. When every stage passes, `Next` is `pacto impact PUBLISHED_REF <dir>`, which shows the services the change breaks; replace `PUBLISHED_REF` with the `oci://` reference of the version you run today. In JSON, `stages` lists each stage with its `status`, `reason` and `errors`, each error carries `line` and `column` when known, `file` is the file they point into, and `next` holds the command. `errors` and `warnings` still list every stage's findings. With `--set` or `-f` an error in `pacto.yaml` carries no `line` or `column`, because those flags validate a merged document whose lines differ from the file. An error in an environment's file keeps them.
+Errors within a stage are listed in file order. An unknown field or an enum value close to a known one carries a `did you mean` hint. A failed `lock` stage names the `pacto lock` command that repairs it. When every stage passes, `Next` is `pacto impact --running <dir>`, which judges the contract against the revisions of its service that run and shows the services the change breaks. In JSON, `stages` lists each stage with its `status`, `reason` and `errors`, each error carries `line` and `column` when known, `file` is the file they point into, and `next` holds the command. `errors` and `warnings` still list every stage's findings. With `--set` or `-f` an error in `pacto.yaml` carries no `line` or `column`, because those flags validate a merged document whose lines differ from the file. An error in an environment's file keeps them.
 
 **Exit code:** Non-zero if validation fails.
 

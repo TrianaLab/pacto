@@ -305,8 +305,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // over that measure 520.3 KB; the composable blocks' codes (UseNotAllowed,
 // OfferingClaimsDirectly, HostsDisagree), the needs and serves
 // pacto_block_get answers and the consumers of pacto_fleet_get over that
-// measure 523.9 KB, with about 0.9 KB of headroom.
-const toolsListCeiling = 524_800
+// measure 523.9 KB; the gate-removed reason's refusal code over that
+// measures 524.9 KB, with about 0.9 KB of headroom.
+const toolsListCeiling = 525_800
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

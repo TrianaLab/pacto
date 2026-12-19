@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,8 @@ var affectedStatuses = []string{vuln.StatusAffected, vuln.StatusUnderInvestigati
 const (
 	MaxAffectedRunsIn    = 10
 	MaxAffectedConsumers = 10
+	// MaxAffectedDependents bounds AffectedSummary.Dependents.
+	MaxAffectedDependents = 50
 )
 
 // AffectedQuery asks which revisions a vulnerability or a package range
@@ -67,6 +70,10 @@ type AffectedSummary struct {
 	Services           int            `json:"services"`
 	Owners             int            `json:"owners"`
 	Consumers          int            `json:"consumers"`
+	// Dependents are the consumers Consumers counts, each once by service
+	// key, at most MaxAffectedDependents: the list a "who depends" figure
+	// draws, so its count and its drawing are one query.
+	Dependents []AffectedConsumer `json:"dependents" doc:"The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts"`
 }
 
 // AffectedItem is one revision's verdict, where it runs, its owner and the
@@ -160,7 +167,7 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 	items := q.affectedItems(aq, vq)
 	out := AffectedAnswer{
 		Query: strings.TrimSpace(aq.Query), Kind: vq.Kind, AsOf: q.snap.GeneratedAt,
-		Completeness: CompletenessComplete, Summary: affectedSummary(items), Items: []AffectedItem{},
+		Completeness: CompletenessComplete, Summary: q.affectedSummary(items), Items: []AffectedItem{},
 		MaxScanAge: vuln.DurationText(cmp.Or(aq.MaxScanAge, vuln.DefaultMaxScanAge)),
 	}
 	if q.snap.Completeness != CompletenessComplete {
@@ -304,7 +311,7 @@ func newerRevisionFirst(a, b *ContractRevision) int {
 	return 1
 }
 
-func affectedSummary(items []AffectedItem) AffectedSummary {
+func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 	var s AffectedSummary
 	services, owners, consumers := map[ServiceKey]bool{}, map[string]bool{}, map[ServiceKey]bool{}
 	for _, it := range items {
@@ -336,5 +343,9 @@ func affectedSummary(items []AffectedItem) AffectedSummary {
 		}
 	}
 	s.Services, s.Owners, s.Consumers = len(services), len(owners), len(consumers)
+	s.Dependents = []AffectedConsumer{}
+	for _, k := range slices.Sorted(maps.Keys(consumers))[:min(len(consumers), MaxAffectedDependents)] {
+		s.Dependents = append(s.Dependents, AffectedConsumer{Service: k, Owner: q.serviceOwner(k)})
+	}
 	return s
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -114,7 +113,7 @@ var adoptionAPI = map[string]string{
 // inventory lists it under; every other step drops the mark. It never
 // carries argocd.argoproj.io/refresh: a parent Application that self-heals
 // would apply it again after every refresh, a loop. The operator asks Argo
-// CD for the hard refresh on the live object instead, once per gate value
+// CD for the hard refresh on the live object instead, once per gate mark
 // (AnnotationGateRefreshed).
 func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
 	return objectYAML(o, map[string]any{"annotations": AdoptionAnnotations(step)}, nil)
@@ -159,10 +158,13 @@ func AdoptionAPIVersion(kind string) string { return adoptionAPI[kind] }
 // drops the repo-server's cached render.
 const AnnotationArgoRefresh = "argocd.argoproj.io/refresh"
 
-// AnnotationGateRefreshed is the gate value the operator last asked Argo CD
-// to hard-refresh a live Application for. It is written only on the live
-// object, beside the refresh, never in Git, so the operator asks once per
-// gate value and a parent that self-heals never asks again.
+// AnnotationGateRefreshed is the gate mark the operator last asked Argo CD
+// to hard-refresh a live Application for: the step it declares (impact or
+// oci) and, after a colon, the operator's own impact read of it, such as
+// impact:clear (the step alone before any read), and empty when it declares
+// nothing. It is
+// written only on the live object, beside the refresh, never in Git, so the
+// operator asks once per mark and a parent that self-heals never asks again.
 const AnnotationGateRefreshed = "pacto.trianalab.io/gate-refreshed"
 
 // objectYAML is o as a YAML document holding its identity, meta merged into
@@ -317,14 +319,29 @@ func (a *TargetAdoptions) Bound() {
 	}
 }
 
-// gateReason is the closed set GateReason holds.
-var gateReason = regexp.MustCompile(`^(clear|blocked|unverified)(: ([A-Za-z]+))?$`)
+// GateReasonCodes are the catalog codes each verdict's reason may name, the
+// one list the operator writes reasons from (GateReasonOf) and Check accepts.
+var GateReasonCodes = map[GateVerdict][]refusal.Code{
+	GateVerdictClear:      nil,
+	GateVerdictBlocked:    {refusal.GateFailed},
+	GateVerdictUnverified: {refusal.GateNotReachable, refusal.GateRemoved},
+}
+
+// GateReasonOf is the reason of verdict v naming code c: the verdict word
+// alone when c is "", else followed by ": " and c. Check accepts it only
+// when GateReasonCodes lists c for v.
+func GateReasonOf(v GateVerdict, c refusal.Code) string {
+	if c == "" {
+		return string(v)
+	}
+	return string(v) + ": " + string(c)
+}
 
 // Check refuses a statement a reader could not place: a cluster that cannot
 // sit in a tag, an asOf that is not RFC 3339, anything but one
 // kubernetes-adoptions section, more than MaxSnapshotAdoptions entries, or an
 // entry of another kind, step or verdict, or whose reason is not the verdict
-// word and a catalog code.
+// word and a code GateReasonCodes lists for it.
 func (a TargetAdoptions) Check() error {
 	if _, err := TargetSnapshotTag(a.Cluster); err != nil {
 		return err
@@ -360,14 +377,11 @@ func (ad Adoption) check() error {
 	case ad.Gate == "" && ad.GateReason == "":
 		return nil
 	}
-	m := gateReason.FindStringSubmatch(ad.GateReason)
-	if m == nil || GateVerdict(m[1]) != ad.Gate {
-		return fmt.Errorf("gate %q with reason %q: want the verdict word, then a catalog code", ad.Gate, ad.GateReason)
+	codes, ok := GateReasonCodes[ad.Gate]
+	if ok && slices.ContainsFunc(append([]refusal.Code{""}, codes...), func(c refusal.Code) bool { return GateReasonOf(ad.Gate, c) == ad.GateReason }) {
+		return nil
 	}
-	if _, ok := refusal.Parse(m[3]); m[3] != "" && !ok {
-		return fmt.Errorf("reason code %q is not in %s", m[3], refusal.CatalogVersion)
-	}
-	return nil
+	return fmt.Errorf("gate %q with reason %q: want the verdict word, then a code GateReasonCodes lists for it", ad.Gate, ad.GateReason)
 }
 
 // TargetAdoptionsStatement is an in-toto Statement v1 carrying an adoptions
@@ -464,11 +478,15 @@ type AdoptionList struct {
 	Reason       string        `json:"reason,omitempty" doc:"Why the list is empty or unknown"`
 }
 
-// GateRemovedReason is the gate reason of an object whose gate annotation
-// was removed while Pacto gated it: the removal is a finding, never a pass,
-// attributed to who, the manager that last wrote the object's annotations
-// (SEC-C-019).
-func GateRemovedReason(who string) string {
-	return "GateRemoved: the " + AnnotationGate + " annotation was removed, last written by " + cmp.Or(who, "an unknown manager") +
-		"; the object no longer waits on the impact gate"
+// GateRemoved is the record of o, whose gate annotation was removed while
+// Pacto gated it: the removal is a finding, never a pass, read unverified
+// with the GateRemoved code. Its refusal attributes it to who, the manager
+// that last wrote the object's annotations (SEC-C-019), so the reason stays
+// in the closed set.
+func GateRemoved(o DeclaredObject, who, asOf string) Adoption {
+	return Adoption{Object: o, Step: AdoptionObserve, AsOf: asOf, Gate: GateVerdictUnverified,
+		GateReason: GateReasonOf(GateVerdictUnverified, refusal.GateRemoved),
+		Refusal: refusal.New(refusal.GateRemoved, "metadata.annotations["+AnnotationGate+"]",
+			"the "+AnnotationGate+" annotation was removed, last written by "+cmp.Or(who, "an unknown manager")+
+				"; the object no longer waits on the impact gate")}
 }

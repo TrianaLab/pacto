@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -658,9 +659,20 @@ func TestMCPDeliveryMode(t *testing.T) {
 	if _, err := buildMCPServer(cmd, app.NewService(nil, nil), "v", nil, deliveryDeps("system:serviceaccount:agents:bot", nil)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := buildMCPServer(cmd, app.NewService(nil, nil), "v", nil, deliveryDeps("alice", errors.New("down"))); err == nil {
-		t.Fatal("an unreachable cluster must fail")
+	// No kubeconfig starts the server without delivery, said on stderr, so
+	// pacto_capabilities answers delivery false (flow audit C17).
+	var stderr strings.Builder
+	cmd.SetErr(&stderr)
+	if m, err := buildDeliveryMode(cmd, app.NewService(nil, nil), deliveryDeps("alice", errors.New("down")), nil); err != nil || m != nil ||
+		!strings.Contains(stderr.String(), "serves no delivery tools") {
+		t.Fatalf("no cluster: %v %v %q", m, err, stderr.String())
 	}
+	// A cluster with a trust config that cannot be read still fails.
+	_ = cmd.Flags().Set("delivery-trust", filepath.Join(t.TempDir(), "missing.yaml"))
+	if _, err := buildDeliveryMode(cmd, app.NewService(nil, nil), deliveryDeps("alice", nil), nil); err == nil {
+		t.Fatal("an unreadable trust config must fail")
+	}
+	_ = cmd.Flags().Set("delivery-trust", "")
 	broken := deliveryDeps("alice", nil)
 	inner := broken.newDynamic
 	broken.newDynamic = func() (dynamic.Interface, error) {

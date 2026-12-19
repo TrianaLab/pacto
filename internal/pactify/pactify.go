@@ -264,10 +264,7 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 	if err := TemplateOptions(opts); err != nil {
 		return nil, err
 	}
-	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
-		return nil, fmt.Errorf("%s is a file, not a folder", dir)
-	}
-	sc, err := discover.Dir(dir)
+	sc, err := scanFolder(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +280,9 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 	switch {
 	case opts.Template != nil:
 		r.Mode = modeTemplate
-	case sc.Dockerfile != "" || len(sc.Manifests) > 0:
+	case sc.Dockerfile != "" || len(sc.Manifests) > 0 || slices.Contains(sc.Charts, "."):
+		// A folder that is a Helm chart holds a service even with no
+		// Dockerfile: it is read, never given the blank template's stubs.
 		r.Mode = modePactify
 	}
 	p := &planner{r: r, sc: sc, opts: opts}
@@ -299,10 +298,24 @@ func plan(ctx context.Context, opts Options) (*Result, error) {
 	return r, nil
 }
 
+// scanFolder scans the folder dir, refusing a file and a library chart.
+func scanFolder(dir string) (*discover.Scan, error) {
+	if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+		return nil, fmt.Errorf("%s is a file, not a folder", dir)
+	}
+	sc, err := discover.Dir(dir)
+	if err == nil && sc.Library {
+		return nil, fmt.Errorf("%s is a library chart (Chart.yaml type: library), which deploys nothing, so it gets no service contract", dir)
+	}
+	return sc, err
+}
+
 // finish plans what follows the contract, then refuses a plan whose files
 // cannot all be written and validates a contract created from a golden path
 // over everything planned.
 func (p *planner) finish(ctx context.Context) error {
+	p.several()
+	p.nameTaken()
 	p.consumers()
 	if p.opts.Delivery {
 		p.delivery()
@@ -314,6 +327,26 @@ func (p *planner) finish(ctx context.Context) error {
 		return err
 	}
 	return p.validateTemplate(ctx)
+}
+
+// several names in Found the test, fixture and example folders left out,
+// and in Next the folders to pactify one by one when the folder
+// looks like several services: its Dockerfiles and charts sit in several
+// subfolders and none at its root, or its read stopped at the file bound
+// with them below its root.
+func (p *planner) several() {
+	if len(p.sc.Skipped) > 0 {
+		p.found("not read as the service: %s (test, fixture and example folders)", strings.Join(p.sc.Skipped, ", "))
+	}
+	c := p.sc.Candidates()
+	truncated := p.r.Inferred != nil && slices.ContainsFunc(p.r.Inferred.Findings, func(f contract.InferredFinding) bool { return f.Code == discover.CodeTruncated })
+	if len(c) == 0 || c[0] == "." || len(c) == 1 && !truncated {
+		return
+	}
+	for i := range c {
+		c[i] = filepath.Join(p.r.Dir, c[i])
+	}
+	p.next("looks like several services: pacto init %s", strings.Join(c, " "))
 }
 
 // checkDeliveryOptions refuses delivery options that do not go together.

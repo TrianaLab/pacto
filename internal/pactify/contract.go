@@ -95,7 +95,7 @@ func (p *planner) contract(ctx context.Context) error {
 		return p.fromTemplate(ctx)
 	}
 	if p.r.Mode == modePactify {
-		p.r.Dependencies = p.sc.Dependencies(p.r.Service)
+		p.r.Dependencies = append(p.sc.Dependencies(p.r.Service), p.offeringDependencies()...)
 	}
 	for _, d := range p.opts.Inferred {
 		if !slices.ContainsFunc(p.r.Dependencies, func(f Finding) bool { return f.Name == d.Name }) {
@@ -486,7 +486,11 @@ func (p *planner) pactified() string {
 	registry, imgRepo := p.registry(w, name)
 
 	var b strings.Builder
-	files := strings.Join(append(nonEmpty(sc.Dockerfile), sc.Manifests...), ", ")
+	read := nonEmpty(sc.Dockerfile)
+	if slices.Contains(sc.Charts, ".") {
+		read = append(read, "Chart.yaml")
+	}
+	files := strings.Join(append(read, sc.Manifests...), ", ")
 	next := "see what publishing would do: pacto ci"
 	if p.opts.DescribeOnly {
 		next = "validate it: pacto validate"
@@ -766,6 +770,55 @@ func (p *planner) readFleet(ctx context.Context) error {
 	}
 	p.snap = snap
 	return nil
+}
+
+// offeringDependencies are the offering contracts in FleetRoots the folder's
+// infrastructure claims name: a claim or composite resource of kind K names
+// the offering whose service.offering is K lowercased, the slug the XRD
+// mapper gives the offering it reads (an offering declares no API group, so
+// only the kind is matched). Several providers of one offering propose none:
+// Unknown names them.
+func (p *planner) offeringDependencies() []Finding {
+	if p.snap == nil {
+		return nil
+	}
+	providers := map[string][]string{} // service names, by offering
+	for _, rev := range p.snap.Revisions {
+		if o := rev.Contract; o != nil && o.Service.Offering != "" && !slices.Contains(providers[o.Service.Offering], rev.Service) {
+			providers[o.Service.Offering] = append(providers[o.Service.Offering], rev.Service)
+		}
+	}
+	var out []Finding
+	for _, o := range p.sc.Objects() {
+		slug := strings.ToLower(o.Kind)
+		names := providers[slug]
+		slices.Sort(names)
+		switch {
+		case len(names) == 1 && names[0] != p.r.Service && !slices.ContainsFunc(out, func(f Finding) bool { return f.Name == names[0] }):
+			out = append(out, Finding{Name: names[0], Where: o.Source + ", " + o.Kind + " " + o.Name})
+		case len(names) > 1:
+			p.unknown("which provider of the offering %s the %s %s in %s uses: %s in --fleet provide it", slug, o.Kind, o.Name, o.Source, strings.Join(names, ", "))
+		}
+	}
+	return out
+}
+
+// nameTaken names in Unknown the contract in FleetRoots that already has the
+// name of the contract init writes: publishing it would make two services one.
+func (p *planner) nameTaken() {
+	if p.snap == nil || (p.r.Mode != modeBlank && p.r.Mode != modePactify) {
+		return
+	}
+	var refs []string
+	for _, rev := range p.snap.Revisions {
+		if rev.Service == p.r.Service {
+			refs = append(refs, cmp.Or(rev.ResolvedRef, rev.RequestedRef, rev.Service))
+		}
+	}
+	if len(refs) > 0 {
+		slices.Sort(refs)
+		p.unknown("name: %s is already the name of the contract %s in --fleet: pass --name to choose another, unless this folder is that service", p.r.Service, refs[0])
+	}
 }
 
 // consumers looks for the services that declare this one, in FleetRoots.

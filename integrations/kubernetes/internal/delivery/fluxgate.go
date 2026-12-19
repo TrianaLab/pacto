@@ -147,14 +147,13 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 		g.write(ctx, u, o, lift)
 		// The removal lifted a hold: it is recorded, attributed to whoever
 		// last wrote the object's annotations (SEC-C-019).
-		return delivery.Adoption{Object: o, Step: step, AsOf: now.Format(time.RFC3339), Gate: delivery.GateVerdictUnverified,
-			GateReason: delivery.GateRemovedReason(AnnotationsWriter(u.GetManagedFields()))}, true
+		return delivery.GateRemoved(o, AnnotationsWriter(u.GetManagedFields()), now.Format(time.RFC3339)), true
 	}
 	a := delivery.Adoption{Object: o, Step: step, DeclaredBy: by, Refusal: r, AsOf: now.Format(time.RFC3339)}
 	a.Gate = judge.Verdict(ctx, o)
-	a.GateReason = string(a.Gate)
+	a.GateReason = delivery.GateReasonOf(a.Gate, "")
 	if a.Gate == delivery.GateVerdictBlocked {
-		a.GateReason += ": " + string(refusal.GateFailed)
+		a.GateReason = delivery.GateReasonOf(a.Gate, refusal.GateFailed)
 	}
 	suspended, _, _ := unstructured.NestedBool(u.Object, "spec", "suspend")
 	patch := g.gatePatch(a, suspended, held)

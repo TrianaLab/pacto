@@ -8,6 +8,7 @@
   import Shapes from './Shapes.svelte';
   import { navTo } from '../kit/kit.ts';
   import { isoEnts } from '../kit/post.ts';
+  import { camKey, keptCam, keepCam } from '../kit/keep.ts';
   type Props = {
     // far: whether to draw one more hop, for a scene that offers it (Scene.far)
     build: (o: { far: boolean }) => Scene; label: string; cls?: string;
@@ -52,7 +53,9 @@
     if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return;
     const { s } = unit(); tx += ((L + R) / 2 - (b.left + b.right) / 2) / s; ty += ((T + B) / 2 - (b.top + b.bottom) / 2) / s; apply();
   };
-  const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; };
+  // the camera this page keeps for this drawing (kit/keep.ts): every move keeps it, Fit (the framed view) forgets it
+  const ck = () => camKey('iso:' + label);
+  const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
   // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
   $effect(() => {
@@ -64,7 +67,8 @@
         if (!svgEl) return;
         const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
-        fit();
+        // framed, then the camera the reader left on this page, if any (a reload, or a live refresh of the same scene)
+        const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
       });
     });
   });

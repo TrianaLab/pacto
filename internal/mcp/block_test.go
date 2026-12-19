@@ -71,6 +71,7 @@ func (f *fakeBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage,
 type echoPlanner struct {
 	published []block.Approval
 	err       error
+	pubErr    error
 }
 
 func (e *echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -89,6 +90,9 @@ func (e *echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error
 }
 
 func (e *echoPlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if e.pubErr != nil {
+		return block.Ref{}, e.pubErr
+	}
 	e.published = append(e.published, a)
 	return block.Ref{Repo: "reg.io/acme/" + p.Name, Version: "draft-1"}, nil
 }
@@ -385,6 +389,33 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	}
 	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
+	}
+}
+
+// TestBlockPublishUnsignedAgent: a publish the engine refuses because the
+// agent holds no signer answers SignerUnavailable at intent_digest with the
+// plan a person publishes, never BlockSignatureUnverified (flow audit B14).
+func TestBlockPublishUnsignedAgent(t *testing.T) {
+	pl := &echoPlanner{pubErr: refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published")}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	s := catalogSession(t, server)
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"})
+	r := structuredRefusal(t, res)
+	sc, _ := json.Marshal(res.StructuredContent)
+	if r == nil || r.Code != refusal.SignerUnavailable || r.Path != "intent_digest" || r.MCP != "" || !strings.Contains(r.CLI, "--plan plan.json") ||
+		!strings.Contains(string(sc), `"intentDigest":"sha256:orders"`) {
+		t.Fatalf("%s", sc)
+	}
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana"}))
+	if steps, _ := m["steps"].([]any); !strings.Contains(fmt.Sprint(steps), "SignerUnavailable") {
+		t.Fatalf("%v", m)
+	}
+	if _, ok := unsignedAgent(errors.New("boom"), block.Plan{}); ok {
+		t.Fatal("a plain error is no unsigned agent")
 	}
 }
 
@@ -1319,5 +1350,30 @@ func TestUseNotAllowedCarriesNext(t *testing.T) {
 	}
 	if data, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(data), `"next":{"draft":"service/obs-platform","set":"lgtm.ingest.allow+=payments/checkout"}`) {
 		t.Fatalf("the answer carries no next: %s", data)
+	}
+}
+
+// TestBlockPlanCallerNext: a pacto_block_plan refusal names the argument,
+// not the CLI flag, and its next step is the caller's own call plus the
+// argument it lacks (flow audit B16).
+func TestBlockPlanCallerNext(t *testing.T) {
+	r := callerNext(refusal.New(refusal.OwnerRequired, "--owner", "no owner"), map[string]any{"kind": "service", "name": "orders"})
+	if r.Path != "owner" || r.MCP != `pacto_block_plan {"kind":"service","name":"orders","owner":"<owner>"}` {
+		t.Fatalf("%s %s", r.Path, r.MCP)
+	}
+	r = callerNext(refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "x"), map[string]any{"kind": "service"})
+	if r.Path != "--sign-key" || strings.HasPrefix(r.MCP, "pacto_block_plan {\"kind\":\"service\"}") {
+		t.Fatalf("%+v", r)
+	}
+	if r = callerNext(refusal.New(refusal.OwnerRequired, "edit", "x"), map[string]any{"kind": "service"}); r.Path != "edit" || r.MCP != `pacto_block_plan {"kind":"service"}` {
+		t.Fatalf("%+v", r)
+	}
+	boom := errors.New("boom")
+	if err := planRefusal(boom, nil); err != boom { //nolint:errorlint // the same error back
+		t.Fatal(err)
+	}
+	res := blockCall(t, blockServer(t, true, &echoPlanner{}), "pacto_block_plan", map[string]any{"kind": "nope"})
+	if r := structuredRefusal(t, res); r == nil || !res.IsError {
+		t.Fatalf("%s", contentText(res))
 	}
 }

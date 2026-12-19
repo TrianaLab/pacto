@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -305,9 +306,15 @@ func TestErrorBudgetGateHoldsALowOrUnknownBudget(t *testing.T) {
 	var asked []string
 	p := PlanFor(context.Background(), budgetIn(t, &ErrorBudgetGate{Min: 20}, known(19), &asked))
 	v := verdict(t, p, GateErrorBudget)
-	if v.Result != Unknown || v.Citation["code"] != string(refusal.ErrorBudgetLow) || p.Floor.Decision != Approve || p.Predicted != PredictHeld ||
+	if v.Result != Fail || v.Citation["code"] != string(refusal.ErrorBudgetLow) || p.Floor.Decision != Approve || p.Predicted != PredictHeld ||
 		!strings.Contains(p.Question, "19% of the error budget remains, below the 20%") {
-		t.Fatalf("a low budget holds for a person to approve: %+v %+v", v, p.Floor)
+		t.Fatalf("a known budget below the gate fails, and a person may approve past it: %+v %+v", v, p.Floor)
+	}
+	// a budget Fail refuses nothing on its own: a declared gate after it is still judged
+	in := budgetIn(t, &ErrorBudgetGate{Min: 20}, known(19), &asked)
+	in.DeclaredGates = []DeclaredGate{{Name: "window", Ref: gatesRef, Values: map[string]any{"type": "approval", "approvers": []any{"team:payments"}}}}
+	if p := PlanFor(context.Background(), in); slices.IndexFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == "window" }) < 0 || p.Predicted != PredictHeld {
+		t.Fatalf("a held budget Fail still judges the declared gates: %+v", p.Verdicts)
 	}
 	unknown := ErrorBudget{Completeness: BudgetUnknown, Why: noBudgetSource}
 	p = PlanFor(context.Background(), budgetIn(t, &ErrorBudgetGate{Min: 0}, unknown, &asked))
@@ -316,7 +323,7 @@ func TestErrorBudgetGateHoldsALowOrUnknownBudget(t *testing.T) {
 		!strings.Contains(v.Message, noBudgetSource) {
 		t.Fatalf("an unknown budget holds even at min 0, never passes: %+v %+v", v, p.Floor)
 	}
-	in := budgetIn(t, &ErrorBudgetGate{Min: 20}, known(42), &asked)
+	in = budgetIn(t, &ErrorBudgetGate{Min: 20}, known(42), &asked)
 	in.ErrorBudget = nil
 	if v := verdict(t, PlanFor(context.Background(), in), GateErrorBudget); v.Citation["code"] != string(refusal.ErrorBudgetUnknown) {
 		t.Fatalf("a budget nobody read is unknown: %+v", v)
@@ -329,7 +336,7 @@ func TestDeclaredProgressiveGateReadsTheBudget(t *testing.T) {
 	in.DeclaredGates = []DeclaredGate{{Name: "careful", Ref: gatesRef, Values: map[string]any{"type": "progressive", "waves": 1, "budget": 20, "budgetSource": "prom"}}}
 	p := PlanFor(context.Background(), in)
 	v := verdict(t, p, "careful")
-	if v.Citation["code"] != string(refusal.ErrorBudgetLow) || v.Citation["wave"] != "1" || p.Floor.Decision != Approve || p.ErrorBudget == nil || asked[0] != "prom" ||
+	if v.Result != Fail || v.Citation["code"] != string(refusal.ErrorBudgetLow) || v.Citation["wave"] != "1" || p.Predicted != PredictHeld || p.Floor.Decision != Approve || p.ErrorBudget == nil || asked[0] != "prom" ||
 		!strings.Contains(v.Message, "wave 1 of 1 goes first; 12% of the error budget remains") {
 		t.Fatalf("a progressive gate holds a low budget once its waves pass: %+v %+v", v, p.Floor)
 	}
