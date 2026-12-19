@@ -103,7 +103,7 @@ func TestBlockStarter(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	if help, _ := run("--help"); !strings.Contains(help, "current kubeconfig context") || !strings.Contains(help, "--no-cluster") ||
-		!strings.Contains(help, "go run ./cmd/seedregistry") {
+		!strings.Contains(help, "go run ./cmd/seedregistry") || !strings.Contains(help, "keeps naming the canonical interfaces") {
 		t.Fatal(help)
 	}
 	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "was imported already") {

@@ -1015,6 +1015,11 @@ With no import recorded in &lt;registry&gt;/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
 version (what the platform published under a name always wins), and
 records "Pacto imported the starter catalog &lt;version&gt;" for the Audit log.
+A copied golden path keeps naming the canonical interfaces it requires at
+the catalog's own registry: an interface is the identity consumers
+reference, and the platform map resolves it to the offering each
+environment runs from your registry.
+
 Once a version was imported, a newer one is stored as a pending draft a
 person reviews and publishes (pacto block drafts); it is never published
 by itself. Running it again for the same version does nothing.
