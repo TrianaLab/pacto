@@ -124,7 +124,7 @@ func main() {
 	// After each step the views are asked to read again (pacto:refresh), so
 	// the change page moves with the promoter instead of at the next poll.
 	refresh := func() { dispatch("pacto:refresh") }
-	d, err := newDemoDelivery(time.Now, func(f func()) {
+	d, err := newDemoDelivery(writeNow, func(f func()) {
 		time.AfterFunc(1500*time.Millisecond, guarded("the delivery promoter", func() { f(); refresh() }))
 	})
 	if err != nil {

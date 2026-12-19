@@ -7,18 +7,6 @@
 (function () {
   "use strict";
 
-  // One fixed epoch (C5): the tab's clock starts at the demo seed's instant on every load and runs on from there, so
-  // every time the demo shows reads the same on each reload and "as of", "3 min ago" and the Audit log agree. The engine
-  // worker runs on the same shifted clock (engine.js reads ?shift=), and so does the Go runtime inside it, which reads
-  // Date.now before it starts. The instant is the one the docs screenshots are taken at (e2e-screenshots/capture.spec.ts).
-  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
-  var shift = EPOCH - Date.now();
-  (function (D) {
-    window.Date = class extends D {
-      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
-      static now() { return D.now() + shift; }
-    };
-  })(window.Date);
 
   // Story mode: ?story (the demo menu, or one demo with ?story=<id>), a ?frame deep link, or a bare URL in a tab a
   // story was running in (it resumes that frame) opens the demo story (story.js mounts it) as alice. Any other bare URL
@@ -41,6 +29,29 @@
   }
   // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
   window.__pactoStoryMode = storyMode;
+
+  // One clock that only moves forward (C5, cold test 12 M4): the first time this browser opens the demo, its clock starts
+  // at the demo seed's instant, and from then on it runs on from there, across every reload, so "as of", "3 min ago", a
+  // backup's time and the Audit log never move back and a database created a minute ago has a minute of history to return
+  // to. The story starts over by design, at the instant itself. The engine worker runs on the same shifted clock
+  // (engine.js reads ?shift=), and so does the Go runtime inside it, which reads Date.now before it starts. The instant is
+  // the one the docs screenshots are taken at (e2e-screenshots/capture.spec.ts).
+  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
+  var CLOCK = "pacto.demo.clock";
+  var first = Date.now();
+  if (!storyMode) {
+    try {
+      var kept0 = Number(window.localStorage.getItem(CLOCK));
+      if (kept0 > 0 && kept0 <= first) { first = kept0; } else { window.localStorage.setItem(CLOCK, String(first)); }
+    } catch (e) { /* storage off: this load starts at the instant */ }
+  }
+  var shift = EPOCH - first;
+  (function (D) {
+    window.Date = class extends D {
+      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
+      static now() { return D.now() + shift; }
+    };
+  })(window.Date);
 
   // The demo's reader last opened the dashboard ten days ago, before the newest version
   // of each service (published a week before the demo loads): the line Home, the feed and the contract history's "Since

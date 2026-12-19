@@ -70,6 +70,30 @@ describe('demo boot.js keeps the address', () => {
   }
 });
 
+// cold test 12 M4: the demo's clock starts at the seed's instant the first time this browser opens it and only moves
+// forward after that, across reloads, so a time once shown never reads earlier after a reload. The story starts over.
+describe('demo boot.js runs one clock that moves forward across reloads', () => {
+  const boot = readFileSync(resolve(repoRoot, 'examples/demo/boot.js'), 'utf8');
+  const EPOCH = Date.parse(/var EPOCH = Date\.parse\("([^"]+)"\)/.exec(boot)![1]);
+  const D0 = window.Date;
+  afterEach(() => { window.Date = D0; vi.unstubAllGlobals(); localStorage.removeItem('pacto.demo.clock'); sessionStorage.clear(); });
+  const load = (address = '/demo/index.html#/') => { window.Date = D0; window.history.replaceState(null, '', address); vi.stubGlobal('Worker', class { postMessage() {} }); (0, eval)(boot); return Date.now(); };
+
+  it('starts at the instant on a first visit and runs on from the first visit after a reload', () => {
+    localStorage.removeItem('pacto.demo.clock');
+    expect(Math.abs(load() - EPOCH)).toBeLessThan(1000);
+    // an hour later, in real time, the same browser reloads: its clock reads an hour past the instant, never the instant again
+    localStorage.setItem('pacto.demo.clock', String(D0.now() - 36e5));
+    expect(Math.abs(load() - (EPOCH + 36e5))).toBeLessThan(1000);
+    expect(Math.abs(load() - (EPOCH + 36e5))).toBeLessThan(1000);
+  });
+
+  it('starts the story at the instant, whatever this browser saw before', () => {
+    localStorage.setItem('pacto.demo.clock', String(D0.now() - 36e5));
+    expect(Math.abs(load('/demo/index.html?story') - EPOCH)).toBeLessThan(1000);
+  });
+});
+
 // A reload of the browser demo, or a new tab of the same browser, keeps the work published there (cold test 1 C8, cold
 // test 3 B1): boot.js keeps each write the engine took and replays it into the new engine before the page reads.
 describe('demo boot.js keeps the tab\'s published work across a reload', () => {

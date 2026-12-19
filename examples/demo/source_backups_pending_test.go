@@ -122,3 +122,57 @@ func TestDemoPeopleDecideWhatSomeoneElseAsked(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoReplayedDataOperationsKeepTheirStamps is cold test 12 B3: a Back
+// up now and a restore from that backup, replayed into a new engine later (a
+// reload, or an engine that started again after a publish), leave the
+// stamps they left the first time. The backup keeps its name, so the
+// restore that names it still plans and still waits for its person, and
+// nothing reads as asked for earlier than it was.
+func TestDemoReplayedDataOperationsKeepTheirStamps(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	_, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t1 := time.Now().Add(-3 * time.Hour).Truncate(time.Minute).Add(17 * time.Second)
+	t2 := t1.Add(2 * time.Minute)
+	type seen struct{ backup, restore, phase, asked string }
+	engine := func() seen {
+		d, _ := demoServerWith(t, nil)
+		d.dataStages(src, byRef)
+		d.persona = story.Dana.Name
+		propose := func(at time.Time, req delivery.Request) *delivery.OperationObject {
+			var o *delivery.OperationObject
+			atWrite(at.UnixMilli(), func() {
+				p, err := d.Plan(t.Context(), req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.IntentDigest = p.IntentDigest
+				if o, _, err = d.Propose(t.Context(), req); err != nil {
+					t.Fatal(err)
+				}
+			})
+			return o
+		}
+		propose(t1, delivery.Request{Namespace: backupsNamespace, Stage: backupsService, Type: delivery.TypeBackup, Restore: &delivery.RestoreParams{Configuration: "database"}})
+		bs, _ := d.Backups(t.Context(), backupsNamespace)
+		if len(bs) == 0 || bs[0].Taken != stamp(t1) {
+			t.Fatalf("the backup taken now is the newest, stamped when it was asked: %+v", bs)
+		}
+		r := propose(t2, delivery.Request{Namespace: backupsNamespace, Stage: backupsService, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database", Snapshot: bs[0].Name}})
+		return seen{bs[0].Name, r.Metadata.Name, string(r.Status.Phase), r.Metadata.CreationTimestamp}
+	}
+	first := engine()
+	if first.phase != string(delivery.PhaseHeld) || first.asked != stamp(t2) {
+		t.Fatalf("the restore waits for a person, asked at %s: %+v", stamp(t2), first)
+	}
+	if again := engine(); again != first {
+		t.Fatalf("replayed later, the operations moved: %+v, first %+v", again, first)
+	}
+}
