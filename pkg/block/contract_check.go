@@ -3,6 +3,8 @@ package block
 import (
 	"bytes"
 	"cmp"
+	"context"
+	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -10,26 +12,57 @@ import (
 )
 
 // contractRefusals holds the contract a plan of a kind a contract describes
-// would publish to the structural validation the fleet runs first on every
-// published revision (validation.ValidateStructuralRaw), so the review
-// refuses what the fleet would mark structurally invalid: one
-// ContractInvalid per error, at its path. Declarations that are no contract
-// document (an acceptance record) are another engine's to check.
-// ponytail: structural only; the file checks need the whole bundle, and a
-// planner may draft only the declarations it changes.
-func contractRefusals(spec KindSpec, p Plan) []refusal.Refusal {
+// would publish to the validation the fleet runs on every published
+// revision, so the review refuses what the fleet would mark invalid: one
+// refusal per error, at its contract path, with the validator's own code
+// and message. A service plan that carries its whole bundle (Files) runs the
+// fleet's full run (validation.ValidateDocumentStagesWith, fleet
+// setStages), its configuration refs resolved through the kernel's
+// registry, so a value an environment may not set is refused here, not
+// found invalid after delivery (cold test 11 B2); a plan with the
+// declarations alone runs the structural layer. Declarations that are no
+// contract document (an acceptance record) are another engine's to check.
+func (k *Kernel) contractRefusals(ctx context.Context, spec KindSpec, p Plan) []refusal.Refusal {
 	if !bytes.Equal(spec.Document, validation.SchemaBytes()) {
 		return nil
 	}
-	if _, _, err := contract.ParseDocument(p.Declarations); err != nil || len(p.Declarations) == 0 {
+	c, doc, err := contract.ParseDocument(p.Declarations)
+	if err != nil || len(p.Declarations) == 0 {
 		return nil
 	}
-	res := validation.ValidateStructuralRaw(p.Declarations)
+	var res validation.ValidationResult
+	// ponytail: only a service plan carries its whole bundle; another kind's planner drafts only the files it changes
+	if len(p.Files) == 0 || p.Kind != KindService {
+		res = validation.ValidateStructuralRaw(p.Declarations)
+	} else {
+		files := filesFS(p.Files)
+		files[contractFile] = &fstest.MapFile{Data: p.Declarations}
+		res = validation.Merged(validation.ValidateDocumentStagesWith(ctx, c, doc, files, validation.ConfigRefOptions{Resolver: kernelBundles{k}}))
+	}
 	out := make([]refusal.Refusal, 0, len(res.Errors))
 	for _, e := range res.Errors {
-		at := cmp.Or(e.Path, "pacto.yaml")
-		out = append(out, *refusal.New(refusal.ContractInvalid, at,
-			"the contract "+p.Name+" is not valid at "+at+": "+e.Message+"; fix "+at+" and plan again"))
+		at := cmp.Or(e.Path, contractFile)
+		code := refusal.ContractInvalid
+		if known, ok := refusal.Parse(e.Code); ok {
+			code = known
+		}
+		out = append(out, *refusal.New(code, at, validation.InvalidAt(p.Name, at, e.Message)+"; fix "+at+" and plan again"))
 	}
 	return out
+}
+
+// kernelBundles resolves a configuration ref through the kernel's
+// registry, as the fleet resolves it from the revisions it holds.
+type kernelBundles struct{ k *Kernel }
+
+func (r kernelBundles) ResolveBundle(ctx context.Context, ref string) (*contract.Bundle, error) {
+	b, re := r.k.resolve(ctx, ParseRef(ref))
+	if re != nil {
+		return nil, re
+	}
+	c, err := contract.Parse(bytes.NewReader(b.Files[contractFile]))
+	if err != nil {
+		return nil, err
+	}
+	return &contract.Bundle{Contract: c, FS: filesFS(b.Files)}, nil
 }

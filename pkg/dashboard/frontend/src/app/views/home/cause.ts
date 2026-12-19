@@ -84,9 +84,15 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   const svc = svcOf(it);
   return {
     family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
-    next: it.nextStep || '', fixTo: it.nextAction?.verb === 'edit-contract' && svc ? `#/services/${encodeURIComponent(svc)}?edit=1` : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
+    next: it.nextStep || '', fixTo: it.nextAction?.verb === 'edit-contract' && svc ? fixHref(svc, it.field) : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
+// the editor a contract fix opens: on the block and field the first error is about when the server names one
+// (<configuration>.<key>, cold test 11 B2), else on the service
+export const fixHref = (svc: string, field = '') => {
+  const i = field.indexOf('.'), block = i < 0 ? field : field.slice(0, i), key = i < 0 ? '' : field.slice(i + 1);
+  return `#/services/${encodeURIComponent(svc)}?edit=1${block ? `&focus=${encodeURIComponent(block)}` : ''}${key ? `&field=${encodeURIComponent(key)}` : ''}`;
+};
 // a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
 // keeps the name's case
 export const sentenceOf = (s: string, names: string[] = []) => {

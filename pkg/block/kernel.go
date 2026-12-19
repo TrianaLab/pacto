@@ -592,7 +592,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		planned.Notes = append(planned.Notes, gw.notes...)
 		planned.Refusals = append(planned.Refusals, gw.refusals...)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
-		planned.Refusals = append(planned.Refusals, contractRefusals(spec, planned)...)
+		planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
 		planned.Render, refused = k.renderOf(ctx, planned)

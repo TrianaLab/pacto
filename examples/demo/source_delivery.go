@@ -119,6 +119,11 @@ type demoDelivery struct {
 	// onDelivered is told, under the lock, that the Stage of service in env
 	// now runs the published revision ref names; nil tells nobody.
 	onDelivered func(env, service, ref string)
+	// invalid are the errors the fleet's validator recorded on the revision
+	// a contract ref names, the ones its status shows (cold test 11 B2): the
+	// Pacto evaluation the contract gate reads then says Invalid, so the gate
+	// and the status agree. nil finds none.
+	invalid func(contractRef string) []delivery.FindingView
 	// replaying is set while boot.js replays the browser's writes into this
 	// engine: the promoter takes each step at once, so what it held after a
 	// replayed publish is there when the approval of it replays
@@ -1296,7 +1301,13 @@ func (d *demoDelivery) checks(env, svc, digest string, in delivery.GateInput, at
 	if svc == "payments" && v == "2.4.2" {
 		findings = append(findings, undeclared)
 	}
-	c := delivery.ContractCheck{ContractRef: r.ContractRef, Applied: true, Pactos: []delivery.PactoView{pactoView(env, r, findings...)}}
+	pv := pactoView(env, r, findings...)
+	if d.invalid != nil {
+		if bad := d.invalid(r.ContractRef); len(bad) > 0 {
+			pv.Status.ContractStatus, pv.Status.Findings = "Invalid", append(pv.Status.Findings, bad...)
+		}
+	}
+	c := delivery.ContractCheck{ContractRef: r.ContractRef, Applied: true, Pactos: []delivery.PactoView{pv}}
 	verdicts := []delivery.Verdict{delivery.ContractVerdict(c), delivery.RuntimeVerdict(c)}
 	if f := recorded[stageKey(env, svc)+"@"+v]; f != nil {
 		verdicts = append(verdicts, f...)
