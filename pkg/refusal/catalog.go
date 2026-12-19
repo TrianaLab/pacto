@@ -543,7 +543,7 @@ var catalog = []Entry{
 	{Code: AlreadyDeclared, Family: FamilyWrite, Meaning: "Pacto checked the registry for a declared version of the service and found one", Next: "pacto block plan service/<service> --proposed", MCP: acceptDryRun},
 	{Code: RangeNotProposed, Family: FamilyWrite, Meaning: "Pacto checked what the clusters it reads propose for the accepted range and found no proposal", Next: nextDeclare, MCP: declareDryRun},
 	{Code: NoRegistry, Family: FamilyWrite, Meaning: "Pacto checked for a registry to write to and none was given or configured", Next: "pass --registry <oci repository>", MCP: declareDryRun},
-	{Code: RegistryUnreadable, Family: FamilyWrite, Meaning: "Pacto checked the registry before writing and could not read it", Next: "check the registry address and your credentials, then plan again", MCP: declareDryRun},
+	{Code: RegistryUnreadable, Family: FamilyWrite, Meaning: "Pacto checked the registry before writing and could not read it", Next: "check the registry address and your credentials, then plan again", MCP: `pacto_block_list {"registry":"<host/path>"}`},
 	{Code: IndexMissing, Family: FamilyWrite, Meaning: "Pacto checked the registry for its organization index and found none, so no block is published there yet", Next: nextSeed, MCP: askRegistry, Person: true},
 	{Code: VersionConflict, Family: FamilyWrite, Meaning: "Pacto checked that the version it writes is still free and another write took it first", Next: "plan again on the version the registry now holds", MCP: declareDryRun},
 	{Code: SignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the signer may write this version and it may not", Next: "sign as a publisher the installation allows, or ask its owner to allow the signer", MCP: declareDryRun},

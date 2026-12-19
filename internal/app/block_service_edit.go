@@ -480,13 +480,26 @@ func editInFolder(ctx context.Context, caller BlockCaller, name string, files ma
 	}
 	detail, err := caller.EditContract(ctx, dir, set, caller.Declare.Fleet)
 	if err != nil {
-		if _, ok := refusal.As(err); !ok {
-			err = refusal.New(refusal.ContractInvalid, "edit", err.Error())
+		r, ok := refusal.As(err)
+		if !ok {
+			r = refusal.New(refusal.ContractInvalid, "edit", err.Error())
 		}
-		return nil, nil, err
+		if r.Code == refusal.ContractInvalid {
+			// The edit is planned again, never checked in a folder this flow has none of (cold test r11 C28).
+			r = r.WithCLI(editAgainCLI).WithMCP(editAgainMCP)
+		}
+		return nil, nil, r
 	}
 	return adapterkit.FilesOf(os.DirFS(dir)), detail, nil
 }
+
+// editAgainCLI and editAgainMCP are the next step of an edit whose
+// edited contract fails validation: the same plan with the value fixed,
+// after reading the offering's parameters.
+const (
+	editAgainCLI = "pacto block get <offering ref> --detail input_schema lists each field's type and range; plan the edit again with the value fixed"
+	editAgainMCP = `pacto_block_get {"ref":"<offering ref>","detail":"input_schema"}, then pacto_block_plan with the same edit and the value fixed`
+)
 
 // allowedValues is the edited contract in files, refused when one of its
 // configurations sets a value the installation's allowed lists, as the
