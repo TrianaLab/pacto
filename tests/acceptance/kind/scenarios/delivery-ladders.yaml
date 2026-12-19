@@ -1,0 +1,399 @@
+# Kind acceptance for a platform map with two ladders (#632, 511-S9), the
+# declarative port of delivery-ladders.sh: a person publishes, signed, a map
+# whose ladders web (dev > staging > production) and data (dev > qa >
+# production) share dev and production, assigns team-payments to web and every
+# other service to data by default, and the promoter of a profile platform
+# install, with the Flux the chart ships, creates each service's Stages along
+# its own ladder.
+#
+# The publisher signatures are keyless against a private Sigstore
+# (tests/acceptance/kind/keylesssign) and the map is signed as `pacto block
+# publish` signs it, as a person, through tests/acceptance/kind/laddersign -map
+# (and -placement) and its own private Sigstore, whose issuer and root the
+# chart lists among the approver signers. Both Sigstores live only while they
+# sign, so everything is published before Pacto is installed.
+#
+# It proves against the cluster:
+#   1. payments (team-payments, rule team) gets payments-dev from the
+#      registry, payments-staging from payments-dev and payments-production
+#      from payments-staging, and no Stage in qa;
+#   2. search (rule default) gets search-dev from the registry, search-qa from
+#      search-dev and search-production from search-qa, and no Stage in
+#      staging;
+#   2b. the environments view declares the map's steps alone, with no seed of
+#      the chart ladder beside it;
+#   3. reports (team-reports, ladder lab: dev > sandbox) runs sandbox where the
+#      placement sandbox alice published says, the namespace team-a of this
+#      cluster: under profile platform the promoter creates team-a with the
+#      quota and default deny the map's sandbox limits name, and `pacto block
+#      plan placement/sandbox`, the code a person applies under govern,
+#      renders those objects and reads them on the cluster.
+name: delivery-ladders
+summary: a signed platform map with two ladders gives each service its Stages along its own ladder, and a placement puts sandbox in team-a with its quota and default deny
+budget: 40m
+vars:
+  # No environment token (dev, qa, staging, prod) in the name: the cluster
+  # would then host only the rungs its name advertises.
+  CLUSTER: ${KIND_CLUSTER:-pacto-ladders}
+  NS: pacto-system
+  DNS: pacto-delivery
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5608"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  GITOPS_USERS: '["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PAUSE: registry.k8s.io/pause:3.9
+  SOURCE: https://github.com/acme/shop
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  MAP_ISSUER: https://idp-platform.acme.test
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+  SIGN_BIN: ${WORK}/keylesssign
+  LADDER_BIN: ${WORK}/laddersign
+  KEYDIR: ${WORK}/keys
+  REPO: ${WORK}/shop
+
+templates:
+  # A 2.6 contract of team-<svc> with no environments[] that publishes a
+  # manifests artifact of the Deployment <svc>.
+  contract: |
+    pactoVersion: "2.6"
+    service:
+      name: ${svc}
+      version: 1.0.0
+      owner: {team: team-${svc}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: service
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    publish:
+      bundle: oci://${REG_HOST}/acme/${svc}
+      deploy: manifests
+      artifacts:
+        - name: manifests
+          type: manifests
+          ref: oci://${REG_HOST}/acme/apps/${svc}
+          build: {command: [./render.sh]}
+      sign: {key: sign.pem, transparencyLog: false}
+  render: |
+    #!/bin/sh
+    set -e
+    cat > "$$PACTO_OUT/deployment.yaml" <<YAML
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ${svc}}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: ${svc}}}
+      template:
+        metadata: {labels: {app: ${svc}}, annotations: {version: "$$PACTO_VERSION"}}
+        spec:
+          containers: [{name: app, image: "${PAUSE}"}]
+    YAML
+  ladder: |
+    environments:
+      - {name: dev}
+      - {name: staging}
+      - {name: qa}
+      - {name: production}
+      - {name: sandbox, limits: {resourceQuota: {hard: {pods: "20"}}, defaultDeny: true}}
+    ladders:
+      - {name: web, path: [dev, staging, production]}
+      - {name: data, path: [dev, qa, production]}
+      - {name: lab, path: [dev, sandbox]}
+    assignments:
+      - {ladder: web, team: team-payments}
+      - {ladder: lab, team: team-reports}
+      - {ladder: data, default: true}
+
+macros:
+  # service svc: the contract folder, its publish key, its render script.
+  service:
+    - write: {path: "${REPO}/${svc}/pacto.yaml", template: contract}
+    - write: {path: "${REPO}/${svc}/render.sh", template: render}
+    - write: {path: "${REPO}/${svc}/.pactoignore", content: "sign.pem\nrender.sh\n"}
+    - run: [chmod, +x, "${REPO}/${svc}/render.sh"]
+    - run: [cp, "${WORK}/sign.pem", "${REPO}/${svc}/sign.pem"]
+  # published svc: its bundle and its deploy artifact resolve; saves
+  # B_<svc> and A_<svc>.
+  published:
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/${svc}:1.0.0"]
+      save: B_${svc}
+      because: pacto ci --publish left a bundle for ${svc}
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/apps/${svc}:1.0.0"]
+      save: A_${svc}
+      because: pacto ci --publish left a deploy artifact for ${svc}
+  # first svc env: a managed Stage env/<svc>-<env> appears and takes its
+  # versions from the registry.
+  first:
+    - wait:
+        timeout: 240s
+        check:
+          get: {kind: stage, name: "${svc}-${env}", namespace: "${env}"}
+          because: a Stage ${env}/${svc}-${env} appears
+    - get: {kind: stage, name: "${svc}-${env}", namespace: "${env}"}
+      expect:
+        json:
+          - {path: '{.metadata.labels.delivery\.pacto\.trianalab\.io/managed-by}', equals: pacto}
+          - {path: '{.spec.candidates.registry}', matches: '^\{'}
+          - {path: '{.spec.candidates.upstreamStage}', matches: '^(null)?$'}
+      because: ${svc}-${env} is managed by pacto and takes its versions from the registry
+  # next svc env up: a managed Stage env/<svc>-<env> appears and takes its
+  # versions from <svc>-<up>.
+  next:
+    - wait:
+        timeout: 240s
+        check:
+          get: {kind: stage, name: "${svc}-${env}", namespace: "${env}"}
+          because: a Stage ${env}/${svc}-${env} appears
+    - get: {kind: stage, name: "${svc}-${env}", namespace: "${env}"}
+      expect:
+        json:
+          - {path: '{.spec.candidates.upstreamStage.name}', equals: "${svc}-${up}"}
+          - {path: '{.spec.candidates.registry}', matches: '^(null)?$'}
+      because: ${svc}-${env} takes its versions from ${svc}-${up}
+  # none svc env: for 15s no Stage delivers svc to env.
+  none:
+    - always:
+        for: 15s
+        check:
+          get: {kind: stages, allNamespaces: true}
+          expect: {json: [{path: '{.items[?(@.spec.service.name=="${svc}")].spec.environment}', notContains: ["${env}"]}]}
+          because: no Stage delivers ${svc} to ${env}
+
+setup:
+  - name: cluster
+    title: create the cluster and build the images, pacto and the two signers
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: the keyless signer builds
+      - run: [go, build, -o, "${LADDER_BIN}", ./tests/acceptance/kind/laddersign]
+        dir: ${ROOT}
+        because: the ladder signer builds
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}"]}
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${NS}"}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${DNS}"}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: dev}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: staging}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: qa}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: production}}
+
+steps:
+  - name: publish
+    title: publish payments and search with pacto ci --publish and sign them
+    do:
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - run: [git, init, -q, "${REPO}"]
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes the publish key
+      - use: service
+        with: {svc: payments}
+      - use: service
+        with: {svc: search}
+      - use: service
+        with: {svc: reports}
+      - run: [git, -C, "${REPO}", add, -A]
+      - run: [git, -C, "${REPO}", -c, user.email=ci@e.com, -c, user.name=ci, commit, -qm, two services]
+      # Outside any CI context, as delivery-environments does.
+      - pacto: [ci, --publish, --registry, "${REG_HOST}/acme"]
+        dir: ${REPO}
+        env: {GITHUB_ACTIONS: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "", GITHUB_REPOSITORY_OWNER: "", ACTIONS_ID_TOKEN_REQUEST_URL: "",
+          GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", GITLAB_CI: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "",
+          COSIGN_PASSWORD: ""}
+        because: pacto ci --publish publishes the three services
+      - use: published
+        with: {svc: payments}
+      - use: published
+        with: {svc: search}
+      - use: published
+        with: {svc: reports}
+      - keys: {dir: "${KEYDIR}"}
+      - run: ["${SIGN_BIN}", -root, "${KEYDIR}/trusted_root.json", -registry, "${LREG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
+          "acme/payments@${B_payments}", "acme/apps/payments@${A_payments}", "acme/search@${B_search}", "acme/apps/search@${A_search}",
+          "acme/reports@${B_reports}", "acme/apps/reports@${A_reports}"]
+        because: the run's versions are signed
+      - pass: payments, search and reports 1.0.0 are published, indexed and signed by ${CI_SUBJECT}
+
+  - name: map
+    title: alice publishes the platform map (ladders web and data share dev and production) and the placement sandbox
+    do:
+      - write: {path: "${WORK}/ladder.yaml", template: ladder}
+      # The promoter names a cluster no node label names by its kube-system
+      # UID's first 8 characters (pkg/kubecluster Identify). Quoted in YAML: a
+      # hex prefix such as 12345678 or 1234e567 would otherwise parse as a
+      # number.
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: {var: CNAME, regex: '^(\S{8})'}
+        because: the kube-system namespace has a UID
+      - write:
+          path: ${WORK}/placements/sandbox.yaml
+          content: "environment: sandbox\ntarget: {cluster: \"${CNAME}\", namespace: team-a}\n"
+      - run: ["${LADDER_BIN}", -root, "${WORK}/map-root.json", -map, "${WORK}/ladder.yaml", -placement, "${WORK}/placements/sandbox.yaml",
+          -registry, "${REG_HOST}/acme", -email, alice@acme.test, -issuer, "${MAP_ISSUER}"]
+        env: {HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}",
+          GITHUB_ACTIONS: "", GITLAB_CI: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: "", COSIGN_PASSWORD: ""}
+        expect: {contains: ["pacto-ladder:ladder-1 ", "pacto-placements:sandbox-1 "]}
+        because: laddersign publishes the platform map as ladder-1 and the placement as sandbox-1
+      - run: [jq, -nc, --arg, i, "${MAP_ISSUER}", --rawfile, r, "${WORK}/map-root.json",
+          '[{issuer: $$i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $$r}]']
+        save: SIGNERS
+      - pass: the platform map is ladder-1 and the placement sandbox-1, signed by alice@acme.test
+
+  - name: install
+    title: helm install pacto with profile platform, its Flux and the installation ladder on
+    do:
+      - keys: {dir: "${KEYDIR}", ed25519: [recorder]}
+      - run: [kubectl, -n, "${DNS}", create, secret, generic, recorder-key, "--from-file=key.pem=${KEYDIR}/recorder.key", --dry-run=client, -o, yaml]
+        save: RECORDER_SECRET
+      - apply: {manifest: "${RECORDER_SECRET}"}
+      - run: [helm, install, pacto, "${PACTO_CHART}", -n, "${NS}", --set, profile=platform, --set, platform.flux.install=true,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
+          --set, delivery.environments.enabled=true, --set, delivery.environments.createNamespaces=true, --set-json, "delivery.identities.signers=${SIGNERS}",
+          --set, delivery.uninstall.wait=30s,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
+          --set, "delivery.publishers.trustedRootNamespaces={dev,staging,qa,production}",
+          --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
+          --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
+          --wait, --timeout, 300s]
+        because: helm install pacto with profile platform rolls out
+      - pass: pacto runs with profile platform, its Flux and alice as an approver signer
+
+  - name: payments
+    title: "STEP 1: payments, on ladder web by its team, promotes dev > staging > production"
+    do:
+      - use: first
+        with: {svc: payments, env: dev}
+      - use: next
+        with: {svc: payments, env: staging, up: dev}
+      - use: next
+        with: {svc: payments, env: production, up: staging}
+      - use: none
+        with: {svc: payments, env: qa}
+      - pass: payments-dev (registry), payments-staging (from payments-dev), payments-production (from payments-staging); nothing in qa
+
+  - name: search
+    title: "STEP 2: search, on ladder data by default, promotes dev > qa > production"
+    do:
+      - use: first
+        with: {svc: search, env: dev}
+      - use: next
+        with: {svc: search, env: qa, up: dev}
+      - use: next
+        with: {svc: search, env: production, up: qa}
+      - use: none
+        with: {svc: search, env: staging}
+      - pass: search-dev (registry), search-qa (from search-dev), search-production (from search-qa); nothing in staging
+
+  - name: one_store
+    title: "STEP 2b: the published map is the one store: the chart ladder only seeded the installation"
+    do:
+      - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, 'jsonpath={.data.view\.json}']
+        expect:
+          json:
+            - {path: '{.seed}', matches: '^(null)?$'}
+            - {path: '{.declared[*].name}', empty: false, contains: [qa]}
+            - {path: '{range .declared[*]}{.source}{"\n"}{end}', matches: '^(?:the platform map[^\n]*(?:\n|$))+$'}
+        because: the view declares the published map's ladder alone and offers no seed draft beside it
+      - pass: the declared ladder is the platform map's, and no seed draft is offered
+
+  - name: sandbox
+    title: "STEP 3: sandbox runs on team-a of this cluster: its quota and default deny under platform, its code under govern"
+    do:
+      - wait:
+          timeout: 240s
+          check:
+            get: {kind: namespace, name: team-a}
+            because: the promoter creates team-a
+      - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-placements, -o, 'jsonpath={.data.rows\.json}']
+        expect:
+          json:
+            - path: '{range [?(@.service=="reports")]}{.environment}|{.placement.namespace}|{.placement.provenance}|{.placement.evidence}{"\n"}{end}'
+              matches: '(?m)^sandbox\|team-a\|declared\|[^\n]*placement/sandbox'
+        because: reports in sandbox is placed in team-a by the placement sandbox
+      - get: {kind: namespace, name: team-a}
+        expect: {json: [{path: '{.metadata.labels.app\.kubernetes\.io/managed-by}', equals: pacto}]}
+        because: team-a carries the environment's labels
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: resourcequota, name: pacto-sandbox, namespace: team-a}
+            because: team-a has a ResourceQuota pacto-sandbox
+      - get: {kind: resourcequota, name: pacto-sandbox, namespace: team-a}
+        expect: {json: [{path: '{.spec.hard.pods}', equals: "20"}]}
+        because: the quota of team-a is the map's
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: networkpolicy, name: pacto-sandbox, namespace: team-a}
+            because: team-a has a default deny NetworkPolicy pacto-sandbox
+      - get: {kind: networkpolicy, name: pacto-sandbox, namespace: team-a}
+        expect:
+          json:
+            - {path: '{.spec.podSelector}', equals: "{}"}
+            - {path: '{.spec.policyTypes[*]}', contains: [Egress, Ingress], count: 2}
+        because: pacto-sandbox is a default deny
+      - pass: the promoter created team-a with the quota (pods 20) and default deny of sandbox, placed by the placement alice published
+      # Under govern the plan's objects are the code a person applies: the
+      # plan reads the target cluster through the kubeconfig context named
+      # like it.
+      - run: [cp, "${WORK}/kubeconfig-${CLUSTER}", "${WORK}/kubeconfig"]
+      - run: [kubectl, --kubeconfig, "${WORK}/kubeconfig", config, rename-context, "kind-${CLUSTER}", "${CNAME}"]
+      - pacto: [block, plan, placement/sandbox, --values, "${WORK}/placements/sandbox.yaml", --registry, "${REG_HOST}/acme", -o, json]
+        env: {KUBECONFIG: "${WORK}/kubeconfig"}
+        expect:
+          json:
+            - {path: '{.refusals}', matches: '^(null|\[\])?$'}
+            - {path: '{.detail.objects.objects[?(@.kind=="Namespace")].kind}', count: 1}
+            # team-a holds exactly its quota, its default deny and its
+            # kube-dns allow: two NetworkPolicies and one ResourceQuota.
+            - {path: '{range .detail.objects.objects[?(@.namespace=="team-a")]}{.kind}{"\n"}{end}', lines: true, count: 3}
+            - {path: '{range .detail.objects.objects[?(@.namespace=="team-a")]}{.kind}{"\n"}{end}', lines: true, where: ['^NetworkPolicy$'], count: 2}
+            - {path: '{range .detail.objects.objects[?(@.namespace=="team-a")]}{.kind}{"\n"}{end}', lines: true, where: ['^ResourceQuota$'], count: 1}
+            - {path: '{.detail.objects.objects[*].state}', empty: false, notContains: [missing]}
+        because: the plan renders team-a, its quota, default deny and kube-dns allow, and reads each on the cluster
+      - pass: pacto block plan placement/sandbox renders team-a, its quota, default deny and kube-dns allow, and reads each on ${CNAME}
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, pacto-delivery-placements, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "stages,ocirepositories,kustomizations", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=300]
+    expect: {exit: any}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

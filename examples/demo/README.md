@@ -22,7 +22,7 @@ For the runtime compliance story, see the real end-to-end journeys, which reconc
 a contract on a live cluster and drive its status through a Compliant → Unknown →
 Compliant transition:
 
-- kind acceptance harness: [`tests/acceptance/kind/reconcile.sh`](../../tests/acceptance/kind/reconcile.sh)
+- kind acceptance harness: [`tests/acceptance/kind/scenarios/reconcile.yaml`](../../tests/acceptance/kind/scenarios/reconcile.yaml)
 - operator envtest acceptance suite: `make -C integrations/kubernetes test-e2e`
 
 ## How it works

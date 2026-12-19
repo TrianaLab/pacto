@@ -1,0 +1,567 @@
+# Installation profiles on a real API server, the declarative port of
+# profiles.sh: hardened, hardened with platform and platform (#542).
+#
+# helm-unittest pins what each profile renders; only a cluster can answer
+# `kubectl auth can-i`, run the operator on the namespaced grants hardened
+# leaves it, read the cluster id through the kube-system Role, keep the
+# delivery namespace Helm would otherwise delete and serve the dashboard's
+# capability answer. Every Pacto here checks every 30s (the minimum).
+#
+# Every release is named pacto-operator by fullnameOverride so the
+# diagnostics find their logs. The core CRDs are kept on uninstall, so each
+# new release first adopts them (adopt-crds).
+#   1. hardened_refuses: profile=hardened with no controller.watchNamespaces
+#      fails with the UX text and leaves nothing of the release.
+#   2. hardened: release pacto-hd in a namespace created first, watching hd-a,
+#      with the in-cluster registry: no ClusterRole or binding, no admission
+#      object, no managed dashboard, no pacto-viewer, no Namespace created, no
+#      cluster-wide Secret read; the operator reads namespaces/kube-system
+#      only, reconciles a Pacto in hd-a and advertises profile [govern,
+#      namespace] with the cluster id and a target snapshot push.
+#   2b. member_hardened: the snapshot pushed to cluster-<uid> carries a join
+#      block naming the cluster and the key the detection advertises
+#      (snapshotKeyID), so a hub can list this hardened cluster as a pending
+#      member. A hardened cluster cannot be a hub: it renders no delivery.
+#   3. hardened_refuses_delivery: delivery.enabled=true fails and the release
+#      revision stays.
+#   4. hardened_idp: profile platform at scope namespace turns probing and
+#      metrics observation on, still renders no ClusterRole, promoter or
+#      composition installer, the detected profile reads [platform,
+#      namespace] and pacto block plan environment-offering against that
+#      detection is refused EnvironmentNeedsPlatform.
+#   5. idp_to_hardened_keeps_delivery_ns: release pacto-kd on platform, then
+#      {hardened,platform}: the delivery namespace and a trust ConfigMap in it
+#      survive and NOTES say so.
+#   6. hardened_gone: uninstalling pacto-hd takes the kube-system Role with it
+#      and leaves nothing of the release.
+#   6b. observe_hardened: release pacto-ob on profile {observe,hardened}
+#      watching hd-a reconciles nothing, advertises both profiles, and the
+#      API server's audit log holds no write by a ServiceAccount of pacto-ob
+#      outside pacto-ob.
+#   7. platform: release pacto-idp cluster-wide: the promoter and the managed
+#      dashboard run, and a pacto-viewer signed in reads installation profile
+#      [platform], delivery on and the MCP endpoint served from GET
+#      /api/capabilities.
+#   8. levels: release pacto-lv climbs observe -> govern -> platform and comes
+#      back to govern on one cluster, a person's helm upgrade at each step.
+#      At each level `kubectl auth can-i` answers what its RBAC grants and
+#      the audit log what it wrote: observe writes nothing outside its
+#      namespace, govern writes the Pacto's status, platform runs the
+#      promoter, and back at govern the promoter and its ClusterRole are gone.
+name: profiles
+summary: hardened renders no cluster-scoped privilege and refuses what it cannot run; hardened with platform stays namespaced; dropping delivery keeps its namespace; platform runs delivery; the levels climb and come back on one release
+profile: security
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  KIND_CONFIG: ${KIND_AUDIT}
+  HD: pacto-hd
+  KD: pacto-kd
+  PLATFORM: pacto-idp
+  LV: pacto-lv
+  OB: pacto-ob
+  NS: pacto-hd
+  DNS: pacto-delivery
+  SA: pacto-operator
+  DETECTED: pacto-operator-detected
+  REG_HOST: pacto-registry.${HD}.svc:5000
+  LOCAL_DASH_PORT: "18521"
+  LOCAL_REG_PORT: "18522"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  HARDENED_WATCH: scope namespace needs controller.watchNamespaces
+  HARDENED_DELIVERY: "scope namespace renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave scope namespace"
+  KEPT_NS: Pacto delivery is off. Namespace ${DNS} was kept with its trust config
+  OP_HD: system:serviceaccount:${HD}:${SA}
+  OPSA: system:serviceaccount:${LV}:${SA}
+  PROMOTER: system:serviceaccount:${DNS}:pacto-operator-delivery
+  CI_ROLE: pacto-operator-${HD}-cluster-identity
+
+templates:
+  # An inline contract, nothing to pull.
+  pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: ${name}, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: ${name}, kind: Deployment}}
+
+macros:
+  can-i:
+    - run: [kubectl, auth, can-i, "${verb}", "${res}", "--as=${as}", "${where}"]
+      expect: {exit: any, equals: "${want}"}
+      because: kubectl auth can-i ${verb} ${res} ${where} as ${as} answers ${want}
+  # can-status as ns want: as may (want yes) or may not patch a Pacto's status in ns.
+  can-status:
+    - run: [kubectl, auth, can-i, patch, pactos.pacto.trianalab.io, --subresource=status, -n, "${ns}", --as, "${as}"]
+      expect: {exit: any, equals: "${want}"}
+      because: patching a Pacto's status in ${ns} as ${as} answers ${want}
+  can-stage-status:
+    - run: [kubectl, auth, can-i, patch, stages.delivery.pacto.trianalab.io, --subresource=status, -A, --as, "${PROMOTER}"]
+      expect: {exit: any, equals: "${want}"}
+      because: patching a Stage's status in any namespace as the promoter answers ${want}
+  # adopt-crds release: the core CRDs are kept on uninstall (helm.sh/resource-policy:
+  # keep) and carry the release that created them; hand them to release so
+  # its install adopts them instead of refusing them. A CRD not created yet
+  # is skipped. The list is every CRD the chart renders: the first action
+  # fails when the chart gains one, so none is left unadopted.
+  adopt-crds:
+    - run: [ls, "${ROOT}/integrations/kubernetes/charts/pacto-operator/files/crds"]
+      expect:
+        equals: |-
+          delivery.pacto.trianalab.io_approvals.yaml
+          delivery.pacto.trianalab.io_operations.yaml
+          delivery.pacto.trianalab.io_stages.yaml
+          pacto.trianalab.io_noderuntimeobservations.yaml
+          pacto.trianalab.io_pactorevisions.yaml
+          pacto.trianalab.io_pactos.yaml
+      because: adopt-crds names every CRD the chart renders
+    - run: [kubectl, annotate, --overwrite, crd, pactos.pacto.trianalab.io, pactorevisions.pacto.trianalab.io, noderuntimeobservations.pacto.trianalab.io,
+        stages.delivery.pacto.trianalab.io, operations.delivery.pacto.trianalab.io, approvals.delivery.pacto.trianalab.io,
+        "meta.helm.sh/release-name=${release}", "meta.helm.sh/release-namespace=${release}"]
+      expect: {exit: any}
+  # detected ns profile: the operator in ns advertises exactly profile (a JSON array).
+  detected:
+    - wait:
+        timeout: 90s
+        check:
+          run: [kubectl, -n, "${ns}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+          expect: {json: [{path: "{.installation.profile}", equals: "${profile}"}]}
+          because: the detected ConfigMap in ${ns} advertises profile ${profile}
+  # no-cluster-rbac release: no ClusterRole or binding of the release, none named pacto*.
+  no-cluster-rbac:
+    - get: {kind: "clusterrole,clusterrolebinding", selector: "app.kubernetes.io/instance=${release}"}
+      expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+      because: release ${release} renders no cluster-scoped RBAC
+    - noPactoRBAC: {}
+      because: no ClusterRole or binding named pacto* exists
+  # level profile: a person's helm upgrade of pacto-lv to profile, and the operator advertises it.
+  level:
+    - run: [helm, upgrade, "${LV}", "${PACTO_CHART}", -n, "${LV}", --reuse-values, --set, "profile=${profile}", --wait, --timeout, 240s]
+      because: helm upgrade to profile ${profile} succeeds
+    - use: detected
+      with: {ns: "${LV}", profile: '["${profile}"]'}
+  status-set:
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: pacto, name: "${name}", namespace: "${ns}"}
+          expect: {json: [{path: "{.status.contractStatus}", empty: false}]}
+          because: the Pacto ${ns}/${name} gets a status
+  status-unset:
+    - always:
+        for: 60s
+        check:
+          get: {kind: pacto, name: "${name}", namespace: "${ns}"}
+          expect: {json: [{path: "{.status.contractStatus}", empty: true}]}
+          because: the Pacto ${ns}/${name} gets no status
+
+setup:
+  - name: fresh
+    title: nothing of an earlier run is left
+    do:
+      - run: [helm, uninstall, "${LV}", -n, "${LV}", --wait]
+        expect: {exit: any}
+      - run: [helm, uninstall, "${PLATFORM}", -n, "${PLATFORM}", --wait]
+        expect: {exit: any}
+      - run: [helm, uninstall, "${OB}", -n, "${OB}", --wait]
+        expect: {exit: any}
+      - run: [helm, uninstall, "${KD}", -n, "${KD}", --wait]
+        expect: {exit: any}
+      - run: [helm, uninstall, "${HD}", -n, "${HD}", --wait]
+        expect: {exit: any}
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
+        expect: {exit: any}
+      - run: [kubectl, delete, ns, "${HD}", "${KD}", "${PLATFORM}", "${OB}", "${LV}", "${DNS}", hd-a, kd-a, lv-a, --ignore-not-found, --wait=false]
+        expect: {exit: any}
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - not: {get: {kind: ns, name: "${HD}"}}
+              - not: {get: {kind: ns, name: "${KD}"}}
+              - not: {get: {kind: ns, name: "${PLATFORM}"}}
+              - not: {get: {kind: ns, name: "${OB}"}}
+              - not: {get: {kind: ns, name: "${LV}"}}
+              - not: {get: {kind: ns, name: "${DNS}"}}
+              - not: {get: {kind: ns, name: hd-a}}
+              - not: {get: {kind: ns, name: kd-a}}
+              - not: {get: {kind: ns, name: lv-a}}
+            because: the namespaces from an earlier run went away
+      - run: [kubectl, create, ns, "${HD}"]
+      - run: [kubectl, create, ns, hd-a]
+      - run: [kubectl, create, ns, kd-a]
+
+steps:
+  - name: hardened_refuses
+    title: "SCENARIO 1 (hardened_refuses): hardened without a namespace list fails"
+    do:
+      - run: [helm, install, pacto-hr, "${PACTO_CHART}", -n, "${HD}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --set, scope=namespace]
+        expect: {exit: failure, contains: ["${HARDENED_WATCH}"]}
+        because: helm install with scope=namespace and no controller.watchNamespaces refuses, saying ${HARDENED_WATCH}
+      - run: [kubectl, get, secret, -n, "${HD}", -l, owner=helm, -o, name]
+        expect: {equals: ""}
+        because: helm keeps no record of the refused release
+      - run: [kubectl, get, "all,role,rolebinding,clusterrole,clusterrolebinding,serviceaccount,configmap", -A, -l, app.kubernetes.io/instance=pacto-hr, -o, name]
+        expect: {exit: any, equals: ""}
+        because: the refused release leaves no object
+      - pass: "helm install refuses: ${HARDENED_WATCH}, and nothing of pacto-hr exists"
+
+  - name: hardened
+    title: "SCENARIO 2 (hardened): a hardened install renders no cluster-scoped privilege"
+    do:
+      - registry: {namespace: "${HD}", cluster: "${CLUSTER}"}
+      - use: adopt-crds
+        with: {release: "${HD}"}
+      - run: [helm, install, "${HD}", "${PACTO_CHART}", -n, "${HD}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --set, scope=namespace, --set, "controller.watchNamespaces={hd-a}", --set, "registry=${REG_HOST}/acme", --wait, --timeout, 180s]
+        because: the hardened release installs
+      - use: no-cluster-rbac
+        with: {release: "${HD}"}
+      - pass: no ClusterRole or ClusterRoleBinding of ${HD} and none named pacto*
+      - run: [kubectl, get, "validatingadmissionpolicies,validatingadmissionpolicybindings,validatingwebhookconfigurations,mutatingwebhookconfigurations",
+          -l, "app.kubernetes.io/instance=${HD}", -o, name]
+        expect: {equals: ""}
+        because: release ${HD} renders no admission object
+      - pass: no admission policy, binding or webhook configuration of ${HD}
+      - always:
+          for: 60s
+          check: {not: {get: {kind: deploy, name: pacto-dashboard, namespace: "${HD}"}}, because: the hardened operator creates no deploy/pacto-dashboard}
+      - check: {not: {get: {kind: sa, name: pacto-viewer, namespace: "${HD}"}}, because: the hardened install creates no sa/pacto-viewer}
+      - check: {not: {get: {kind: ns, name: pacto-node-agent}}, because: the hardened install creates no namespace pacto-node-agent}
+      - check: {not: {get: {kind: ns, name: "${DNS}"}}, because: "the hardened install creates no namespace ${DNS}"}
+      - pass: no managed dashboard after 60s, no pacto-viewer and no namespace created by the chart
+      - use: can-i
+        with: {verb: list, res: secrets, as: "${OP_HD}", where: --all-namespaces, want: "no"}
+      - use: can-i
+        with: {verb: create, res: clusterroles, as: "${OP_HD}", where: --namespace=default, want: "no"}
+      - use: can-i
+        with: {verb: get, res: namespaces/kube-system, as: "${OP_HD}", where: --namespace=kube-system, want: "yes"}
+      - use: can-i
+        with: {verb: get, res: namespaces/default, as: "${OP_HD}", where: --namespace=default, want: "no"}
+      - pass: the operator reads namespaces/kube-system only and no Secret cluster-wide
+      - apply: {template: pacto}
+        with: {ns: hd-a, name: hd-watched}
+        as: hand
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: pacto, name: hd-watched, namespace: hd-a}
+            expect: {json: [{path: "{.status.contractStatus}", empty: false}]}
+            because: the Pacto in watched hd-a gets a status
+      - pass: the Pacto in hd-a has a status
+      - use: detected
+        with: {ns: "${HD}", profile: '["govern","namespace"]'}
+      # Detection refreshes every five minutes and its first round runs
+      # before the first push, so the push is read from the registry, not
+      # from lastPush.
+      - run: [kubectl, -n, "${HD}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+        expect: {json: [{path: "{.cluster}", empty: false}]}
+        save: {var: CLUSTER_ID, path: "{.cluster}"}
+        because: the detected ConfigMap names the cluster id
+      - portForward: {namespace: "${HD}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - wait:
+          timeout: 180s
+          check:
+            tags: acme/pacto-targets
+            expect: {contains: ['"cluster-${CLUSTER_ID}"']}
+            because: the operator pushes ${REG_HOST}/acme/pacto-targets:cluster-${CLUSTER_ID}
+      - pass: the operator advertises profile [govern, namespace], cluster ${CLUSTER_ID} and pushed ${REG_HOST}/acme/pacto-targets:cluster-${CLUSTER_ID}
+
+  - name: member_hardened
+    title: "SCENARIO 2b (member_hardened): the hardened cluster publishes what a hub approves it by"
+    do:
+      - run: [kubectl, -n, "${HD}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+        expect: {json: [{path: "{.installation.snapshotKeyID}", empty: false}]}
+        save: {var: KEY_ID, path: "{.installation.snapshotKeyID}"}
+        because: the detection advertises a snapshotKeyID
+      - run: [curl, -fsS, -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${LREG}/v2/acme/pacto-targets/manifests/cluster-${CLUSTER_ID}"]
+        save: {var: LAYER, path: "{.layers[0].digest}"}
+        because: the snapshot of ${CLUSTER_ID} can be read
+      - run: [curl, -fsS, "http://${LREG}/v2/acme/pacto-targets/blobs/${LAYER}"]
+        save: {var: PAYLOAD, path: "{.dsseEnvelope.payload}"}
+        because: the snapshot's layer is a DSSE envelope
+      - write: {path: "${WORK}/snapshot-payload.b64", content: "${PAYLOAD}"}
+      - run: [base64, -d, "${WORK}/snapshot-payload.b64"]
+        expect:
+          json:
+            - {path: "{.predicate.join.keyID}", equals: "${KEY_ID}"}
+            - {path: "{.predicate.join.publicKey}", empty: false}
+            - {path: "{.predicate.join.name}", empty: false}
+            - {path: "{.predicate.join.nameSource}", empty: false}
+        save: {var: JOIN, path: "{.predicate.join.name} ({.predicate.join.nameSource})"}
+        because: the hardened snapshot carries a join block naming the advertised snapshotKeyID, a public key, a name and its source
+      - use: no-cluster-rbac
+        with: {release: "${HD}"}
+      - pass: the hardened member's snapshot names ${JOIN} and key sha256:${KEY_ID}; still no ClusterRole
+
+  - name: hardened_refuses_delivery
+    title: "SCENARIO 3 (hardened_refuses_delivery): delivery under hardened fails"
+    do:
+      - run: [helm, status, "${HD}", -n, "${HD}", -o, json]
+        save: {var: BEFORE, path: "{.version}"}
+      - run: [helm, upgrade, "${HD}", "${PACTO_CHART}", -n, "${HD}", --reuse-values, --set, delivery.enabled=true]
+        expect: {exit: failure, contains: ["${HARDENED_DELIVERY}"]}
+        because: helm upgrade with delivery.enabled=true under profile hardened refuses, saying ${HARDENED_DELIVERY}
+      - run: [helm, status, "${HD}", -n, "${HD}", -o, json]
+        expect: {json: [{path: "{.version}", equals: "${BEFORE}"}]}
+        because: the refused upgrade leaves ${HD} at revision ${BEFORE}
+      - pass: helm upgrade refuses delivery under hardened and ${HD} stays at revision ${BEFORE}
+
+  - name: hardened_idp
+    title: "SCENARIO 4 (hardened_idp): hardened with platform turns observation on and stays namespaced"
+    do:
+      - run: [helm, upgrade, "${HD}", "${PACTO_CHART}", -n, "${HD}", --reuse-values, --set, profile=platform, --set, scope=namespace, --wait, --timeout, 180s]
+        because: the upgrade to profile platform at scope namespace rolls out
+      - get: {kind: deploy, name: pacto-operator, namespace: "${HD}"}
+        expect:
+          json:
+            - path: '{range .spec.template.spec.containers[0].args[*]}{@}{"\n"}{end}'
+              lines: true
+              contains: [--enable-probing=on, --enable-metrics-observation=on, --profile=platform, --scope=namespace]
+        because: the operator runs with probing and metrics observation on and --profile=platform --scope=namespace
+      - use: no-cluster-rbac
+        with: {release: "${HD}"}
+      - check:
+          get: {kind: deploy, allNamespaces: true, selector: app.kubernetes.io/component=delivery-promoter}
+          expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+          because: hardened with platform installs no delivery promoter
+      - pass: probing and metrics observation on, no ClusterRole and no promoter
+      - use: detected
+        with: {ns: "${HD}", profile: '["platform","namespace"]'}
+      - pass: the operator advertises profile [platform, namespace]
+      - run: [kubectl, get, "serviceaccount,role,rolebinding", -A, -l, "app.kubernetes.io/instance=${HD}", -o, name]
+        expect: {notContains: [pacto-composition-installer]}
+        because: scope namespace renders no composition installer
+      - run: [kubectl, -n, "${HD}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+        save: HD_DETECTED
+      - write: {path: "${WORK}/hd-detected.json", content: "${HD_DETECTED}"}
+      - run: ["${PACTO}", block, plan, environment-offering/pr-482, --registry, "${REG_HOST}/acme", --detected, "${WORK}/hd-detected.json", -o, json]
+        dir: ${WORK}
+        env: {KUBECONFIG: /dev/null}
+        expect: {exit: any, contains: [need profile platform], json: [{path: "{..code}", contains: [EnvironmentNeedsPlatform]}]}
+        because: an environment-offering plan under scope namespace is refused EnvironmentNeedsPlatform (need profile platform)
+      - pass: scope namespace renders no composition installer and an environment-offering plan is refused EnvironmentNeedsPlatform
+      - run: [kubectl, -n, hd-a, delete, pacto, hd-watched, --wait]
+
+  - name: idp_to_hardened_keeps_delivery_ns
+    title: "SCENARIO 5 (idp_to_hardened_keeps_delivery_ns): dropping delivery keeps its namespace"
+    do:
+      - use: adopt-crds
+        with: {release: "${KD}"}
+      - run: [helm, install, "${KD}", "${PACTO_CHART}", -n, "${KD}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --set, profile=platform, --set, "controller.watchNamespaces={kd-a}", --wait, --timeout, 240s]
+        because: release ${KD} installs at profile platform
+      - run: [kubectl, -n, "${DNS}", create, configmap, e2e-trust, "--from-literal=trust.yaml=keys: []"]
+      - run: [helm, upgrade, "${KD}", "${PACTO_CHART}", -n, "${KD}", --reuse-values, --set, profile=platform, --set, scope=namespace, --wait, --timeout, 180s]
+        expect: {contains: ["${KEPT_NS}"]}
+        because: the upgrade NOTES say ${KEPT_NS}
+      - check: {get: {kind: ns, name: "${DNS}"}, because: "the upgrade to hardened keeps namespace ${DNS}"}
+      - check: {get: {kind: configmap, name: e2e-trust, namespace: "${DNS}"}, because: "the upgrade to hardened keeps the trust ConfigMap in ${DNS}"}
+      - pass: namespace ${DNS} and its trust ConfigMap survive the upgrade and NOTES say so
+      # The platform operator made the dashboard's ClusterRole; once hardened
+      # it may not delete it, so it warns with the command instead, and that
+      # command is what clears it.
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, -n, "${KD}", get, events, --field-selector, reason=StaleClusterRBAC, -o, name]
+            expect: {matches: ["."]}
+            because: the hardened operator warns about the platform install's pacto-dashboard ClusterRole
+      - pass: the hardened operator warns that it may not remove the platform install's ClusterRole
+      - run: [helm, uninstall, "${KD}", -n, "${KD}", --wait]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
+      - noPactoRBAC: {release: "${KD}"}
+      # The platform release kept its pacto-environments Namespace; the next
+      # platform release must own it afresh.
+      - run: [kubectl, delete, ns, "${DNS}", "${KD}", pacto-environments, --ignore-not-found, --wait, --timeout=120s]
+
+  - name: hardened_gone
+    title: "SCENARIO 6 (hardened_gone): uninstalling the hardened release leaves nothing"
+    do:
+      - run: [helm, uninstall, "${HD}", -n, "${HD}", --wait]
+      - wait:
+          timeout: 60s
+          check: {not: {get: {kind: role, name: "${CI_ROLE}", namespace: kube-system}}, because: "role/${CI_ROLE} in kube-system goes with ${HD}"}
+      - wait:
+          timeout: 60s
+          check: {not: {get: {kind: rolebinding, name: "${CI_ROLE}", namespace: kube-system}}, because: "rolebinding/${CI_ROLE} in kube-system goes with ${HD}"}
+      - noPactoRBAC: {release: "${HD}"}
+      - wait:
+          timeout: 60s
+          check: {not: {get: {kind: configmap, name: "${DETECTED}", namespace: "${HD}"}}, because: "configmap/${DETECTED} goes with ${HD}"}
+      - pass: the kube-system Role and binding and the detected ConfigMap went with ${HD}
+
+  - name: observe_hardened
+    title: "SCENARIO 6b (observe_hardened): observe with hardened writes nothing outside its namespace"
+    do:
+      - use: adopt-crds
+        with: {release: "${OB}"}
+      - run: [helm, install, "${OB}", "${PACTO_CHART}", -n, "${OB}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --set, profile=observe, --set, scope=namespace, --set, "controller.watchNamespaces={hd-a}", --wait, --timeout, 180s]
+        because: release ${OB} installs at profile observe, scope namespace
+      - use: no-cluster-rbac
+        with: {release: "${OB}"}
+      - apply: {template: pacto}
+        with: {ns: hd-a, name: ob-watched}
+        as: hand
+      - use: detected
+        with: {ns: "${OB}", profile: '["observe","namespace"]'}
+      # A minute of reconciling: the Pacto in the watched namespace,
+      # detection and the linker all had their turn to write.
+      - use: status-unset
+        with: {ns: hd-a, name: ob-watched}
+      - auditWrites: {cluster: "${CLUSTER}", namespace: "${OB}"}
+      - pass: observe with hardened advertises both profiles, leaves hd-a/ob-watched without a status and writes nothing outside ${OB}
+      - run: [kubectl, -n, hd-a, delete, pacto, ob-watched, --wait]
+      - run: [helm, uninstall, "${OB}", -n, "${OB}", --wait]
+      - noPactoRBAC: {release: "${OB}"}
+      - run: [kubectl, delete, ns, "${OB}", --wait=false]
+        expect: {exit: any}
+
+  - name: platform
+    title: "SCENARIO 7 (platform): platform runs delivery and the dashboard says so"
+    do:
+      - use: adopt-crds
+        with: {release: "${PLATFORM}"}
+      - run: [helm, install, "${PLATFORM}", "${PACTO_CHART}", -n, "${PLATFORM}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --set, profile=platform, --set, "registry=${REG_HOST}/acme", --wait, --timeout, 240s]
+        because: release ${PLATFORM} installs at profile platform
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter Deployment is ready
+      - wait:
+          timeout: 120s
+          check: {get: {kind: deploy, name: pacto-dashboard, namespace: "${PLATFORM}"}, because: the operator creates deployment/pacto-dashboard}
+      - run: [kubectl, -n, "${PLATFORM}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the dashboard Deployment is Ready
+      - pass: the promoter and the managed dashboard are ready
+      - use: detected
+        with: {ns: "${PLATFORM}", profile: '["platform"]'}
+      - portForward: {namespace: "${PLATFORM}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${PLATFORM}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 10m]
+        save: VIEWER
+      - dashSession: {url: "${DASH}", token: "${VIEWER}", link: true}
+        save: SESSION
+        because: the pacto-viewer token signs in
+      - wait:
+          timeout: 120s
+          check:
+            http: {url: "${DASH}/api/capabilities", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+            expect:
+              json:
+                - {path: "{.installation.profile.value}", equals: '["platform"]'}
+                - {path: "{.installation.delivery.enabled}", equals: "true"}
+                - {path: "{.installation.mcp.served}", equals: "true"}
+            because: GET /api/capabilities reads installation profile [platform], delivery on and the MCP endpoint served
+      - pass: GET /api/capabilities reads installation profile [platform], delivery enabled and mcp served true
+      - run: [helm, uninstall, "${PLATFORM}", -n, "${PLATFORM}", --wait]
+      # The platform operator applied the dashboard's ClusterRole at run
+      # time, so helm leaves it; scenario 8's observe install renders its own
+      # and would collide.
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
+      - run: [helm, uninstall, pacto-operator, -n, "${PLATFORM}", --wait]
+        expect: {exit: any}
+      - run: [kubectl, delete, ns, "${PLATFORM}", "${DNS}", pacto-environments, --wait=false]
+        expect: {exit: any}
+
+  - name: levels
+    title: "SCENARIO 8 (levels): observe -> govern -> platform -> govern on one release"
+    do:
+      - wait:
+          timeout: 180s
+          check: {not: {get: {kind: ns, name: "${DNS}"}}, because: "namespace ${DNS} from scenario 7 goes away"}
+      - run: [kubectl, create, ns, lv-a]
+      - use: adopt-crds
+        with: {release: "${LV}"}
+      - run: [helm, install, "${LV}", "${PACTO_CHART}", -n, "${LV}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "insecureRegistries[0]=${REG_HOST}", --set, "delivery.insecureRegistries[0]=${REG_HOST}",
+          --set, profile=observe, --set, "registry=${REG_HOST}/acme", --wait, --timeout, 180s]
+        because: release ${LV} installs at profile observe
+      - use: detected
+        with: {ns: "${LV}", profile: '["observe"]'}
+      - apply: {template: pacto}
+        with: {ns: lv-a, name: lv-watched}
+        as: hand
+      - use: can-status
+        with: {as: "${OPSA}", ns: lv-a, want: "no"}
+      - use: status-unset
+        with: {ns: lv-a, name: lv-watched}
+      - auditWrites: {cluster: "${CLUSTER}", namespace: "${LV}"}
+      - pass: "observe: no RBAC to write a Pacto's status, no status written, nothing written outside ${LV}"
+
+      - run: [date, -u, "+%Y-%m-%dT%H:%M:%SZ"]
+        save: T1
+      - use: level
+        with: {profile: govern}
+      - use: can-status
+        with: {as: "${OPSA}", ns: lv-a, want: "yes"}
+      - use: status-set
+        with: {ns: lv-a, name: lv-watched}
+      - auditWrites: {cluster: "${CLUSTER}", namespace: "${LV}", resource: pactos, since: "${T1}", min: 1}
+        because: the audit log holds a Pacto status write by ${LV} since govern
+      - check: {not: {get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}}, because: govern runs no promoter}
+      - pass: "govern: the operator writes the Pacto's status (audit log), and no promoter runs"
+
+      - use: level
+        with: {profile: platform}
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: platform runs the promoter
+      - use: can-stage-status
+        with: {want: "yes"}
+      - pass: "platform: the promoter runs and may write delivery status"
+
+      - run: [date, -u, "+%Y-%m-%dT%H:%M:%SZ"]
+        save: T3
+      - use: level
+        with: {profile: govern}
+      - wait:
+          timeout: 180s
+          check: {not: {get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}}, because: back at govern the promoter stops}
+      - use: can-stage-status
+        with: {want: "no"}
+      - check: {not: {get: {kind: clusterrole, name: pacto-operator-delivery-promoter}}, because: back at govern the promoter ClusterRole is gone}
+      - auditWrites: {cluster: "${CLUSTER}", namespace: "${DNS}", resource: stages, since: "${T3}", max: 0}
+        because: the promoter writes no Stage after the lowering
+      - use: can-status
+        with: {as: "${OPSA}", ns: lv-a, want: "yes"}
+      - pass: "govern again: the promoter, its ClusterRole and its writes are gone; the operator keeps govern's grants"
+      - run: [kubectl, -n, lv-a, delete, pacto, lv-watched, --wait]
+      - run: [helm, uninstall, "${LV}", -n, "${LV}", --wait]
+      - run: [helm, uninstall, pacto-operator, -n, "${LV}", --wait]
+        expect: {exit: any}
+      - run: [kubectl, delete, ns, "${LV}", lv-a, "${DNS}", --wait=false]
+        expect: {exit: any}
+
+diagnostics:
+  - dumpDiag: {namespace: "${LV}"}

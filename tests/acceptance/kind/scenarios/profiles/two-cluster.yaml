@@ -1,0 +1,131 @@
+# Profile two-cluster: a hub kind cluster (CLUSTER) with this build's
+# operator, delivery and dashboard images loaded, a member kind cluster
+# (MEMBER) beside it with the operator image loaded, the pacto CLI and
+# joinsign built, the chart staged from the working tree (PACTO_CHART), and
+# zot on the kind docker network (ZOT) with htpasswd auth: user pusher may
+# push, user puller may only read (the template zot-config; a scenario
+# names its own to change the policies).
+#
+# It saves REG (zot's address on the kind network, IP:5000), PUSH_PW and
+# PULL_PW, and writes PUSH_CFG and PULL_CFG, a DOCKER_CONFIG directory each
+# holding one user's credential for REG, and PUSH_AUTH and PULL_AUTH, the
+# Basic credentials. PACTO_INSECURE_REGISTRIES names REG to every tool. The
+# member's kubeconfig is the cluster member; the hub's is the default.
+#
+# The scenario names CLUSTER, MEMBER, NS and ZOT.
+vars:
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO: ${WORK}/pacto
+  JOINSIGN: ${WORK}/joinsign
+  PACTO_CHART: ${WORK}/chart
+  DETECTED: pacto-operator-detected
+  ZDIR: ${WORK}/zot
+  PUSH_CFG: ${WORK}/push-config
+  PULL_CFG: ${WORK}/pull-config
+  PACTO_INSECURE_REGISTRIES: ${REG}
+clusters:
+  member: ${WORK}/kubeconfig-${MEMBER}
+templates:
+  zot-config: |
+    {
+      "distSpecVersion": "1.1.0",
+      "storage": {"rootDirectory": "/var/lib/registry"},
+      "http": {
+        "address": "0.0.0.0", "port": "5000", "realm": "zot",
+        "auth": {"htpasswd": {"path": "/etc/zot/htpasswd"}},
+        "accessControl": {"repositories": {"**": {"policies": [
+          {"users": ["pusher"], "actions": ["read", "create", "update"]},
+          {"users": ["puller"], "actions": ["read"]}
+        ], "defaultPolicy": []}}}
+      },
+      "log": {"level": "info"}
+    }
+  docker-config: '{"auths":{"${REG}":{"auth":"${auth}"}}}'
+macros:
+  # credential user password who: the Basic credential of user, saved as <who>_AUTH.
+  credential:
+    - write: {path: "${WORK}/cred-${user}", content: "${user}:${password}"}
+    - run: [openssl, base64, -A, -in, "${WORK}/cred-${user}"]
+      save: ${who}_AUTH
+setup:
+  - name: clusters
+    title: two kind clusters, the images and the pacto CLI
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      # The hub is created while the images build.
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${pin:PACTO_REGISTRY_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${JOINSIGN}", ./tests/acceptance/kind/joinsign]
+        dir: ${ROOT}
+        env: {CGO_ENABLED: "0"}
+        because: joinsign builds
+      # The member first: the hub's kindCluster leaves KUBECONFIG on the hub.
+      - member: {name: "${MEMBER}"}
+      - kindCluster: {name: "${CLUSTER}"}
+      - run: [kubectl, get, ns, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: H_UID
+      - run: [kubectl, get, ns, kube-system, -o, "jsonpath={.metadata.uid}"]
+        cluster: member
+        expect: {matches: ['\S'], notContains: ["${H_UID}"]}
+        save: M_UID
+        because: hub and member report two kube-system UIDs
+  - name: zot
+    title: zot with a push and a pull-only user on the kind network
+    do:
+      - check:
+          any:
+            - run: [which, htpasswd]
+            - run: [sudo, apt-get, install, -y, -qq, apache2-utils]
+          because: htpasswd is there, or installs
+      - run: [openssl, rand, -hex, "8"]
+        save: {var: PUSH_PW, format: "push-{}"}
+      - run: [openssl, rand, -hex, "8"]
+        save: {var: PULL_PW, format: "pull-{}"}
+      - run: [htpasswd, -Bbn, pusher, "${PUSH_PW}"]
+        save: H_PUSH
+      - run: [htpasswd, -Bbn, puller, "${PULL_PW}"]
+        save: H_PULL
+      - write: {path: "${ZDIR}/htpasswd", content: "${H_PUSH}\n${H_PULL}\n"}
+      - write: {path: "${ZDIR}/config.json", template: zot-config}
+      - run: [chmod, -R, a+rX, "${ZDIR}"]
+      - run: [docker, rm, -f, "${ZOT}"]
+        expect: {exit: any}
+      - run: [printf, "%s", "${pin:PACTO_REGISTRY_IMAGE}"]
+        save: {var: ZOT_IMG, regex: '^([^@]+)'}
+      - run: [docker, run, -d, --name, "${ZOT}", --network, kind, -v, "${ZDIR}:/etc/zot:ro", "${ZOT_IMG}", serve, /etc/zot/config.json]
+        because: zot starts on the kind network
+      - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${ZOT}"]
+        save: {var: REG, regex: '^(\S+)', format: "{}:5000"}
+      - use: credential
+        with: {user: pusher, password: "${PUSH_PW}", who: PUSH}
+      - use: credential
+        with: {user: puller, password: "${PULL_PW}", who: PULL}
+      - write: {path: "${PUSH_CFG}/config.json", template: docker-config}
+        with: {auth: "${PUSH_AUTH}"}
+      - write: {path: "${PULL_CFG}/config.json", template: docker-config}
+        with: {auth: "${PULL_AUTH}"}
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [docker, logs, --tail, "60", "${ZOT}"]
+    expect: {exit: any}
+teardown:
+  - member: {name: "${MEMBER}", teardown: true, containers: ["${ZOT}"]}
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

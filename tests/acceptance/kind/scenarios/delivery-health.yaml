@@ -1,0 +1,673 @@
+# Kind acceptance for Pacto delivery, phase 2 ("health"), the declarative
+# port of delivery.sh's phase_health. Mira (OTLP in, the query API the health
+# gate reads) and the operator's node agent (kernel evidence the claim gate
+# reads), both installed with the chart, serve one Stage, health/payments,
+# which verifies with the Pacto contract check, a Mira error-ratio check and
+# the pacto.runtime claim check, and re-checks every 5s once a version
+# shipped. A clean version passes after a 10s soak; one that never has enough
+# spans is held for a person when the 1m window ends. A generator on the host
+# sends payments spans to Mira in the mode the running version is set to (ok,
+# errors or silent). It proves:
+#   - a version whose error ratio exceeds the limit is rolled back, and the
+#     rollback cites the Mira query with absolute bounds;
+#   - too little telemetry holds the version as Unknown, never Pass and never
+#     a rollback, until a person decides;
+#   - a regression after a version was verified triggers exactly one rollback;
+#   - a version the node agent sees calling a service its contract never
+#     declares fails the claim gate, though Pacto's own status is only Warning;
+#   - an external check provider on an internal address, or whose name the
+#     cluster DNS answers with one, gets no request and reads Unknown (cases
+#     external_check_private_ip_refused and external_check_rebinding_refused,
+#     ledger SEC-C-001).
+name: delivery-health
+summary: delivery phase 2, health and claim checks from Mira and the node agent roll back, hold and refuse hostile providers
+profile: delivery
+budget: 43m
+vars:
+  NODE_AGENT: "true"
+  HOSTILE_NS: sec-hostile
+  HOSTILE_NAME: checks.hostile.example
+  HOSTILE_IMG: localhost:5001/pacto-hostile:e2e
+  MIRA_PIN: ghcr.io/trianalab/mira:0.4.5@sha256:f352396a4debb9c5b86ec820412c8071e5d68c86041baba213569eed3e8fce2a
+  MIRA_IMG: ghcr.io/trianalab/mira:0.4.5
+  # The hostile providers (ledger SEC-C-001): one on the sink's cluster
+  # address and one whose public-looking name the cluster DNS answers with
+  # it, neither setting allowPrivate; and the control, the sink with
+  # allowPrivate, which shows the sink is reachable from the promoter.
+  PROVIDERS: '[{"name":"mira","type":"mira","url":"http://mira.${NS}.svc.cluster.local:4318","allowPlainHTTP":true,"allowPrivate":true},{"name":"hostile-control","type":"http","url":"http://hostile.${HOSTILE_NS}.svc.cluster.local:8080/control","allowPlainHTTP":true,"allowPrivate":true},{"name":"hostile-private-ip","type":"http","url":"http://hostile.${HOSTILE_NS}.svc.cluster.local:8080/private-ip","allowPlainHTTP":true},{"name":"hostile-rebinding","type":"http","url":"http://${HOSTILE_NAME}:8080/rebinding","allowPlainHTTP":true}]'
+  H: health
+  H_REPO: apps/payments-health
+  AGENT_NS: pacto-node-agent
+  MIRA_PORT: "5603"
+  GEN: ${WORK}/gen
+  STAGE_CHECKS: '{"spec":{"gates":{"verify":{"checks":[{"name":"health","provider":"mira","params":{"minSpans":"20","maxErrorRatio":"0.2","soak":"10s"}},{"name":"claims","provider":"pacto.runtime","params":{"soak":"10s"}}]}}}}'
+
+templates:
+  # The generator: every 2s, payments spans in the mode the running version
+  # is set to (GEN/<version>: ok, errors or silent), what a real workload's
+  # telemetry would send.
+  generator: |
+    import json, os, subprocess, sys, time, urllib.request
+    gen, ns, url = sys.argv[1:4]
+    while True:
+        time.sleep(2)
+        try:
+            ver = subprocess.run(["kubectl", "-n", ns, "get", "deploy", "payments", "-o",
+                                  "jsonpath={.spec.template.metadata.annotations.version}"],
+                                 capture_output=True, text=True, timeout=20)
+            if ver.returncode != 0:
+                continue
+            try:
+                mode = open(os.path.join(gen, ver.stdout)).read().strip()
+            except OSError:
+                mode = "ok"
+            now = time.time_ns()
+            errors = {"ok": 0, "errors": 5, "silent": 0}[mode]
+            n = 0 if mode == "silent" else 10
+            spans = [{"traceId": os.urandom(16).hex(), "spanId": os.urandom(8).hex(), "name": "POST /pay", "kind": 2,
+                      "startTimeUnixNano": str(now - i * 1000), "endTimeUnixNano": str(now - i * 1000 + 2_000_000),
+                      "status": {"code": 2 if i < errors else 1}} for i in range(n)]
+            body = json.dumps({"resourceSpans": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "payments"}}]},
+                                                  "scopeSpans": [{"spans": spans}]}]}).encode()
+            urllib.request.urlopen(urllib.request.Request(url, data=body, headers={"content-type": "application/json"}), timeout=10)
+        except Exception:
+            pass
+
+macros:
+  # publish-health label extra var: a payments version for the health
+  # Stage: an agnhost Deployment and its Pacto on payments 1.0.0, extra
+  # (a second container) after its app; signed; saved as var.
+  publish-health:
+    - artifact:
+        ref: ${LREG}/${H_REPO}:${label}
+        mediaType: ${FLUX_LAYER_TYPE}
+        annotations: {delivery.pacto.trianalab.io/contract: "${C100}"}
+        files:
+          kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources: [deployment.yaml, pacto.yaml]
+          deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: payments}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: payments}}
+              template:
+                metadata: {labels: {app: payments}, annotations: {version: "${label}"}}
+                spec:
+                  terminationGracePeriodSeconds: 1
+                  containers:
+                  - {name: app, image: "${AGNHOST}", imagePullPolicy: Never, args: [pause]}
+                  ${extra}
+          pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: payments}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${C100}"}
+              target: {workloadRef: {name: payments, kind: Deployment}}
+      save: ${var}
+    - use: sign
+      with: {repo: "${H_REPO}", digest: "${${var}}"}
+  # mode label mode: the generator's spans for the version labelled label.
+  mode:
+    - write: {path: "${GEN}/${label}", content: "${mode}"}
+  # ship label digest: CI moves the candidate tag, Flux verifies its
+  # signature, and carol proposes it as promote-<label> (the Stage advises).
+  ship:
+    - run: [oras, tag, --plain-http, "${LREG}/${H_REPO}:${label}", candidate]
+      because: the candidate tag moves to ${label}
+    - use: published
+      with: {ns: "${H}", stage: payments, digest: "${digest}"}
+    - use: propose
+      with: {who: carol, team: team-payments, ns: "${H}", stage: payments, to: "${digest}", name: "promote-${label}", reason: "phase 2: ${label}"}
+  # rollbacks op want: want rollbacks undo op.
+  rollbacks:
+    - get: {kind: operation, name: "${op}", namespace: "${H}"}
+      save: {var: ROLLBACK_UID, path: "{.metadata.uid}"}
+    - wait:
+        timeout: 90s
+        check:
+          all:
+            - get: {kind: operations, namespace: "${H}"}
+              save: HEALTH_OPS
+            - run: [jq, -e, --arg, u, "${ROLLBACK_UID}", --argjson, want, "${want}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $$u)] | length == $$want']
+              stdin: ${HEALTH_OPS}
+          because: ${want} rollbacks undo ${op}
+  # verdict op gate want: op's one verdict of gate reads want.
+  verdict:
+    - get: {kind: operation, name: "${op}", namespace: "${H}"}
+      expect: {json: [{path: '{.status.verdicts[?(@.gate=="${gate}")].result}', equals: "${want}"}]}
+      because: ${gate} reads ${want} for ${op}
+  # refused case check path: check read Unknown because its dial was refused
+  # (the verdict's cause, in fixed words), and the sink never received a
+  # request on path.
+  refused:
+    - use: verdict
+      with: {op: promote-x, gate: "${check}", want: Unknown}
+    - get: {kind: operation, name: promote-x, namespace: "${H}"}
+      expect: {json: [{path: '{.status.verdicts[?(@.gate=="${check}")].cause}', matches: does not set allowPrivate}]}
+      because: ${check} is Unknown because its dial was refused
+    - run: [printf, "%s", "${SINK_LOG}"]
+      expect: {notContains: [" ${path}"]}
+      because: the sink received no request on ${path}
+    - pass: ok ${case} Unknown
+
+setup:
+  - name: health_images
+    title: Mira, agnhost and the hostile sink, preloaded
+    do:
+      - images: {pull: ["${MIRA_PIN}", "${AGNHOST_PIN}"]}
+      # Phase 2's hostile external checks dial a sink that records every
+      # request (tests/acceptance/kind/hostile, from a scratch image).
+      - run: [go, build, -o, "${WORK}/hostile/hostile", ./tests/acceptance/kind/hostile]
+        dir: ${ROOT}
+        env: {CGO_ENABLED: "0", GOOS: linux}
+        because: the hostile endpoint builds
+      - write: {path: "${WORK}/hostile/Dockerfile", content: "FROM scratch\nCOPY hostile /hostile\nENTRYPOINT [\"/hostile\"]\n"}
+      - run: [docker, build, --load, -q, -t, "${HOSTILE_IMG}", "${WORK}/hostile"]
+        infra: build the hostile image
+      - images: {cluster: "${CLUSTER}", load: ["${MIRA_PIN}", "${AGNHOST_PIN}", "${HOSTILE_IMG}"]}
+  - name: mira
+    title: Mira, the OTLP store phase 2's health gate reads
+    do:
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: mira, namespace: "${NS}"}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: mira}}
+              template:
+                metadata: {labels: {app: mira}}
+                spec:
+                  containers:
+                  - name: mira
+                    image: ${MIRA_IMG}
+                    imagePullPolicy: Never
+                    ports: [{containerPort: 4318}]
+                    readinessProbe: {httpGet: {path: /readyz, port: 4318}, periodSeconds: 2}
+                    volumeMounts: [{name: data, mountPath: /data}]
+                  volumes: [{name: data, emptyDir: {}}]
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: mira, namespace: "${NS}"}
+            spec: {selector: {app: mira}, ports: [{name: http, port: 4318, targetPort: 4318}]}
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/mira, --timeout=120s]
+        infra: roll out Mira
+  - name: hostile_sink
+    title: the hostile sink and the public-looking name the cluster DNS answers with its address
+    do:
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${HOSTILE_NS}"}}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: hostile, namespace: "${HOSTILE_NS}"}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: hostile}}
+              template:
+                metadata: {labels: {app: hostile}}
+                spec:
+                  containers:
+                  - {name: sink, image: "${HOSTILE_IMG}", imagePullPolicy: Never, args: [sink, ":8080"], ports: [{containerPort: 8080}]}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: hostile, namespace: "${HOSTILE_NS}"}
+            spec: {selector: {app: hostile}, ports: [{name: http, port: 8080, targetPort: 8080}]}
+      - run: [kubectl, -n, "${HOSTILE_NS}", rollout, status, deploy/hostile, --timeout=120s]
+        infra: roll out the hostile sink
+      - get: {kind: svc, name: hostile, namespace: "${HOSTILE_NS}"}
+        save: {var: SINK_IP, path: "{.spec.clusterIP}"}
+      # Before the phase runs: the restart is the only CoreDNS change of the
+      # run. A hosts block before the ready plugin answers the name.
+      - get: {kind: configmap, name: coredns, namespace: kube-system}
+        save: {var: COREFILE, path: "{.data.Corefile}"}
+      - run: [awk, -v, "h=${SINK_IP} ${HOSTILE_NAME}", '/^ *ready/ && !done { print "    hosts {"; print "       " h; print "       fallthrough"; print "    }"; done = 1 } { print }']
+        stdin: ${COREFILE}
+        save: COREFILE_HOSTS
+      - run: [kubectl, -n, kube-system, create, configmap, coredns, "--from-literal=Corefile=${COREFILE_HOSTS}", --dry-run=client, -o, yaml]
+        save: COREDNS_CM
+      - apply: {manifest: "${COREDNS_CM}"}
+      - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=120s]
+        because: CoreDNS restarts
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, -n, "${HOSTILE_NS}", exec, deploy/hostile, --, /hostile, resolve, "${HOSTILE_NAME}"]
+            expect: {matches: ['(?m)^${SINK_IP}$']}
+            because: ${HOSTILE_NAME} resolves to the sink's ${SINK_IP} in the cluster
+
+steps:
+  - name: node_agent
+    title: Mira and the node agent run; the promoter knows the mira provider
+    do:
+      - use: stage-ns
+        with: {ns: "${H}"}
+      - portForward: {name: mira, namespace: "${NS}", target: svc/mira, local: "${MIRA_PORT}", remote: "4318"}
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, -n, "${AGENT_NS}", get, ds, pacto-node-agent]
+            because: the operator creates the node agent
+      - run: [kubectl, -n, "${AGENT_NS}", rollout, status, ds/pacto-node-agent, --timeout=180s]
+        because: the node agent rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: noderuntimeobservations.pacto.trianalab.io, namespace: "${AGENT_NS}"}
+            expect: {json: [{path: "{.items[0].status.collection.state}", equals: Running}]}
+            because: the node agent reports Running collection
+      - pass: Mira and the node agent run; the promoter knows the mira provider
+  - name: generator
+    title: "the generator: payments spans in the mode the running version is set to"
+    do:
+      - write: {path: "${WORK}/generator.py", template: generator}
+      - run: [mkdir, -p, "${GEN}"]
+      - background: {name: generator, argv: [python3, "${WORK}/generator.py", "${GEN}", "${H}", "http://127.0.0.1:${MIRA_PORT}/v1/traces"]}
+      - use: publish-health
+        with: {label: h1, extra: "", var: H1}
+      - use: publish-health
+        with: {label: h2, extra: "", var: H2}
+      - use: mode
+        with: {label: h2, mode: errors}
+      - use: publish-health
+        with: {label: q, extra: "", var: Q}
+      - use: mode
+        with: {label: q, mode: silent}
+      - use: publish-health
+        with: {label: h5, extra: "", var: H5}
+      # With a caller, a second container connects to fraud every 2s.
+      - use: publish-health
+        with: {label: r, var: R, extra: "- {name: caller, image: \"${AGNHOST}\", imagePullPolicy: Never, command: [sh, -c, 'while true; do nc -z -w 2 fraud 80; sleep 2; done']}"}
+      - use: publish-health
+        with: {label: s, extra: "", var: S}
+      - use: mode
+        with: {label: s, mode: errors}
+  - name: stage
+    title: a Stage with health and claim checks, and fraud, Pacto-managed and in no payments contract
+    do:
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata:
+              name: payments
+              namespace: ${H}
+              labels: {delivery.pacto.trianalab.io/apply-ref: payments}
+            spec: {interval: 30s, insecure: true, url: "oci://${REG_HOST}/${H_REPO}", ref: {digest: "${H1}"}, ${VERIFY}}
+            ---
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata: {name: payments-candidates, namespace: "${H}"}
+            spec: {interval: ${CANDIDATE_INTERVAL}, insecure: true, url: "oci://${REG_HOST}/${H_REPO}", ref: {tag: candidate}, ${VERIFY}}
+            ---
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            metadata: {name: payments, namespace: "${H}"}
+            spec:
+              interval: 1m
+              sourceRef: {kind: OCIRepository, name: payments}
+              path: ./
+              prune: true
+              timeout: 2m
+              targetNamespace: ${H}
+              healthChecks: [{apiVersion: apps/v1, kind: Deployment, name: payments, namespace: "${H}"}]
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: payments, namespace: "${H}"}
+            spec:
+              service: {name: payments}
+              environment: health
+              applyRef: {name: payments}
+              candidates: {ociRepositoryRef: {name: payments-candidates}}
+              startLevel: advise
+              gates:
+                impact: {declaredConsumersOnly: true}
+                verify:
+                  window: 1m
+                  recheck: 5s
+                  checks:
+                  - name: health
+                    provider: mira
+                    params: {minSpans: "20", maxErrorRatio: "0.2", soak: "10s"}
+                  - name: claims
+                    provider: pacto.runtime
+                    params: {soak: "10s"}
+        as: hand
+      # Created once its namespace is placed, so while the operator has not
+      # read its contract it never counts as a consumer of payments.
+      - use: contract
+        with: {name: fraud, ver: 1.0.0, workload: service, deps: "", var: FRAUD}
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: fraud, namespace: "${H}"}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: fraud}}
+              template:
+                metadata: {labels: {app: fraud}}
+                spec:
+                  containers:
+                  - {name: server, image: "${AGNHOST}", imagePullPolicy: Never, args: [netexec, --http-port=8080], ports: [{containerPort: 8080}],
+                     readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: fraud, namespace: "${H}"}
+            spec: {selector: {app: fraud}, ports: [{name: http, port: 80, targetPort: 8080}]}
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: fraud, namespace: "${H}"}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${FRAUD}"}
+              target: {serviceName: fraud}
+        as: hand
+      - run: [kubectl, -n, "${H}", rollout, status, deploy/fraud, --timeout=120s]
+        because: fraud rolls out
+      - use: reconciled
+        with: {ns: "${H}", name: fraud}
+      - use: reconciled
+        with: {ns: "${H}", name: payments}
+  - name: h1_ships
+    title: "H1 ships: healthy spans, the contract check and the claim check all pass"
+    do:
+      - use: ship
+        with: {label: h1, digest: "${H1}"}
+      - use: concluded
+        with: {ns: "${H}", op: promote-h1, want: Succeeded/Verified}
+      - use: verdict
+        with: {op: promote-h1, gate: pacto.contract, want: Pass}
+      - use: verdict
+        with: {op: promote-h1, gate: health, want: Pass}
+      - use: verdict
+        with: {op: promote-h1, gate: claims, want: Pass}
+      - get: {kind: operation, name: promote-h1, namespace: "${H}"}
+        expect: {json: [{path: '{.status.verdicts[?(@.gate=="claims")].citation.payments\.kernelCoverage}', equals: Complete}]}
+        because: the claim gate passed with complete kernel coverage
+      - pass: H1 verified by the contract, Mira and the node agent
+  - name: h2_rolled_back
+    title: "H2: its error ratio exceeds the limit, so it is rolled back, citing the Mira query"
+    do:
+      - use: ship
+        with: {label: h2, digest: "${H2}"}
+      - use: concluded
+        with: {ns: "${H}", op: promote-h2, want: Failed/}
+      - get: {kind: operation, name: promote-h2, namespace: "${H}"}
+        expect: {json: [{path: "{.status.reason}", equals: VerifyFailed}, {path: "{.status.message}", matches: '^health: '}]}
+        save: {var: H2_APPLIED, path: "{.status.times.applied}"}
+        because: H2 failed its health check
+      - get: {kind: operation, name: promote-h2-rollback, namespace: "${H}"}
+        save: RB2_JSON
+      - run: [jq, -e, --arg, from, "${H2_APPLIED}", '.spec.cause.verdict.citation.query | fromjson | .signal == "traces" and (.from | type) == "number" and (.to | type) == "number" and .to > .from and (.where | index({"attr": "service.name", "eq": "payments"}))']
+        stdin: ${RB2_JSON}
+        because: the rollback cites the Mira query with absolute bounds
+      # The citation re-runs: spans Mira had not flushed when the gate read
+      # can only add to it, so the re-run finds at least what was cited and
+      # the ratio is still over the limit.
+      - run: [jq, -r, .spec.cause.verdict.citation.query]
+        stdin: ${RB2_JSON}
+        save: Q2
+      - run: [jq, -r, .spec.cause.verdict.citation.errorQuery]
+        stdin: ${RB2_JSON}
+        save: Q2_ERRORS
+      - run: [jq, -r, .spec.cause.verdict.citation.spans]
+        stdin: ${RB2_JSON}
+        save: SPANS
+      - check:
+          http: {method: POST, url: "http://127.0.0.1:${MIRA_PORT}/api/v1/query", headers: {Content-Type: application/x-www-form-urlencoded}, body: "${Q2}"}
+          save: RERUN_BODY
+      - check:
+          http: {method: POST, url: "http://127.0.0.1:${MIRA_PORT}/api/v1/query", headers: {Content-Type: application/x-www-form-urlencoded}, body: "${Q2_ERRORS}"}
+          save: RERUN_ERRORS_BODY
+      - run: [jq, -e, -n, --argjson, a, "${RERUN_BODY}", --argjson, e, "${RERUN_ERRORS_BODY}", --argjson, spans, "${SPANS}", '($$a.rows | length) >= $$spans and (($$e.rows | length) * 5) > ($$a.rows | length)']
+        because: re-running the cited queries finds at least the cited spans, and over a fifth of them failed
+      - use: concluded
+        with: {ns: "${H}", op: promote-h2-rollback, want: Succeeded/Verified}
+      - use: runs
+        with: {ns: "${H}", stage: payments, digest: "${H1}"}
+      - pass: H2 rolled back to H1; the rollback cites the Mira query, and re-running it finds the failed spans
+  - name: q_unknown
+    title: "Q: too little telemetry holds as Unknown, never Pass and never a rollback"
+    do:
+      - use: ship
+        with: {label: q, digest: "${Q}"}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: promote-q, namespace: "${H}"}
+            expect: {json: [{path: "{.status.phase}", equals: Verifying}, {path: '{.status.verdicts[?(@.gate=="health")].result}', equals: Unknown}]}
+            because: Q waits as Unknown
+      - get: {kind: operation, name: promote-q, namespace: "${H}"}
+        expect: {json: [{path: '{.status.verdicts[?(@.gate=="health")].message}', matches: spans in the window; at least 20}]}
+        because: Q's Unknown says there were too few spans
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: promote-q, namespace: "${H}"}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: Q is held for a person at the window's end
+      - get: {kind: operation, name: promote-q, namespace: "${H}"}
+        expect: {json: [{path: "{.status.reason}", equals: VerifyUnknown}]}
+        because: Q is held as VerifyUnknown
+      - use: rollbacks
+        with: {op: promote-q, want: "0"}
+      - use: runs
+        with: {ns: "${H}", stage: payments, digest: "${Q}"}
+      - personLogin: {user: alice, group: team-payments, namespace: "${H}", operation: promote-q, decision: reject, note: "no telemetry, no trust"}
+      - use: concluded
+        with: {ns: "${H}", op: promote-q, want: Failed/}
+      - use: concluded
+        with: {ns: "${H}", op: promote-q-rollback, want: Succeeded/Verified}
+      - pass: Q held as Unknown with no rollback until alice rejected it
+  - name: h5_regresses
+    title: "H5 ships, then regresses after it was verified: exactly one rollback"
+    do:
+      - use: ship
+        with: {label: h5, digest: "${H5}"}
+      - use: concluded
+        with: {ns: "${H}", op: promote-h5, want: Succeeded/Verified}
+      - use: mode
+        with: {label: h5, mode: errors}
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: stage, name: payments, namespace: "${H}"}
+            expect: {json: [{path: "{.status.failedDigests[*]}", contains: ["${H5}"]}]}
+            because: the regression after release is caught
+      - get: {kind: operation, name: promote-h5-rollback, namespace: "${H}"}
+        expect: {json: [{path: "{.spec.reason}", matches: 'RecheckFailed: health'}]}
+        because: the rollback says a re-check failed
+      - use: concluded
+        with: {ns: "${H}", op: promote-h5-rollback, want: Succeeded/Verified}
+      - get: {kind: operation, name: promote-h5, namespace: "${H}"}
+        save: {var: H5_UID, path: "{.metadata.uid}"}
+      - always:
+          for: 21s
+          check:
+            all:
+              - get: {kind: operations, namespace: "${H}"}
+                save: H5_OPS
+              - run: [jq, -e, --arg, u, "${H5_UID}", '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/rollback" and .spec.params.undoes == $$u)] | length == 1']
+                stdin: ${H5_OPS}
+              - get: {kind: stage, name: payments, namespace: "${H}"}
+                expect: {json: [{path: "{.status.pointer}", equals: "${H1}"}]}
+            because: a regression after release raises exactly one rollback
+      - pass: H5 regressed after release and was rolled back exactly once
+  - name: r_claim_gate
+    title: "R: the node agent sees it call fraud, which its contract never declares: the claim gate fails"
+    do:
+      # The claim gate fails R while it verifies, or on the first re-check;
+      # either way its one rollback cites the claim verdict. A cause of
+      # claims also says Pacto's own check passed.
+      - use: ship
+        with: {label: r, digest: "${R}"}
+      - wait:
+          timeout: 240s
+          check:
+            get: {kind: stage, name: payments, namespace: "${H}"}
+            expect: {json: [{path: "{.status.failedDigests[*]}", contains: ["${R}"]}]}
+            because: R is failed
+      - get: {kind: operation, name: promote-r-rollback, namespace: "${H}"}
+        expect: {json: [{path: "{.spec.cause.verdict.gate}", equals: claims}, {path: '{.spec.cause.verdict.citation.payments\.findings}', matches: 'DEPENDENCY_UNDECLARED dependency/fraud \(ebpf'}]}
+        because: R's rollback cites the claim verdict and its kernel evidence
+      - use: concluded
+        with: {ns: "${H}", op: promote-r-rollback, want: Succeeded/Verified}
+      - pass: R failed the claim gate on kernel evidence and was rolled back
+  - name: explain_history
+    title: explain and history read it back
+    do:
+      - run: ["${PACTO}", delivery, explain, -n, "${H}", promote-h2-rollback]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        expect: {contains: ["re-run: POST query"]}
+        because: explain says how to re-run the Mira citation
+      - run: ["${PACTO}", delivery, history, -n, "${H}", --stage, payments, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: HIST
+      - run: [jq, -e, '.completeness == "partial" and ([.entries[] | select(.type == "delivery.pacto.trianalab.io/rollback")] | length) == 4']
+        stdin: ${HIST}
+        because: history lists the four rollbacks
+      - pass: explain cites how to re-run, history lists every rollback
+  - name: status_lifecycle_record
+    title: status, lifecycle and record read it back
+    do:
+      # Every read runs as agent-a, so the offers and their RBAC narrowing
+      # are the agent's own.
+      - run: ["${PACTO}", delivery, status, --service, payments, -n, "${H}", --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: STATUS
+      - run: [jq, -e, '.completeness and (.stages | length) > 0 and (.stages[0].offers | length) > 0']
+        stdin: ${STATUS}
+        because: status lists payments' Stages with their offers
+      - run: [jq, -e, '[.stages[] | select(.lastCheck) | .lastCheck.at] | all(. != "")']
+        stdin: ${STATUS}
+        because: a lastCheck in status has a time
+      - run: ["${PACTO}", delivery, status, --service, payments, -n, "${H}", --why, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: WHY
+      - run: [jq, -e, '(.stages | length) > 0 and all(.stages[]; .progress.state)']
+        stdin: ${WHY}
+        because: status --why says where every Stage stands
+      # R shipped and was rolled back above, so the Stage shows it arrive
+      # and leave.
+      - run: ["${PACTO}", delivery, lifecycle, --service, payments, -n, "${H}", --digest, "${R}", --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: LIFECYCLE
+      - run: [jq, -e, --arg, d, "${R}", '.digest == $$d and ([.stages[] | select(.stage == "payments") | .events[].role] | index("arrived") and index("left"))']
+        stdin: ${LIFECYCLE}
+        because: lifecycle shows R arrive on payments and leave it
+      # The history above is partial, so a signed record is read only when
+      # it lists one.
+      - run: [jq, -r, '[.entries[] | select(.kind == "operation") | .record // empty][0] // empty']
+        stdin: ${HIST}
+        save: REC
+      - check:
+          any:
+            - run: [printf, "%s", "${REC}"]
+              expect: {equals: ""}
+            - all:
+                - run: ["${PACTO}", delivery, record, get, "${REC}", -n, "${H}", --stage, payments, --trust, "${RECORDER_PUB}", --output-format, json]
+                  env: {KUBECONFIG: "${AGENT_A}"}
+                  save: RECORD
+                - run: [jq, -e, '(.verdicts | length) > 0']
+                  stdin: ${RECORD}
+          because: a record history lists carries verdicts
+      - run: ["${PACTO}", delivery, history, -n, "${H}", --stage, payments, --correlation-id, does-not-exist, --output-format, json]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        save: NO_CORRELATION
+      - run: [jq, -e, '.entries == [] and (.note | contains("correlation id does-not-exist"))']
+        stdin: ${NO_CORRELATION}
+        because: history filtered by an unknown correlation id lists nothing and says so
+      - pass: status lists offers and progress, lifecycle shows R arrive and leave, record and history filters read back
+  - name: s_squat_refused
+    title: "S: an agent cannot take the name of S's rollback first; S fails and is rolled back"
+    do:
+      # promote-s-rollback is the name the promoter gives S's one rollback;
+      # admission keeps the names the promoter raises under to the promoter.
+      - run: [kubectl, -n, "${H}", create, -f, -]
+        env: {KUBECONFIG: "${AGENT_A}"}
+        stdin: |
+          apiVersion: delivery.pacto.trianalab.io/v1
+          kind: Operation
+          metadata: {name: promote-s-rollback, finalizers: [delivery.pacto.trianalab.io/record]}
+          spec: {type: delivery.pacto.trianalab.io/promote, stage: payments, facet: pointer, params: {from: "${H1}", to: "${H1}"}, actor: {user: "system:serviceaccount:agents:agent-a", groups: [system:serviceaccounts, "system:serviceaccounts:agents", system:authenticated]}, onBehalfOf: {user: dana@example.com}, reason: squat}
+        expect: {exit: any, contains: [the Pacto delivery promoter raises its own operations under]}
+        because: an agent cannot take the name of S's rollback
+      - use: ship
+        with: {label: s, digest: "${S}"}
+      - use: concluded
+        with: {ns: "${H}", op: promote-s, want: Failed/}
+      - use: rollbacks
+        with: {op: promote-s, want: "1"}
+      - get: {kind: operation, name: promote-s-rollback, namespace: "${H}"}
+        expect: {json: [{path: "{.spec.actor.user}", equals: "system:serviceaccount:${DNS}:pacto-operator-delivery"}]}
+        because: promote-s-rollback is the promoter's
+      # The rollback verifies against the Stage's checks as they are when it
+      # runs: it concludes before X changes them.
+      - use: concluded
+        with: {ns: "${H}", op: promote-s-rollback, want: Succeeded/Verified}
+      - pass: admission refused the squat; S failed and the promoter rolled it back
+  - name: x_hostile_checks
+    title: "X: the Stage verifies with the hostile providers only, and the control reaches the sink"
+    do:
+      - run: [kubectl, -n, "${H}", patch, stage, payments, --type, merge, -p, '{"spec":{"gates":{"verify":{"checks":[{"name":"control","provider":"hostile-control"},{"name":"private-ip","provider":"hostile-private-ip"},{"name":"rebinding","provider":"hostile-rebinding"}]}}}}']
+        as: hand
+      - use: publish-health
+        with: {label: x, extra: "", var: X}
+      - use: ship
+        with: {label: x, digest: "${X}"}
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - get: {kind: operation, name: promote-x, namespace: "${H}"}
+                expect: {json: [{path: "{.status.phase}", equals: Verifying}, {path: '{.status.verdicts[?(@.gate=="control")].message}', matches: answered result}]}
+              - run: [kubectl, -n, "${HOSTILE_NS}", logs, deploy/hostile]
+                expect: {matches: ['(?m)^HIT POST /control$']}
+            because: the control check reaches the sink
+      - run: [kubectl, -n, "${HOSTILE_NS}", logs, deploy/hostile]
+        save: SINK_LOG
+  - name: external_check_private_ip_refused
+    title: the provider on the sink's cluster address gets no request and reads Unknown
+    do:
+      - use: refused
+        with: {case: external_check_private_ip_refused, check: private-ip, path: /private-ip}
+  - name: external_check_rebinding_refused
+    title: the provider whose name the cluster DNS answers with the sink's address gets no request and reads Unknown
+    do:
+      - use: refused
+        with: {case: external_check_rebinding_refused, check: rebinding, path: /rebinding}
+  - name: x_rejected
+    title: Unknown holds X for a person; the Stage gets its checks back before alice rejects it
+    do:
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: promote-x, namespace: "${H}"}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: X is held for a person
+      - run: [kubectl, -n, "${H}", patch, stage, payments, --type, merge, -p, "${STAGE_CHECKS}"]
+        as: hand
+      - personLogin: {user: alice, group: team-payments, namespace: "${H}", operation: promote-x, decision: reject, note: hostile checks}
+      - use: concluded
+        with: {ns: "${H}", op: promote-x, want: Failed/}
+      - use: concluded
+        with: {ns: "${H}", op: promote-x-rollback, want: Succeeded/Verified}
+      - pass: "X: the hostile providers got nothing; the control reached the sink"
+diagnostics:
+  - run: [kubectl, -n, sec-hostile, logs, deploy/hostile, --tail=100]
+    expect: {exit: any}

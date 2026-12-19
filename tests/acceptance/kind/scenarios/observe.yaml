@@ -1,0 +1,345 @@
+# First value in under ten minutes, read-only (#632), the declarative port of
+# observe.sh: a platform engineer who runs Argo CD installs Pacto with
+# profile=observe and, with no contract written, reads the inferred fleet,
+# its owners and the first risks through MCP and the dashboard, while Pacto
+# writes nothing outside its namespace.
+#
+#   1. An empty cluster whose API server logs every write, Argo CD core and
+#      three workloads in two namespaces, each through an Argo CD
+#      Application with an OCI source: obs-shop/cart carries the team label
+#      payments, obs-shop/web and obs-ops/batch carry none.
+#   2. The clock starts, helm install --set profile=observe runs, and the
+#      scenario waits until pacto_fleet_search over /mcp, signed in with a
+#      pacto-viewer token, names the three workloads as inferred services.
+#      It fails at PACTO_OBSERVE_BUDGET seconds (600) and prints "first
+#      value in <m>m<s>s".
+#   3. The answer: cart's owner is the inferred team:payments, web and batch
+#      have no owner and the unowned line counts them with inferred items,
+#      undeclared calls and incompatible versions read unknown with a reason,
+#      and the answer carries asOf and completeness. The dashboard's GET
+#      /api/fleet/overview reads the same counts.
+#   4. The audit log holds no write by a ServiceAccount of the release
+#      namespace outside it, reviews aside.
+#
+# pacto-viewer reads Pactos only; a platform engineer reads workloads with
+# their own rights, so the person binds it to the built-in view ClusterRole
+# before the clock starts. The dashboard shows a workload only to a viewer
+# Kubernetes lets list it.
+name: observe
+summary: helm install --set profile=observe names the inferred fleet, its owners and the first risks over MCP within the budget and writes nothing outside its namespace
+profile: security
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-observe}
+  KIND_CONFIG: ${KIND_AUDIT}
+  NS: pacto
+  REG_NS: obs-registry
+  ARGO_NS: argocd
+  REG_HOST: pacto-registry.${REG_NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5681"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  LOCAL_DASH_PORT: "5683"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  MCP: ${DASH}/mcp
+  BUDGET: ${PACTO_OBSERVE_BUDGET:-600}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PAUSE: registry.k8s.io/pause:3.9
+  # The pin of argocd-lib.sh (ARGOCD_VERSION) and the images its core
+  # install runs; the cleanup PR moves both into one place.
+  ARGOCD_VERSION: v3.5.2
+  ARGOCD_IMG: quay.io/argoproj/argocd:${ARGOCD_VERSION}
+  REDIS_IMG: public.ecr.aws/docker/library/redis:8.2.3-alpine
+  # What ORAS labels the manifest layer: Argo allows it by default.
+  ARGO_LAYER_TYPE: application/vnd.oci.image.layer.v1.tar+gzip
+  COUNTS: "{.summary.inferredServices} {.firstRisks.unowned.count} {.firstRisks.undeclaredCalls.unknown} {.firstRisks.outOfRange.unknown}"
+
+templates:
+  namespaces: |
+    {apiVersion: v1, kind: Namespace, metadata: {name: "${REG_NS}"}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: obs-shop}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: obs-ops}}
+    ---
+    {apiVersion: v1, kind: Namespace, metadata: {name: "${ARGO_NS}"}}
+  # The API server creates the default AppProject on startup, and the core
+  # install has none: without it every Application sits at InvalidSpecError.
+  project: |
+    apiVersion: argoproj.io/v1alpha1
+    kind: AppProject
+    metadata: {name: default, namespace: "${ARGO_NS}"}
+    spec:
+      sourceRepos: ['*']
+      destinations: [{server: '*', namespace: '*'}]
+      clusterResourceWhitelist: [{group: '*', kind: '*'}]
+  # The Application name syncing the manifest artifact REG_HOST/repo:v1 into
+  # ns with automated pruning, plus the repository Secret that tells Argo the
+  # registry speaks plain HTTP.
+  application: |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: ${name}-manifests
+      namespace: ${ARGO_NS}
+      labels: {argocd.argoproj.io/secret-type: repository}
+    stringData:
+      name: ${name}-manifests
+      type: oci
+      url: oci://${REG_HOST}/${repo}
+      insecureOCIForceHttp: "true"
+    ---
+    apiVersion: argoproj.io/v1alpha1
+    kind: Application
+    metadata: {name: "${name}", namespace: "${ARGO_NS}"}
+    spec:
+      project: default
+      source:
+        repoURL: oci://${REG_HOST}/${repo}
+        targetRevision: v1
+        path: .
+      destination: {server: https://kubernetes.default.svc, namespace: "${ns}"}
+      syncPolicy:
+        automated: {prune: true}
+
+macros:
+  synced:
+    - wait:
+        timeout: 180s
+        check:
+          get: {kind: application, name: "${name}", namespace: "${ARGO_NS}"}
+          expect: {json: [{path: "{.status.sync.status}", equals: Synced}]}
+          because: Argo CD syncs Application ${name}
+  owner:
+    - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_get, args: '{"service":"${service}"}'}
+      expect: {contains: ['"team:payments"']}
+      because: cart's inferred owner is team:payments, from its team label
+  no-owner:
+    - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_get, args: '{"service":"${service}"}'}
+      expect: {notContains: ['"team:']}
+      because: ${service} has no owner, since nothing names one
+
+setup:
+  - name: argocd
+    title: "1 an audited cluster, Argo CD and three workloads no contract describes"
+    do:
+      - images: {pull: ["${PAUSE_IMG}"], cluster: "${CLUSTER}", load: ["${PAUSE_IMG}"]}
+      - apply: {template: namespaces}
+      - registry: {namespace: "${REG_NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${REG_NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      # One OCI manifest artifact per Application, a Deployment per workload.
+      - artifact:
+          ref: ${LREG}/acme/shop:v1
+          mediaType: ${ARGO_LAYER_TYPE}
+          files:
+            workloads.yaml: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: cart
+                namespace: obs-shop
+                labels: {app: cart, team: payments}
+              spec:
+                replicas: 1
+                selector: {matchLabels: {app: cart}}
+                template:
+                  metadata: {labels: {app: cart}}
+                  spec:
+                    containers: [{name: app, image: "${PAUSE}", imagePullPolicy: IfNotPresent}]
+              ---
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: web
+                namespace: obs-shop
+                labels: {app: web}
+              spec:
+                replicas: 1
+                selector: {matchLabels: {app: web}}
+                template:
+                  metadata: {labels: {app: web}}
+                  spec:
+                    containers: [{name: app, image: "${PAUSE}", imagePullPolicy: IfNotPresent}]
+        because: the manifests acme/shop are published
+      - artifact:
+          ref: ${LREG}/acme/ops:v1
+          mediaType: ${ARGO_LAYER_TYPE}
+          files:
+            workloads.yaml: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: batch
+                namespace: obs-ops
+                labels: {app: batch}
+              spec:
+                replicas: 1
+                selector: {matchLabels: {app: batch}}
+                template:
+                  metadata: {labels: {app: batch}}
+                  spec:
+                    containers: [{name: app, image: "${PAUSE}", imagePullPolicy: IfNotPresent}]
+        because: the manifests acme/ops are published
+      # Argo CD core: the manifests from the repository at the tag, its images
+      # pulled on the host (an anonymous public.ecr.aws pull from a shared
+      # runner gets throttled, so the Docker Hub official image it mirrors
+      # stands in) and loaded, so the node never pulls them.
+      - wait:
+          timeout: 60s
+          interval: 10s
+          check:
+            run: [curl, -fsSL, -o, "${WORK}/argocd-core.yaml", "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/core-install.yaml"]
+            because: the Argo CD core install manifests download
+      - run: [sed, -i.bak, "s/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/", "${WORK}/argocd-core.yaml"]
+      - run: [awk, '$$1 == "image:" { print $$2 }', "${WORK}/argocd-core.yaml"]
+        expect: {contains: ["${ARGOCD_IMG}", "${REDIS_IMG}"]}
+        because: the core install runs exactly the images pulled here (${ARGOCD_IMG}, ${REDIS_IMG})
+      - wait:
+          timeout: 60s
+          interval: 10s
+          check:
+            run: [docker, pull, -q, "${ARGOCD_IMG}"]
+            because: ${ARGOCD_IMG} pulls
+      - wait:
+          timeout: 60s
+          interval: 10s
+          check:
+            any:
+              - run: [docker, pull, -q, "${REDIS_IMG}"]
+              - all:
+                  - run: [docker, pull, -q, "docker.io/library/redis:8.2.3-alpine"]
+                  - run: [docker, tag, "docker.io/library/redis:8.2.3-alpine", "${REDIS_IMG}"]
+            because: ${REDIS_IMG} (or the Docker Hub image it mirrors) pulls
+      - images: {cluster: "${CLUSTER}", load: ["${ARGOCD_IMG}", "${REDIS_IMG}"]}
+      # --server-side: the Application CRD is too large for a client-side
+      # apply's last-applied-configuration annotation.
+      - run: [kubectl, apply, -n, "${ARGO_NS}", --server-side, -f, "${WORK}/argocd-core.yaml"]
+        because: the Argo CD core install applies
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - run: [kubectl, get, appprojects.argoproj.io, -A]
+              - run: [kubectl, get, applications.argoproj.io, -A]
+            because: argoproj.io reaches discovery after the core install
+      - run: [kubectl, -n, "${ARGO_NS}", scale, deploy, argocd-applicationset-controller, --replicas=0]
+        expect: {exit: any}
+      - apply: {template: project}
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-redis, --timeout=300s]
+        because: argocd-redis rolls out
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+        because: argocd-repo-server rolls out
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, statefulset/argocd-application-controller, --timeout=300s]
+        because: argocd-application-controller rolls out
+      - apply: {template: application}
+        with: {name: shop, repo: acme/shop, ns: obs-shop}
+      - apply: {template: application}
+        with: {name: ops, repo: acme/ops, ns: obs-ops}
+      - use: synced
+        with: {name: shop}
+      - use: synced
+        with: {name: ops}
+      - check:
+          all:
+            - get: {kind: deploy, name: cart, namespace: obs-shop}
+            - get: {kind: deploy, name: web, namespace: obs-shop}
+            - get: {kind: deploy, name: batch, namespace: obs-ops}
+          because: Argo CD's sync creates cart, web and batch
+      - run: [kubectl, create, clusterrolebinding, obs-viewer-view, --clusterrole=view, "--serviceaccount=${NS}:pacto-viewer"]
+      - pass: Argo CD applies cart and web in obs-shop and batch in obs-ops; no Pacto object exists
+
+steps:
+  - name: first_value
+    title: "2 helm install --set profile=observe, then first value through MCP"
+    do:
+      - run: [date, +%s]
+        save: T0
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, profile=observe, --wait, --timeout, 300s]
+        because: helm install --set profile=observe succeeds
+      - wait:
+          timeout: 120s
+          check: {get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}, because: the operator creates deployment/pacto-dashboard under profile observe}
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the managed dashboard becomes ready under profile observe
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
+        save: TOKEN
+      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_search, args: '{"declaration":"inferred","text":"obs-"}', timeout: 480s}
+        expect: {matches: ['"[^"]*obs-shop/Deployment/cart"', '"[^"]*obs-shop/Deployment/web"', '"[^"]*obs-ops/Deployment/batch"']}
+        save: {var: CART, regex: '"([^"]*obs-shop/Deployment/cart)"'}
+        because: pacto_fleet_search names obs-shop/Deployment/cart, obs-shop/Deployment/web and obs-ops/Deployment/batch as inferred services
+      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_search, args: '{"declaration":"inferred","text":"obs-"}'}
+        save: {var: WEB, regex: '"([^"]*obs-shop/Deployment/web)"'}
+      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_search, args: '{"declaration":"inferred","text":"obs-"}'}
+        save: {var: BATCH, regex: '"([^"]*obs-ops/Deployment/batch)"'}
+      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_overview}
+        save: OV
+      - run: [date, +%s]
+        save: T1
+      - run: [expr, "${T1}", -, "${T0}"]
+        save: TOOK
+      - run: [expr, "${TOOK}", /, "60"]
+        expect: {exit: any}
+        save: TOOK_M
+      - run: [expr, "${TOOK}", "%", "60"]
+        expect: {exit: any}
+        save: TOOK_S
+      - pass: first value in ${TOOK_M}m${TOOK_S}s
+      - run: [test, "${TOOK}", -lt, "${BUDGET}"]
+        because: first value took ${TOOK}s, within the ${BUDGET}s budget
+      - pass: first value in ${TOOK}s, under the ${BUDGET}s budget
+
+  - name: first_risks
+    title: "3 the answer: inferred services, their owners and the first risks"
+    do:
+      - write: {path: "${WORK}/overview.json", content: "${OV}"}
+      - run: [cat, "${WORK}/overview.json"]
+        expect:
+          json:
+            - {path: "{.summary.inferredServices}", matches: '^([3-9]|[1-9][0-9]+)$'}
+            - {path: "{.summary.services}", equals: "0"}
+            - {path: "{.meta.asOf}", matches: '^\d{4}-\d{2}-\d{2}T'}
+            - {path: "{.meta.completeness}", matches: ^(complete|partial|empty)$}
+        because: the overview counts at least three inferred services and no declared one, and carries asOf and completeness
+      - use: owner
+        with: {service: "${CART}"}
+      - use: no-owner
+        with: {service: "${WEB}"}
+      - use: no-owner
+        with: {service: "${BATCH}"}
+      - pass: cart's owner is team:payments (inferred from its team label); web and batch have none
+      - run: [cat, "${WORK}/overview.json"]
+        expect:
+          json:
+            - {path: "{.firstRisks.unowned.count}", matches: '^([2-9]|[1-9][0-9]+)$'}
+            - {path: "{.firstRisks.unowned.unknown}", empty: true}
+            - {path: "{.firstRisks.unowned.items[*].code}", matches: '^UNOWNED_INFERRED( UNOWNED_INFERRED){0,2}$'}
+        because: the unowned line counts the workloads with no owner as up to three inferred items
+      - run: [cat, "${WORK}/overview.json"]
+        expect:
+          json:
+            - {path: "{.firstRisks.undeclaredCalls.unknown}", empty: false}
+            - {path: "{.firstRisks.outOfRange.unknown}", empty: false}
+        save: {var: RISKS, path: "{.firstRisks.unowned.count} with no owner, undeclared calls unknown ({.firstRisks.undeclaredCalls.unknown}), incompatible versions unknown ({.firstRisks.outOfRange.unknown})"}
+        because: undeclared calls and incompatible versions read unknown with a reason
+      - pass: "first risks: ${RISKS}"
+      - dashSession: {url: "${DASH}", token: "${TOKEN}"}
+        save: SESSION
+        because: the pacto-viewer token signs in to the dashboard
+      # Both sides are read again every round.
+      - wait:
+          timeout: 30s
+          check:
+            all:
+              - step: {mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_overview}}
+                save: {var: MCP_COUNTS, path: "${COUNTS}"}
+              - http: {url: "${DASH}/api/fleet/overview", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+                expect: {json: [{path: "${COUNTS}", equals: "${MCP_COUNTS}"}]}
+            because: GET /api/fleet/overview reads the same counts as pacto_fleet_overview
+      - pass: the dashboard's GET /api/fleet/overview reads the same counts as MCP
+
+  - name: no_foreign_writes
+    title: "4 Pacto wrote nothing outside its namespace"
+    do:
+      - auditWrites: {cluster: "${CLUSTER}", namespace: "${NS}"}

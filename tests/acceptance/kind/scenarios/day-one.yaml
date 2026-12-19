@@ -1,0 +1,152 @@
+# Kind acceptance for the day-one journey (#543), the declarative port of
+# day-one.sh as a person walks it: helm, the kubectl commands NOTES print,
+# pacto ci init, pacto ci --publish as the CI job runs it and one approval
+# (profile day-one holds the steps day-one-agent.yaml shares).
+#
+# It proves against the cluster:
+#   1. the images, the pacto binary and the budget checker build, and the
+#      cluster starts with an apiserver audit log of every write;
+#   2. staging, production, orders and finance exist (platform setup), and
+#      three workloads run before Pacto, created by kubectl with no manager,
+#      each image pinned by digest: payments in staging, orders in orders and
+#      ledger in finance (orders has a namespace of its own: Pacto refuses to
+#      place a service in a namespace that holds a workload of an unknown
+#      owner);
+#   3. helm install with no configuration value: the budget reads
+#      observation values 0, delivery values 0, and no Pacto CR exists;
+#   4. the NOTES sign-in works once the platform binds pacto-viewer to view in
+#      each namespace (the one RBAC step a person takes);
+#   5. within one fleet refresh (45s of wall clock) the dashboard lists
+#      payments as an inferred service, and orders and ledger with it, every
+#      answer carrying asOf and completeness;
+#   6. registry is the one delivery value: the budget reads delivery values 1
+#      (registry), no promoter runs (delivery stays opt-in) and the
+#      installation advertises exactly its three push prefixes;
+#   7. the repository holds a 2-line pacto.yaml and the 15-line caller pacto ci
+#      init writes, both within budget;
+#   8. pacto ci --publish publishes payments 1.0.0 with a derived publish
+#      section, the image taken from the running workload, and the publish
+#      job's keyless signature covers the bundle and the deploy artifact;
+#   9. payments reads declared at 1.0.0, linked by its running image digest,
+#      with no inferred row left and still no Pacto CR;
+#  10. delivery turns on with the opt-in (profile platform, platform.flux.install): the
+#      budget reads delivery values 1 (registry) and the opt-in, with no
+#      recorder key;
+#  11. carol, of team-payments, may approve in staging and production;
+#  12. the installation ladder gives payments a Stage in staging on suspended
+#      Flux objects; carol approves its first promote once, which confirms the
+#      placement, and payments 1.0.0 ships Succeeded/Verified while orders
+#      stays inferred with no Stage, Operation or Flux object;
+#  13. the promote into production is held with the readiness verdict
+#      Unknown (READINESS_UNKNOWN, GATE_UNVERIFIED) and never Pass, and no
+#      Stage reads DeliveryPaused;
+#  14. every cluster-side registry write sits under the push prefixes the
+#      installation advertises, which equal the chart's;
+#  15. still no Pacto CR, every Stage and Flux object is the promoter's, and
+#      the one harness write to a Flux object is the break-glass drop of
+#      spec.verify in step 12; pacto block list --touched --relation managed
+#      pages over exactly those Flux objects by cursor, one per page.
+name: day-one
+summary: a first install asks a person for no configuration value, infers the running workloads, takes registry as its one delivery value and delivers a 2-line contract with one approval
+profile: day-one
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-day-one}
+
+steps:
+  - name: platform
+    title: "STEP 2: namespaces, the registry and the workloads that already run"
+    do:
+      - use: platform
+
+  - name: install
+    title: "STEP 3: helm install with no configuration value"
+    do:
+      - use: install
+
+  - name: sign_in
+    title: "STEP 4: sign in the way NOTES say"
+    do:
+      - run: [helm, get, notes, pacto, -n, "${NS}"]
+        expect: {contains: ["${MINT}"]}
+        because: NOTES print the create-token command for pacto-viewer with the pacto-dashboard audience
+      - use: viewer
+      - use: sign_in
+      - pass: signed in with the token NOTES mint for pacto-viewer
+
+  - name: inferred
+    title: "STEP 5: payments is inferred within one fleet refresh"
+    do:
+      - use: fleet
+
+  - name: registry
+    title: "STEP 6: registry is the one delivery value, and no promoter runs"
+    do:
+      - use: registry_value
+      - use: sign_in_again
+      - use: no_promoter
+
+  - name: repository
+    title: "STEP 7: the repository: a 2-line pacto.yaml and the caller pacto ci init writes"
+    do:
+      - use: repository
+      # Publishing needs a declared name: a name inferred from the folder is
+      # refused with PUBLISH_NEEDS_SERVICE_NAME (pkg/publish). Delivery needs
+      # the owning team: the installation ladder refuses a namespace whose
+      # workload has no known owner (pkg/delivery placementRefusal), and the
+      # owner is the team whose approval counts. Both fit the two lines in
+      # flow style.
+      - write: {path: "${REPO}/payments/pacto.yaml", content: "service:\n  {name: payments, owner: {team: team-payments}}\n"}
+      - use: caller
+      - use: commit
+
+  - name: publish
+    title: "STEP 8: pacto ci --publish publishes payments as the CI job does"
+    do:
+      - use: publish
+
+  - name: declared
+    title: "STEP 9: payments is declared at 1.0.0, linked by its running image digest"
+    do:
+      - use: declared
+
+  - name: delivery
+    title: "STEP 10: delivery on with the opt-in: profile platform and its Flux"
+    do:
+      - use: delivery_on
+      - use: sign_in_again
+      - pass: the promoter runs with --publishers-registry=ghcr.io/acme and no recorder
+
+  - name: people
+    title: "STEP 11: people: carol, of team-payments, approves in staging and production"
+    do:
+      - use: people
+
+  - name: staging
+    title: "STEP 12: payments-staging, one approval by carol, payments delivered"
+    do:
+      - use: staging_held
+      - use: staging_approved
+      # The CLI reads the version from the deploy artifact, so it reaches
+      # the registry as the cluster does.
+      - pacto: [delivery, status, --service, payments, -n, staging, --output-format, json]
+        as: person:carol:team-payments
+        save: STATUS
+        because: pacto delivery status works as carol
+      - use: staging_status
+
+  - name: production
+    title: "STEP 13: production waits for a person, with readiness unknown"
+    do:
+      - use: production_held
+      - use: production_pass
+
+  - name: pushes
+    title: "STEP 14: every cluster-side registry write sits under the advertised prefixes"
+    do:
+      - use: pushes
+
+  - name: managed
+    title: "STEP 15: no Pacto CR, every Stage and Flux object is the promoter's"
+    do:
+      - use: managed

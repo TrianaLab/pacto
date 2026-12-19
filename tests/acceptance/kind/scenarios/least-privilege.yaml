@@ -1,0 +1,471 @@
+# Least privilege on a real API server, the declarative port of
+# least-privilege.sh: the default install reads no Secret cluster-wide and a
+# namespace-list install (controller.watchNamespaces) creates no ClusterRole
+# but the dashboard's TokenReview grant, reconciles only the namespaces it
+# watches and says its fleet is partial.
+#
+# Unit and helm-unittest cases pin the rendered RBAC; only a cluster can
+# answer `kubectl auth can-i`, refuse a real Secret read, run the NOTES
+# lookup on an upgrade and show which Pactos a scoped operator never
+# touches. With the Secret watch gone a new grant is read on the next
+# requeue, so every Pacto here checks every 30s (the minimum).
+#
+# Two releases, one after the other, both named pacto-operator by
+# fullnameOverride so the diagnostics find their logs:
+#   1. default install (release 1, dashboard on): the operator may not list
+#      Secrets cluster-wide or read one in default, may read one in its own
+#      namespace; a pull secret in default sets PullSecretNotGranted with the
+#      cluster-wide hint (controller.secretGrants, never watchNamespaces).
+#      The operator writes pacto-operator-detected, owned by its Deployment,
+#      with kind as the cloud, and may list nodes.
+#   2. upgrade with controller.secretGrants naming that Secret: the reason
+#      leaves PullSecretNotGranted.
+#   3. upgrade to controller.watchNamespaces={lp-a}: NOTES print the delete
+#      command for the old pacto-dashboard ClusterRole, the operator warns
+#      (StaleClusterRBAC) or prunes it, after the documented delete no
+#      ClusterRole named pacto* is left but the dashboard's TokenReview grant
+#      (TokenReview has no namespaced form; it reveals only whose token the
+#      dashboard already holds), and NOTES print what Pacto detected.
+#   4. uninstall release 1 and the documented cleanup: nothing of it is left,
+#      the detected ConfigMap included (garbage collected with the Deployment).
+#   5. fresh release 2 watching {lp-a,lp-b}: no ClusterRole or binding but
+#      the TokenReview grant, a Pacto in lp-a gets a status and one in lp-c
+#      never does, the dashboard reviews locally, and signed in with the
+#      NOTES link its overview is partial with the two namespaces named.
+#      Detection still writes its ConfigMap, with cloud unknown because the
+#      operator may not list nodes.
+#   6. uninstall release 2: nothing of it is left, the detected ConfigMap included.
+name: least-privilege
+summary: the default install reads no Secret cluster-wide; a namespace-list install keeps only the TokenReview grant cluster-wide, reconciles only its namespaces and reports a partial fleet
+profile: security
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  KIND_CONFIG: ""
+  NS1: pacto-lp1
+  NS2: pacto-lp2
+  R1: pacto-lp1
+  R2: pacto-lp2
+  NS: pacto-lp1
+  SA: pacto-operator
+  LOCAL_DASH_PORT: "18511"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  STALE_DELETE: kubectl delete clusterrole,clusterrolebinding pacto-dashboard
+  DETECTED: pacto-operator-detected
+  SCOPED_NODES: with controller.watchNamespaces the operator may not list nodes
+  OP1: system:serviceaccount:${NS1}:${SA}
+  DASH1: system:serviceaccount:${NS1}:pacto-dashboard
+  OP2: system:serviceaccount:${NS2}:${SA}
+
+templates:
+  # A Pacto with an inline contract, nothing to pull.
+  pacto-inline: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: ${name}, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: ${name}, kind: Deployment}}
+  # A pull secret makes it an OCI ref (fake: only the secret read matters).
+  pacto-oci: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${name}, namespace: ${ns}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        oci: registry.invalid/least-privilege/${name}:1.0.0
+        pullSecretRef: ${secret}
+      target: {workloadRef: {name: ${name}, kind: Deployment}}
+  ssar: |
+    {"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","spec":{"resourceAttributes":{"verb":"${verb}","group":"${group}","resource":"${resource}"}}}
+
+macros:
+  # can-i verb res as where want: kubectl auth can-i answers want (where is
+  # --namespace=NS or --all-namespaces).
+  can-i:
+    - run: [kubectl, auth, can-i, "${verb}", "${res}", "--as=${as}", "${where}"]
+      expect: {exit: any, equals: "${want}"}
+      because: kubectl auth can-i ${verb} ${res} ${where} as ${as} answers ${want}
+  # can-i-crd verb group resource as want: in every namespace, for a
+  # resource whose CRD may not be installed. kubectl auth can-i cannot ask
+  # that: when discovery does not know the type it drops the group and asks
+  # about a core resource literally named "applications.argoproj.io".
+  can-i-crd:
+    - write: {path: "${WORK}/ssar-${verb}-${resource}.json", template: ssar}
+    - run: [kubectl, create, --validate=false, "--as=${as}", -o, "jsonpath={.status.allowed}", -f, "${WORK}/ssar-${verb}-${resource}.json"]
+      expect: {exit: any, equals: "${want}"}
+      because: a SelfSubjectAccessReview of ${verb} ${resource}.${group} as ${as} answers allowed=${want}
+  # operator-healthy ns: the operator rolled out, one Running pod, 0 restarts.
+  operator-healthy:
+    - run: [kubectl, -n, "${ns}", rollout, status, deployment/pacto-operator, --timeout=150s]
+      because: the operator Deployment is Available
+    - wait:
+        timeout: 60s
+        interval: 2s
+        check:
+          run: [kubectl, -n, "${ns}", get, pods, -l, app.kubernetes.io/name=pacto-operator, --field-selector=status.phase=Running, -o, json]
+          expect: {json: [{path: "{.items[*].metadata.name}", count: 1}, {path: "{.items[0].status.containerStatuses[0].restartCount}", equals: "0"}]}
+          because: exactly one operator pod runs in ${ns}, with restartCount 0
+    - pass: operator Ready with 0 restarts
+  managed-ready:
+    - wait:
+        timeout: 120s
+        check: {get: {kind: deploy, name: "${deploy}", namespace: "${ns}"}, because: "the operator creates deployment/${deploy}"}
+    - run: [kubectl, -n, "${ns}", rollout, status, "deployment/${deploy}", --timeout=150s]
+      because: deployment/${deploy} is Ready
+  # detected ns: configmap DETECTED exists with entries, is the operator's.
+  detected:
+    - wait:
+        timeout: 90s
+        check:
+          run: [kubectl, -n, "${ns}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+          expect: {json: [{path: "{.entries[*].kind}", empty: false}]}
+          because: configmap/${DETECTED} appears in ${ns} with entries
+    - check:
+        get: {kind: configmap, name: "${DETECTED}", namespace: "${ns}"}
+        expect:
+          json:
+            - {path: "{.metadata.ownerReferences[*].kind}/{.metadata.ownerReferences[*].name}", equals: Deployment/pacto-operator}
+            - {path: '{.metadata.labels.app\.kubernetes\.io/managed-by}', equals: pacto}
+        because: configmap/${DETECTED} is owned by Deployment/pacto-operator and managed-by pacto
+  # dashboard-lists-only res: the dashboard (release 1) may list res in
+  # every namespace, never get or watch it.
+  dashboard-lists-only:
+    - use: can-i
+      with: {verb: list, res: "${res}", as: "${DASH1}", where: --all-namespaces, want: "yes"}
+    - use: can-i
+      with: {verb: get, res: "${res}", as: "${DASH1}", where: --all-namespaces, want: "no"}
+    - use: can-i
+      with: {verb: watch, res: "${res}", as: "${DASH1}", where: --all-namespaces, want: "no"}
+  dashboard-lists-only-crd:
+    - use: can-i-crd
+      with: {verb: list, as: "${DASH1}", want: "true"}
+    - use: can-i-crd
+      with: {verb: get, as: "${DASH1}", want: "false"}
+    - use: can-i-crd
+      with: {verb: watch, as: "${DASH1}", want: "false"}
+  # stale-delete: the documented delete of the old dashboard RBAC.
+  stale-delete:
+    - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
+      because: the documented delete (${STALE_DELETE}) runs
+  # tokenreview ns: the only cluster-scoped grant left is create on
+  # tokenreviews for ns's pacto-dashboard.
+  tokenreview:
+    - check:
+        get: {kind: clusterrole, name: "pacto-operator-${ns}-dashboard-tokenreview"}
+        expect: {json: [{path: "{.rules}", equals: '[{"apiGroups":["authentication.k8s.io"],"resources":["tokenreviews"],"verbs":["create"]}]'}]}
+        because: ClusterRole pacto-operator-${ns}-dashboard-tokenreview grants create on tokenreviews and nothing more
+    - check:
+        get: {kind: clusterrolebinding, name: "pacto-operator-${ns}-dashboard-tokenreview"}
+        expect:
+          json:
+            - {path: "{.roleRef.name}", equals: "pacto-operator-${ns}-dashboard-tokenreview"}
+            - {path: "{.subjects}", equals: '[{"kind":"ServiceAccount","name":"pacto-dashboard","namespace":"${ns}"}]'}
+        because: ClusterRoleBinding pacto-operator-${ns}-dashboard-tokenreview binds only pacto-dashboard in ${ns}
+    - pass: the only cluster-scoped grant left is create on tokenreviews for ${ns}'s pacto-dashboard
+
+setup:
+  - name: fresh
+    title: nothing of an earlier run is left, and the watched namespaces exist
+    do:
+      - run: [kubectl, -n, default, delete, pacto, lp-pull, --ignore-not-found, --wait=false]
+        expect: {exit: any}
+      - run: [kubectl, -n, default, delete, secret, missing-grant, --ignore-not-found]
+        expect: {exit: any}
+      - run: [helm, uninstall, "${R1}", -n, "${NS1}", --wait]
+        expect: {exit: any}
+      - run: [helm, uninstall, "${R2}", -n, "${NS2}", --wait]
+        expect: {exit: any}
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", pacto-dashboard, --ignore-not-found]
+        expect: {exit: any}
+      - run: [kubectl, delete, ns, "${NS1}", "${NS2}", lp-a, lp-b, lp-c, --ignore-not-found, --wait=false]
+        expect: {exit: any}
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - not: {get: {kind: ns, name: lp-a}}
+              - not: {get: {kind: ns, name: lp-b}}
+              - not: {get: {kind: ns, name: lp-c}}
+            because: the namespaces lp-a, lp-b and lp-c from an earlier run went away
+      - run: [kubectl, create, ns, lp-a]
+      - run: [kubectl, create, ns, lp-b]
+      - run: [kubectl, create, ns, lp-c]
+
+steps:
+  - name: default_install
+    title: "SCENARIO 1: the default install reads no Secret cluster-wide"
+    do:
+      - run: [helm, install, "${R1}", "${PACTO_CHART}", -n, "${NS1}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s, --wait, --timeout, 180s]
+        because: release ${R1} installs
+      - use: operator-healthy
+        with: {ns: "${NS1}"}
+      - use: can-i
+        with: {verb: list, res: secrets, as: "${OP1}", where: --all-namespaces, want: "no"}
+      - use: can-i
+        with: {verb: get, res: secrets, as: "${OP1}", where: --namespace=default, want: "no"}
+      - use: can-i
+        with: {verb: get, res: secrets, as: "${OP1}", where: "--namespace=${NS1}", want: "yes"}
+      - pass: the operator may read Secrets in ${NS1} only
+      - use: detected
+        with: {ns: "${NS1}"}
+      - check:
+          run: [kubectl, -n, "${NS1}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+          expect: {json: [{path: '{.entries[?(@.kind=="cloud")].value}', equals: kind}]}
+          because: the cloud entry reads kind
+      - pass: configmap/${DETECTED} is the operator's and reads cloud kind
+      - use: can-i
+        with: {verb: list, res: nodes, as: "${OP1}", where: --namespace=default, want: "yes"}
+      - pass: the operator may list nodes
+      - use: can-i
+        with: {verb: patch, res: "configmaps/${DETECTED}", as: "${OP1}", where: "--namespace=${NS1}", want: "yes"}
+      - use: can-i
+        with: {verb: patch, res: configmaps/other, as: "${OP1}", where: "--namespace=${NS1}", want: "no"}
+      - pass: the operator writes only configmap/${DETECTED} in ${NS1}
+      - use: managed-ready
+        with: {ns: "${NS1}", deploy: pacto-dashboard}
+      - wait:
+          timeout: 120s
+          check: {get: {kind: clusterrole, name: pacto-dashboard}, because: the cluster-wide dashboard gets its ClusterRole}
+      - use: can-i
+        with: {verb: list, res: secrets, as: "${DASH1}", where: --all-namespaces, want: "no"}
+      - pass: the dashboard may not list Secrets in any namespace
+      # Inferred services: the dashboard lists the four workload kinds, list
+      # only, and never reads pods or Secrets.
+      - use: dashboard-lists-only
+        with: {res: deployments.apps}
+      - use: dashboard-lists-only
+        with: {res: statefulsets.apps}
+      - use: dashboard-lists-only
+        with: {res: daemonsets.apps}
+      - use: dashboard-lists-only
+        with: {res: cronjobs.batch}
+      - use: can-i
+        with: {verb: get, res: pods, as: "${DASH1}", where: --all-namespaces, want: "no"}
+      - use: can-i
+        with: {verb: get, res: secrets, as: "${DASH1}", where: --all-namespaces, want: "no"}
+      - pass: the dashboard may list workloads, never get or watch them, and reads no pods or Secrets
+      # Service grouping and repository provenance: the dashboard lists the
+      # four GitOps kinds, list only (the CRDs need not be installed).
+      - use: dashboard-lists-only-crd
+        with: {group: argoproj.io, resource: applications}
+      - use: dashboard-lists-only-crd
+        with: {group: kustomize.toolkit.fluxcd.io, resource: kustomizations}
+      - use: dashboard-lists-only-crd
+        with: {group: helm.toolkit.fluxcd.io, resource: helmreleases}
+      - use: dashboard-lists-only-crd
+        with: {group: source.toolkit.fluxcd.io, resource: gitrepositories}
+      - pass: the dashboard may list Argo CD and Flux objects, never get or watch them
+      - apply: {template: pacto-oci}
+        with: {ns: default, name: lp-pull, secret: missing-grant}
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: pacto, name: lp-pull, namespace: default}
+            expect: {json: [{path: '{.status.conditions[?(@.type=="ContractValid")].reason}', equals: PullSecretNotGranted}]}
+            because: lp-pull reaches PullSecretNotGranted
+      - check:
+          get: {kind: pacto, name: lp-pull, namespace: default}
+          expect:
+            json:
+              - {path: "{.status.contractStatus}", equals: Unknown}
+              - {path: '{.status.conditions[?(@.type=="ContractValid")].message}', matches: controller\.secretGrants}
+          because: lp-pull reads contractStatus Unknown and its message names controller.secretGrants
+      - check:
+          not:
+            get: {kind: pacto, name: lp-pull, namespace: default}
+            expect: {json: [{path: '{.status.conditions[?(@.type=="ContractValid")].message}', matches: watchNamespaces}]}
+          because: a cluster-wide install is not told to set watchNamespaces
+      - pass: ContractValid=Unknown PullSecretNotGranted, naming controller.secretGrants
+      - use: operator-healthy
+        with: {ns: "${NS1}"}
+
+  - name: secret_grant
+    title: "SCENARIO 2: a named secret grant lets the operator read the pull secret"
+    do:
+      - run: [kubectl, -n, default, create, secret, generic, missing-grant, --from-literal=token=e2e]
+      - run: [helm, upgrade, "${R1}", "${PACTO_CHART}", -n, "${NS1}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "controller.secretGrants={default/missing-grant}", --wait, --timeout, 180s]
+        because: the upgrade with controller.secretGrants rolls out
+      - use: can-i
+        with: {verb: get, res: secrets/missing-grant, as: "${OP1}", where: --namespace=default, want: "yes"}
+      - use: can-i
+        with: {verb: get, res: secrets/other, as: "${OP1}", where: --namespace=default, want: "no"}
+      - wait:
+          timeout: 90s
+          check:
+            all:
+              - get: {kind: pacto, name: lp-pull, namespace: default}
+                expect: {json: [{path: '{.status.conditions[?(@.type=="ContractValid")].reason}', empty: false}]}
+              - not:
+                  get: {kind: pacto, name: lp-pull, namespace: default}
+                  expect: {json: [{path: '{.status.conditions[?(@.type=="ContractValid")].reason}', equals: PullSecretNotGranted}]}
+            because: lp-pull leaves PullSecretNotGranted after the grant
+      - pass: the reason left PullSecretNotGranted
+      # Release 1 stops watching default next; nothing would reconcile this Pacto again.
+      - run: [kubectl, -n, default, delete, pacto, lp-pull, --wait]
+      - run: [kubectl, -n, default, delete, secret, missing-grant]
+
+  - name: namespace_list
+    title: "SCENARIO 3: moving to a namespace list never leaves the old ClusterRole silently"
+    do:
+      - run: [helm, upgrade, "${R1}", "${PACTO_CHART}", -n, "${NS1}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "controller.watchNamespaces={lp-a}", --wait, --timeout, 180s]
+        expect: {contains: ["${STALE_DELETE}", "Pacto detected (inferred"]}
+        because: the upgrade NOTES name the delete command (${STALE_DELETE}) and print what Pacto detected
+      - pass: NOTES name the delete command and print what Pacto detected
+      - use: operator-healthy
+        with: {ns: "${NS1}"}
+      - wait:
+          timeout: 120s
+          check:
+            any:
+              - run: [kubectl, -n, "${NS1}", get, events, --field-selector, "reason=StaleClusterRBAC,type=Warning", -o, name]
+                expect: {matches: ["."]}
+              - not: {get: {kind: clusterrole, name: pacto-dashboard}}
+            because: the operator warns StaleClusterRBAC or prunes the pacto-dashboard ClusterRole
+      - pass: the operator warned StaleClusterRBAC or pruned the old ClusterRole
+      - use: stale-delete
+      - noPactoRBAC: {}
+        because: after the documented delete no ClusterRole or binding named pacto* is left
+      - use: tokenreview
+        with: {ns: "${NS1}"}
+      - pass: no ClusterRole or binding named pacto* after the documented delete, except the TokenReview grant
+
+  - name: uninstall_1
+    title: "SCENARIO 4: uninstalling release 1 leaves nothing behind"
+    do:
+      - run: [helm, uninstall, "${R1}", -n, "${NS1}", --wait]
+      - use: stale-delete
+      - wait:
+          timeout: 120s
+          check: {not: {get: {kind: clusterrole, name: pacto-dashboard}}, because: clusterrole pacto-dashboard goes away}
+      - noPactoRBAC: {release: "${R1}"}
+      - wait:
+          timeout: 60s
+          check: {not: {get: {kind: configmap, name: "${DETECTED}", namespace: "${NS1}"}}, because: "configmap/${DETECTED} goes with release ${R1}"}
+      - pass: configmap/${DETECTED} went with release ${R1}
+
+  - name: scoped_install
+    title: "SCENARIO 5: a namespace-list install has no ClusterRole and reads only its namespaces"
+    do:
+      - run: [helm, install, "${R2}", "${PACTO_CHART}", -n, "${NS2}", --create-namespace,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s, --set, crds.install=false,
+          --set, "controller.watchNamespaces={lp-a,lp-b}", --wait, --timeout, 180s]
+        because: release ${R2} installs watching lp-a and lp-b
+      - use: operator-healthy
+        with: {ns: "${NS2}"}
+      - use: managed-ready
+        with: {ns: "${NS2}", deploy: pacto-dashboard}
+      - check:
+          get: {kind: "clusterrole,clusterrolebinding", selector: "app.kubernetes.io/instance=${R2}"}
+          expect:
+            json:
+              - path: '{range .items[*]}{.kind}/{.metadata.name}{"\n"}{end}'
+                lines: true
+                count: 2
+                contains: ["ClusterRole/pacto-operator-${NS2}-dashboard-tokenreview", "ClusterRoleBinding/pacto-operator-${NS2}-dashboard-tokenreview"]
+          because: release ${R2} renders no ClusterRole or binding beyond the TokenReview grant
+      - check:
+          not: {get: {kind: clusterrole, name: pacto-dashboard}}
+          because: the scoped operator applies no pacto-dashboard ClusterRole
+      - noPactoRBAC: {}
+        because: no ClusterRole named pacto* exists
+      - use: tokenreview
+        with: {ns: "${NS2}"}
+      - pass: no ClusterRole or ClusterRoleBinding for ${R2} except the TokenReview grant
+      - use: can-i
+        with: {verb: list, res: pactos.pacto.trianalab.io, as: "${OP2}", where: --all-namespaces, want: "no"}
+      - use: can-i
+        with: {verb: list, res: secrets, as: "${OP2}", where: --all-namespaces, want: "no"}
+      - use: can-i
+        with: {verb: get, res: secrets, as: "${OP2}", where: --namespace=lp-a, want: "yes"}
+      - use: can-i
+        with: {verb: get, res: pactos.pacto.trianalab.io, as: "${OP2}", where: --namespace=lp-c, want: "no"}
+      - pass: the scoped operator reads lp-a and lp-b only
+      - use: can-i
+        with: {verb: list, res: nodes, as: "${OP2}", where: --namespace=default, want: "no"}
+      - use: detected
+        with: {ns: "${NS2}"}
+      - check:
+          run: [kubectl, -n, "${NS2}", get, configmap, "${DETECTED}", -o, "jsonpath={.data.detected\\.json}"]
+          expect:
+            json:
+              - {path: '{.entries[?(@.kind=="cloud")].completeness}', equals: unknown}
+              - {path: '{.entries[?(@.kind=="cloud")].reason}', equals: "${SCOPED_NODES}"}
+          because: the cloud entry reads unknown because the scoped operator may not list nodes
+      - pass: configmap/${DETECTED} is the operator's and reads cloud unknown (${SCOPED_NODES})
+      - apply: {template: pacto-inline}
+        with: {ns: lp-a, name: lp-watched}
+      - apply: {template: pacto-inline}
+        with: {ns: lp-c, name: lp-unwatched}
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: pacto, name: lp-watched, namespace: lp-a}
+            expect: {json: [{path: "{.status.contractStatus}", empty: false}]}
+            because: the Pacto in watched lp-a gets a status
+      - pass: the Pacto in lp-a has a status
+      - always:
+          for: 60s
+          check:
+            get: {kind: pacto, name: lp-unwatched, namespace: lp-c}
+            expect: {json: [{path: "{.status.contractStatus}", empty: true}]}
+            because: the Pacto in unwatched lp-c gets no status
+      - pass: the Pacto in lp-c has no status 60s later
+      - check:
+          get: {kind: deploy, name: pacto-dashboard, namespace: "${NS2}"}
+          expect:
+            json:
+              - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_REVIEW")].value}', equals: local}
+              - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_NAMESPACE")].value}', equals: "lp-a,lp-b"}
+          because: the dashboard reviews people locally and reads lp-a,lp-b
+      - pass: the dashboard reads lp-a,lp-b and reviews people locally
+      - portForward: {namespace: "${NS2}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      # The default install signs people in: sign in with the NOTES link,
+      # whose pacto-viewer reads Pactos through a Role in each watched
+      # namespace.
+      - run: [kubectl, -n, "${NS2}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 10m]
+        save: VIEWER
+      - dashSession: {url: "${DASH}", token: "${VIEWER}", link: true}
+        save: SESSION
+        because: the NOTES link signs in
+      - wait:
+          timeout: 120s
+          check:
+            http: {url: "${DASH}/api/fleet/overview", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+            expect:
+              json:
+                - {path: "{.meta.completeness}", equals: partial}
+                - {path: '{.meta.sources[?(@.kind=="kubernetes")].namespaces}', equals: '["lp-a","lp-b"]'}
+            because: the dashboard overview is partial with namespaces [lp-a, lp-b]
+      - pass: the dashboard overview is partial and names lp-a and lp-b
+
+  - name: uninstall_2
+    title: "SCENARIO 6: uninstalling release 2 leaves nothing behind"
+    do:
+      - run: [kubectl, -n, lp-a, delete, pacto, lp-watched, --wait]
+      - run: [kubectl, -n, lp-c, delete, pacto, lp-unwatched, --wait]
+      - run: [helm, uninstall, "${R2}", -n, "${NS2}", --wait]
+      - noPactoRBAC: {release: "${R2}"}
+      - wait:
+          timeout: 60s
+          check: {not: {get: {kind: configmap, name: "${DETECTED}", namespace: "${NS2}"}}, because: "configmap/${DETECTED} goes with release ${R2}"}
+      - pass: configmap/${DETECTED} went with release ${R2}
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS2}"}

@@ -1,0 +1,164 @@
+# Environments as offerings, phase fullstack (#452 Lane J), the declarative
+# port of environment-offerings.sh (ENV_OFFERINGS_PHASES=fullstack): the
+# starter catalog's full-stack scenario (starter-catalog-fullstack-lib.sh
+# fs_run) inside a vcluster-standard environment pr-482 the vcluster
+# offering produced: the platform pieces, orders from http-postgres (Go)
+# with a cache and a queue promoted staging -> production inside it, HTTPS
+# through its gateway proving each piece, backup and restore and an edit
+# outside a plan, orders retired; then a person retires pr-482 and nothing
+# of it is left. starter-catalog-fullstack.sh runs the same scenario on the
+# hub's own environments.
+#
+# fs_run still runs through the harness, the bash toolbox the full-stack
+# family shares (starter-catalog-fullstack.sh), until that family's port.
+#
+# The hub: profile platform-starter on a cluster with a worker beside the
+# control plane (room for a whole member), the starter catalog copied into
+# the in-cluster registry and this build's operator chart pushed there and
+# pinned by digest as platform.member, the chart a produced cluster
+# installs inside itself.
+name: environment-offerings-fullstack
+summary: the starter catalog's full stack runs inside a vcluster environment the vcluster offering produced, and nothing of it is left once a person retires it
+profile: platform-starter
+# The CI step allows 60 minutes and kind-scenario.sh 55: past 52 the step
+# that is running fails named.
+budget: 52m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-env-offerings-fullstack}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5641"
+  LOCAL_VC_PORT: "5642"
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  DETECTED: pacto-operator-detected
+  # read by the payments fixture's render.sh, which pacto ci --publish runs
+  PAUSE_IMG_REF: registry.k8s.io/pause:3.9
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  VC_VALUES: '{class: vcluster-small, kubernetesVersion: "1.36"}'
+  SC_PROD_NS: team-prod
+clusters:
+  member: ${VC_KUBECONFIG}
+
+setup:
+  - name: environments
+    title: the starter catalog copied, the vcluster offering served and this build's operator chart pinned as the member chart
+    context: {offering: vcluster, environment: hub, step: install}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${VCXRD}", --timeout=180s]
+        because: the XRD ${VCXRD} reads Established
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
+      - pass: the starter catalog is copied, ${VCXRD} is served, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}
+
+harness:
+  libs: [lib.sh, delivery-lib.sh, idp-catalog-lib.sh, agent-lib.sh, starter-catalog-lib.sh, starter-catalog-data-lib.sh, starter-catalog-fullstack-lib.sh,
+    environment-lib.sh]
+
+steps:
+  - name: environment
+    title: payments 0.9.0 declares pr-482, a vcluster-standard environment
+    context: {offering: vcluster, environment: hub, step: ready}
+    do:
+      - envRequest: {provisioning: {extra: "{platform: {compositionInstaller: {namespaces: [${APP_NS}, ${SC_PROD_NS}]}}}"}}
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}]
+        save: DEPLOY_090
+      - envRequest: {sign: {offerings: [vcluster, http-route, certificate], versions: [0.9.0]}}
+      - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust]}}
+      - envRequest: {created: {environment: "${ENV}"}}
+        save: OP
+      - wait:
+          budget: {offering: vcluster, environment: hub}
+          check:
+            get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster of ${ENV} reads Ready
+      - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
+        save: M_UID
+
+  - name: inside
+    title: the member's Configurations, its adapter and the scenario's kubeconfig
+    context: {offering: vcluster, environment: pr-482, step: inside}
+    do:
+      - envRequest:
+          catalog: [postgresql, postgresql-cloudnativepg, bucket, bucket-seaweedfs, cache, cache-valkey, queue, queue-nats-jetstream, http-route,
+            http-route-gateway-api, certificate, certificate-cert-manager, observability, observability-otel-collector, backup, backup-velero]
+      - check:
+          run: [kubectl, get, --raw, /readyz]
+          cluster: member
+          because: the member answers through ${VC_KUBECONFIG}
+
+  - name: fullstack
+    title: the full stack inside pr-482
+    context: {offering: fullstack, environment: vcluster, step: run}
+    do:
+      # The scenario's kubectl, helm and pacto reach the member through
+      # VC_KUBECONFIG and the port-forward the run keeps open; the hub
+      # stays reachable as HUB_KUBECONFIG. The organization's CI signs, and
+      # the hub and the member trust that run, with the member values the
+      # typed steps kept (EO_MEMBER_SIGNERS, EO_MEMBER_EXTRA).
+      - harness: |
+          cp "$KEYS/recorder.key" "$KEYS/recorder.pem"
+          MEMBER_SIGNERS="${EO_MEMBER_SIGNERS:-[]}"
+          MEMBER_EXTRA="$EO_MEMBER_EXTRA"
+          TRUST_ARGS=(--set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust)
+          HUB_KUBECONFIG="$KUBECONFIG"
+          fs_hub_sign() { ci_sign "$@"; KUBECONFIG="$HUB_KUBECONFIG" trust "${TRUST_ARGS[@]}"; }
+          kubectl_reconnect_shim
+          export KUBECONFIG="$VC_KUBECONFIG"
+          kubectl get --raw /readyz >/dev/null || fail "the member does not answer through $KUBECONFIG"
+          FS_ENV_KIND=vcluster FS_NODE_AGENT=false FS_SIGN=fs_hub_sign
+          FS_PLATFORM_ARGS=(--cnpg)
+          fs_run
+
+  - name: retire
+    title: a person retires pr-482 and nothing of it is left
+    context: {offering: vcluster, environment: hub, step: retire}
+    do:
+      - envRequest: {publish: {version: 0.10.0, environments: []}}
+        save: DEPLOY_0100
+      - envRequest: {sign: {versions: [0.10.0]}}
+      - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust]}}
+      - envRetire: {environment: "${ENV}", approver: carol}
+
+diagnostics:
+  - run: [kubectl, -n, "${DNS}", get, operations, -l, delivery.pacto.trianalab.io/environment, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${VCXRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", get, "helmreleases.helm.toolkit.fluxcd.io,pods", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", logs, -l, app=vcluster, -c, syncer, --previous, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=200]
+    expect: {exit: any}
+  - pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+    dir: ${WORK}
+    expect: {exit: any}
