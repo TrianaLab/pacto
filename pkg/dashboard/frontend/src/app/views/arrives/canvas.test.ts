@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -117,16 +117,24 @@ describe('the canvas model (#452 Lane M)', () => {
     c2.scope = 'api';
     const at = (where: Parameters<typeof changesOf>[3]) => changesOf(c2, OFFS, {}, where).now[0].edit as Record<string, Record<string, unknown>[]>;
     const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' } } };
+    // cold test 11 B2: the route's host is set once in the contract (no tier says tunable), so it is one address in every
+    // environment and no environment's values file sets it: TierNotTunable made the published contract invalid
     const ed2 = at({ envs: ['test', 'prod'], declared: ['test'], gws: doms });
     expect((ed2.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
-    expect(ed2.set_environment_values, 'prod has its own address, by the one host rule').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.prod.apps.example.io' } }]);
-    expect(ed2.add_environments, 'an environment the contract lacks is declared with its values file').toEqual([{ name: 'prod', file: 'environments/prod.yaml' }]);
+    expect(ed2.set_environment_values, 'no environment sets a field the contract sets once').toBeUndefined();
+    expect(ed2.add_environments).toBeUndefined();
     const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' } } } });
-    // cold test 10 C16: one base domain in every environment still gives each environment its own host (<service>.<env>.<base>)
-    expect((same.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
-    expect(same.set_environment_values, 'never one host shared by test and prod').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.prod.apps.example.io' } }]);
+    expect((same.add_configuration_refs[0].values as Record<string, unknown>).host, 'one host under the one base domain').toBe('api.apps.example.io');
+    expect(same.set_environment_values).toBeUndefined();
+    // an offering that marks host tunable gives each environment its own host (<service>.<env>.<base>, cold test 10 C16)
+    const TUN = OFFS.map((o) => (o.n === 'grpc-route' ? { ...o, tune: [...o.tune.filter((t) => t.k !== 'host'), { k: 'host', kind: 'any' as const, p: { tier: 'tunable' } as never }] } : o));
+    const atT = (where: Parameters<typeof changesOf>[3]) => changesOf(c2, TUN, {}, where).now[0].edit as Record<string, Record<string, unknown>[]>;
+    const t2 = atT({ envs: ['test', 'prod'], declared: ['test'], gws: doms });
+    expect(t2.set_environment_values, 'prod has its own address').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'api.prod.apps.example.io' } }]);
+    expect(t2.add_environments, 'an environment the contract lacks is declared with its values file').toEqual([{ name: 'prod', file: 'environments/prod.yaml' }]);
     c2.edges[0].hosts = { prod: 'rpc.example.io' };
-    expect(at({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).set_environment_values, 'an address edited for one environment').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'rpc.example.io' } }]);
+    expect(atT({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).set_environment_values, 'an address edited for one environment').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'rpc.example.io' } }]);
+    expect((at({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).add_configuration_refs[0].values as Record<string, unknown>).host, 'the address a person set serves every environment').toBe('rpc.example.io');
     expect(changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now).toEqual([]);
     expect(sentencesOf(c2)).toEqual(['api is reached through edge-gw on its rpc interface']);
   }, 10_000);
@@ -602,6 +610,11 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(addressesOf('pay', gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }]);
     expect(addressesOf('pay', gw, ['dev']), 'a base domain that names the environment is not named twice').toEqual([{ env: 'dev', host: 'pay.dev.example.io' }]);
     expect(addressesOf('pay', gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
+    // a host set once in the contract: one address listed in every environment (cold test 11 B2)
+    expect(addressesOf('pay', gw, ['test', 'prod'], {}, false)).toEqual([{ env: 'test', host: 'pay.apps.example.io' }, { env: 'prod', host: 'pay.apps.example.io' }]);
+    expect(addressesOf('pay', gw, ['test', 'prod'], { prod: 'p.example.io' }, false).map((l) => l.host)).toEqual(['p.example.io', 'p.example.io']);
+    expect(tunable({ tune: [{ k: 'host', p: { tier: 'tunable' } }] }, 'host')).toBe(true);
+    expect(tunable({ tune: [{ k: 'host' }] }, 'host'), 'no tier reads contract').toBe(false);
     expect(domainCheck('The route to pay', gw, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'GatewayHasNoBaseDomain', block: true, text: 'edge has no base domain in test: ask team bookings to set one.', href: '#/services/edge' });
     expect(domainCheck('r', { ...gw, domains: undefined }, { name: 'pay', envs: ['test'] }), 'unread: no finding').toBeNull();
     expect(domainCheck('r', gw, { name: 'pay', envs: ['prod'] }), 'a domain where it serves').toBeNull();
@@ -702,6 +715,20 @@ describe('seedRevision', () => {
     seedRevision(c, c.nodes[0], [{ name: 'r', offering: 'http-route', uses: [], values: { gateway: 'edge', host: 'a.b' } }, { name: 'db', offering: 'postgresql', uses: [], values: { storage: '10' } }], [], () => true);
     expect(c.nodes.find((n) => n.id === 'box:svc:r')!.values).toEqual({ gateway: 'edge', host: 'a.b' });
     expect(c.nodes.find((n) => n.id === 'box:svc:db')!.values).toEqual({ storage: '20' });
+  });
+  it('cold test 11 C13: a published route is one connection to its gateway, never a block of its own beside it', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true, ports: [{ name: 'api', port: 8080, protocol: 'http' }] },
+      { id: 'box:svc:http-route-edge-api', kind: 'offering', name: 'http-route-edge-api', offering: 'http-route', pub: true }],
+      edges: [{ id: 'claim:svc:http-route-edge-api', kind: 'claim', from: 'stage:svc', to: 'box:svc:http-route-edge-api', pub: true }] };
+    const cfg = { name: 'http-route-edge-api', offering: 'http-route', uses: [], values: { gateway: 'edge', interface: 'api', host: 'svc.apps.example.io' } };
+    seedRevision(c, c.nodes[0], [cfg], [], () => true);
+    seedRevision(c, c.nodes[0], [cfg], [], () => true);
+    expect(c.nodes.map((n) => n.id), 'the box an older draft drew leaves; the gateway is drawn').toEqual(['stage:svc', 'stage:edge']);
+    expect(c.edges).toEqual([{ id: 'route:svc:http-route-edge-api', kind: 'route', from: 'stage:svc', to: 'stage:edge', port: 'api', pub: true, cfg: 'http-route-edge-api' }]);
+    expect(connectionsOf(c, 'stage:svc').map((x) => x.text)).toEqual(['svc is reached through edge']);
+    // removing it removes the configuration it is, by its own name
+    removeEdge(c, 'route:svc:http-route-edge-api');
+    expect(c.gone).toEqual([{ kind: 'route', from: 'stage:svc', name: 'http-route-edge-api' }]);
   });
   it('C12: a claim never shares its id with the block it claims, so selecting the box shows the box, also in a draft saved before', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 'stage:svc', kind: 'service', name: 'svc', pub: true }], edges: [] };

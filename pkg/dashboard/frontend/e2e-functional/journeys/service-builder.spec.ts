@@ -167,8 +167,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
     await side.locator('select[name="p.visibility"]').selectOption('public', { force: true });
-    // a route through a shared gateway takes its address in each environment under Public address (r5 B4)
-    for (const env of ['test', 'prod']) { const a = side.locator(`[data-cb-addr="${env}"] input`); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
+    // a route through a shared gateway takes its address under Public address (r5 B4): one line, the host is set once in the contract
+    { const a = side.locator('[data-cb-addr] input'); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
