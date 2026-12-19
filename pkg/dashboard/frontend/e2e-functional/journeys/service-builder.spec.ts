@@ -128,7 +128,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
     // cold test 3, C8: searching the shared gateway offers the route through it, in its own group, never a service to call
     const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
-    await expect(gw).toContainText(`Route ${SVC} through edge-gateway`);
+    await expect(gw).toContainText(`routes ${SVC} through it`);
     await expect(view(page).locator('details.cb-grp', { hasText: 'Other services' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
     await gw.click();
     await expect(named(page, 'edge-gateway')).toBeVisible();
