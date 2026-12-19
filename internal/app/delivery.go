@@ -892,7 +892,7 @@ func (p planSources) Upstream(ctx context.Context, stage delivery.StageObject) (
 	ns := cmp.Or(up.Namespace, stage.Metadata.Namespace)
 	s, err := d.Stage(ctx, ns, up.Name)
 	switch {
-	case apierrors.IsNotFound(err) || apierrors.IsForbidden(err):
+	case deliveryOff(err) || apierrors.IsForbidden(err):
 		return nil, "the upstream Stage " + ns + "/" + up.Name + " cannot be read: " + err.Error(), nil
 	case err != nil:
 		return nil, "", err

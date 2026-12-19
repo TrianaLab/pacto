@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -49,6 +50,17 @@ func notServed(err error) error {
 		return err
 	}
 	return refusal.DeliveryAbsent("cluster")
+}
+
+// deliveryOff says err is a read of a resource the cluster does not serve:
+// the apiserver's NotFound or NoMatch, or DeliveryServed's DeliveryAbsent
+// for a delivery resource. Callers for whom delivery off is an answer (no
+// Stage carries a switch, nothing was written) read it as one.
+func deliveryOff(err error) bool {
+	if r, ok := refusal.As(err); ok && r.Code == refusal.DeliveryNotInstalled {
+		return true
+	}
+	return apierrors.IsNotFound(err) || meta.IsNoMatchError(err)
 }
 
 type servedResource struct {

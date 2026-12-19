@@ -73,3 +73,12 @@ func TestDeliveryServedIsOneRule(t *testing.T) {
 		t.Errorf("another group passes through: %v", err)
 	}
 }
+
+// TestDeliveryOffReadsEveryUnservedAnswer: delivery off is the apiserver's
+// NotFound for the resource and DeliveryServed's DeliveryAbsent alike, so an
+// adoption on a cluster without delivery reads no Stage instead of failing.
+func TestDeliveryOffReadsEveryUnservedAnswer(t *testing.T) {
+	if !deliveryOff(refusal.DeliveryAbsent("cluster")) || !deliveryOff(unserved) || deliveryOff(errors.New("boom")) || deliveryOff(refusal.New(refusal.NoStage, "stage", "x")) {
+		t.Fatal("deliveryOff misreads an answer")
+	}
+}
