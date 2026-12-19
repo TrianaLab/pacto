@@ -1,0 +1,326 @@
+# Environments as offerings, phase lifecycle (#452 Lane J), the declarative
+# port of environment-offerings.sh (ENV_OFFERINGS_PHASES=lifecycle): the
+# environment offering as an offering in its own right: payments 0.9.0
+# declares pr-482 and its neighbour pr-483 on the vcluster offering; pr-482
+# reads Ready within its budget, inside it the operator runs at the hub's
+# chart version with Crossplane, Envoy Gateway and cert-manager and
+# publishes the identity it joined by; it is isolated from pr-483 (none of
+# the hub's or the neighbour's namespaces is visible inside, its pods land
+# in its own namespace only, its admin credentials open nothing of the
+# neighbour and its host account reads none of the neighbour's Secrets);
+# its control plane pod is killed and comes back with what was written
+# inside it, the member still joined and a new write accepted; then a
+# person retires pr-483 and then pr-482 and nothing of either is left:
+# composite, namespace, volume claims and the member row.
+#
+# The hub: profile platform-starter on a cluster with a worker beside the
+# control plane (room for a whole member), the starter catalog copied into
+# the in-cluster registry and this build's operator chart pushed there and
+# pinned by digest as platform.member, the chart a produced cluster
+# installs inside itself.
+name: environment-offerings-lifecycle
+summary: a vcluster environment reads Ready within its budget, runs Pacto's member pieces, is isolated from its neighbour, survives a control plane kill and leaves nothing once retired
+profile: platform-starter
+# The CI step allows 60 minutes and kind-scenario.sh 55: past 50 the step
+# that is running fails named.
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-env-offerings-lifecycle}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5641"
+  LOCAL_VC_PORT: "5642"
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  DETECTED: pacto-operator-detected
+  # read by the payments fixture's render.sh, which pacto ci --publish runs
+  PAUSE_IMG_REF: registry.k8s.io/pause:3.9
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  VC_VALUES: '{class: vcluster-small, kubernetesVersion: "1.36"}'
+  ENV2: pr-483
+  LOCAL_VC2_PORT: "5644"
+clusters:
+  member: ${VC_KUBECONFIG}
+
+macros:
+  # retired env ver: payments ver declares only what is left, signed and
+  # trusted, and carol retires env: nothing of it is left.
+  retired:
+    - envRequest: {sign: {versions: ["${ver}"]}}
+    - envRequest: {trust: {}}
+    - envRetire: {environment: "${env}", approver: carol}
+setup:
+  - name: environments
+    title: the starter catalog copied, the vcluster offering served and this build's operator chart pinned as the member chart
+    context: {offering: vcluster, environment: hub, step: install}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${VCXRD}", --timeout=180s]
+        because: the XRD ${VCXRD} reads Established
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
+      - pass: the starter catalog is copied, ${VCXRD} is served, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}
+
+steps:
+  - name: declare
+    title: payments 0.9.0 declares pr-482 and its neighbour pr-483
+    context: {offering: vcluster, environment: hub, step: declare}
+    do:
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments:
+              - {name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-small, kubernetesVersion: \"1.36\"}"}
+              - {name: "${ENV2}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-small, kubernetesVersion: \"1.36\"}"}
+        save: DEPLOY_090
+      - envRequest: {sign: {offerings: [vcluster, http-route, certificate], versions: [0.9.0]}}
+      - envRequest: {trust: {}}
+
+  - name: ready
+    title: pr-482 and pr-483 read Ready within the vcluster budget
+    context: {offering: vcluster, environment: hub, step: ready}
+    do:
+      - envRequest: {created: {environment: "${ENV}"}}
+        save: OP1
+      - wait:
+          budget: {offering: vcluster, environment: hub}
+          check:
+            get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster of ${ENV} reads Ready
+      - envRequest: {created: {environment: "${ENV2}"}}
+        save: OP2
+      - wait:
+          budget: {offering: vcluster, environment: hub}
+          check:
+            get: {kind: "${VCXRD}", namespace: "pacto-env-${ENV2}", selector: "pacto.trianalab.io/environment=${ENV2}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster of ${ENV2} reads Ready
+      - envRequest: {member: {environment: "${ENV}", operation: "${OP1}"}}
+        save: M_UID
+
+  - name: member
+    title: Pacto's member pieces inside pr-482
+    context: {offering: vcluster, environment: hub, step: member}
+    do:
+      - run: [helm, show, chart, "${PACTO_CHART}"]
+        save: {var: CHART_VER, regex: '(?m)^version: (\S+)'}
+        because: helm reads the hub's chart version
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+            cluster: member
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Available")].status}', equals: "True"}]}
+            because: the operator inside ${ENV} reads Available
+      - check:
+          get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+          cluster: member
+          expect: {json: [{path: '{.metadata.labels.helm\.sh/chart}', matches: "^pacto-operator-${CHART_VER}"}]}
+          because: the member operator runs the hub's chart pacto-operator-${CHART_VER}
+      - wait:
+          timeout: 600s
+          check:
+            run: [kubectl, -n, "${NS}", rollout, status, deploy/crossplane, --timeout=10s]
+            cluster: member
+            because: Crossplane inside ${ENV} rolls out
+      - wait:
+          timeout: 900s
+          check:
+            get: {kind: helmreleases.helm.toolkit.fluxcd.io, name: pacto-operator-envoy-gateway, namespace: "${NS}"}
+            cluster: member
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the HelmRelease pacto-operator-envoy-gateway inside ${ENV} reads Ready
+      - wait:
+          timeout: 900s
+          check:
+            get: {kind: helmreleases.helm.toolkit.fluxcd.io, name: pacto-operator-cert-manager, namespace: "${NS}"}
+            cluster: member
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the HelmRelease pacto-operator-cert-manager inside ${ENV} reads Ready
+      - check:
+          run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", "-o", 'jsonpath={.data.detected\.json}']
+          cluster: member
+          expect: {json: [{path: "{.cluster}", equals: "${M_UID}"}]}
+          because: the member's ${DETECTED} names the cluster ${M_UID} the hub joined
+      - get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+        save: {var: ISSUER, path: "{.items[0].status.cluster.oidcIssuer}"}
+      - check:
+          run: [kubectl, get, --raw, /.well-known/openid-configuration]
+          cluster: member
+          expect: {json: [{path: "{.issuer}", equals: "${ISSUER}"}]}
+          because: the virtual API server issues tokens as ${ISSUER}
+      - pass: "inside ${ENV}: pacto-operator ${CHART_VER} Available, Crossplane, Envoy Gateway and cert-manager Ready, ${DETECTED} names ${M_UID}, issuer ${ISSUER}"
+
+  - name: isolation
+    title: pr-482 is isolated from its neighbour pr-483
+    context: {offering: vcluster, environment: hub, step: isolation}
+    do:
+      - get: {kind: "${VCXRD}", namespace: "pacto-env-${ENV2}", selector: "pacto.trianalab.io/environment=${ENV2}"}
+        save: {var: XR2, path: "{.items[0].metadata.name}"}
+      - check:
+          get: {kind: namespaces}
+          cluster: member
+          expect: {json: [{path: "{.items[*].metadata.name}", notContains: ["pacto-env-${ENV2}", "${APP_NS}", "${OTHER_NS}"]}]}
+          because: none of the hub's or the neighbour's namespaces is visible inside ${ENV}
+      # The member's own chart creates a pacto-environments of its own
+      # (profile platform always does): only the hub's, by its UID, must not
+      # show.
+      - get: {kind: namespace, name: pacto-environments}
+        save: {var: HUB_ENVNS_UID, path: "{.metadata.uid}"}
+      - check:
+          not:
+            get: {kind: namespace, name: pacto-environments}
+            cluster: member
+            expect: {json: [{path: "{.metadata.uid}", equals: "${HUB_ENVNS_UID}"}]}
+          because: the hub's namespace pacto-environments is not visible inside ${ENV}
+      - write: {path: "${WORK}/iso.yaml", content: "apiVersion: v1\nkind: Namespace\nmetadata: {name: iso}\n"}
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, apply, -f, "${WORK}/iso.yaml"]
+            cluster: member
+            because: the namespace iso applies inside ${ENV}
+      - run: [kubectl, -n, iso, run, iso, "--image=${PAUSE_IMG_REF}", --restart=Never]
+        cluster: member
+        because: a pod runs inside ${ENV}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: pods, allNamespaces: true, selector: vcluster.loft.sh/namespace=iso}
+            expect: {json: [{path: "{.items[*].metadata.namespace}", matches: "^(${VCNS} ?)+$"}]}
+            because: the pod iso of ${ENV} runs in ${VCNS} alone
+      - portForward: {namespace: "pacto-env-${ENV2}", target: "svc/${XR2}", local: "${LOCAL_VC2_PORT}", remote: "443"}
+      - run: [kubectl, --kubeconfig, "${VC_KUBECONFIG}", --server, "https://127.0.0.1:${LOCAL_VC2_PORT}", --insecure-skip-tls-verify, get, namespaces]
+        expect: {exit: failure, matches: ["(?i)unauthorized|forbidden|must be logged in"]}
+        because: the neighbour ${XR2} refuses the admin credentials of ${ENV}
+      - envRequest: {isolated: {namespace: "${VCNS}", neighbour: "pacto-env-${ENV2}"}}
+      - pass: "${ENV} is isolated from ${XR2}: no hub or neighbour namespace inside, its pod only in ${VCNS}, its credentials refused there, no account of ${VCNS} reads the neighbour's Secrets"
+
+  - name: kill
+    title: pr-482 survives a control plane pod kill
+    context: {offering: vcluster, environment: hub, step: control-plane-kill}
+    do:
+      - run: [openssl, rand, -hex, "8"]
+        save: TOKEN
+      - write: {path: "${WORK}/marker.yaml", content: "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: e2e-marker, namespace: iso}\ndata: {token: e2e-${TOKEN}}\n"}
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, apply, -f, "${WORK}/marker.yaml"]
+            cluster: member
+            because: writing inside ${ENV} succeeds
+      - get: {kind: pods, namespace: "${VCNS}", selector: app=vcluster}
+        expect: {json: [{path: "{.items[0].metadata.name}", matches: "."}]}
+        save: {var: CP_POD, path: "{.items[0].metadata.name}"}
+        because: a control plane pod of ${ENV} runs in ${VCNS}
+      - run: [kubectl, -n, "${VCNS}", delete, pod, "${CP_POD}", --wait=false]
+        because: the control plane pod ${CP_POD} is killed
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: pod, name: "${CP_POD}", namespace: "${VCNS}"}
+            expect:
+              json:
+                - {path: "{.metadata.deletionTimestamp}", empty: true}
+                - {path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}
+            because: the control plane pod ${VCNS}/${CP_POD} comes back Ready
+      - wait:
+          timeout: 360s
+          check:
+            run: [kubectl, get, --raw, /readyz]
+            cluster: member
+            because: the virtual cluster answers after its control plane pod was killed
+      - check:
+          get: {kind: configmap, name: e2e-marker, namespace: iso}
+          cluster: member
+          expect: {json: [{path: "{.data.token}", equals: "e2e-${TOKEN}"}]}
+          because: what was written inside ${ENV} before the kill is there
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster of ${ENV} reads Ready again after the kill
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+            cluster: member
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Available")].status}', equals: "True"}]}
+            because: the operator inside ${ENV} reads Available again after the kill
+      - check:
+          pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+          dir: ${WORK}
+          expect: {json: [{path: '{.clusters[?(@.uid=="${M_UID}")].state}', equals: approved}]}
+          because: the member ${M_UID} still reads approved after the kill
+      - check:
+          get: {kind: pods, allNamespaces: true, selector: vcluster.loft.sh/namespace=iso}
+          expect: {json: [{path: "{.items[*].metadata.name}", count: 1}]}
+          because: the pod iso of ${ENV} runs once on the host after the kill
+      - write: {path: "${WORK}/after-kill.yaml", content: "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: e2e-after-kill, namespace: iso}\ndata: {ok: \"1\"}\n"}
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, apply, -f, "${WORK}/after-kill.yaml"]
+            cluster: member
+            because: ${ENV} accepts a write after its control plane came back
+      - pass: "the control plane ${VCNS}/${CP_POD} of ${ENV} was killed and came back: the marker, the operator, the composite, the join and the pod held"
+
+  - name: retire
+    title: a person retires pr-483, then pr-482, and nothing of either is left
+    context: {offering: vcluster, environment: hub, step: retire}
+    do:
+      - envRequest:
+          publish:
+            version: 0.10.0
+            environments: [{name: "${ENV}", lifetime: temporary, expiresIn: again, offering: "${ref:vcluster}", values: "{class: vcluster-small, kubernetesVersion: \"1.36\"}"}]
+        save: DEPLOY_0100
+      - use: retired
+        with: {env: "${ENV2}", ver: 0.10.0}
+      - check:
+          get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+          expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+          because: the VCluster of ${ENV} still reads Ready after its neighbour retired
+      - envRequest: {publish: {version: 0.11.0, environments: []}}
+        save: DEPLOY_0110
+      - use: retired
+        with: {env: "${ENV}", ver: 0.11.0}
+
+diagnostics:
+  - run: [kubectl, -n, "${DNS}", get, operations, -l, delivery.pacto.trianalab.io/environment, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${VCXRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", get, "helmreleases.helm.toolkit.fluxcd.io,pods", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", logs, -l, app=vcluster, -c, syncer, --previous, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=200]
+    expect: {exit: any}
+  - pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+    dir: ${WORK}
+    expect: {exit: any}

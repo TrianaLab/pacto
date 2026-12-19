@@ -1,0 +1,277 @@
+# The starter catalog's vcluster environment offering (#609), the
+# declarative port of idp-starter-vcluster.sh: the reference environment
+# composition creates a virtual cluster in a consumer namespace with no cloud
+# account, installs the member baseline inside it and exposes its kubeconfig
+# Secret and token issuer.
+#
+# A composition test, with no Pacto flow: one profile platform install,
+# release pacto-operator in pacto-operator-system (the coordinates the
+# composition reads its member chart from), with its Flux, Crossplane, Envoy
+# Gateway and cert-manager, the in-cluster zot registry holding this build's
+# operator chart, and platform.member naming that chart with the locally
+# built images. The vcluster interface's XRD and the vcluster adapter's
+# Compositions are applied from catalog/starter as pacto block publish would
+# copy them, with the Function the adapter package's crossplane.yaml pins.
+name: idp-starter-vcluster
+summary: the vcluster offering's composition runs a virtual cluster with the member baseline inside, exposes its kubeconfig and issuer, and keeps its volume once deleted
+profile: platform
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-idp-starter-vcluster}
+  NS: pacto-operator-system
+  APP_NS: team-preview
+  XR_NAME: preview
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5621"
+  LOCAL_VC_PORT: "5622"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  XRD: vclusters.catalog.pacto.trianalab.io
+  # The interface's XRD and the adapter package, whose Compositions are
+  # named <interface>-<adapter>-<class>.
+  IFACE: ${ROOT}/catalog/starter/interfaces/vcluster
+  PKG: ${ROOT}/catalog/starter/adapters/vcluster/vcluster/crossplane
+  COMP: vcluster-vcluster
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+clusters:
+  vc: ${VC_KUBECONFIG}
+
+templates:
+  compose-rbac: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: e2e-crossplane-compose-vcluster
+      labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+    rules:
+    - apiGroups: [""]
+      resources: [serviceaccounts]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [rbac.authorization.k8s.io]
+      resources: [roles, rolebindings]
+      verbs: [get, list, watch, create, update, patch, delete, escalate, bind]
+    - apiGroups: [source.toolkit.fluxcd.io]
+      resources: [gitrepositories, ocirepositories]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [helm.toolkit.fluxcd.io]
+      resources: [helmreleases]
+      verbs: [get, list, watch, create, update, patch, delete]
+  function: |
+    apiVersion: pkg.crossplane.io/v1
+    kind: Function
+    metadata: {name: crossplane-contrib-function-go-templating}
+    spec: {package: "${FN}@${FV}"}
+  vcluster: |
+    apiVersion: catalog.pacto.trianalab.io/v1
+    kind: VCluster
+    metadata: {name: ${XR_NAME}, namespace: ${APP_NS}}
+    spec:
+      kubernetesVersion: "1.36"
+      ttlHours: 48
+      crossplane: {compositionRef: {name: ${COMP}-vcluster-small}}
+
+macros:
+  # composition class: the adapter's Composition of class as published,
+  # its chart mirror read from the in-cluster registry at the same digest.
+  composition:
+    - run: [sed, -e, "s|url: oci://ghcr.io/trianalab/pacto/mirror/\\(.*\\)|url: oci://${REG_HOST}/mirror/\\1\\n              insecure: true|",
+        "${PKG}/composition-${COMP}-vcluster-${class}.yaml"]
+      save: COMPOSITION
+    - apply: {manifest: "${COMPOSITION}"}
+  # vc-hr name: the HelmRelease name inside the virtual cluster reads Ready.
+  vc-hr:
+    - wait:
+        timeout: 900s
+        check:
+          get: {kind: helmreleases.helm.toolkit.fluxcd.io, name: "${name}", namespace: "${NS}"}
+          cluster: vc
+          expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+          because: the HelmRelease ${name} inside the virtual cluster reads Ready
+
+setup:
+  - name: chart
+    title: push this build's operator chart to the in-cluster registry
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+        save: REG_IP
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - run: [cat, "${PACTO_CHART}/Chart.yaml"]
+        save: {var: CHART_VER, regex: '(?m)^version: (\S+)'}
+      - run: [helm, push, "${OP_CHART}", "oci://${LREG}/charts", --plain-http]
+        save: {var: PUSHED, regex: '(?s)^(.*)$'}
+        because: helm push of the operator chart succeeds
+      # The composition pulls the member chart by digest only (KB-S13-1).
+      - run: [echo, "${PUSHED}"]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm push prints the chart digest
+      # Flux's helm-controller installs a chart from an OCIRepository as
+      # VERSION+<the artifact digest's first 12 hex>.
+      - run: [echo, "${PUSHED}"]
+        save: {var: CHART_HEX, regex: 'sha256:([0-9a-f]{12})'}
+      # The vcluster chart the package pins by digest is mirrored byte for
+      # byte, so the in-cluster copy has the same digest the release mirror
+      # serves.
+      - run: [bash, "${ROOT}/release/mirror/push.sh", push, "${LREG}/mirror"]
+        because: mirroring the vcluster chart succeeds
+      - pass: pushed pacto-operator ${CHART_VER} to ${MEMBER_CHART}@${MEMBER_DIGEST}
+
+  - name: install
+    title: profile platform with Flux, Crossplane, Envoy Gateway, cert-manager and the member chart
+    do:
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --set, profile=platform,
+          --set, platform.flux.install=true, --set, platform.crossplane.install=true, --set, platform.gateway.install=true, --set, platform.certManager.install=true,
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, "platform.compositionInstaller.namespaces[0]=${APP_NS}",
+          --set, "platform.member.chart=${MEMBER_CHART}", --set, "platform.member.chartDigest=${MEMBER_DIGEST}",
+          --set-json, 'platform.member.values={"global":{"imageRegistry":""},"image":{"repository":"${OP_REPO}","tag":"${VER}","pullPolicy":"Never"},"delivery":{"image":{"repository":"${DL_REPO}","tag":"${VER}","pullPolicy":"Never"}}}',
+          --wait, --timeout, 300s]
+        because: helm install pacto with profile platform rolls out
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-member, -o, json]
+          filter: '.data.chart == $$c and .data.version == $$v and .data.digest == $$d and .data.insecure == "true" and (.data.values | contains("pullPolicy: Never"))'
+          args: {c: "${MEMBER_CHART}", v: "${CHART_VER}", d: "${MEMBER_DIGEST}"}
+        because: pacto-operator-idp-member names ${MEMBER_CHART} ${CHART_VER}@${MEMBER_DIGEST} over plain HTTP with the member values
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/crossplane, --timeout=180s]
+        because: the Crossplane Deployment is Ready
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/source-controller, --timeout=180s]
+        because: Flux source-controller is Ready
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/kustomize-controller, --timeout=180s]
+        because: Flux kustomize-controller is Ready
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/helm-controller, --timeout=180s]
+        because: Flux helm-controller is Ready
+      - pass: pacto-operator, Crossplane and Flux run; pacto-operator-idp-member names the member chart
+
+  - name: package
+    title: apply the vcluster package and let Crossplane compose its kinds
+    do:
+      # Crossplane v2 composes any Kubernetes kind once its core may manage
+      # it: the platform team grants the kinds the vcluster Compositions
+      # compose.
+      - apply: {template: compose-rbac}
+      - run: [cat, "${PKG}/crossplane.yaml"]
+        save: {var: FN, regex: '- function: (\S+)'}
+      - run: [cat, "${PKG}/crossplane.yaml"]
+        save: {var: FV, regex: 'version: (sha256:[0-9a-f]{64})'}
+      - apply: {template: function}
+      # The core serves its webhook a little after the Deployment reads Ready.
+      - platformJQ:
+          run: [kubectl, apply, -f, "${IFACE}/crossplane/xrd.yaml", -o, json]
+          filter: .metadata.name == $$x
+          args: {x: "${XRD}"}
+          wait: 180s
+        because: the XRD ${XRD} is accepted
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${XRD}", --timeout=120s]
+        because: the XRD ${XRD} reads Established
+      - use: composition
+        with: {class: small}
+      - use: composition
+        with: {class: standard}
+      - run: [kubectl, wait, --for=condition=Healthy, functions.pkg.crossplane.io, --all, --timeout=300s]
+        because: the Function reads Healthy
+      - pass: Crossplane serves ${XRD} with the adapter's Compositions ${COMP}-vcluster-small and ${COMP}-vcluster-standard
+
+steps:
+  - name: vcluster_ready
+    title: one VCluster XR reads Ready with its identity in status
+    do:
+      - apply: {template: vcluster}
+      - wait:
+          timeout: 900s
+          check:
+            get: {kind: "${XRD}", name: "${XR_NAME}", namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster ${XR_NAME} reads Ready
+      - get: {kind: "${XRD}", name: "${XR_NAME}", namespace: "${APP_NS}"}
+        expect:
+          json:
+            - {path: "{.status.kubeconfigSecret}", equals: "${XR_NAME}-kubeconfig"}
+            - {path: "{.status.cluster.oidcIssuer}", equals: "https://${XR_NAME}.${APP_NS}.svc"}
+            - {path: "{.status.expiresAt}", matches: '^[0-9-]+T[0-9:]+Z$'}
+        because: the VCluster status names the kubeconfig Secret, the issuer and the expiry
+      - get: {kind: "${XRD}", name: "${XR_NAME}", namespace: "${APP_NS}"}
+        save: {var: EXPIRES, path: "{.status.expiresAt}"}
+      # Every status path the interface declares required is reported.
+      - platformJQ:
+          run: [cat, "${IFACE}/pacto.yaml"]
+          rawInput: true
+          filter: '[scan("\\{path: ([a-zA-Z.]*), required: true\\}")[0]] | join(" ")'
+          raw: true
+        save: REQUIRED
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, "${XRD}", "${XR_NAME}", -o, json]
+          filter: '.status as $$s | all($$p | split(" ")[]; . as $$path | $$s | getpath($$path | split(".")) | . != null and . != "")'
+          args: {p: "${REQUIRED}"}
+        because: the VCluster status holds every output the vcluster interface requires (${REQUIRED})
+      - pass: "VCluster ${XR_NAME} is Ready: kubeconfig ${XR_NAME}-kubeconfig, issuer https://${XR_NAME}.${APP_NS}.svc, expires ${EXPIRES}"
+
+  - name: member_baseline
+    title: the operator, Envoy Gateway and cert-manager inside the virtual cluster
+    do:
+      # kubectl reaches the virtual cluster through a port-forward, checking
+      # its certificate for the name the kubeconfig uses.
+      - vcluster: {namespace: "${APP_NS}", secret: "${XR_NAME}-kubeconfig", server: "https://${XR_NAME}.${APP_NS}.svc:443", local: "${LOCAL_VC_PORT}"}
+        save: VC_KUBECONFIG
+      - portForward: {namespace: "${APP_NS}", target: "svc/${XR_NAME}", local: "${LOCAL_VC_PORT}", remote: "443"}
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+            cluster: vc
+            expect: {json: [{path: '{.status.conditions[?(@.type=="Available")].status}', equals: "True"}]}
+            because: the operator Deployment inside the virtual cluster reads Available
+      # Flux's helm-controller installs a chart from an OCIRepository as
+      # VERSION+<the artifact digest's first 12 hex>, and Helm's label
+      # writes + as _.
+      - get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+        cluster: vc
+        expect: {json: [{path: '{.metadata.labels.helm\.sh/chart}', equals: "pacto-operator-${CHART_VER}_${CHART_HEX}"}]}
+        because: the member operator runs the pushed chart
+      - use: vc-hr
+        with: {name: pacto-operator-envoy-gateway}
+      - use: vc-hr
+        with: {name: pacto-operator-cert-manager}
+      - run: [kubectl, get, --raw, /.well-known/openid-configuration]
+        cluster: vc
+        expect: {json: [{path: "{.issuer}", equals: "https://${XR_NAME}.${APP_NS}.svc"}]}
+        because: the virtual API server issues tokens as the issuer the status names
+      - pass: "inside the virtual cluster: pacto-operator ${CHART_VER} Available, Envoy Gateway and cert-manager Ready, issuer https://${XR_NAME}.${APP_NS}.svc"
+
+  - name: delete_keeps_volume
+    title: deleting the XR uninstalls both releases and keeps the volume
+    do:
+      - run: [kubectl, -n, "${APP_NS}", delete, "${XRD}", "${XR_NAME}", --wait=false]
+        as: hand
+        because: the VCluster ${XR_NAME} is deleted
+      - wait:
+          timeout: 600s
+          check:
+            not: {get: {kind: helmreleases.helm.toolkit.fluxcd.io, name: "${XR_NAME}-member", namespace: "${APP_NS}"}}
+            because: the member HelmRelease is uninstalled
+      - wait:
+          timeout: 600s
+          check:
+            not: {get: {kind: helmreleases.helm.toolkit.fluxcd.io, name: "${XR_NAME}-vcluster", namespace: "${APP_NS}"}}
+            because: the vcluster HelmRelease is uninstalled
+      - wait:
+          timeout: 300s
+          check:
+            not: {get: {kind: statefulset, name: "${XR_NAME}", namespace: "${APP_NS}"}}
+            because: the vcluster StatefulSet goes with its release
+      - check:
+          get: {kind: pvc, name: "data-${XR_NAME}-0", namespace: "${APP_NS}"}
+          because: the vcluster's volume data-${XR_NAME}-0 stays
+      - pass: the member and vcluster releases are gone and data-${XR_NAME}-0 stays
+
+diagnostics:
+  - run: [kubectl, get, "${XRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "gitrepositories,ocirepositories,helmreleases,usages.protection.crossplane.io", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "pods,statefulsets,pvc", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, flux-system, logs, deploy/helm-controller, --tail=200]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", logs, deploy/crossplane, --tail=200]
+    expect: {exit: any}

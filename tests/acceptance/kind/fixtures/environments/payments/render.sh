@@ -1,7 +1,7 @@
 #!/bin/sh
 # The deploy artifact of payments: its Deployment and its Pacto. pacto ci
 # --publish runs it with PACTO_OUT and PACTO_VERSION; REG_HOST and
-# PAUSE_IMG_REF come from environment-offerings.sh. route and certificate
+# PAUSE_IMG_REF come from the environment-offerings scenarios. route and certificate
 # declare no outputs, so no connection patch adds their Secrets; the
 # container is named like the service all the same, as a patch needs once the
 # Deployment has several.

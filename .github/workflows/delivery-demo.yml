@@ -18,7 +18,7 @@ on:
   workflow_call:
     inputs:
       images-artifact:
-        description: The caller's artifact holding delivery.sh's saved images; empty builds them here.
+        description: The caller's artifact holding the images scripts/ci/delivery-images.sh saved; empty builds them here.
         type: string
         default: ''
       ui-only:
@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # delivery.sh checks for these before it builds (see ci.yml's delivery-images).
+      # delivery-demo.sh save-images below reaches these (see ci.yml's delivery-images).
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
@@ -51,7 +51,7 @@ jobs:
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/delivery-images"
-          DELIVERY_SAVE_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash tests/acceptance/kind/delivery.sh
+          bash scripts/ci/delivery-images.sh "$RUNNER_TEMP/delivery-images/delivery-images.tar"
       # The demo's third-party images (Argo CD, Dex, Keycloak, Flux, zot...), pulled
       # once here with retries so no demo shard pulls from a public registry.
       - name: Pull the delivery demo's third-party images

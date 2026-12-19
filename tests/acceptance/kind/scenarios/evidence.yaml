@@ -1,0 +1,547 @@
+# The operator-managed Evidence Server, the declarative port of evidence.sh.
+# It proves BOTH the operator reconciliation (a separate Evidence Deployment
+# and internal Service and NOTHING durable in the cluster when
+# evidence.enabled=true; readiness gated on the registry answering native
+# Referrers discovery; the managed dashboard auto-wired) AND the REAL
+# in-cluster evidence lifecycle: a contract revision resolvable from the
+# in-cluster registry, a signed EvidenceEnvelope POSTed to the in-cluster
+# Evidence Service, accepted and published as an OCI 1.1 referrer of that
+# exact revision; the same target through the Evidence source API, the
+# dashboard Fleet API and the CLI; replay, a restart with no local state,
+# interoperability with the ORAS CLI both ways, an unrelated artifact type
+# ignored and a malformed Pacto artifact (partial reads, writes fail
+# closed). Then the registry value alone publishes the signed target
+# snapshot (510-S6), and a subject prefix accepts a revision published after
+# the server started (515-S1).
+#
+# ORAS is the interoperability observer only: it never stands in for
+# anything Pacto does. --distribution-spec v1.1-referrers-api pins it to the
+# native Referrers endpoint the Evidence Server reads; without it the ORAS
+# CLI falls back to the referrers-TAG scheme Pacto refuses. ORAS 1.2 keys
+# the discovered list "manifests", ORAS 1.3 "referrers": both are read.
+#
+# A port-forward a restarted pod left behind is never reused: each rollout
+# gets its own local port.
+name: evidence
+summary: the managed Evidence Server publishes accepted evidence as referrers in the registry, keeps nothing in the cluster and reads what ORAS writes
+profile: operator
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-evidence}
+  NS: pacto-system
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5599"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  EV_TYPE: application/vnd.pacto.evidence.record.v1+json
+  EVKEYS: ${WORK}/evkeys
+  # The subject as the Evidence Server knows it (the in-cluster name) and as
+  # this run reaches the same manifest (the forwarded port).
+  CONTRACT_REF: oci://${REG_HOST}/demo/checkout@${DIGEST}
+  LOCAL_REPO: ${LREG}/demo/checkout
+  LOCAL_SUBJECT: ${LOCAL_REPO}@${DIGEST}
+  REFERRERS: ${WORK}/referrers.json
+  EVIDENCE_REFS: '[((.manifests // []) + (.referrers // []))[] | select(.artifactType == $$t) | .reference]'
+templates:
+  bundle: |
+    pactoVersion: "2.0"
+    service:
+      name: ${name}
+      version: "${version}"
+    interfaces:
+      - name: api
+        type: openapi
+        ref: openapi.yaml
+        visibility: public
+    workload: service
+    state:
+      type: stateless
+      persistence: { scope: local, durability: ephemeral }
+      dataCriticality: low
+  openapi: |
+    openapi: "3.0.0"
+    info: { title: checkout, version: "1.0.0" }
+    paths: {}
+  evidence_set: |
+    {
+      "Subject": { "kind": "service", "name": "${name}" },
+      "ContractRef": "${ref}",
+      "Source": "e2e",
+      "ObservedAt": "2026-07-29T12:00:00Z",
+      "Observations": [
+        {
+          "kind": "WorkloadObserved",
+          "subject": { "kind": "service", "name": "${name}" },
+          "outcome": "Observed",
+          "value": { "type": "service" },
+          "provenance": { "collector": "e2e", "detectedAt": "2026-07-29T12:00:00Z" }
+        }
+      ]
+    }
+macros:
+  # sign: an EvidenceSet of service name on contract ref, signed by the
+  # producer demo at sequence seq as envelope id, written to out.
+  sign:
+    - write: {path: "${out}.evidence.json", template: evidence_set}
+    - run: ["${PACTO}", evidence, sign, "${out}.evidence.json", --key, "${EVKEYS}/demo.key", --key-id, demo, --producer, demo, --sequence, "${seq}", --id, "${id}"]
+      save: ENVELOPE
+      because: the envelope ${id} is signed
+    - write: {path: "${out}", content: "${ENVELOPE}\n"}
+  # referrers: what an independent OCI client discovers on the revision,
+  # into REFERRERS.
+  referrers:
+    - run: [oras, discover, --plain-http, --distribution-spec, v1.1-referrers-api, --format, json, "${LOCAL_SUBJECT}"]
+      save: DISCOVERED
+      because: ORAS discovers the referrers of the contract revision
+    - write: {path: "${REFERRERS}", content: "${DISCOVERED}\n"}
+  attach:
+    - run: [oras, attach, --plain-http, --distribution-spec, v1.1-referrers-api, --disable-path-validation, --artifact-type, "${type}", "${LOCAL_SUBJECT}", "${file}:${media}"]
+      because: ORAS attaches ${file} as ${type}
+  managed_ready:
+    - wait:
+        timeout: 2m
+        check:
+          get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+          because: the operator creates deployment/pacto-evidence
+    - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=150s]
+      because: the evidence Deployment is Ready (every configured subject resolved and enumerable)
+
+setup:
+  - name: observer
+    title: ORAS, the independent observer that proves the evidence store is a plain OCI registry
+    do:
+      - run: [oras, version]
+        because: oras is installed
+  - name: trust
+    title: "trust store: a producer keypair, a Secret the Evidence Server mounts"
+    do:
+      - run: ["${PACTO}", evidence, keygen, --out, "${EVKEYS}", --key-id, demo]
+        because: the producer keypair is written
+      # A bare <keyId>.pub authorizes a producer named after the key id.
+      - run: [kubectl, -n, "${NS}", create, secret, generic, pacto-evidence-trust, "--from-file=${EVKEYS}/demo.pub"]
+        because: the trust Secret is created
+  - name: contract
+    title: a contract bundle pushed to the in-cluster registry (over the forwarded port)
+    do:
+      - write: {path: "${WORK}/bundle/pacto.yaml", template: bundle}
+        with: {name: checkout, version: 1.0.0}
+      - write: {path: "${WORK}/bundle/openapi.yaml", template: openapi}
+      - run: ["${PACTO}", push, "oci://${LREG}/demo/checkout:1.0.0", -p, "${WORK}/bundle"]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        save: {var: DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+        because: the contract revision is pushed and resolves a digest
+      - pass: pushed contract revision ${DIGEST}
+      # The documented anonymous path: this journey tests the Evidence Server
+      # through the dashboard, not sign-in (dashboard-modes.yaml does).
+      - write:
+          path: ${WORK}/values.yaml
+          content: |
+            global: {imageRegistry: ""}
+            image: {repository: "${OP_REPO}", tag: "${VER}", pullPolicy: Never}
+            dashboard: {enabled: true, auth: {tokenSignIn: {enabled: false}, allowAnonymous: true}}
+            insecureRegistries: ["${REG_HOST}"]
+            evidence:
+              enabled: true
+              trust: {existingSecret: pacto-evidence-trust}
+              registry: {subjects: ["${CONTRACT_REF}"]}
+
+steps:
+  - name: install
+    title: install the operator with the Evidence Server enabled
+    do:
+      - helm: {install: "${OP_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], timeout: 240s}
+
+  - name: managed
+    title: the operator reconciles a managed Evidence Server (readiness gated on native Referrers discovery)
+    do:
+      - use: managed_ready
+      - pass: evidence Deployment is Ready (every configured subject resolved and enumerable)
+      - get: {kind: svc, name: pacto-evidence, namespace: "${NS}"}
+        because: the internal Evidence Service exists
+      - pass: internal Evidence Service exists
+
+  - name: nothing_durable
+    title: "the cluster holds NOTHING durable: no PVC, no data volume"
+    do:
+      # The store is the registry. A PVC would be a second place evidence
+      # could live, and the two would drift the first time one is restored.
+      - get: {kind: pvc, namespace: "${NS}"}
+        expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+        because: no PersistentVolumeClaim exists in the namespace
+      - pass: no PersistentVolumeClaim exists in the namespace
+      - get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+        expect:
+          json:
+            - {path: "{.spec.template.spec.volumes[?(@.persistentVolumeClaim)].name}{.spec.template.spec.volumes[?(@.emptyDir)].name}", empty: true}
+            - {path: "{.spec.replicas}", equals: "1"}
+            # Recreate, not RollingUpdate: a rolling update briefly runs two
+            # writers, and the registry offers no compare-and-set.
+            - {path: "{.spec.strategy.type}", equals: Recreate}
+        because: the evidence pod mounts no storage and is a single writer across rollouts
+      - pass: the pod mounts no storage of any kind; single writer (replicas=1) enforced across rollouts (Recreate)
+
+  - name: accepted
+    title: a signed envelope POSTed to the in-cluster Evidence Service is accepted
+    do:
+      - use: sign
+        with: {seq: "1", id: e2e-1, out: "${WORK}/env1.json", ref: "${CONTRACT_REF}", name: checkout}
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "8686", remote: "8686"}
+      - run: ["${PACTO}", evidence, send, "${WORK}/env1.json", --url, "http://127.0.0.1:8686"]
+        because: the envelope is accepted (202)
+      - pass: envelope accepted (202)
+
+  - name: referrer
+    title: the accepted record is an OCI referrer of the exact contract revision, discoverable by ORAS
+    do:
+      - use: referrers
+      - run: [jq, -r, --arg, t, "${EV_TYPE}", "${EVIDENCE_REFS} | .[]", "${REFERRERS}"]
+        expect: {lines: 1}
+        because: an independent OCI client discovers exactly one Pacto evidence referrer
+      - pass: an independent OCI client discovers exactly one Pacto evidence referrer
+
+  - name: sources
+    title: the Evidence source API, the dashboard Fleet API and the CLI report the same target
+    do:
+      - check:
+          http: {url: "http://127.0.0.1:8686/api/evidence/v1/targets"}
+          expect: {contains: ['"subject":"checkout"', '"status":"ready"']}
+          because: the Evidence source API reports the checkout target and the read is authoritative (health ready)
+      - pass: Evidence source API reports the checkout target; the read is authoritative (health ready)
+      # The dashboard serves a snapshot refreshed every 30s, so an envelope
+      # ingested after its first build appears on the next refresh.
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "18080", remote: "3000"}
+      - wait:
+          timeout: 72s
+          check:
+            http: {url: "http://127.0.0.1:18080/api/fleet/snapshot"}
+            expect: {contains: [checkout]}
+            because: the dashboard Fleet API reports the checkout target
+      - pass: dashboard Fleet API reports the checkout target
+      - wait:
+          timeout: 30s
+          check:
+            run: ["${PACTO}", fleet, search, --evidence-url, "http://127.0.0.1:8686"]
+            expect: {exit: any, contains: [checkout]}
+            because: the CLI reports the checkout target
+      - pass: CLI fleet search reports the checkout target
+
+  - name: replay
+    title: replay is rejected (409), a newer sequence is accepted
+    do:
+      - run: ["${PACTO}", evidence, send, "${WORK}/env1.json", --url, "http://127.0.0.1:8686"]
+        expect: {exit: failure}
+        because: re-sending the same envelope is rejected
+      - pass: replay rejected
+      - use: sign
+        with: {seq: "2", id: e2e-2, out: "${WORK}/env2.json", ref: "${CONTRACT_REF}", name: checkout}
+      - run: ["${PACTO}", evidence, send, "${WORK}/env2.json", --url, "http://127.0.0.1:8686"]
+        because: a newer sequence is accepted
+      - pass: newer sequence accepted
+
+  - name: restart
+    title: "restart with NO local state: the history is rebuilt from the registry"
+    do:
+      # There is no volume to survive the restart: everything the replay
+      # check knows is re-derived by enumerating the revision's referrers.
+      - get: {kind: pods, namespace: "${NS}", selector: app.kubernetes.io/component=evidence}
+        save: {var: OLD_POD, path: "{.items[0].metadata.uid}"}
+      - run: [kubectl, -n, "${NS}", delete, pod, -l, app.kubernetes.io/component=evidence, --wait=false]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=120s]
+        because: the evidence Deployment comes back
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: pods, namespace: "${NS}", selector: app.kubernetes.io/component=evidence}
+            expect: {json: [{path: "{.items[*].metadata.uid}", count: 1, notContains: ["${OLD_POD}"]}]}
+            because: a new evidence pod replaced the old one
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "8688", remote: "8686"}
+      - run: ["${PACTO}", evidence, send, "${WORK}/env1.json", --url, "http://127.0.0.1:8688"]
+        expect: {exit: failure}
+        because: the replay is still rejected after the restart (history rebuilt from the registry)
+      - run: ["${PACTO}", evidence, send, "${WORK}/env2.json", --url, "http://127.0.0.1:8688"]
+        expect: {exit: failure}
+        because: the seq-2 replay is still rejected after the restart
+      - pass: replay still rejected after restart (history rebuilt from the registry); seq-2 replay still rejected
+      - check:
+          http: {url: "http://127.0.0.1:8688/api/evidence/v1/targets"}
+          expect: {contains: ['"subject":"checkout"']}
+          because: the target survived a restart that kept nothing locally
+      - pass: the target survived a restart that kept nothing locally
+
+  - name: unrelated
+    title: an unrelated artifact attached to the same revision is ignored
+    do:
+      # Signatures, SBOMs and attestations share the subject: reading one as
+      # evidence, or letting one degrade the read, would make every signed
+      # contract look broken.
+      - write: {path: "${WORK}/other.txt", content: not evidence}
+      - use: attach
+        with: {type: application/vnd.example.sbom.v1+json, file: "${WORK}/other.txt", media: application/octet-stream}
+      - check:
+          http: {url: "http://127.0.0.1:8688/api/evidence/v1/targets"}
+          expect: {contains: ['"status":"ready"']}
+          because: an unrelated artifact type leaves the read authoritative
+      - pass: an unrelated artifact type leaves the read authoritative
+
+  - name: interop
+    title: "interop: Pacto ingests an equivalent record published by the ORAS CLI"
+    do:
+      # Derived from the record Pacto itself published, so the two cannot
+      # disagree about the shape. evidence.EvidenceSet carries no struct tags,
+      # so its wire keys are the Go field names; the payload is decoded
+      # strictly, so nothing else is touched.
+      - use: referrers
+      - run: [jq, -r, --arg, t, "${EV_TYPE}", "${EVIDENCE_REFS} | first", "${REFERRERS}"]
+        save: PUBLISHED
+        because: the published record is listed
+      - run: [oras, manifest, fetch, --plain-http, "${PUBLISHED}"]
+        save: {var: LAYER, path: "{.layers[0].digest}"}
+        because: the published record's manifest is read
+      - run: [oras, blob, fetch, --plain-http, --output, "${WORK}/payload.json", "${LOCAL_REPO}@${LAYER}"]
+        because: the published record's payload is read
+      - run:
+          - jq
+          - '.record.envelope.id = "oras-1" | .record.envelope.sequence = 99 | .record.envelope.evidenceSet.Subject.name = "checkout-canary"'
+          - ${WORK}/payload.json
+        save: ORAS_PAYLOAD
+      - write: {path: "${WORK}/oras-payload.json", content: "${ORAS_PAYLOAD}\n"}
+      - run: [cat, "${WORK}/oras-payload.json"]
+        expect:
+          matches: ['"schemaVersion": *"pacto.dev/evidence-record/v1"']
+          contains: [checkout-canary]
+        because: the derived payload carries the documented schema version and took the canary subject (the EvidenceSet wire shape)
+      - use: attach
+        with: {type: "${EV_TYPE}", file: "${WORK}/oras-payload.json", media: "${EV_TYPE}"}
+      - wait:
+          timeout: 30s
+          check:
+            http: {url: "http://127.0.0.1:8688/api/evidence/v1/targets"}
+            expect: {contains: [checkout-canary]}
+            because: Pacto reads an evidence record the ORAS CLI published
+      - pass: Pacto reads an evidence record the ORAS CLI published
+
+  - name: malformed
+    title: a malformed Pacto artifact makes reads partial and writes fail closed
+    do:
+      # Same artifactType, unreadable payload: the honest answer is "this
+      # read is incomplete", never "there is nothing". The malformed
+      # artifact is identified by what the attach ADDED, not by where the
+      # registry lists it.
+      - write: {path: "${WORK}/corrupt.json", content: "{not-a-record}"}
+      - use: referrers
+      - run: [jq, -r, --arg, t, "${EV_TYPE}", "${EVIDENCE_REFS} | .[]", "${REFERRERS}"]
+        save: BEFORE
+      - use: attach
+        with: {type: "${EV_TYPE}", file: "${WORK}/corrupt.json", media: "${EV_TYPE}"}
+      - use: referrers
+      - run: [jq, -r, --arg, t, "${EV_TYPE}", --arg, before, "${BEFORE}", '${EVIDENCE_REFS} - ($$before | split("\n")) | if length == 1 then .[0] else error("the attach added \(length) referrers: \(.)") end', "${REFERRERS}"]
+        save: CORRUPT
+        because: the attach added exactly one referrer
+      - wait:
+          timeout: 45s
+          check:
+            http: {url: "http://127.0.0.1:8688/api/evidence/v1/targets"}
+            expect: {contains: ['"status":"partial"']}
+            because: the read reports partial with the unreadable artifact counted
+      - pass: the read reports partial with the unreadable artifact counted
+      - check:
+          http: {url: "http://127.0.0.1:8688/api/evidence/v1/targets"}
+          expect: {contains: ['"subject":"checkout"']}
+          because: usable records are still served while the read is partial
+      - pass: usable records are still served while the read is partial
+      # A replay check run against a history it could not fully reconstruct
+      # is not a replay check.
+      - use: sign
+        with: {seq: "100", id: e2e-fail-closed, out: "${WORK}/env3.json", ref: "${CONTRACT_REF}", name: checkout}
+      - run: ["${PACTO}", evidence, send, "${WORK}/env3.json", --url, "http://127.0.0.1:8688"]
+        expect: {exit: failure}
+        because: ingestion fails closed while the history cannot be fully read
+      - pass: ingestion fails closed while the history cannot be fully read
+
+  - name: restored
+    title: removing the malformed artifact restores an authoritative read
+    do:
+      - run: [oras, manifest, delete, --plain-http, --force, "${CORRUPT}"]
+        because: the malformed artifact is deleted
+      - wait:
+          timeout: 45s
+          check:
+            http: {url: "http://127.0.0.1:8688/api/evidence/v1/targets"}
+            expect: {contains: ['"status":"ready"']}
+            because: the read is authoritative again
+      - pass: the read is authoritative again
+      - run: ["${PACTO}", evidence, send, "${WORK}/env3.json", --url, "http://127.0.0.1:8688"]
+        because: ingestion resumes once the history is fully readable
+      - pass: ingestion resumes once the history is fully readable
+
+  - name: disabled
+    title: disabling the Evidence Server removes its whole footprint (the evidence is in the registry)
+    do:
+      - helm: {upgrade: "${OP_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], set: [evidence.enabled=false]}
+      - releaseGone: {namespace: "${NS}", objects: [deploy/pacto-evidence], timeout: 2m}
+      - pass: evidence Deployment removed on disable
+      - get: {kind: pvc, namespace: "${NS}"}
+        expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+        because: there was never a PVC to retain or leak
+      - pass: there was never a PVC to retain or leak
+      - use: referrers
+      - run: [jq, -e, --arg, t, "${EV_TYPE}", "${EVIDENCE_REFS} | length >= 1", "${REFERRERS}"]
+        because: disabling the component lost no evidence
+      - pass: the accepted evidence is untouched in the registry
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=120s]
+        because: the dashboard rolls out without the Evidence source
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "18082", remote: "3000"}
+      - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+        expect: {json: [{path: "{.spec.template.spec.containers[0].env[*].name}", notContains: [PACTO_EVIDENCE_SOURCE_URL]}]}
+        because: the dashboard drops the Evidence source when the component is disabled
+      - pass: dashboard drops the Evidence source when the component is disabled
+
+  - name: reenabled
+    title: re-enabling rediscovers everything from the registry (nothing was stored in the cluster)
+    do:
+      - helm: {upgrade: "${OP_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"]}
+      - use: managed_ready
+      - pass: evidence Deployment recovered with no local state
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "8689", remote: "8686"}
+      - check:
+          http: {url: "http://127.0.0.1:8689/api/evidence/v1/targets"}
+          expect: {contains: ['"subject":"checkout"']}
+          because: previously-ingested evidence survived the disable/re-enable cycle
+      - pass: previously-ingested evidence survived the disable/re-enable cycle
+      - run: ["${PACTO}", evidence, send, "${WORK}/env1.json", --url, "http://127.0.0.1:8689"]
+        expect: {exit: failure}
+        because: replay protection was rebuilt from the registry after re-enable
+      - pass: replay protection was rebuilt from the registry after re-enable
+
+  - name: registry_value
+    title: the registry value alone publishes the target snapshot and installs no delivery (510-S6)
+    do:
+      # CI verifies the snapshot with the trust entry built from the key the
+      # operator advertises.
+      - helm: {upgrade: "${OP_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], set: ["registry=${REG_HOST}/acme"]}
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: CUID
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: {var: UID8, regex: '^(.{8})'}
+      - wait:
+          timeout: 3m
+          check:
+            tags: acme/pacto-targets
+            expect: {contains: ['"cluster-${CUID}"']}
+            because: the operator published ${REG_HOST}/acme/pacto-targets:cluster-${CUID}
+      - pass: the operator published ${REG_HOST}/acme/pacto-targets:cluster-${CUID}
+      - wait:
+          timeout: 90s
+          check:
+            run: [kubectl, get, cm, -n, "${NS}", pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+            expect: {json: [{path: "{.installation.snapshotKey}", empty: false}]}
+            because: the detected ConfigMap advertises installation.snapshotKey
+      - run: [kubectl, get, cm, -n, "${NS}", pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+        save: {var: KEY, path: "{.installation.snapshotKey}"}
+      # A PEM body need not be folded: the key is one base64 line.
+      - write:
+          path: ${WORK}/installation-trust.yaml
+          content: |
+            keys:
+              - name: installation-${UID8}
+                publicKey: |
+                  -----BEGIN PUBLIC KEY-----
+                  ${KEY}
+                  -----END PUBLIC KEY-----
+                streams: ["${CUID}/pacto-targets/snapshot"]
+      - write: {path: "${WORK}/newer/pacto.yaml", template: bundle}
+        with: {name: checkout, version: 1.1.0}
+      - write: {path: "${WORK}/newer/openapi.yaml", template: openapi}
+      - run: ["${PACTO}", impact, "${CONTRACT_REF}", "${WORK}/newer", --local, "", --target-snapshot, "oci://${REG_HOST}/acme/pacto-targets"]
+        env: {HTTP_PROXY: "http://${LREG}", PACTO_INSECURE_REGISTRIES: "${REG_HOST}", KUBECONFIG: /dev/null, PACTO_DELIVERY_TRUST: "${WORK}/installation-trust.yaml"}
+        expect:
+          exit: any
+          matches: ['(?m)^Targets: .*cluster ${UID8}, .*, complete, signed by installation-${UID8}']
+        because: the Targets line is complete and signed by installation-${UID8}
+      - pass: pacto impact verified the operator's snapshot with the advertised installation key
+      - run: [oras, manifest, fetch, --plain-http, "${LREG}/acme/pacto-targets:cluster-${CUID}"]
+        save: {var: SNAPSHOT_LAYER, path: "{.layers[0].digest}"}
+        because: the snapshot's manifest is read
+      - run: [oras, blob, fetch, --plain-http, --output, "${WORK}/snapshot.json", "${LREG}/acme/pacto-targets@${SNAPSHOT_LAYER}"]
+        because: the snapshot is read
+      - run: [jq, -e, '.dsseEnvelope.payload | @base64d | fromjson | .predicate.evidence != null', "${WORK}/snapshot.json"]
+        because: the snapshot has an evidence section
+      - pass: the snapshot carries the Evidence Server's targets section
+      - get: {kind: deploy, allNamespaces: true, selector: app.kubernetes.io/component=delivery-promoter}
+        expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+        because: the registry value installs no delivery promoter
+      - pass: no delivery promoter is installed
+      - get: {kind: crd, name: stages.delivery.pacto.trianalab.io}
+        expect: {exit: failure}
+        because: the registry value installs no Stage CRD
+      - pass: no Stage CRD is installed
+      - run: [kubectl, logs, -n, "${NS}", deploy/pacto-operator]
+        expect: {notContains: [outside the installation push scope]}
+        because: the operator pushed nowhere outside the installation push scope
+      - pass: the operator pushed nowhere outside the installation push scope
+
+  - name: prefix
+    title: a subject prefix accepts a revision published after the upgrade, with no restart (515-S1)
+    do:
+      # The exact subject stays configured, so its history still refuses the
+      # earliest envelope.
+      - helm: {upgrade: "${OP_CHART}", namespace: "${NS}", values: ["${WORK}/values.yaml"], set: ["evidence.registry.subjectPrefixes[0]=oci://${REG_HOST}/"]}
+      # The upgrade restarts the operator, which re-applies the Evidence
+      # Deployment only once it wins the leader lease: until then the old
+      # Deployment is still "rolled out", so wait for the new args first.
+      - wait:
+          timeout: 2m
+          check:
+            because: the evidence Deployment carries --subject-prefix oci://${REG_HOST}/ once
+            all:
+              - get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+                expect: {json: [{path: '{range .spec.template.spec.containers[0].args[*]}{@}{"\n"}{end}', matches: '(?m)^--subject-prefix\noci://${REG_HOST}/$'}]}
+              - not:
+                  get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+                  expect: {json: [{path: '{range .spec.template.spec.containers[0].args[*]}{@}{"\n"}{end}', matches: '(?ms)^--subject-prefix\noci://${REG_HOST}/$.*^--subject-prefix\noci://${REG_HOST}/$'}]}
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=120s]
+        because: the evidence Deployment rolls out with the subject prefix
+      - use: managed_ready
+      - pass: the Evidence Server runs with the subject prefix oci://${REG_HOST}/
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: pods, namespace: "${NS}", selector: app.kubernetes.io/component=evidence}
+            expect: {json: [{path: "{.items[*].metadata.uid}", count: 1}]}
+            because: exactly one evidence pod is live
+      - get: {kind: pods, namespace: "${NS}", selector: app.kubernetes.io/component=evidence}
+        save: {var: EV_POD, path: "{.items[0].metadata.uid}"}
+      - write: {path: "${WORK}/invoices/pacto.yaml", template: bundle}
+        with: {name: invoices, version: 0.2.0}
+      - write: {path: "${WORK}/invoices/openapi.yaml", template: openapi}
+      - run: ["${PACTO}", push, "oci://${LREG}/demo/invoices:0.2.0", -p, "${WORK}/invoices"]
+        env: {PACTO_INSECURE_REGISTRIES: "${LREG}"}
+        save: {var: INV_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+        because: the invoices revision is pushed
+      - pass: published oci://${REG_HOST}/demo/invoices@${INV_DIGEST} after the Evidence Server started
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "8690", remote: "8686"}
+      - use: sign
+        with: {seq: "200", id: e2e-prefix-1, out: "${WORK}/env-prefix.json", ref: "oci://${REG_HOST}/demo/invoices@${INV_DIGEST}", name: invoices}
+      - run: ["${PACTO}", evidence, send, "${WORK}/env-prefix.json", --url, "http://127.0.0.1:8690"]
+        because: evidence on a revision under the prefix is accepted (202) with no restart
+      - pass: evidence on a revision under the prefix accepted (202) with no restart
+      - check:
+          http: {url: "http://127.0.0.1:8690/api/evidence/v1/targets"}
+          expect: {contains: ['"subject":"invoices"']}
+          because: /targets lists the invoices target
+      - pass: /targets lists the invoices target
+      - run: ["${PACTO}", evidence, send, "${WORK}/env1.json", --url, "http://127.0.0.1:8690"]
+        expect: {exit: failure, contains: [status 409]}
+        because: the earliest checkout envelope is still refused with 409 (the exact subject's history is kept)
+      - pass: "the earliest checkout envelope is still refused (409): the exact subject's history is kept"
+      - get: {kind: pods, namespace: "${NS}", selector: app.kubernetes.io/component=evidence}
+        expect: {json: [{path: "{.items[*].metadata.uid}", equals: "${EV_POD}"}]}
+        because: the evidence pod was not restarted
+      - pass: the evidence pod was not restarted
+      - write: {path: "${WORK}/invoices.ref", content: "oci://${REG_HOST}/demo/invoices@${INV_DIGEST}"}
+      - run: [sha256sum, "${WORK}/invoices.ref"]
+        save: {var: SUM, regex: '^([0-9a-f]{64})'}
+      - check:
+          tags: pacto-evidence
+          expect: {contains: ['"evidence-${SUM}"']}
+          because: the ledger ${REG_HOST}/pacto-evidence holds the anchor evidence-${SUM}
+      - pass: the ledger ${REG_HOST}/pacto-evidence holds the anchor of the invoices revision

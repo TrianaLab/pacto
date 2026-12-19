@@ -1,0 +1,837 @@
+# Review people in a member cluster through its outbound channel (#568) on two
+# real kind clusters, two identity providers, a TLS ingress and zot, the
+# declarative port of member-review.sh.
+#
+# Unit tests pin the protocol, the reviewer, the exchange and the refusal
+# threshold on fakes; only real clusters run the member's dial through a
+# TLS-terminating ingress, a SelfSubjectReview with a forwarded token and a
+# SubjectAccessReview in the member, with no inbound route to it.
+#
+#   docker network kind    pacto-e2e-member-kc (Keycloak, issuer A, token
+#                          exchange), pacto-e2e-dex-b (Dex, issuer B) and zot,
+#                          one scenario CA for both providers and the ingress
+#   hub (CLUSTER)          trusts issuer A (audience pacto-dashboard) and dex-b;
+#                          ingress-nginx at hub.pacto-member.test with a 60s
+#                          read timeout in front of the operator-managed
+#                          dashboard (sign-in with issuer A, the exchange
+#                          client), delivery for the approver signers
+#   member (MEMBER)        trusts issuer A for audience pacto-member-<uid> only;
+#                          the operator with hub.url and hub.caConfigMap, and
+#                          a default-deny ingress NetworkPolicy
+#
+# joinsign (tests/acceptance/kind/joinsign) plays alice approving the member
+# and approving a group mapping keylessly, against a private Sigstore per run.
+#
+# The two clusters' apiservers read their identity providers from a file the
+# kind config mounts, written before either cluster exists, so this scenario
+# sets up its own clusters rather than the two-cluster profile's.
+#
+# Claims:
+#   1. nothing reaches the member operator from inside its cluster once the
+#      NetworkPolicy is applied, and the release exposes no NodePort or
+#      hostPort;
+#   2. the member links to the hub (live) and alice, signed in with issuer A,
+#      sees the member's payments and not its ops (shared issuer);
+#   3. the token exchanged for the member authenticates on the member
+#      apiserver and gets 401 from the hub apiserver;
+#   4. bob and carol, signed in with dex-b, do not see the member (hidden,
+#      partial) and CLUSTER_ISSUER_DIFFERS names it; after alice's group
+#      mapping bob sees the member's ops and not payments (group mapping);
+#   5. an idle link outlives the ingress's 60s read timeout; with the member
+#      operator stopped the hub answers partial with the member hidden;
+#   6. no token appears in the hub dashboard, ingress or member operator logs;
+#   7. the member operator may not impersonate.
+name: member-review
+summary: a member reviews hub people through its outbound link under a shared issuer or a signed group mapping, behind a TLS ingress, with no inbound route and no token in the logs
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-member-hub}
+  MEMBER: pacto-member-edge
+  # The release namespace in both clusters.
+  NS: pacto-member
+  KC: pacto-e2e-member-kc
+  DEXB: pacto-e2e-dex-b
+  ZOT: pacto-member-zot
+  HUB_HOST: hub.pacto-member.test
+  HUB: https://${HUB_HOST}
+  KC_ISSUER: https://${KC}:8443/realms/pacto
+  KC_ISSUER_RE: 'https://pacto-e2e-member-kc:8443/realms/pacto#'
+  DEXB_ISSUER: https://${DEXB}:5557/dex
+  DASH_SECRET: dashboard-secret
+  DETECTED: pacto-operator-detected
+  KC_IMG: quay.io/keycloak/keycloak@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+  DEX_IMG: ghcr.io/dexidp/dex@sha256:0ae7ade1bdf1c83f7f7ccb1935912ac4c116e3e8ecc7e7503b30bab77e7c896c
+  PROBE_IMG: python:3.13-alpine@sha256:bf12ecc0bea3f171d55145dd02c78b5eeb09f30ee2ac9cc2b4c9e4e8f5e30741
+  PROBE: python:3.13-alpine
+  INGRESS_NGINX: controller-v1.12.1
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  JOINSIGN: ${WORK}/joinsign
+  PACTO_CHART: ${WORK}/chart
+  PKI: ${WORK}/pki
+  FIXTURES: ${ROOT}/tests/acceptance/kind/fixtures/member
+  PUSH_CFG: ${WORK}/push-config
+  PACTO_INSECURE_REGISTRIES: ${REG}
+  KC_MEMBER: ${WORK}/kubeconfig-${MEMBER}
+  KC_HUB: ${WORK}/kubeconfig-${CLUSTER}
+  # The member's keys, the targets the API answers and the member's.
+  TARGETS: ${HUB}/api/fleet/entities?kinds=target
+  # A target key of the member outside payments/, outside ops/ (Go regexps
+  # have no lookahead).
+  NOT_PAYMENTS: '(?m)^${M_UID}/(?:[^p\n]|p[^a\n]|pa[^y\n]|pay[^m\n]|paym[^e\n]|payme[^n\n]|paymen[^t\n]|payment[^s\n]|payments[^/\n])'
+  NOT_OPS: '(?m)^${M_UID}/(?:[^o\n]|o[^p\n]|op[^s\n]|ops[^/\n])'
+clusters:
+  member: ${KC_MEMBER}
+
+templates:
+  # The AuthenticationConfiguration of the hub: issuer A for
+  # pacto-dashboard and dex-b for pacto-dashboard. The apiserver reloads the
+  # file when it changes.
+  authn-hub: |
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: AuthenticationConfiguration
+    jwt:
+    - issuer:
+        url: ${KC_ISSUER}
+        audiences: [pacto-dashboard]
+        certificateAuthority: |
+          ${CA_PEM}
+      claimMappings:
+        username: {expression: "'${KC_ISSUER}#' + claims.sub"}
+        groups: {claim: groups, prefix: ""}
+    - issuer:
+        url: ${DEXB_ISSUER}
+        audiences: [pacto-dashboard]
+        certificateAuthority: |
+          ${CA_PEM}
+      claimMappings:
+        username: {expression: "'${DEXB_ISSUER}#' + claims.sub"}
+        groups: {claim: groups, prefix: ""}
+  # The member's: issuer A for one audience.
+  authn-member: |
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: AuthenticationConfiguration
+    jwt:
+    - issuer:
+        url: ${KC_ISSUER}
+        audiences: [${aud}]
+        certificateAuthority: |
+          ${CA_PEM}
+      claimMappings:
+        username: {expression: "'${KC_ISSUER}#' + claims.sub"}
+        groups: {claim: groups, prefix: ""}
+  # A kind config whose apiserver reads dir/authn.yaml; init is the rest of
+  # its InitConfiguration (the hub labels its node ingress-ready=true).
+  kind-config: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+    nodes:
+    - role: control-plane
+      extraMounts:
+      - {hostPath: ${dir}, containerPath: /etc/kubernetes/pacto-identity, readOnly: true}
+      kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            authentication-config: /etc/kubernetes/pacto-identity/authn.yaml
+          extraVolumes:
+          - {name: pacto-identity, hostPath: /etc/kubernetes/pacto-identity, mountPath: /etc/kubernetes/pacto-identity, readOnly: true, pathType: Directory}
+      - |
+        kind: InitConfiguration
+    ${init}
+  zot-config: |
+    {
+      "distSpecVersion": "1.1.0",
+      "storage": {"rootDirectory": "/var/lib/registry"},
+      "http": {
+        "address": "0.0.0.0", "port": "5000", "realm": "zot",
+        "auth": {"htpasswd": {"path": "/etc/zot/htpasswd"}},
+        "accessControl": {"repositories": {"**": {"policies": [
+          {"users": ["pusher"], "actions": ["read", "create", "update"]},
+          {"users": ["puller"], "actions": ["read"]}
+        ], "defaultPolicy": []}}}
+      },
+      "log": {"level": "info"}
+    }
+  member-scope: |
+    {"name": "member-audience", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "false"},
+     "protocolMappers": [{"name": "member", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+       "config": {"included.client.audience": "${AUD}", "access.token.claim": "true", "id.token.claim": "false"}}]}
+  # A kubeconfig whose only credential is a token.
+  token-kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters: [{name: c, cluster: {server: "${server}", certificate-authority-data: "${ca}"}}]
+    users: [{name: u, user: {token: "${token}"}}]
+    contexts: [{name: c, context: {cluster: c, user: u}}]
+    current-context: c
+  ingress: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: pacto-hub
+      namespace: ${NS}
+      annotations:
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    spec:
+      ingressClassName: nginx
+      tls: [{hosts: [${HUB_HOST}], secretName: hub-tls}]
+      rules:
+      - host: ${HUB_HOST}
+        http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: pacto-dashboard, port: {number: 3000}}}}]}
+  pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${ns}-svc, namespace: ${ns}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: ${ns}-svc, version: 1.0.0, owner: {team: ${ns}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: ${ns}-svc, kind: Deployment}}
+  # The member's readers: group lists Pactos in ns only.
+  reader: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: ${ns}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: pacto-reader, namespace: ${ns}}
+    rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: pacto-reader, namespace: ${ns}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-reader}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: ${group}}]
+  # Every pod-to-pod connection is refused; only the node itself (the
+  # kubelet's probes) may connect, so the operator keeps running.
+  default-deny: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: default-deny-ingress, namespace: ${NS}}
+    spec:
+      podSelector: {}
+      policyTypes: [Ingress]
+      ingress: [{from: [{ipBlock: {cidr: "${MEMBER_IP}/32"}}]}]
+
+macros:
+  # ip name var: the address of container name on the kind network.
+  ip:
+    - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${name}"]
+      save: {var: "${var}_IP", regex: '^(\S+)'}
+  # coredns kc hosts: CoreDNS of the cluster kc names answers hosts ("IP
+  # NAME;" each) before anything else.
+  coredns:
+    - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, 'jsonpath={.data.Corefile}']
+      env: {KUBECONFIG: "${kc}"}
+      save: COREFILE
+    - write: {path: "${WORK}/Corefile", content: "${COREFILE}\n"}
+    - run: [awk, -v, "h=${hosts}", '/^ *ready/ && !done { print "    hosts {"; n = split(h, a, ";"); for (i = 1; i < n; i++) print "       " a[i]; print "       fallthrough"; print "    }"; done = 1 } { print }', "${WORK}/Corefile"]
+      save: COREFILE
+    - run: [kubectl, -n, kube-system, create, configmap, coredns, "--from-literal=Corefile=${COREFILE}", --dry-run=client, -o, yaml]
+      save: COREDNS_YAML
+    - write: {path: "${WORK}/coredns.yaml", content: "${COREDNS_YAML}\n"}
+    - run: [kubectl, apply, -f, "${WORK}/coredns.yaml"]
+      env: {KUBECONFIG: "${kc}"}
+    - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      env: {KUBECONFIG: "${kc}"}
+    - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=120s]
+      env: {KUBECONFIG: "${kc}"}
+      because: CoreDNS of ${kc} restarts
+  # up issuer: the issuer serves its discovery document to the runner.
+  up:
+    - run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${KC}:8443:${KC_IP}", --resolve, "${DEXB}:5557:${DEXB_IP}", -o, /dev/null,
+        "${issuer}/.well-known/openid-configuration"]
+  # alice-token: alice's token from issuer A, saved as ALICE; dex-token user
+  # who: user's token from dex-b, saved as DEX_<who>.
+  alice-token:
+    - run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${KC}:8443:${KC_IP}", "${KC_ISSUER}/protocol/openid-connect/token",
+        -d, grant_type=password, -d, client_id=pacto-login, -d, username=alice, -d, password=password, -d, scope=openid]
+      save: {var: ALICE, path: '{.access_token}'}
+      because: alice takes a token from issuer A
+    - check:
+        run: [printf, "%s", "${ALICE}"]
+        expect: {matches: ['^[^.\s]+\.[^.\s]+\.[^.\s]+$']}
+        because: alice's issuer-A token is a JWT
+  dex-token:
+    - run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${DEXB}:5557:${DEXB_IP}", "${DEXB_ISSUER}/token", -u, "pacto-dashboard:${DASH_SECRET}",
+        -d, grant_type=password, -d, scope=openid profile groups, -d, "username=${user}@example.com", -d, password=password]
+      save: {var: "DEX_${who}", path: '{.id_token}'}
+      because: ${user} takes a token from dex-b
+  # token-kubeconfig name server ca token: a kubeconfig whose only
+  # credential is token, at ${WORK}/token-<name>.kubeconfig.
+  token-kubeconfig:
+    - write: {path: "${WORK}/token-${name}.kubeconfig", template: token-kubeconfig}
+  # login token: a hub session for token through the ingress, signed in as
+  # the sign-in page does; saved as SESSION_<who>.
+  login:
+    - run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -D, -, -o, "${WORK}/login-body", -X, POST,
+        -H, "Origin: ${HUB}", -H, "Content-Type: application/json", -d, '{"token":"${token}"}', "${HUB}/auth/token"]
+      save: {var: "SESSION_${who}", regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+      because: ${user}'s token signs in to the hub
+  # sees session keys: the session's targets answer is 200, the member live
+  # under model (any of its issuers), its keys under keys/ only (and some).
+  sees:
+    - wait:
+        timeout: 180s
+        check:
+          all:
+            - run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -w, '\n%{http_code}', -H, "Cookie: __Host-pacto-session=${session}", "${TARGETS}"]
+              expect:
+                matches: ['\n200$']
+                json:
+                  - {path: '{range .meta.clusters[*]}{.id}|{.link.channel}{"\n"}{end}', lines: true, contains: ["${M_UID}|live"]}
+                  - {path: '{range .meta.clusters[*]}{.id}|{range .link.issuers[*]}{.issuer}={.model},{end}{"\n"}{end}', matches: '(?m)^${M_UID}\|(?:[^\n]*,)?${issuer}=${model},'}
+                  - {path: '{range .entities[*]}{.key}{"\n"}{end}', matches: '(?m)^${M_UID}/${keys}/'}
+            - not:
+                run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -H, "Cookie: __Host-pacto-session=${session}", "${TARGETS}"]
+                expect: {json: [{path: '{range .entities[*]}{.key}{"\n"}{end}', matches: "${outside}"}]}
+          because: ${user} sees the live member's ${keys} alone under ${model}
+  # hidden session: the session's targets answer is 200 and partial, the
+  # member hidden (an access reason, CLUSTER_HIDDEN) and none of its keys.
+  hidden:
+    - check:
+        all:
+          - run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -w, '\n%{http_code}', -H, "Cookie: __Host-pacto-session=${session}", "${TARGETS}"]
+            expect:
+              matches: ['\n200$']
+              json:
+                - {path: '{range .meta.clusters[*]}{.id}|{.access}{"\n"}{end}', matches: '(?m)^${M_UID}\|.+$'}
+                - {path: '{.meta.completeness}', equals: partial}
+                - {path: '{.meta.limitations[*].code}', contains: [CLUSTER_HIDDEN]}
+          - not:
+              run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -H, "Cookie: __Host-pacto-session=${session}", "${TARGETS}"]
+              expect: {json: [{path: '{range .entities[*]}{.key}{"\n"}{end}', matches: '(?m)^${M_UID}/'}]}
+        because: ${user}'s answer is partial with the member hidden
+  # clean kc ns what flag: a log read holds none of the tokens nor their
+  # signatures.
+  clean:
+    - run: [kubectl, -n, "${ns}", logs, "${what}", --all-containers, "${flag}"]
+      env: {KUBECONFIG: "${kc}"}
+      expect:
+        exit: any
+        notContains: ["${ALICE}", "${FORWARD}", "${DEX_BOB}", "${DEX_CAROL}", "${SIG_ALICE}", "${SIG_FORWARD}", "${SIG_BOB}", "${SIG_CAROL}"]
+      because: no token or token signature appears in the logs of ${what}
+  # sig who: the signature of token who, saved as SIG_<who>.
+  sig:
+    - run: [printf, "%s", "${token}"]
+      save: {var: "SIG_${who}", regex: '\.([^.]+)$'}
+
+setup:
+  - name: providers
+    title: the scenario CA, the identity providers and zot on the kind network
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - check:
+          any:
+            - run: [docker, network, inspect, kind]
+            - run: [docker, network, create, kind]
+          because: the kind docker network exists
+      # Keycloak runs as uid 1000 and reads its import from here.
+      - run: [chmod, "755", "${WORK}"]
+      - keys:
+          dir: ${PKI}
+          ca: [{name: ca, days: 2}]
+          leaf: [{name: "${KC}", ca: ca, dns: "${KC}"}, {name: "${DEXB}", ca: ca, dns: "${DEXB}"}, {name: "${HUB_HOST}", ca: ca, dns: "${HUB_HOST}"}]
+      - run: [mkdir, -p, "${WORK}/kc", "${WORK}/dex", "${WORK}/zot"]
+      - run: [cp, "${FIXTURES}/realm.json", "${PKI}/${KC}.crt", "${PKI}/${KC}.key", "${WORK}/kc/"]
+      - run: [cp, "${FIXTURES}/dex-b.yaml", "${WORK}/dex/"]
+      - run: [cp, "${PKI}/${DEXB}.crt", "${WORK}/dex/tls.crt"]
+      - run: [cp, "${PKI}/${DEXB}.key", "${WORK}/dex/tls.key"]
+      - run: [chmod, -R, a+rX, "${WORK}/kc", "${WORK}/dex"]
+      - run: [docker, rm, -f, "${KC}", "${DEXB}"]
+        expect: {exit: any}
+      - run: [docker, run, -d, --name, "${KC}", --network, kind, -e, KC_BOOTSTRAP_ADMIN_USERNAME=admin, -e, KC_BOOTSTRAP_ADMIN_PASSWORD=admin,
+          -v, "${WORK}/kc:/opt/keycloak/data/import:ro", "${KC_IMG}", start-dev, --import-realm, --http-port=8080, --https-port=8443,
+          "--https-certificate-file=/opt/keycloak/data/import/${KC}.crt", "--https-certificate-key-file=/opt/keycloak/data/import/${KC}.key",
+          "--hostname=https://${KC}:8443"]
+        because: Keycloak starts
+      - run: [docker, run, -d, --name, "${DEXB}", --network, kind, -v, "${WORK}/dex:/etc/dex:ro", "${DEX_IMG}", dex, serve, /etc/dex/dex-b.yaml]
+        because: dex-b starts
+      - use: ip
+        with: {name: "${KC}", var: KC}
+      - use: ip
+        with: {name: "${DEXB}", var: DEXB}
+      - images: {pull: ["${pin:PACTO_REGISTRY_IMAGE}"]}
+      - check:
+          any:
+            - run: [which, htpasswd]
+            - run: [sudo, apt-get, install, -y, -qq, apache2-utils]
+          because: htpasswd is there, or installs
+      - run: [openssl, rand, -hex, "8"]
+        save: {var: PUSH_PW, format: "push-{}"}
+      - run: [openssl, rand, -hex, "8"]
+        save: {var: PULL_PW, format: "pull-{}"}
+      - run: [htpasswd, -Bbn, pusher, "${PUSH_PW}"]
+        save: H_PUSH
+      - run: [htpasswd, -Bbn, puller, "${PULL_PW}"]
+        save: H_PULL
+      - write: {path: "${WORK}/zot/htpasswd", content: "${H_PUSH}\n${H_PULL}\n"}
+      - write: {path: "${WORK}/zot/config.json", template: zot-config}
+      - run: [chmod, -R, a+rX, "${WORK}/zot"]
+      - run: [docker, rm, -f, "${ZOT}"]
+        expect: {exit: any}
+      - run: [printf, "%s", "${pin:PACTO_REGISTRY_IMAGE}"]
+        save: {var: ZOT_IMG, regex: '^([^@]+)'}
+      - run: [docker, run, -d, --name, "${ZOT}", --network, kind, -v, "${WORK}/zot:/etc/zot:ro", "${ZOT_IMG}", serve, /etc/zot/config.json]
+        because: zot starts on the kind network
+      - use: ip
+        with: {name: "${ZOT}", var: ZOT}
+      - run: [printf, "%s:5000", "${ZOT_IP}"]
+        save: REG
+      - write: {path: "${WORK}/cred-pusher", content: "pusher:${PUSH_PW}"}
+      - run: [openssl, base64, -A, -in, "${WORK}/cred-pusher"]
+        save: PUSH_AUTH
+      - write: {path: "${PUSH_CFG}/config.json", content: '{"auths":{"${REG}":{"auth":"${PUSH_AUTH}"}}}'}
+      - pass: Keycloak (${KC_IP}), dex-b (${DEXB_IP}) and zot (${REG}) run on the kind network
+
+  - name: clusters
+    title: two kind clusters trusting their identity providers, the images and joinsign
+    do:
+      - run: [sed, "s/^/      /", "${PKI}/ca.crt"]
+        save: CA_PEM
+      - write: {path: "${WORK}/hub-authn/authn.yaml", template: authn-hub}
+      # The member's UID is known only once it exists: it starts trusting a
+      # placeholder audience, rewritten below.
+      - write: {path: "${WORK}/member-authn/authn.yaml", template: authn-member}
+        with: {aud: pacto-member-pending}
+      - run: [chmod, -R, a+rX, "${WORK}/hub-authn", "${WORK}/member-authn"]
+      - write: {path: "${WORK}/hub-authn/kind.yaml", template: kind-config}
+        with: {dir: "${WORK}/hub-authn", init: '    nodeRegistration: {kubeletExtraArgs: {node-labels: "ingress-ready=true"}}'}
+      - write: {path: "${WORK}/member-authn/kind.yaml", template: kind-config}
+        with: {dir: "${WORK}/member-authn", init: ""}
+      - kindCluster: {name: "${CLUSTER}", config: "${WORK}/hub-authn/kind.yaml", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PROBE_IMG}"]
+      - run: [go, build, -o, "${JOINSIGN}", ./tests/acceptance/kind/joinsign]
+        dir: ${ROOT}
+        env: {CGO_ENABLED: "0"}
+        because: joinsign builds
+      - kindCluster: {name: "${CLUSTER}", config: "${WORK}/hub-authn/kind.yaml"}
+      - member: {name: "${MEMBER}", config: "${WORK}/member-authn/kind.yaml"}
+      - images: {cluster: "${CLUSTER}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}"]}
+      - images: {cluster: "${MEMBER}", load: ["${OP_IMG}", "${PROBE_IMG}"]}
+      - use: ip
+        with: {name: "${CLUSTER}-control-plane", var: HUB}
+      - use: ip
+        with: {name: "${MEMBER}-control-plane", var: MEMBER}
+      - run: [kubectl, get, ns, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: H_UID
+      - run: [kubectl, get, ns, kube-system, -o, "jsonpath={.metadata.uid}"]
+        cluster: member
+        expect: {matches: ['\S'], notContains: ["${H_UID}"]}
+        save: M_UID
+        because: the two clusters report two kube-system UIDs
+      - pass: hub ${H_UID} (${HUB_IP}) and member ${M_UID} run
+      - use: coredns
+        with: {kc: "${KC_HUB}", hosts: "${KC_IP} ${KC};${DEXB_IP} ${DEXB};"}
+      - use: coredns
+        with: {kc: "${KC_MEMBER}", hosts: "${HUB_IP} ${HUB_HOST};"}
+
+steps:
+  - name: exchange
+    title: "CLAIM 3: issuer A exchanges tokens for this member and the member apiserver accepts only that audience"
+    do:
+      - wait:
+          timeout: 300s
+          check:
+            run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${KC}:8443:${KC_IP}", -o, /dev/null, "${KC_ISSUER}/.well-known/openid-configuration"]
+            because: Keycloak starts
+      - wait:
+          timeout: 120s
+          check:
+            run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${DEXB}:5557:${DEXB_IP}", -o, /dev/null, "${DEXB_ISSUER}/.well-known/openid-configuration"]
+            because: dex-b starts
+      - run: [docker, exec, "${KC}", /opt/keycloak/bin/kcadm.sh, config, credentials, --server, "http://localhost:8080", --realm, master, --user, admin, --password, admin]
+        because: kcadm signs in to Keycloak
+      - run: [printf, "pacto-member-%s", "${M_UID}"]
+        save: AUD
+      - run: [docker, exec, "${KC}", /opt/keycloak/bin/kcadm.sh, create, clients, -r, pacto, -s, "clientId=${AUD}", -s, enabled=true, -s, publicClient=false, -s, standardFlowEnabled=false]
+        because: Keycloak creates the client ${AUD}
+      # Keycloak reads the import directory only when it starts.
+      - write: {path: "${WORK}/kc/member-scope.json", template: member-scope}
+      - run: [docker, exec, "${KC}", /opt/keycloak/bin/kcadm.sh, create, client-scopes, -r, pacto, -f, /opt/keycloak/data/import/member-scope.json]
+        because: Keycloak creates the member-audience client scope
+      - run: [docker, exec, "${KC}", /opt/keycloak/bin/kcadm.sh, get, client-scopes, -r, pacto]
+        save: {var: SCOPE_ID, path: '{[?(@.name=="member-audience")].id}'}
+      - run: [docker, exec, "${KC}", /opt/keycloak/bin/kcadm.sh, get, clients, -r, pacto, -q, clientId=pacto-dashboard]
+        save: {var: DASH_ID, path: '{[0].id}'}
+      - run: [docker, exec, "${KC}", /opt/keycloak/bin/kcadm.sh, update, "clients/${DASH_ID}/default-client-scopes/${SCOPE_ID}", -r, pacto]
+        because: pacto-dashboard's tokens carry the member audience
+      - write: {path: "${WORK}/member-authn/authn.yaml", template: authn-member}
+        with: {aud: "${AUD}"}
+      - use: alice-token
+      # The exchange the hub makes for the member.
+      - run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${KC}:8443:${KC_IP}", "${KC_ISSUER}/protocol/openid-connect/token",
+          -u, "pacto-dashboard:${DASH_SECRET}", -d, "grant_type=urn:ietf:params:oauth:grant-type:token-exchange", -d, "subject_token=${ALICE}",
+          -d, "subject_token_type=urn:ietf:params:oauth:token-type:access_token",
+          -d, "requested_token_type=urn:ietf:params:oauth:token-type:access_token", -d, "audience=${AUD}"]
+        expect: {json: [{path: '{.access_token}', matches: '^[^.\s]+\.[^.\s]+\.[^.\s]+$'}]}
+        save: {var: FORWARD, path: '{.access_token}'}
+        because: issuer A exchanges alice's token for ${AUD}
+      - run: [kubectl, config, view, --raw, -o, 'jsonpath={.clusters[0].cluster.server}']
+        cluster: member
+        save: M_SERVER
+      - run: [kubectl, config, view, --raw, -o, 'jsonpath={.clusters[0].cluster.certificate-authority-data}']
+        cluster: member
+        save: M_CA
+      - run: [kubectl, config, view, --raw, -o, 'jsonpath={.clusters[0].cluster.server}']
+        save: H_SERVER
+      - run: [kubectl, config, view, --raw, -o, 'jsonpath={.clusters[0].cluster.certificate-authority-data}']
+        save: H_CA
+      - use: token-kubeconfig
+        with: {name: forward-member, server: "${M_SERVER}", ca: "${M_CA}", token: "${FORWARD}"}
+      - use: token-kubeconfig
+        with: {name: forward-hub, server: "${H_SERVER}", ca: "${H_CA}", token: "${FORWARD}"}
+      - use: token-kubeconfig
+        with: {name: alice-hub, server: "${H_SERVER}", ca: "${H_CA}", token: "${ALICE}"}
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, --kubeconfig, "${WORK}/token-forward-member.kubeconfig", auth, whoami, -o, json]
+            expect: {json: [{path: '{.status.userInfo.username}', matches: '^${KC_ISSUER_RE}'}]}
+            because: the member apiserver accepts the token exchanged for ${AUD}
+      - run: [kubectl, --kubeconfig, "${WORK}/token-forward-hub.kubeconfig", auth, whoami]
+        expect: {exit: any, matches: ['(?i)unauthorized']}
+        because: the hub apiserver refuses the token exchanged for the member with 401
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, --kubeconfig, "${WORK}/token-alice-hub.kubeconfig", auth, whoami, -o, json]
+            because: the hub apiserver accepts alice's issuer-A token
+      - use: dex-token
+        with: {user: bob, who: BOB}
+      - use: token-kubeconfig
+        with: {name: bob-hub, server: "${H_SERVER}", ca: "${H_CA}", token: "${DEX_BOB}"}
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, --kubeconfig, "${WORK}/token-bob-hub.kubeconfig", auth, whoami, -o, json]
+            because: the hub apiserver accepts bob's dex-b token
+      - pass: the token exchanged for ${AUD} authenticates on the member apiserver and gets 401 from the hub apiserver
+
+  - name: ingress
+    title: ingress-nginx on the hub with the scenario certificate and a 60s read timeout
+    do:
+      - run: [kubectl, apply, -f, "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX}/deploy/static/provider/kind/deploy.yaml"]
+        infra: install ingress-nginx ${INGRESS_NGINX}
+      - run: [kubectl, -n, ingress-nginx, patch, configmap, ingress-nginx-controller, --type, merge, -p, '{"data":{"proxy-read-timeout":"60","proxy-send-timeout":"60"}}']
+      - run: [kubectl, -n, ingress-nginx, wait, --for=condition=available, deploy/ingress-nginx-controller, --timeout=180s]
+        infra: wait for ingress-nginx
+      - pass: ingress-nginx answers on ${HUB_IP}:443 (proxy-read-timeout 60s)
+
+  - name: hub
+    title: "the hub: operator, delivery and the dashboard behind the ingress"
+    do:
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-push, "--docker-server=${REG}", --docker-username=pusher,
+          "--docker-password=${PUSH_PW}", --dry-run=client, -o, yaml]
+        save: PUSH_SECRET
+      - run: [kubectl, -n, "${NS}", create, configmap, scenario-ca, "--from-file=ca.crt=${PKI}/ca.crt", --dry-run=client, -o, yaml]
+        save: CA_MAP
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-pull, "--docker-server=${REG}", --docker-username=puller,
+          "--docker-password=${PULL_PW}", --dry-run=client, -o, yaml]
+        save: PULL_SECRET
+      - run: [kubectl, -n, "${NS}", create, secret, generic, hub-oidc, "--from-literal=client-secret=${DASH_SECRET}", --dry-run=client, -o, yaml]
+        save: OIDC_SECRET
+      - run: [kubectl, -n, "${NS}", create, secret, tls, hub-tls, "--cert=${PKI}/${HUB_HOST}.crt", "--key=${PKI}/${HUB_HOST}.key", --dry-run=client, -o, yaml]
+        save: TLS_SECRET
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}\n---\n${PUSH_SECRET}\n---\n${CA_MAP}"}
+        cluster: member
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}\n---\n${PUSH_SECRET}\n---\n${CA_MAP}\n---\n${PULL_SECRET}\n---\n${OIDC_SECRET}\n---\n${TLS_SECRET}"}
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "registryPullSecret=${NS}/zot-push",
+          --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}",
+          --set, delivery.enabled=true, --set, "dashboard.ociSecrets[0]=zot-pull",
+          --set, "dashboard.auth.oidc.issuerURL=${KC_ISSUER}", --set, dashboard.auth.oidc.clientID=pacto-dashboard,
+          --set, dashboard.auth.oidc.clientSecretRef.name=hub-oidc, --set, "dashboard.auth.oidc.redirectURL=${HUB}/auth/callback",
+          --set, dashboard.auth.oidc.caBundle.configMap=scenario-ca, --wait, --timeout, 240s]
+        because: helm install pacto-operator on the hub rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the hub dashboard Deployment is Ready
+      # The dashboard logs warnings only; INFO carries the hub's "member link
+      # closed" reasons. The operator applies the Deployment server-side, so
+      # an env var it does not own stays.
+      - run: [kubectl, -n, "${NS}", set, env, deploy/pacto-dashboard, PACTO_VERBOSE=true]
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-dashboard, --timeout=180s]
+        because: the hub dashboard rolls out with INFO logging
+      # The controller turns available before its admission webhook answers,
+      # so the first apply can be refused with "connection refused": retry
+      # it until it lands.
+      - write: {path: "${WORK}/ingress.yaml", template: ingress}
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, apply, -f, "${WORK}/ingress.yaml"]
+            because: the hub Ingress is admitted
+      - wait:
+          timeout: 180s
+          check:
+            run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -o, /dev/null, -w, "%{http_code}", "${HUB}/"]
+            expect: {matches: ['^[1-4][0-9][0-9]$']}
+            because: the hub dashboard answers at ${HUB} through the ingress
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: pacto-cluster-approver}
+            rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: pacto-cluster-approver}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-cluster-approver}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: oidc:alice@acme.test}]
+      - pass: the hub dashboard answers at ${HUB} with TLS from the scenario CA
+
+  - name: member
+    title: "the member: Pactos in payments and ops, the operator with hub.url"
+    do:
+      - apply: {template: reader}
+        with: {ns: payments, group: team-payments}
+        cluster: member
+      - apply: {template: reader}
+        with: {ns: ops, group: ops-mapped}
+        cluster: member
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "registryPullSecret=${NS}/zot-push",
+          --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}",
+          --set, dashboard.enabled=false, --set, "hub.url=${HUB}", --set, hub.caConfigMap=scenario-ca, --wait, --timeout, 180s]
+        cluster: member
+        because: helm install pacto-operator on the member rolls out
+      - apply: {template: pacto}
+        with: {ns: payments}
+        cluster: member
+        as: hand
+      - apply: {template: pacto}
+        with: {ns: ops}
+        cluster: member
+        as: hand
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+        cluster: member
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+        cluster: member
+        because: the member operator rolls out
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+            cluster: member
+            expect:
+              json:
+                - {path: '{.cluster}', equals: "${M_UID}"}
+                - {path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}
+            because: the member publishes its snapshot
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        save: {var: K1, path: '{.installation.snapshotKeyID}'}
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        save: {var: P1, path: '{.installation.snapshotKey}'}
+      - pass: the member published cluster-${M_UID} signed by sha256:${K1}
+
+  - name: no_inbound
+    title: "CLAIM 1: nothing reaches the member operator from inside its cluster"
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: probe}}"}
+        cluster: member
+      - run: [kubectl, -n, probe, run, probe, "--image=${PROBE}", --image-pull-policy=Never, --restart=Never, --, sleep, "3600"]
+        cluster: member
+      - run: [kubectl, -n, probe, wait, --for=condition=Ready, pod/probe, --timeout=120s]
+        cluster: member
+        because: the probe pod starts
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, -n, probe, exec, probe, --, python3, -c, "import socket; socket.create_connection(('pacto-operator-metrics.${NS}.svc', 8443), 3)"]
+            cluster: member
+            because: the probe reaches the member operator's metrics Service before the NetworkPolicy
+      - apply: {template: default-deny}
+        cluster: member
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, -n, probe, exec, probe, --, python3, -c, "import socket; socket.create_connection(('pacto-operator-metrics.${NS}.svc', 8443), 3)"]
+            cluster: member
+            expect: {exit: failure}
+            because: the probe no longer reaches the member operator after a default-deny ingress NetworkPolicy
+      - always:
+          for: 9s
+          check:
+            run: [kubectl, -n, probe, exec, probe, --, python3, -c, "import socket; socket.create_connection(('pacto-operator-metrics.${NS}.svc', 8443), 3)"]
+            cluster: member
+            expect: {exit: failure}
+            because: the NetworkPolicy holds
+      - get: {kind: "svc,pods", namespace: "${NS}"}
+        cluster: member
+        expect:
+          json:
+            - {path: '{.items[*].spec.ports[*].nodePort}', empty: true}
+            - {path: '{.items[*].spec.containers[*].ports[*].hostPort}', empty: true}
+        because: the member release exposes no node or host port
+      - pass: the probe reached the operator before the NetworkPolicy (deny every pod) and not after; the release exposes no NodePort or hostPort
+
+  - name: shared_issuer
+    title: "CLAIM 2: the member links out and alice is reviewed there under the shared issuer"
+    do:
+      - joinSign:
+          person: approve
+          args: [-approver, oidc:alice@acme.test, -email, alice@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]
+          dashboard: true
+      - use: login
+        with: {token: "${ALICE}", who: A, user: alice}
+      - use: sees
+        with: {session: "${SESSION_A}", user: alice, issuer: "[^=,\\n]*", model: shared-issuer, keys: payments, outside: "${NOT_PAYMENTS}"}
+      - pass: the member is live under shared-issuer and alice sees its payments and nothing of ops
+
+  - name: group_mapping
+    title: "CLAIM 4: dex-b people are hidden until alice approves a group mapping"
+    do:
+      - use: dex-token
+        with: {user: bob, who: BOB}
+      - use: dex-token
+        with: {user: carol, who: CAROL}
+      - use: login
+        with: {token: "${DEX_BOB}", who: B, user: bob}
+      - use: login
+        with: {token: "${DEX_CAROL}", who: C, user: carol}
+      - use: hidden
+        with: {session: "${SESSION_B}", user: bob}
+      - use: hidden
+        with: {session: "${SESSION_C}", user: carol}
+      - wait:
+          timeout: 120s
+          check:
+            run: [curl, -sf, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -H, "Cookie: __Host-pacto-session=${SESSION_A}",
+              "${HUB}/api/fleet/attention?category=cluster"]
+            expect: {json: [{path: '{range .items[*]}{.code}|{.nextStep}{"\n"}{end}', matches: '(?m)^CLUSTER_ISSUER_DIFFERS\|[^\n]*${M_UID}'}]}
+            because: after bob and carol were refused, CLUSTER_ISSUER_DIFFERS names the member
+      - use: hidden
+        with: {session: "${SESSION_B}", user: bob}
+      - use: hidden
+        with: {session: "${SESSION_C}", user: carol}
+      - pass: bob and carol see the member hidden (partial) and CLUSTER_ISSUER_DIFFERS names it with the map-groups command
+      - joinSign:
+          person: map
+          args: [-approver, oidc:alice@acme.test, -email, alice@acme.test, -map-issuer, "${DEXB_ISSUER}", -map, ops-b=ops-mapped]
+          dashboard: true
+      - use: dex-token
+        with: {user: bob, who: BOB}
+      - use: login
+        with: {token: "${DEX_BOB}", who: B, user: bob}
+      - use: sees
+        with: {session: "${SESSION_B}", user: bob, issuer: "https://pacto-e2e-dex-b:5557/dex", model: group-mapping, keys: ops, outside: "${NOT_OPS}"}
+      - pass: after alice's mapping bob sees the member's ops alone under group-mapping
+
+  - name: idle
+    title: "CLAIM 5: an idle link outlives the ingress timeout; a stopped member is hidden"
+    do:
+      # Idle: nothing asks the hub for 90s.
+      - always:
+          for: 90s
+          interval: 30s
+          check: {file: "${WORK}"}
+      - use: alice-token
+      - use: login
+        with: {token: "${ALICE}", who: A, user: alice}
+      - run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -w, '\n%{http_code}', -H, "Cookie: __Host-pacto-session=${SESSION_A}", "${TARGETS}"]
+        expect:
+          matches: ['\n200$']
+          json: [{path: '{range .meta.clusters[*]}{.id}|{.link.channel}{"\n"}{end}', lines: true, contains: ["${M_UID}|live"]}]
+        because: the member link outlives 90s idle behind a 60s read timeout
+      - pass: the link is still live after 90s idle (ingress proxy-read-timeout 60s)
+      - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=0]
+        cluster: member
+      - wait:
+          timeout: 15s
+          check:
+            all:
+              - run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -w, '\n%{http_code}', -H, "Cookie: __Host-pacto-session=${SESSION_A}", "${TARGETS}"]
+                expect:
+                  matches: ['\n200$']
+                  json:
+                    - {path: '{range .meta.clusters[*]}{.id}|{.access}{"\n"}{end}', matches: '(?m)^${M_UID}\|.+$'}
+                    - {path: '{.meta.completeness}', equals: partial}
+                    - {path: '{.meta.limitations[*].code}', contains: [CLUSTER_HIDDEN]}
+              - not:
+                  run: [curl, -s, --cacert, "${PKI}/ca.crt", --resolve, "${HUB_HOST}:443:${HUB_IP}", -H, "Cookie: __Host-pacto-session=${SESSION_A}", "${TARGETS}"]
+                  expect: {json: [{path: '{range .entities[*]}{.key}{"\n"}{end}', matches: '(?m)^${M_UID}/'}]}
+            because: within 15s of the member stopping the hub answers partial with the member hidden
+      - pass: the hub answers 200, partial, with the member hidden once its operator stopped
+
+  - name: no_token_logged
+    title: "CLAIM 6: no token in the logs"
+    do:
+      - use: sig
+        with: {token: "${ALICE}", who: ALICE}
+      - use: sig
+        with: {token: "${FORWARD}", who: FORWARD}
+      - use: sig
+        with: {token: "${DEX_BOB}", who: BOB}
+      - use: sig
+        with: {token: "${DEX_CAROL}", who: CAROL}
+      - run: [kubectl, -n, ingress-nginx, logs, deploy/ingress-nginx-controller]
+        expect: {matches: ['\S']}
+        because: the ingress logs are read
+      - use: clean
+        with: {kc: "${KC_HUB}", ns: "${NS}", what: deploy/pacto-dashboard, flag: --tail=-1}
+      - use: clean
+        with: {kc: "${KC_HUB}", ns: ingress-nginx, what: deploy/ingress-nginx-controller, flag: --tail=-1}
+      - use: clean
+        with: {kc: "${KC_MEMBER}", ns: "${NS}", what: deploy/pacto-operator, flag: --previous}
+      - run: [kubectl, -n, "${NS}", logs, -l, app.kubernetes.io/instance=pacto-operator, --all-containers, --tail=-1]
+        cluster: member
+        expect:
+          exit: any
+          notContains: ["${ALICE}", "${FORWARD}", "${DEX_BOB}", "${DEX_CAROL}", "${SIG_ALICE}", "${SIG_FORWARD}", "${SIG_BOB}", "${SIG_CAROL}"]
+        because: no token or token signature appears in the member operator logs
+      - pass: no session or exchanged token appears in the hub dashboard, ingress or member operator logs
+
+  - name: no_impersonation
+    title: "CLAIM 7: the member operator may not impersonate"
+    do:
+      - run: [kubectl, auth, can-i, impersonate, users, "--as=system:serviceaccount:${NS}:pacto-operator"]
+        cluster: member
+        expect: {exit: any, equals: "no"}
+        because: the member operator's ServiceAccount may not impersonate users
+      - pass: the member operator's ServiceAccount may not impersonate users
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [docker, logs, --tail, "60", "${KC}"]
+    expect: {exit: any}
+  - run: [docker, logs, --tail, "60", "${DEXB}"]
+    expect: {exit: any}
+teardown:
+  - member: {name: "${MEMBER}", teardown: true, containers: ["${KC}", "${DEXB}", "${ZOT}"]}
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

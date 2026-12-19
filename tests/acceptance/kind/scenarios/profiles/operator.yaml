@@ -1,0 +1,48 @@
+# Profile operator: a kind cluster with this build's operator, delivery and
+# dashboard images loaded, the pacto CLI, the chart staged and packaged from
+# the working tree (OP_CHART) and the in-cluster registry forwarded to LREG.
+# The scenario names CLUSTER, NS, LOCAL_REG_PORT and LREG.
+vars:
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+setup:
+  - name: cluster
+    title: create the cluster and build the images and pacto
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      # The cluster is created while the images build.
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - chart: {dir: "${PACTO_CHART}", package: true}
+        save: OP_CHART
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", load: ["${OP_IMG}", "${DASH_IMG}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+      - keys: {dir: "${KEYS}"}
+  - name: registry
+    title: the in-cluster registry, forwarded
+    do:
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}
