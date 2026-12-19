@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -47,6 +48,10 @@ type BlockMode struct {
 	// that names none plans against: an agent on the dashboard's /mcp
 	// knows no registry host. "" leaves the change as it is.
 	Registry string
+	// PreviewOffering, on a server with no fleet view, reads the
+	// environment offering a preview names (vcluster when "") from the
+	// fleet registry publishes, as pacto block preview does.
+	PreviewOffering func(ctx context.Context, registry, name string) (contract.EnvironmentOffering, error)
 	// Pending, on a draft server, stores every draft plan as a pending
 	// agent draft (pkg/blockdraft) and serves pacto_block_drafts and
 	// pacto_block_withdraw; nil stores nothing.
@@ -233,6 +238,9 @@ type blockPublishArgs struct {
 	DiscardPreview []string          `json:"discard_preview"`
 	ExtendPreview  []string          `json:"extend_preview"`
 	ExtendMinutes  int               `json:"extend_minutes"`
+	// digestArg is the argument the call named its plans by, intent_digest
+	// or intent_digests, where a refusal about them points.
+	digestArg string
 }
 
 // blockPlanView is a plan as pacto_block_plan answers it: the view pacto
@@ -473,7 +481,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
 				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding, with no start, takes " + strings.Join(block.OfferingEditPaths, ", ") +
 				" (implements names the interface a new offering copies its core from; null drops a key); a published service, with no start or a revision start, " +
-				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
+				"takes pacto_edit's fields and attach, which pacto_edit lacks, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
 				" (version defaults to the bump the change needs; a contract it references is oci://; attach is [{attachable, target}], each a configuration of the service, " +
 				"and sets the attachable's name at the input its target takes, an empty target attaching it to the service itself, or refuses AttachmentNotAccepted). With no start a published service also takes " + strings.Join(block.ServiceLifecyclePaths, ", ") +
 				", a published offering " + strings.Join(block.ContractEditPaths, ", ") + ", a published golden path " + strings.Join(block.GoldenPathEditPaths, ", ") +
@@ -569,7 +577,8 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
 			block.RuleTwoPeople + " pacto publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
 			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person; once they approve it, plan again. " +
-			"Without a signer an agent may use, a plan refuses SignerUnavailable. " +
+			"Without a signer an agent may use here, publish, preview, extend and discard refuse SignerUnavailable and write nothing (planning never does): " +
+			"the refusal's cli is the exact command the person runs, over the plans the answer carries. " +
 			"intent_digests publishes several in dependency order under one change_set; the first failure stops the rest, and resume_from at the failed step retries from there. " +
 			"preview tries plans in a temporary environment before they publish (pacto block preview on the CLI); add_environments with " +
 			"lifetime temporary and an offering declares one in the contract instead. " + block.RulePreview + " Publishing the change still takes a person.",
@@ -959,6 +968,9 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
+	if err != nil {
+		view.Next = nil // a refused plan's next step is its refusal's
+	}
 	if b.Drafts && err == nil && p.IntentDigest != "" {
 		if err := b.asDraft(ctx, req, p, &view); err != nil {
 			return nil, nil, err
@@ -1019,8 +1031,8 @@ func callerNext(r *refusal.Refusal, args map[string]any) *refusal.Refusal {
 	} else {
 		c.Path = arg
 	}
-	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") {
-		return &c
+	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") || c.Subject != "" && c.Subject != args["name"] {
+		return &c // a next step about another block, such as the gateway a route goes through, is its own call
 	}
 	call := maps.Clone(args)
 	if _, ok := call[arg]; arg != "" && !ok {
@@ -1111,8 +1123,9 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if len(a.DiscardPreview)+len(a.ExtendPreview) > 0 {
 		return blockDiscardPreview(ctx, b, a)
 	}
+	a.digestArg = "intent_digests"
 	if a.Preview != nil && a.IntentDigest != "" {
-		a.IntentDigests, a.IntentDigest = []string{a.IntentDigest}, ""
+		a.IntentDigests, a.IntentDigest, a.digestArg = []string{a.IntentDigest}, "", "intent_digest"
 	}
 	if (a.IntentDigest == "") == (len(a.IntentDigests) == 0) {
 		return nil, nil, refusal.New(refusal.ArgumentInvalid, "intent_digest", "name exactly one of intent_digest (one plan) and intent_digests (several, published in order)")
@@ -1192,12 +1205,85 @@ func blockPublishSet(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockM
 	if a.Preview != nil {
 		return blockPreview(ctx, req, b, ps, a, approval)
 	}
-	steps, err := block.PublishSet(ps, a.ResumeFrom, b.publishDraft(ctx, approval))
+	var failed error
+	steps, err := block.PublishSet(ps, a.ResumeFrom, firstFailure(b.publishDraft(ctx, approval), &failed))
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := jsonResult(map[string]any{"changeSet": set, "steps": steps, "draft": true, "onBehalfOf": a.OnBehalfOf})
-	return r, nil, err
+	ans := map[string]any{"changeSet": set, "steps": steps, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	return setResult(ans, failed, a.digestArg, ps, func(files string) string { return "pacto block publish " + files + " --change-set " + set })
+}
+
+// firstFailure is publish recording in *failed the first error a step of a
+// set answered.
+func firstFailure(publish func(int, block.Plan) (block.Ref, error), failed *error) func(int, block.Plan) (block.Ref, error) {
+	return func(i int, p block.Plan) (block.Ref, error) {
+		r, err := publish(i, p)
+		if *failed == nil {
+			*failed = err
+		}
+		return r, err
+	}
+}
+
+// setResult answers ans, what an ordered publish, a preview, an extend or
+// a discard wrote, by the one rule a single publish answers by: a step that
+// failed makes the call an error, its refusal with ans beside it. A step
+// refused because this server holds no signer an agent may use names the
+// command a person runs for the whole call (person, given the --plan flags
+// of the reviewed plans, which the answer carries to save) and the reviewed
+// intent digests, which a preview's derived steps do not carry (cold test
+// r11 B6).
+func setResult(ans map[string]any, stepErr error, path string, reviewed []block.Plan, person func(files string) string) (*mcpsdk.CallToolResult, any, error) {
+	if stepErr == nil {
+		r, err := jsonResult(ans)
+		return r, nil, err
+	}
+	r, ok := refusal.Of(stepErr)
+	if !ok {
+		r = failed("pacto_block_publish", stepErr.Error())
+	}
+	if r.Code == refusal.SignerUnavailable {
+		r = unsignedSet(path, reviewed, person)
+		ans["written"] = false
+	}
+	if len(reviewed) > 0 {
+		ans["plans"] = planDocs(reviewed)
+	}
+	return refusalResult(r, ans), nil, nil
+}
+
+// unsignedSet is the refusal of a set no step of which could be signed
+// here, refused at path, the argument the call named them by: nothing was
+// written, and a person runs person over the reviewed plans saved as
+// plan-1.json and on.
+func unsignedSet(path string, reviewed []block.Plan, person func(files string) string) *refusal.Refusal {
+	files, digests := make([]string, len(reviewed)), make([]string, len(reviewed))
+	for i, p := range reviewed {
+		files[i], digests[i] = "--plan plan-"+strconv.Itoa(i+1)+".json", p.IntentDigest
+	}
+	const why = "nothing was written: this server holds no signer an agent may use, so "
+	if len(reviewed) == 0 { // an extend or a discard names revisions, not plans
+		out := refusal.New(refusal.SignerUnavailable, path, why+"the change to these preview revisions waits for a person, who runs it signed as them").WithCLI(person(""))
+		out.MCP = ""
+		return out
+	}
+	out := refusal.New(refusal.SignerUnavailable, path, why+"the reviewed plans "+
+		"(intent "+strings.Join(digests, ", ")+") wait for a person, who runs them signed as them. Their intent digests are unchanged; "+
+		"a preview plans each change again with its environment added, so its own steps carry digests of their own").
+		WithCLI("save plans[i] of this answer as plan-<i+1>.json, then run " + person(strings.Join(files, " ")))
+	out.MCP = "" // no tool of this server signs for a person
+	return out
+}
+
+// planDocs are plans as pacto block plan -o json prints them, the files a
+// person saves for --plan.
+func planDocs(ps []block.Plan) []app.BlockPlanDoc {
+	docs := make([]app.BlockPlanDoc, len(ps))
+	for i, p := range ps {
+		docs[i] = app.BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest}
+	}
+	return docs
 }
 
 // reviewedPlans are the plans digests name, every one read first: an

@@ -315,3 +315,11 @@ func TestDiscardPreview(t *testing.T) {
 		}
 	}
 }
+
+// TestPreviewable: the rule PreviewChanges refuses by, as every surface
+// that offers a preview asks it.
+func TestPreviewable(t *testing.T) {
+	if !Previewable(Change{Kind: KindService, Start: &Start{Scratch: &Scratch{}}}) || Previewable(Change{Kind: KindOffering}) {
+		t.Fatal("a new service previews and an offering does not")
+	}
+}

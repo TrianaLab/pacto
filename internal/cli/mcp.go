@@ -64,7 +64,10 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"--evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose " +
 			"that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists " +
 			"as a golden path (kind golden-path, start inferred <namespace>/<name>). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify " +
-			"the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both.\n\n" +
+			"the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both. " +
+			"Over stdio pacto_block_publish (with or without preview, extend or discard) writes the agent's draft signed keyless with the OIDC token in the server's environment: " +
+			"SIGSTORE_ID_TOKEN, or GitHub Actions with id-token: write. Without one it writes nothing and refuses SignerUnavailable, naming the exact pacto block publish or " +
+			"pacto block preview command the person runs over the plans its answer carries.\n\n" +
 			"With --delivery, the server exposes the Pacto delivery tools (pacto_delivery_*) over the " +
 			"ambient cluster: operation types, plan, get, explain, history, blame, undo plans and record checks, the dashboard's delivery views " +
 			"(caller, inbox, environments, autonomy, published and refusals, scoped by --namespace like the dashboard's), plus propose and cancel only when the " +
@@ -314,7 +317,7 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
 	accept.Signing = base.Signing
 	registry, _ := cmd.Flags().GetString("registry")
-	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Registry: registry, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Registry: registry, PreviewOffering: svc.PreviewOffering, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		req := base
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
 		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())

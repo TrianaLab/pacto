@@ -62,6 +62,24 @@ type capped struct {
 	Rest    *restCall      `json:"rest,omitempty"`
 }
 
+// MarshalJSON is c with next, the plain sentence every capped answer that
+// has a rest call carries, so a reader never has to infer that more exists
+// or how to get it (cold test r11 M14).
+func (c capped) MarshalJSON() ([]byte, error) {
+	type plain capped
+	v := struct {
+		plain
+		Next string `json:"next,omitempty"`
+	}{plain: plain(c)}
+	if c.Rest != nil {
+		v.Next = fmt.Sprintf("this answer stopped at %d bytes: call rest for the next page", c.Cap)
+		if c.Rest.Arguments["detail"] == detailFull {
+			v.Next = fmt.Sprintf("this answer stopped at %d bytes and left out what omitted lists: call rest, with detail full, for all of it", c.Cap)
+		}
+	}
+	return json.Marshal(v)
+}
+
 // restCall is the call that returns what a capped answer left out.
 type restCall struct {
 	Tool      string         `json:"tool"`
@@ -275,7 +293,7 @@ func decodeAnswer(res *mcpsdk.CallToolResult) (map[string]any, bool) {
 // twice (text and structured content): its sizes, a rest call with a cursor
 // and each omitted path.
 func cappedReserve(omitted map[string]int) int {
-	return 2 * (448 + 64*len(omitted))
+	return 2 * (576 + 64*len(omitted))
 }
 
 // fitAnswer is res with its largest parts left out, largest first, until it

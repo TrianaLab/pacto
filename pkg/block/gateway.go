@@ -65,7 +65,7 @@ func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 			continue
 		}
 		at := "configurations." + cfg.Name + ".values." + schemax.GatewayProperty
-		tls, digest, owner, r := k.gateway(ctx, serviceRegistry(p), name, at)
+		tls, gwCfg, digest, owner, r := k.gateway(ctx, serviceRegistry(p), name, at)
 		if r != nil {
 			out.refusals = append(out.refusals, *r)
 			continue
@@ -76,11 +76,30 @@ func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
 		out.pins[name] = digest
 		out.impact = append(out.impact, Affected{Service: name, Why: "gateway " + name + " serves route " + cfg.Name + " of " + p.Name + "; the plan pins it at " + digest})
 		if cfg.Values["visibility"] == "public" && tls == "" {
-			out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
-				"route "+cfg.Name+" is public through gateway "+name+", which names no tls.certificate: attach a certificate to "+name+", or make the route internal"))
+			out.refusals = append(out.refusals, *publicRouteWithoutTLS(cfg.Name, name, gwCfg, owner))
 		}
 	}
 	return out
+}
+
+// publicRouteWithoutTLS refuses route, public through gateway service gw
+// whose gateway configuration gwCfg names no certificate, with the edit
+// that fixes it as its next step, the same on every surface: the gateway's
+// owner adds a certificate and attaches it to gwCfg (cold test r11 C28).
+func publicRouteWithoutTLS(route, gw, gwCfg, owner string) *refusal.Refusal {
+	who := "the owner of " + gw
+	if owner != "" {
+		who = "team " + owner
+	}
+	cert := gw + "-tls"
+	edit := `{"add_configuration_refs":[{"name":"` + cert + `","ref":"<certificate offering ref>","configuration":"provisioning","values":{"host":"<host>","issuer":"<issuer>"}}],` +
+		`"attach":[{"attachable":"` + cert + `","target":"` + gwCfg + `"}]}`
+	return refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+route+".values.visibility",
+		"route "+route+" is public through gateway "+gw+", which serves no certificate: "+who+" adds one to "+gw+" and attaches it to "+gwCfg+
+			" (the "+GatewayGoldenPath+" golden path makes a gateway with one), or make the route internal").
+		WithSubject(gw).
+		WithCLI("pacto block plan service/" + gw + " --set 'add_configuration_refs=[...]' --attach " + cert + "=" + gwCfg).
+		WithMCP(`pacto_block_plan {"kind":"service","name":"` + gw + `","edit":` + edit + `}`)
 }
 
 // serviceRegistry is the registry path the service p plans is published
@@ -126,22 +145,24 @@ func (k *Kernel) routeApart(ctx context.Context, p Plan, route, gw, owner, at st
 }
 
 // gateway reads the gateway service name of registry at the head of its
-// repository: its digest, its owner team and the tls.certificate of the
-// configuration through which it owns the gateway offering ("" for none).
+// repository: the tls.certificate ("" for none) and the name of the
+// configuration through which it owns the gateway offering, its digest and
+// its owner team.
 // A route whose offering resolved (namesService) has a registry to read it
 // from.
-func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, digest, owner string, r *refusal.Refusal) {
+func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, cfgName, digest, owner string, r *refusal.Refusal) {
 	repo := repoOf(KindService, registry, name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	switch {
 	case err != nil:
-		return "", "", "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
+		return "", "", "", "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
 	case head == "":
-		return "", "", "", refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the gateway golden path")
+		return "", "", "", "", refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the "+GatewayGoldenPath+" golden path").
+			WithCLI("pacto block plan golden-path/" + name + " --start golden-path:<registry>/" + GatewayGoldenPath + " --registry " + registry)
 	}
 	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
 	if r != nil {
-		return "", "", "", r
+		return "", "", "", "", r
 	}
 	gw, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
 	if err != nil {
@@ -150,9 +171,9 @@ func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, d
 	if cfg, ok := k.gatewayConfiguration(ctx, gw); ok {
 		tls, _ := cfg.Values["tls"].(map[string]any)
 		cert, _ := tls["certificate"].(string)
-		return cert, head, gw.Service.Owner.Team, nil
+		return cert, cfg.Name, head, gw.Service.Owner.Team, nil
 	}
-	return "", "", "", refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
+	return "", "", "", "", refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
 }
 
 // gatewayConfiguration is the configuration of c whose ref resolves to the

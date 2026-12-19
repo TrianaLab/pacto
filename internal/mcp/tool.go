@@ -17,6 +17,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/capability"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -320,7 +321,11 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
 				path = m[1] // the argument the schema requires, as a handler would name it
 			}
-			r := refusal.New(refusal.ArgumentInvalid, path, contentText(out)).
+			msg := contentText(out)
+			if arg, home := nestedHome(ctx, next, call, msg); home != "" {
+				path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
+			}
+			r := refusal.New(refusal.ArgumentInvalid, path, msg).
 				WithClosest(acceptedArguments(ctx, next, call))
 			return refusalResult(forTool(r, call.Params.Name), nil), err
 		}
@@ -371,6 +376,26 @@ func listedTool(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 		}
 	}
 	return nil
+}
+
+// unexpectedArgument finds the first argument a call passed that the
+// tool's input schema does not declare.
+var unexpectedArgument = regexp.MustCompile(`unexpected additional properties \["([^"]+)"`)
+
+// nestedHome is, for a call refused for an argument the tool does not take
+// (msg), that argument and the argument it belongs inside: edit, when the
+// tool takes an edit and the argument is one of its fields
+// (block.ServiceEditPaths), so the refusal names the real problem (cold
+// test r11 C25); "" otherwise.
+func nestedHome(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, msg string) (string, string) {
+	m := unexpectedArgument.FindStringSubmatch(msg)
+	if m == nil || !slices.Contains(block.ServiceEditPaths, m[1]) {
+		return "", ""
+	}
+	if t := listedTool(ctx, next, call, call.Params.Name); t != nil && takes(t, "edit") {
+		return m[1], "edit"
+	}
+	return "", ""
 }
 
 // acceptedArguments names the arguments the tool call names accepts, read

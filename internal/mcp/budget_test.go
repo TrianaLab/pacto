@@ -482,3 +482,24 @@ func TestSingleItemPageTrimmed(t *testing.T) {
 		t.Errorf("rest %+v", r)
 	}
 }
+
+// TestCappedNext: a capped answer with a rest call says in one sentence
+// that more exists and how to get it; one with none says nothing (cold
+// test r11 M14).
+func TestCappedNext(t *testing.T) {
+	for _, tc := range []struct {
+		c    capped
+		want string
+	}{
+		{capped{Cap: 8192, Rest: &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"detail": detailFull}}}, "left out what omitted lists: call rest, with detail full, for all of it"},
+		{capped{Cap: 8192, Rest: &restCall{Arguments: map[string]any{"cursor": "c"}}}, "call rest for the next page"},
+		{capped{Cap: 8192}, ""},
+	} {
+		c, want := tc.c, tc.want
+		b, err := json.Marshal(c)
+		var got struct{ Next string }
+		if err != nil || json.Unmarshal(b, &got) != nil || !strings.Contains(got.Next, want) || (want == "") != (got.Next == "") {
+			t.Errorf("%s: want %q", b, want)
+		}
+	}
+}

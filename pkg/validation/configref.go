@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // ResolvedConfigRef is what a configuration that names its schema by ref
@@ -458,7 +459,9 @@ func checkRefValues(res *ValidationResult, path string, i int, who string, cfg c
 		return who + ": " + strings.Join(p, ".")
 	}}
 	reported := map[string]bool{}
-	for _, f := range append(append(o.sensitive(values), o.violations(r.Schema, values, legacy)...), o.rules(values)...) {
+	// the schema's own defaults count as given (schemax.WithDefaults), but only a literal set is sensitive
+	withDefaults := schemax.WithDefaults(doc, EffectiveValues(cfg.Values, nil))
+	for _, f := range append(append(o.sensitive(values), o.violations(r.Schema, withDefaults, legacy)...), o.rules(values)...) {
 		switch {
 		case f.note:
 			res.AddWarning(path, f.code, f.msg)

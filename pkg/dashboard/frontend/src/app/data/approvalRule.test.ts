@@ -24,6 +24,7 @@ describe('the approval rule in words', () => {
     expect(approvalLine(['payments'])).toBe('someone in team payments other than you approves');
     expect(approvalLine(['payments'], { agent: true })).toBe('someone in team payments other than the agent and the person it acts for approves');
     expect(approvalLine([], { asker: 'alice' })).toBe('a person other than alice approves');
+    expect(approvalLine(['payments'], { asker: 'Pacto' })).toBe('someone in team payments approves');
   });
   it('lists every member of the teams asked but the asker, and Ask them says the request waits in their To decide (cold test 11 B4)', async () => {
     team();

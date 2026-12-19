@@ -523,3 +523,33 @@ func TestPlanGrade(t *testing.T) {
 		t.Errorf("grade %q", g)
 	}
 }
+
+// TestWithOCIRefs: a registry reference with no scheme, as pacto block
+// list answers one, gains oci:// in every ref an edit names; a local path,
+// a name, an oci:// ref and the change given are left as they are (cold
+// test r11 C25).
+func TestWithOCIRefs(t *testing.T) {
+	set := map[string]any{
+		"add_configuration_refs": []any{map[string]any{"name": "nightly", "ref": "ghcr.io/acme/backup:1.0.0@sha256:ab"}, map[string]any{"ref": "./local"}, "x"},
+		"add_dependencies":       []any{map[string]any{"ref": "localhost/acme/pay:1"}, map[string]any{"ref": "oci://r.io/a/b:1"}, map[string]any{"name": "orders"}},
+		"add_environments":       []any{map[string]any{"name": "pr", "offering": map[string]any{"ref": "localhost:5000/acme/vcluster@sha256:cd"}}, map[string]any{"name": "dev", "offering": map[string]any{}}},
+		"add_policy_refs":        "not a list",
+		"summary":                "s",
+	}
+	c := Change{Kind: KindService, Edit: &Edit{Set: set}}
+	got := withOCIRefs(c).Edit.Set
+	cfg := got["add_configuration_refs"].([]any)
+	deps := got["add_dependencies"].([]any)
+	env := got["add_environments"].([]any)[0].(map[string]any)["offering"].(map[string]any)
+	if cfg[0].(map[string]any)["ref"] != "oci://ghcr.io/acme/backup:1.0.0@sha256:ab" || cfg[1].(map[string]any)["ref"] != "./local" || cfg[2] != "x" ||
+		deps[0].(map[string]any)["ref"] != "oci://localhost/acme/pay:1" || deps[1].(map[string]any)["ref"] != "oci://r.io/a/b:1" || len(deps[2].(map[string]any)) != 1 ||
+		env["ref"] != "oci://localhost:5000/acme/vcluster@sha256:cd" || got["add_policy_refs"] != "not a list" || got["summary"] != "s" {
+		t.Fatalf("%v", got)
+	}
+	if set["add_configuration_refs"].([]any)[0].(map[string]any)["ref"] != "ghcr.io/acme/backup:1.0.0@sha256:ab" {
+		t.Fatal("the change given was changed")
+	}
+	if withOCIRefs(Change{}).Edit != nil {
+		t.Fatal("a change with no edit gained one")
+	}
+}

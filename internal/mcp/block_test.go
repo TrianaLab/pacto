@@ -410,9 +410,9 @@ func TestBlockPublishUnsignedAgent(t *testing.T) {
 		!strings.Contains(string(sc), `"intentDigest":"sha256:orders"`) {
 		t.Fatalf("%s", sc)
 	}
-	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana"}))
-	if steps, _ := m["steps"].([]any); !strings.Contains(fmt.Sprint(steps), "SignerUnavailable") {
-		t.Fatalf("%v", m)
+	res = blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana"})
+	if m, _ := res.StructuredContent.(map[string]any); !res.IsError || !strings.Contains(fmt.Sprint(m["steps"]), "SignerUnavailable") {
+		t.Fatalf("a set refuses as one plan does: %v", res.StructuredContent)
 	}
 	if _, ok := unsignedAgent(errors.New("boom"), block.Plan{}); ok {
 		t.Fatal("a plain error is no unsigned agent")
@@ -1141,9 +1141,10 @@ func TestBlockPublishSet(t *testing.T) {
 	publish := func(args map[string]any) *mcpsdk.CallToolResult { return blockCall(t, s, "pacto_block_publish", args) }
 	publishSetInOrder(t, publish, pl, buf)
 	failOn = "web"
-	m := blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "on_behalf_of": "ana"}))
+	res := publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "on_behalf_of": "ana"})
+	m, _ := res.StructuredContent.(map[string]any)
 	steps, _ := m["steps"].([]any)
-	if !strings.HasPrefix(m["changeSet"].(string), "cs-") || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.HasPrefix(m["changeSet"].(string), "cs-") || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
 		t.Fatalf("%v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}))
@@ -1308,5 +1309,61 @@ func TestBlockPlanCallerNext(t *testing.T) {
 	res := blockCall(t, blockServer(t, true, &echoPlanner{}), "pacto_block_plan", map[string]any{"kind": "nope"})
 	if r := structuredRefusal(t, res); r == nil || !res.IsError {
 		t.Fatalf("%s", contentText(res))
+	}
+}
+
+// TestBlockListRefRoundTrips: a ref pacto_block_list answers is taken as
+// it is: pacto_block_get reads it, and a plan that names it in an edit
+// plans it as oci:// (cold test r11 C25).
+func TestBlockListRefRoundTrips(t *testing.T) {
+	pl := &echoPlanner{}
+	s := blockServer(t, true, pl, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"registry": "reg.io/acme"}))
+	blocks, _ := m["blocks"].([]any)
+	if len(blocks) == 0 {
+		t.Fatalf("%v", m)
+	}
+	ref, _ := blocks[0].(map[string]any)["ref"].(string)
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": ref}); res.IsError {
+		t.Fatal(contentText(res))
+	}
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders",
+		"edit": map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": ref}}}})
+	if res.IsError || !strings.Contains(contentText(res), `"ref":"oci://`+ref+`"`) {
+		t.Fatal(contentText(res))
+	}
+}
+
+// TestBlockPlanEditFieldAtTopLevel: an edit field passed beside edit is
+// refused naming where it belongs, never only "unexpected additional
+// properties"; another unknown argument keeps the schema's words (cold test
+// r11 C25).
+func TestBlockPlanEditFieldAtTopLevel(t *testing.T) {
+	s := blockServer(t, true, &echoPlanner{})
+	r := structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "x", "attach": []any{}}))
+	if r == nil || r.Path != "attach" || !strings.Contains(r.Message, `it belongs inside edit, as {"edit": {"attach": ...}}`) {
+		t.Fatalf("%+v", r)
+	}
+	r = structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "x", "nonsense": 1}))
+	if r == nil || !strings.Contains(r.Message, "unexpected additional properties") {
+		t.Fatalf("%+v", r)
+	}
+	r = structuredRefusal(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": "x", "attach": 1}))
+	if r == nil || strings.Contains(r.Message, "belongs inside") {
+		t.Fatalf("a tool with no edit: %+v", r)
+	}
+}
+
+// TestCallerNextKeepsAnotherBlocksCall: a plan refusal whose next step is
+// about another block (its subject), such as the gateway a route goes
+// through, keeps that call; one about the block planned is the caller's
+// own call (cold test r11 C28).
+func TestCallerNextKeepsAnotherBlocksCall(t *testing.T) {
+	gw := refusal.New(refusal.PublicRouteWithoutTLS, "x", "m").WithSubject("edge").WithMCP(`pacto_block_plan {"name":"edge"}`)
+	if got := callerNext(gw, map[string]any{"kind": "service", "name": "orders"}); got.MCP != `pacto_block_plan {"name":"edge"}` {
+		t.Fatal(got.MCP)
+	}
+	if got := callerNext(gw, map[string]any{"kind": "service", "name": "edge"}); got.MCP != `pacto_block_plan {"kind":"service","name":"edge"}` {
+		t.Fatal(got.MCP)
 	}
 }

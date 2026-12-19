@@ -174,6 +174,10 @@ func previewable(c Change, at string) error {
 		"or a new service from scratch, a workload, an external system or a golden path, with no accept")
 }
 
+// Previewable says a preview runs change c, the rule PreviewChanges
+// refuses by: every surface that offers a preview asks it.
+func Previewable(c Change) bool { return previewable(c, "") == nil }
+
 // previewableService says service change c is one a preview runs: a new
 // service from a previewStarts start that sets no fields, or an edit of a
 // published revision that sets some, neither an accept.

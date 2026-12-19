@@ -607,10 +607,18 @@ func TestBlockRegistryList(t *testing.T) {
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering}); len(page.Blocks) != 0 || page.Partial != "" {
 		t.Fatalf("%+v", page)
 	}
-	// A kind filter reads at most Limit entries a page, matched or not: a
-	// short page with Next, never the whole index in one call.
-	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "1" {
-		t.Fatalf("bounded: %+v", page)
+	// A kind filter fills its page from later entries: an empty page is the
+	// last, with no cursor (cold test r11 C27).
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "" {
+		t.Fatalf("filled: %+v", page)
+	}
+	// a page stops reading at maxListScan entries and says so
+	n := maxListScan
+	maxListScan = 1
+	page, _ = k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering})
+	maxListScan = n
+	if len(page.Blocks) != 0 || page.Next != "1" || !strings.Contains(page.Partial, "read 1 index entries and none is listed yet") {
+		t.Fatalf("scan cap: %+v", page)
 	}
 	testBlockRegistryListFailures(t, e, k)
 }
@@ -659,8 +667,13 @@ func TestBlockRegistryListFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
-	if page, err := k.List(ctx, block.ListQuery{Registry: repo, Consumable: true}); err != nil || len(page.Blocks) != 0 {
+	// nothing consumable: the page says why and how to go on, and holds no cursor (cold test r11 C27)
+	if page, err := k.List(ctx, block.ListQuery{Registry: repo, Consumable: true, Limit: 1}); err != nil || len(page.Blocks) != 0 || page.Next != "" ||
+		!strings.Contains(strings.Join(page.Limitations, " "), "names no offering you may consume") {
 		t.Fatalf("%+v %v", page, err)
+	}
+	if got := noneConsumable("r", 2); !strings.Contains(got, "the 2 offerings you may consume are not published under r") {
+		t.Fatal(got)
 	}
 	b, digest := consumablePG()
 	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", Digest: digest,

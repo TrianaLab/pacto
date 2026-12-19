@@ -497,18 +497,19 @@ owns the shared gateway (edge-gateway), never a Gateway resource: the plan
 pins that service at its newest digest and lists it in impact, so routing
 through it declares no dependency (add_dependencies is for calling a
 service). A route's visibility is public or internal; there is no private. A
-public route through a shared gateway serves the gateway's certificate and
-takes none of its own; a public route with no gateway takes a certificate on
-the route, attach [{attachable: tls, target: web}]; an internal route is
-reached inside the cluster only and takes no certificate. An installation
-that imported the starter catalog offers agent-sandbox, backup, bucket,
-cache, certificate, dns-record, gateway, grpc-route, http-route, model,
-observability, oidc-auth, pacto, postgresql, queue, secrets-store and
-vcluster. Read an offering's parameters, their enums and defaults with
-pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
-input_schema); a value with no default and no enum, such as a backup's
-storageLocation or a certificate's issuer, is the platform team's: ask the
-person for it.
+public route through a shared gateway serves the gateway's certificate, so
+it needs none of its own: a gateway that serves none is refused
+PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the
+route; a public route with no gateway takes a certificate on the route,
+attach [{attachable: tls, target: web}]; an internal route is reached inside
+the cluster only and takes no certificate. An installation that imported the
+starter catalog offers agent-sandbox, backup, bucket, cache, certificate,
+dns-record, gateway, grpc-route, http-route, model, observability,
+oidc-auth, pacto, postgresql, queue, secrets-store and vcluster. Read an
+offering's parameters, their enums and defaults with pacto_block_get detail
+input_schema (pacto block get &lt;ref&gt; --detail input_schema); a value with no
+default and no enum, such as a backup's storageLocation or a certificate's
+issuer, is the platform team's: ask the person for it.
 
 The example below is the one pacto_block_plan shows. In the example, class
 and version (x-pacto-tier contract) are set once for every environment and
@@ -994,7 +995,11 @@ interfaces, adapters, offerings and golden paths) into --registry through
 the catalog start of the offering kind, as pacto block plan offering
 --start catalog and pacto block publish --plan do. The operator runs it
 once per version on install (starterCatalog.import), signed with the
-installation key.
+installation key. With no --catalog it imports the starter catalog of this
+Pacto version, ghcr.io/trianalab/pacto/starter-catalog:&lt;version&gt;; a
+development build names none, so pass --catalog. Like pacto block plan it
+reads the fleet, through the current kubeconfig context, to tell which
+blocks are in use.
 
 With no import recorded in &lt;registry&gt;/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
@@ -3676,7 +3681,7 @@ When a bundle reference (local directory or oci:// ref) is given, the server als
 
 With --root, the server exposes a read-only contract catalog: the given roots plus their dependency closure, resolved once at startup and then frozen, so the session keeps its startup view even when a registry tag moves. Roots that fail to resolve stay visible as partial knowledge. The catalog grants no authorization and executes nothing.
 
-With --fleet, the server exposes the read-only operational-graph query tools over a fleet snapshot, rebuilt when a call arrives 30 seconds or more after the last rebuild attempt. With --dashboard-url their answers link each entity to its page on that dashboard. The shared fleet source flags (--local, --target-state, --evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists as a golden path (kind golden-path, start inferred &lt;namespace&gt;/&lt;name&gt;). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both.
+With --fleet, the server exposes the read-only operational-graph query tools over a fleet snapshot, rebuilt when a call arrives 30 seconds or more after the last rebuild attempt. With --dashboard-url their answers link each entity to its page on that dashboard. The shared fleet source flags (--local, --target-state, --evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists as a golden path (kind golden-path, start inferred &lt;namespace&gt;/&lt;name&gt;). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both. Over stdio pacto_block_publish (with or without preview, extend or discard) writes the agent's draft signed keyless with the OIDC token in the server's environment: SIGSTORE_ID_TOKEN, or GitHub Actions with id-token: write. Without one it writes nothing and refuses SignerUnavailable, naming the exact pacto block publish or pacto block preview command the person runs over the plans its answer carries.
 
 With --delivery, the server exposes the Pacto delivery tools (pacto_delivery_*) over the ambient cluster: operation types, plan, get, explain, history, blame, undo plans and record checks, the dashboard's delivery views (caller, inbox, environments, autonomy, published and refusals, scoped by --namespace like the dashboard's), plus propose and cancel only when the apiserver says the caller is an agent (a service account, or an agent by the identity policy Pacto delivery publishes). It has no approve tool.
 
