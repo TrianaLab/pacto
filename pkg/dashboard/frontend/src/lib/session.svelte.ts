@@ -54,6 +54,15 @@ export function actorOf(s: Session | null, c: DeliveryCaller | null = null): Act
   return { name: s?.name || s?.user || '', agent, teams };
 }
 export const actor = (): Actor => actorOf(session.data, session.caller);
+// whoSaid writes an identity in full beside the person signed in (cold test 11 m11: alice@northwind.example read as the
+// signed-in alice@example.com): '(you)' when it is them, '(not you)' when only its name before the @ matches theirs
+export function whoSaidOf(id: string, me: string): string {
+  if (!id || !me) return id;
+  if (id.toLowerCase() === me.toLowerCase()) return `${id} (you)`;
+  const local = (x: string) => x.toLowerCase().split('@')[0];
+  return id.includes('@') && local(id) === local(me) ? `${id} (not you)` : id;
+}
+export const whoSaid = (id: string): string => whoSaidOf(id, session.data?.user ?? '');
 
 /** The owner of every platform object (offering, golden path, ladder, environment, gate, producer, cluster, source,
  * catalog and settings): a person on team platform changes them. */

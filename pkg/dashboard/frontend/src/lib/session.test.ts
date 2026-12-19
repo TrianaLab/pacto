@@ -68,3 +68,13 @@ describe('changeBlockedOf (builder round 10 C23)', () => {
     expect(changeBlockedOf(S({ user: 'system:serviceaccount:a:b' }), null, 'payments')).toBe('Agents propose changes; a person publishes them.');
   });
 });
+
+describe('cold test 11 m11: an identity beside the person signed in', () => {
+  it('reads in full, with (you) or (not you) when only the name before the @ matches', async () => {
+    const { whoSaidOf } = await import('./session.svelte.ts');
+    expect(whoSaidOf('alice@northwind.example', 'alice@example.com')).toBe('alice@northwind.example (not you)');
+    expect(whoSaidOf('alice@example.com', 'alice@example.com')).toBe('alice@example.com (you)');
+    expect(whoSaidOf('pat@example.com', 'alice@example.com')).toBe('pat@example.com');
+    expect(whoSaidOf('ci-bot', '')).toBe('ci-bot');
+  });
+});
