@@ -52,7 +52,7 @@ test.describe('UC-DAY2-OP', () => {
       await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
       await expect(d, `${op}: who may run it (the operation policy) and how it runs`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*how it runs/i, { timeout: 3000 });
       // the button says what happens: the operation itself, or Send for approval where a person always approves (cold test 3, C6)
-      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^${op}$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^(${op}|Send for approval)$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
       await expect(d.getByRole('button', { name: new RegExp(`^Agent prompt: ${op} ${svc} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();

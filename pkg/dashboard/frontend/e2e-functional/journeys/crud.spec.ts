@@ -318,7 +318,7 @@ test.describe('CRUD: settings rows', () => {
     await view(page).locator('[data-del="agent-scope:authoring"]').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg.locator('.callout.err'), 'the kernel plans a revocation: nothing uses a grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Revoke agent access', exact: true }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Confirm: revoke agent access', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
@@ -329,7 +329,7 @@ test.describe('CRUD: settings rows', () => {
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
     await expect(dlg.locator('.callout.err'), 'the kernel plans the narrowed grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Revoke copilot@northwind.example', exact: true }), 'a person requests it once planned').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@northwind.example', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {

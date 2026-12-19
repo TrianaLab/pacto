@@ -52,7 +52,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     const d = page.locator('[data-cf-drawer]');
     // cold test 5 C14: the new database and its connection are two steps, the connection with the environments
     await expect(d.locator('.cf-sents'), 'Review and publish says the request, with the environments').toContainText(`Add a ${OFFER} database`);
-    await expect(d.locator('.cf-sents')).toContainText(`${NO_PG} uses ${OFFER} in`);
+    await expect(d.locator('.cf-sents'), 'the block and its connection are one change (cold test 11 C17)').toContainText(`Add a ${OFFER} database for ${NO_PG} in`);
     await expect(d.locator('[data-cf-version]'), 'and the version it goes to').toContainText(/ follows \d|first version/, { timeout: 20_000 });
     await expect(d.locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
     const pub = d.locator('[data-cf-publish]');

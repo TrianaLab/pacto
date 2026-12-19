@@ -41,7 +41,7 @@ test.describe('UC-BACKUP', () => {
     const t = new Date((await page.evaluate(() => Date.now())) - 30 * 864e5);
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^Restore$/ }).click();
+    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
     await expect(d.locator('.ferr'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
   });
 

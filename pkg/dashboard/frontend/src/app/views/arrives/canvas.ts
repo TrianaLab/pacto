@@ -228,7 +228,11 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
     const hs = addressesOf(s.name, where?.gws[gw], where?.envs ?? [], own, perEnv), top = hs[0]?.host ?? '';
     const apart = hs.slice(1).filter((h) => h.host && h.host !== top);
     for (const h of apart) push('set_environment_values', { environment: h.env, configuration: cfg, values: { host: h.host } });
-    if (apart.length) for (const e of (where?.envs ?? []).filter((x) => !where?.declared.includes(x) && !((out.add_environments ?? []) as unknown[]).some((a) => (a as { name: string }).name === x))) push('add_environments', { name: e, file: `environments/${e}.yaml` });
+    // an environment declared here gets its file: the address apart, else the one written once (a declared file must exist)
+    if (apart.length) for (const e of (where?.envs ?? []).filter((x) => !where?.declared.includes(x) && !((out.add_environments ?? []) as unknown[]).some((a) => (a as { name: string }).name === x))) {
+      push('add_environments', { name: e, file: `environments/${e}.yaml` });
+      if (!apart.some((h) => h.env === e)) push('set_environment_values', { environment: e, configuration: cfg, values: { host: top } });
+    }
     return top;
   };
   // a host typed in the block's own field answers in every environment, unless an environment's address was set apart

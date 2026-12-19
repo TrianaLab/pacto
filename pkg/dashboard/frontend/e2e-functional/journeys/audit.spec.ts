@@ -315,9 +315,9 @@ test.describe('UC-PUBLISH', () => {
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
-    ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // Remove request's confirm says the same words as its menu item (M15l services P18)
-    ['#/services/payments-service', /^Remove request/, /^Remove request/],
+    // a removal steps through Check, Confirm, Sign and Done: its first button confirms in the menu item's words (M15l services P18)
+    ['#/services/payments-service', /^Deprecate service/, /^Confirm: deprecate/],
+    ['#/services/payments-service', /^Remove request/, /^Confirm: remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
@@ -332,7 +332,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
-    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Confirm: retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');

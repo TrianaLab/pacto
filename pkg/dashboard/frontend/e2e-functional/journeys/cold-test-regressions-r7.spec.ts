@@ -27,7 +27,7 @@ test.describe('cold test round 7', () => {
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^Restore$/ }).click();
+    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
     await expect(page.locator('#toast')).toContainText('Sends in 10 s, or as soon as you leave', { timeout: 20_000 });
     await expect(page.locator('#toast'), 'never the refusal code').not.toContainText('DestructiveNeedsPerson');
     // after the undo window the record is written; the toast links to it
@@ -92,7 +92,7 @@ test.describe('cold test round 7', () => {
     await expect(dl).toContainText('Restore payments-webhooks in prod', { timeout: 20_000 });
     await expect(dl.locator('input[data-opf=from][value=pitr]'), 'no moment before the database existed').toBeDisabled();
     await expect(dl.locator('input[data-opf=from][value=snapshot]')).toBeChecked({ timeout: 20_000 });
-    await dl.getByRole('button', { name: /^Restore$/ }).click();
+    await dl.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
     const link = page.locator('#toast a[href^="#/delivery/decisions/prod/"]');
     await expect(link, 'the record is written on the Stage, in namespace prod').toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#toast'), 'who asked never decides it').toContainText('waits until someone in team payments other than you approves');
