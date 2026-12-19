@@ -236,9 +236,9 @@ test.describe('cold test round 5, lane F', () => {
     await expect(foot).toBeInViewport({ ratio: 1 });
     await acceptGates(page.locator('#dlg-root'));
     await page.locator('#dlg-root [data-confirm]').click();
-    // r4 C2: the panel reads the Approve result at once
+    // r4 C2 and cold test 11 C1: the panel reads the Approve at once as on its way, never as done before the server stored it
     await expect(fig).not.toContainText('waits for your approval');
-    await expect(view(page)).toContainText(`payments-webhooks ${ver} is approved`);
+    await expect(fig).toContainText('your approval sends when the Undo window closes');
     // r4 M7 + C2: once done it keeps its version and hands over to prod, or says where it runs
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`);
     await expect(view(page).locator('figure.fig2')).toContainText(/Test is done; prod now needs (your|a person's) approval/, { timeout: 90_000 });

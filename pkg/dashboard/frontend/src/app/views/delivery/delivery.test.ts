@@ -367,6 +367,7 @@ describe('a decision and a Stage', () => {
       const a = confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
       expect(D.status).toBe('Your approval sends when the Undo window closes; nothing is signed yet.');
+      expect(D.why).toBe('payments-service 1.5.0: your approval sends when the Undo window closes; nothing is signed yet');
       expect(D.st).toBe('waiting');
       expect(D.acts).toEqual([]);
       expect(D.where.find((x) => x.name === 'prod')).toMatchObject({ state: 'wait', sub: 'your approval is on its way' });
