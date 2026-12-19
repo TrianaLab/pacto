@@ -14,10 +14,11 @@ const labels = (await p.locator('main [data-op]').allTextContents()).map((x) => 
 ok(labels.join() === OPS.join(), `a Stage shows its operations in their order (${labels.join(', ')})`);
 await p.click('main [data-op^="scale-override|"]'); await p.waitForTimeout(800);
 const d = await p.textContent('#dlg-root');
-ok(/reverts after/.test(d) && /agents may prepare/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who may run it and the Stage it acts on');
+ok(/reverts after/.test(d) && /who may run it/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who may run it and the Stage it acts on');
 ok(/pacto delivery propose --stage payments-worker --type delivery\.pacto\.trianalab\.io\/scale-override --replicas/.test(d) && !/kubectl/.test(d), 'Scale: its Code is the delivery operation, never kubectl');
 await p.click('#dlg-root .actions .btn.primary'); await p.waitForTimeout(400);
-const ferr = (await p.locator('#dlg-root .ferr').allTextContents()).join(' | ');
+// a refusal keeps its code as data (data-code) and says it in words
+const ferr = (await p.locator('#dlg-root .ferr').evaluateAll((es) => es.map((e) => `${e.getAttribute('data-code') ?? ''} ${e.textContent.trim()}`.trim()))).join(' | ');
 ok(/ParameterRequired Name the replica count/.test(ferr) && /ParameterRequired A temporary override needs a reason/.test(ferr), `a temporary override needs a replica count and a reason (${ferr})`);
 await p.fill('[data-opf="replicas"]', '3'); await p.fill('[data-opf="reason"]', 'traffic spike'); await p.click('#dlg-root .actions .btn.primary');
 // the operation is proposed after the 10 s undo window; its toast then names what it became
