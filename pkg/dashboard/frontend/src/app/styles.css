@@ -1896,6 +1896,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-help { display: inline-grid; padding: 0; background: none; place-items: center; inline-size: 24px; block-size: 24px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-round); color: var(--c-text-2); font-size: var(--text-xs); cursor: help; }
 .cb-tip { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-tip); inline-size: max-content; max-inline-size: 320px; padding: var(--sp-2); font-size: var(--text-sm); color: var(--c-text); box-shadow: var(--shadow-md); display: none; max-inline-size: min(320px, 80vw); }
 .cb-helpw:hover .cb-tip, .cb-tip.on { display: block; }
+@media (max-width: 600px) { .cb-tip { position: fixed; inset-block-start: auto; inset-inline: var(--sp-4); inline-size: auto; max-inline-size: none; } } /* on a phone the tip spans the screen under its button, never past its edge */
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
 .cb-envp { display: inline-flex; align-items: center; gap: var(--sp-1); } .cb-envp select { min-block-size: 32px; }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(250px, 300px); gap: var(--sp-2); }

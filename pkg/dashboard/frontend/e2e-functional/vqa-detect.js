@@ -97,7 +97,7 @@ window.__vqa = function () {
     }
   }
   // 2) overlaps between atoms of different elements (same layer)
-  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && a.parentElement?.matches('details[open]'))) return a; } return document.body; }; // an open disclosure's absolute panel is a popover: its own layer, over what it opens on
+  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && (a.parentElement?.matches('details[open]') || a.matches('[role=tooltip]')))) return a; } return document.body; }; // an open disclosure's absolute panel, or a shown tooltip, is a popover: its own layer, over what it opens on
   const G = 64, grid = new Map();
   atoms.forEach((a, i) => { a.i = i; a.L = layer(a.el); for (let gx = Math.floor(a.r.left / G); gx <= Math.floor(a.r.right / G); gx++) for (let gy = Math.floor(a.r.top / G); gy <= Math.floor(a.r.bottom / G); gy++) { const k = gx + ',' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(a); } });
   const done = new Set();
