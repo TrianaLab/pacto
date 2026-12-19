@@ -13,5 +13,7 @@ describe('the ask names its changes', () => {
     expect(put([{ label: 'Retire version 1.2.0 go-http', change: {} }])).toBe('Ask to retire version 1.2.0 go-http');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     expect(put([{ label: 'Retire version 1.2.0 go-http', change: {} }, { label: 'Delete golden path go-http', change: {} }])).toBe('Ask to retire or delete');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    expect(put([{ label: 'Retire version 1.2.0 x', change: {} }, { label: 'Deprecate service x', change: {} }, { label: 'Remove request db of x', change: {} }])).toBe('Ask to retire, deprecate or remove');
   });
 });

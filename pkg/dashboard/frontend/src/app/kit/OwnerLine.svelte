@@ -7,7 +7,7 @@
   import { actor, canChange } from '../../lib/session.svelte.ts';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
-  import { claimSaid } from './kit.ts';
+  import { claimSaid, orList } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
 
   // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
@@ -38,7 +38,7 @@
   // cold test 10 C24: the ask button says what it asks, from the asks themselves ('Ask to retire or delete'), never a
   // general 'Ask for this change' that offers only some changes
   const lc = (t: string) => t[0].toLowerCase() + t.slice(1);
-  const askSaid = $derived(asks.length === 1 ? `Ask to ${lc(asks[0].label)}` : `Ask to ${[...new Set(asks.map((a) => lc(a.label).split(' ')[0]))].join(' or ')}`);
+  const askSaid = $derived(asks.length === 1 ? `Ask to ${lc(asks[0].label)}` : `Ask to ${orList([...new Set(asks.map((a) => lc(a.label).split(' ')[0]))])}`);
 </script>
 
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimSaid(claims, what)}</span>{/if}

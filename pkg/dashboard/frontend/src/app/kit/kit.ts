@@ -16,6 +16,8 @@ export const domainName = (d?: string | null) => d || 'no domain';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+// orList: the same list as alternatives, 'retire, deprecate or remove'
+export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 // an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
