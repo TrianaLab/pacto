@@ -414,7 +414,8 @@ test.describe('M16 phase 11', () => {
     await expect(view(page)).toContainText(/Published|Sent for approval|approval|draft/i, { timeout: 20_000 });
   });
   test('[UC-AGENT-DRAFTS] happy: "Review pay-agent\'s draft and approve it" takes 2 clicks or fewer from Home', async ({ page }) => {
-    await open(page, '#/?show=all');
+    // pay-agent's draft is an offering, which team platform publishes (cold test 12 B8): it is in pat's Review
+    await open(page, '#/?show=all', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click(); // unfolding a list counts no navigation
     const item = view(page).locator('#me-queue [data-mqdraft]').filter({ hasText: /pay-agent/ }).first();
     await expect(item, 'the Review list holds pay-agent\'s draft').toBeVisible();

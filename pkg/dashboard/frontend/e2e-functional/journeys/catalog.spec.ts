@@ -56,10 +56,11 @@ test.describe('UC-INTERFACES', () => {
 
 test.describe('UC-AGENT-DRAFTS', () => {
   test('[UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person', async ({ page }) => {
-    await open(page, '#/?show=all');
+    // the seeded draft is an offering: only team platform publishes one (cold test 12 B8), so it is pat's to review
+    await open(page, '#/?show=all', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
     const pub = view(page).locator('[data-act^="draft-publish:"]').first();
-    await expect(view(page).locator('#me-queue'), 'the draft names who planned it').toContainText(/Review \S+'s draft of/);
+    await expect(view(page).locator('#me-queue'), 'the draft names who planned it').toContainText(/Review \S+'s draft: /);
     await pub.click();
     await expect(dialog(page), 'the person sees the plan before signing').toContainText(/plan|sign|publish/i);
   });

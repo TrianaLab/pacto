@@ -14,6 +14,8 @@ async function switchTo(page: Page, id: string) {
 
 test.describe('cold test round 12, drafts, permissions and decisions', () => {
   test.skip(LIVE, 'the demo seeds the personas and the offering these journeys use');
+  // C21: every dialog these journeys open fits a 1280x800 window or scrolls with its result and actions in view
+  test.use({ viewport: { width: 1280, height: 800 } });
 
   test('[UC-OFFER-AUTHOR] edge: r12 B4 B5 B8 an adapter change then an accounts change end in one draft, its review shows only what changed, and only the platform team may publish it', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built', { as: 'alice' });

@@ -172,8 +172,9 @@ test.describe('CRUD: agent drafts', () => {
     await closes(page);
   });
   test('[UC-AGENT-DRAFTS] happy: a draft row opens its object, which lists it under Pending drafts (M15l)', async ({ page }) => {
-    // an agent's draft is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
-    await open(page, '#/?show=all');
+    // an agent's draft is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only) of a person
+    // who may publish it: the seeded draft is an offering, which team platform publishes (cold test 12 B8)
+    await open(page, '#/?show=all', { as: 'pat' });
     await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
     const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
     for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
@@ -182,7 +183,7 @@ test.describe('CRUD: agent drafts', () => {
     const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
     const d = drafts.find((x: { id: string }) => x.id === id) as { kind: string; name?: string };
     const PAGE: Record<string, string> = { service: 'services', offering: 'build/offer', 'golden-path': 'build/golden-paths', interface: 'interfaces', adapter: 'adapters' };
-    await open(page, d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '#/build');
+    await open(page, d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '#/build', { as: 'pat' });
     // every open() boots a new engine, whose seeded drafts take new ids: the strip names the same object's draft
     const strip = view(page).locator('.pend-drafts');
     await expect(strip).toContainText('Pending drafts');
