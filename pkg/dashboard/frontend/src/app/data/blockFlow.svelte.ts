@@ -38,7 +38,7 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
 // what a flow holds; blockSet.ts writes it for an ordered publish
-export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null };
+export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string };
 // error: what the plan call threw (an ApiError carries the refused draft and what uses the block)
 export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Refusal | null; error?: unknown };
 // changes returns the page's changes now, or the refusal that keeps it from planning (a draft that does not parse).
@@ -68,6 +68,8 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     get proposeTo() { return o.propose?.() ?? ''; },
     // the team a publish sent the change to as a proposal ('' before, or when it published)
     get proposed() { return s.published.length && o.propose?.() ? o.propose() : ''; },
+    // the person's open draft the proposal joined ('' for a new draft): one draft per person and object (cold test 12 B4)
+    get joined() { return s.joined ?? ''; },
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
@@ -93,7 +95,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       if (!ps.length || ps.some((p) => !p.plan?.intentDigest)) return false;
       s.busy = true; const out: BlockPublished[] = [];
       if (o.propose?.()) {
-        try { await (await import('../kit/propose.ts')).propose(ps.map((p) => p.c)); s.published = ps.map((p) => ({ ref: p.c.name ?? p.c.kind, draft: true }) as BlockPublished); return true; }
+        try { s.joined = await (await import('../kit/propose.ts')).propose(ps.map((p) => p.c)); s.published = ps.map((p) => ({ ref: p.c.name ?? p.c.kind, draft: true }) as BlockPublished); return true; }
         catch (e) { s.refused = refusalOf(e); s.error = e; return false; } finally { s.busy = false; }
       }
       // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent

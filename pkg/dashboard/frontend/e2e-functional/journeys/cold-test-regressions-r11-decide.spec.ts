@@ -61,7 +61,8 @@ test.describe('cold test round 11, decisions, people and counts', () => {
   test('[UC-OFFER-AUTHOR] edge: r11 B5 Alice proposes an adapter change, the reason in visible text, and the platform team finds it to approve', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built');
     const edit = view(page).locator('[data-bind-edit="prod"]');
-    await expect(edit).toHaveText('Propose this change', { timeout: 30_000 });
+    await expect(edit).toHaveText(/^Change adapter/, { timeout: 30_000 });
+    await expect(edit).toHaveAttribute('data-propose', '1');
     await expect(edit).toBeEnabled();
     await expect(view(page).locator('[data-propose-why]').first()).toContainText('Only team platform changes how this offering is built');
     await edit.click();

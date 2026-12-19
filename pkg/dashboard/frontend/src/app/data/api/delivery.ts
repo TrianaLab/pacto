@@ -19,7 +19,7 @@ import { localStamp, localTime, plural, decisionHref, short } from '../../kit/ki
 import { actorWord } from '../../../lib/format.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
-import { readDrafts, draftNeeds } from './drafts.ts';
+import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
 type Env = DeliveryEnvironments;
@@ -472,7 +472,7 @@ export const readModel = async (scoped = false) => {
   lastRows = all;
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
-  last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)] });
+  last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)], asked: [...m.asked, ...draftAsked(drafts, session.data?.user ?? '')] });
   leftBoard(last, all);
   return { model: last, inbox, env };
 };

@@ -1,5 +1,5 @@
-// Propose this change (cold test 11 B5): ONE rule for any control a person may not use. It is never disabled: it reads
-// Propose this change, says why in visible text and opens the same form, and what the form would publish goes to the
+// Propose this change (cold test 11 B5): ONE rule for any control a person may not use. It is never disabled: it keeps
+// its action's name (cold test 12 C23), says why in visible text and opens the same form, and what the form would publish goes to the
 // owning team as a draft they review (POST /api/block/drafts/ask, the request OwnerLine's asks send). Change adapter,
 // Change allowed cloud accounts, Change owner and every other owner-only editor read it from here. An agent keeps its own
 // rule: it proposes, a person publishes (changeBlocked).
@@ -7,7 +7,6 @@ import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { actor, canChange } from '../../lib/session.svelte.ts';
 
 export type Proposal = { team: string; why: string };
-export const PROPOSE = 'Propose this change';
 // null: the person may change it themselves (or is an agent, whose rule is changeBlocked)
 export function proposalOf(owner: string, what = 'it'): Proposal | null {
   if (!owner || actor().agent || canChange(owner)) return null;
@@ -15,9 +14,15 @@ export function proposalOf(owner: string, what = 'it'): Proposal | null {
   return { team, why: `Only team ${team} changes ${what}: your change goes to them as a draft they review.` };
 }
 export const proposeVerb = (p: Proposal) => `Send to team ${p.team} for review`;
-export const proposedSaid = (p: Proposal) => `Proposed. It waits in team ${p.team}'s Review.`;
-// sends each change as a draft asked of the owning team
-export async function propose(changes: BlockChangeBody[]): Promise<void> {
-  for (const c of changes) await api.blockDraftAsk(c);
+// joined: the id of the person's open draft on the same object this change joined (cold test 12 B4: one draft per person
+// and object, every new change planned on top of it), '' for a new draft
+export const proposedSaid = (p: Pick<Proposal, 'team'>, joined = '') => (joined
+  ? `Added to your open draft ${joined}: one draft now holds every change you proposed for it, and it waits in team ${p.team}'s Review.`
+  : `Proposed. It waits in team ${p.team}'s Review.`);
+// sends each change as a draft asked of the owning team, and answers the open draft the changes joined ('' for none)
+export async function propose(changes: BlockChangeBody[]): Promise<string> {
+  let joined = '';
+  for (const c of changes) joined = (await api.blockDraftAsk(c)).joined || joined;
   window.dispatchEvent(new Event('pacto:refresh'));
+  return joined;
 }

@@ -4,7 +4,7 @@
   // without the right reads 'view only' and asks for the change: each ask is planned and kept as a pending draft
   // (POST /api/block/drafts/ask, through kit/propose.ts), which waits in the Review group of a person who may publish it.
   import type { BlockChangeBody } from '../../lib/api.ts';
-  import { propose } from './propose.ts';
+  import { propose, proposedSaid } from './propose.ts';
   import { actor, canChange } from '../../lib/session.svelte.ts';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
@@ -27,8 +27,8 @@
     busy = true;
     let ok = false;
     try {
-      await propose(typeof a.change === 'function' ? a.change() : [a.change]);
-      said = `Asked. It waits in the ${team} team's Review.`; ok = true;
+      const joined = await propose(typeof a.change === 'function' ? a.change() : [a.change]);
+      said = joined ? proposedSaid({ team }, joined) : `Asked. It waits in the ${team} team's Review.`; ok = true;
     } catch (err) {
       const r = refusalOf(err);
       said = `Not asked: ${r.message}`;

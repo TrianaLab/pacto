@@ -13,7 +13,7 @@
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
   import { changeBlocked } from '../../../lib/session.svelte.ts';
-  import { proposalOf, PROPOSE } from '../../kit/propose.ts';
+  import { proposalOf } from '../../kit/propose.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
   // contacts: the routes the contract declares; none passed (a page that does not read them) leaves them unchanged here
@@ -76,4 +76,4 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" data-propose={prop ? '1' : undefined} aria-label={prop ? `${PROPOSE}: ${W.changeOwner}` : undefined} disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{prop ? PROPOSE : W.changeOwner}{#if (blocked || prop) && menu}<span class="more">{' · '}{blocked || prop?.why}</span>{/if}</button>{#if prop && !menu}<span class="more" data-propose-why>{prop.why}</span>{/if}
+<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if (blocked || prop) && menu}<span class="more">{' · '}{blocked || prop?.why}</span>{/if}</button>{#if prop && !menu}<span class="more" data-propose-why>{prop.why}</span>{/if}

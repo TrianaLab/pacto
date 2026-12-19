@@ -171,7 +171,7 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
 });
 
 // builder round 10 C23: one ownership rule; who may not change the offering sees every editor disabled with the reason
-it('turns every How it is built editor into Propose this change with the reason when the person may not change the offering (cold test 11 B5)', async () => {
+it('turns every How it is built editor into a proposal, its action named, with the reason when the person may not change the offering (cold test 11 B5, 12 C23)', async () => {
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
@@ -183,7 +183,7 @@ it('turns every How it is built editor into Propose this change with the reason 
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     const bs = [...t.querySelectorAll<HTMLButtonElement>('[data-bind-edit], [data-accounts-edit]')];
     expect(bs.length).toBeGreaterThan(1);
-    expect(bs.every((b) => !b.disabled && b.textContent === 'Propose this change' && b.dataset.propose === '1')).toBe(true);
+    expect(bs.every((b) => !b.disabled && /^Change (adapter|allowed cloud accounts)/.test(b.textContent ?? '') && b.dataset.propose === '1')).toBe(true);
     expect(t.querySelector('[data-propose-why]')!.textContent).toBe('Only team infra-data changes how this offering is built: your change goes to them as a draft they review.');
     expect(t.querySelector('[data-blocked]')).toBeNull();
     // the same form, sent to the owning team as a draft, never published
