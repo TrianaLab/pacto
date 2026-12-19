@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -34,8 +33,7 @@ func memberRecords(t *testing.T, key ed25519.PrivateKey, streams ...string) (str
 // memberRecordsAt is memberRecords with each record at seq.
 func memberRecordsAt(t *testing.T, key ed25519.PrivateKey, seq int64, streams ...string) (string, map[string]string) {
 	t.Helper()
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
 	path := strings.TrimPrefix(srv.URL, "http://") + "/delivery/streams"
 	repo, _ := ocireferrer.Open(path, ocireferrer.Options{Insecure: []string{strings.TrimPrefix(srv.URL, "http://")}})
 	ids := map[string]string{}
