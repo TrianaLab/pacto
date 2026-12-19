@@ -78,17 +78,20 @@ test.describe('cold test round 5, lane F', () => {
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
     // r4 M14: the step shown is the step highlighted: the check is done, the next step is the button that asks (cold test 10 C19)
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Remove service');
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');
     await expect(dlg.locator('p, .callout').filter({ hasText: /NeedsPerson/ }), 'no raw code: each is worded from the catalog').toHaveCount(0);
     await dlg.locator('[data-act-del]').click();
     // a real Confirm step: nothing is removed until the person confirms
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Yes');
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Sign');
     await expect(dlg.locator('[data-del-confirm]')).toBeVisible();
     await publishes(page, dlg.locator('[data-del-confirm]'));
-    // afterwards it lands on Home and closes, never staying open over "Service not found"
+    // afterwards it ends on its Done step (cold test 11 C21), the consumer check still checked, and Continue lands on Home
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Done', { timeout: 20_000 });
+    await expect(dlg).toContainText(`Removed ${NAME}`);
+    await expect(dlg, 'the consumer check never flips back to checking').toContainText('Nothing uses it.');
+    await dlg.locator('[data-del-continue]').click();
     await expect.poll(() => page.evaluate(() => location.hash.split('?')[0]), { timeout: 20_000 }).toBe('#/');
     await expect(page.locator('#dlg-root .dlg')).toHaveCount(0);
-    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}`);
   });
 
   test('r4 C14: a removed service offers no actions in search, even from its old page', async ({ page }) => {
@@ -101,7 +104,7 @@ test.describe('cold test round 5, lane F', () => {
     const confirm = dlg.locator('[data-del-confirm]');
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
     await signInAgain(page);
-    await expect(page.locator('#toast'), 'the toast says it was removed').toContainText(`Removed ${NAME}`, { timeout: 20_000 }); // a hidden copy of the words (a status line) can come first in the page
+    await expect(dlg.locator('[role=status]').filter({ hasText: `Removed ${NAME}` }), 'its Done step says it was removed').toBeVisible({ timeout: 20_000 });
     await page.keyboard.press('Escape');
     await go(page, `#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);

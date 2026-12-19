@@ -30,7 +30,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
     await dialog(page).locator('[data-bind-plan]').click();
-    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('planned it with no refusal');
+    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('Pacto found no problem with it');
     await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
   });
   test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
