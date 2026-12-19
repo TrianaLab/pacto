@@ -166,7 +166,7 @@ export type Next = { text: string; href: string; act: string };
 // the service runs in, each waiting for an approval, or none until someone chooses where it runs. envs null: not known
 // here, so it speaks of each environment.
 export function deliverWords(envs: readonly string[] | null): string {
-  if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then waits for an approval into each environment you choose.';
+  if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.';
   return `Publishing does not deliver it: it then waits for an approval into ${envs ? andList([...envs]) : 'each environment'}.`;
 }
 export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null {

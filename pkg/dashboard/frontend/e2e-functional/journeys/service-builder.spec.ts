@@ -371,6 +371,20 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(c.n(), 'in at most 3 clicks').toBeLessThanOrEqual(3);
   });
 
+  test('[UC-SERVICE-BUILD] edge: cold test 11 C20 and minor 7 a new service reopened after a reload shows its form, its controls wait until they work, and Review says it runs nowhere yet', async ({ page }) => {
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service');
+    await page.reload();
+    await expect(view(page).locator('[data-cb-reading]'), 'the controls say they are not ready yet').toHaveCount(0, { timeout: 60_000 });
+    await expect(view(page).locator('.cb-app')).not.toHaveAttribute('inert', /.*/);
+    await expect(view(page).locator('[name="svc.name"]'), 'its Name and Owner form is open again').toBeVisible({ timeout: 20_000 });
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d, 'it names where it runs: nowhere yet').toContainText('runs nowhere until you choose where', { timeout: 20_000 });
+    await expect(d, 'never every environment of a service that has none').not.toContainText('approval into each environment');
+  });
+
   test('[UC-SERVICE-BUILD] edge: cold test 3 lane J a new service deleted from the builder leaves no read waiting: it says so and offers the next step', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();

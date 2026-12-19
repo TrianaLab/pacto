@@ -977,7 +977,10 @@
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
-<div class="cb-app" class:np={!palOpen || !(me || scope)} class:ns={!sideOpen}>
+<!-- minor 7 (cold test 11): until the catalog and the service are read the controls are inert and look it, with a spinner,
+     so no click lands on a control that cannot act yet -->
+{#if !read}<p class="more cb-reading" role="status" data-cb-reading><span class="spin" aria-hidden="true">◌</span> Reading {scope || 'the catalog'}: the controls work once it is read.</p>{/if}
+<div class="cb-app" class:np={!palOpen || !(me || scope)} class:ns={!sideOpen} inert={!read} aria-busy={read ? undefined : 'true'}>
   <!-- the palette holds its column while the service is read, so the drawing never moves when it lands -->
   {#if palOpen && (me || scope)}<section class="cb-pal card" aria-label="What you can add">
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>

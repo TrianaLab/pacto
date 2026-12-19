@@ -1951,6 +1951,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 @media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-1); }
+.cb-app[inert] { opacity: 0.6; cursor: progress; } /* minor 7 (cold test 11): controls look unusable until they work */
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
 /* cold test 11 C19: at 1280 the row and its controls fit: the drawing gives up height while a preview runs, and the row
    scrolls inside itself with its status and actions held at its top */
