@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/trianalab/pacto/v5/internal/fleetsrc"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -125,11 +126,10 @@ func TestInstalledSourcesEmptyAndUnreadable(t *testing.T) {
 // refuses is only a row.
 func TestInstalledSourcesReadChildren(t *testing.T) {
 	var path, auth string
-	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	child := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, auth = r.Header.Get(fleet.FederationPathHeader), r.Header.Get("Authorization")
 		_, _ = w.Write([]byte(`{"installation":"key-eu","completeness":"complete","services":[]}`))
 	}))
-	defer child.Close()
 	host := strings.TrimPrefix(child.URL, "https://")
 	host = strings.TrimPrefix(host, "http://")
 	t.Setenv("PACTO_FEDERATION_TOKEN_EU_CHILD", "fleet-read")
@@ -178,11 +178,10 @@ func TestInstalledSourcesReadChildren(t *testing.T) {
 // each is a row with the limitation that held it.
 func TestInstalledSourcesHoldUntrusted(t *testing.T) {
 	var hits int
-	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	child := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
 		_, _ = w.Write([]byte(`{"installation":"key-eu","completeness":"complete","services":[]}`))
 	}))
-	defer child.Close()
 	host := strings.TrimPrefix(child.URL, "http://")
 	for _, n := range []string{"UNSIGNED", "ROGUE"} { // elsewhere has no token: only allowedHosts holds it
 		t.Setenv("PACTO_FEDERATION_TOKEN_"+n, "fleet-read")
@@ -219,10 +218,9 @@ func TestInstalledSourcesHoldUntrusted(t *testing.T) {
 // names; a source whose URL names another host, or a token bound to none,
 // is held.
 func TestInstalledSourcesTokenBoundToHost(t *testing.T) {
-	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	child := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("a child with an unbound token was read")
 	}))
-	defer child.Close()
 	host := strings.TrimPrefix(child.URL, "http://")
 	t.Setenv("PACTO_FEDERATION_TOKEN_EU_CHILD", "fleet-read")
 	e := newCatEnv(t, false)
@@ -246,8 +244,7 @@ func TestInstalledSourcesTokenBoundToHost(t *testing.T) {
 // dialed only for a host sources.allowedHosts names exactly; one a
 // *.<domain> entry allows, or none, is refused at dial time.
 func TestGuardedSourceClient(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer srv.Close()
+	srv := testutil.NewServer(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	for hosts, ok := range map[string]bool{host: true, "*.acme.io": false, "": false} {
 		facts := block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: strings.Fields(hosts)}}}

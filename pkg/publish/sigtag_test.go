@@ -6,11 +6,12 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -45,7 +46,7 @@ func newTagRegistry(t *testing.T) *tagRegistry {
 	tr := &tagRegistry{}
 	tr.paths.Store(&[]string{})
 	plain := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for { // requests run concurrently: copy, then swap only over what was read
 			old := tr.paths.Load()
 			p := append(slices.Clone(*old), r.URL.Path)
@@ -64,7 +65,6 @@ func newTagRegistry(t *testing.T) *tagRegistry {
 		}
 		plain.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	tr.host = strings.TrimPrefix(srv.URL, "http://")
 	tr.c = NewClient(anonymous, tr.host)
 	return tr

@@ -15,6 +15,8 @@
 # scenario that failed, or a cluster the reset cannot bring back, is deleted,
 # so the next scenario creates its own. Every other kind cluster and the
 # containers the scenario ran beside them are deleted after each scenario.
+# KIND_LAST=true (ci.yml, on the job's last scenario) skips all of that: no
+# scenario follows on this runner, and the reset alone took up to ten minutes.
 set -uo pipefail
 s="$1"
 if [ -n "${KIND_GROUP:-}" ]; then
@@ -49,6 +51,10 @@ if [ -f "${RUNNER_TEMP:-/tmp}/agent-infra-metrics.json" ]; then
   mv "${RUNNER_TEMP:-/tmp}/agent-infra-metrics.json" "${RUNNER_TEMP:-/tmp}/metrics/$s.json"
 fi
 pkill -f "kubectl.*port-forward" 2>/dev/null || true
+if [ "${KIND_LAST:-}" = true ]; then
+  rm -f "$running"
+  exit "$rc"
+fi
 keep=
 if [ "$rc" -eq 0 ] && [ -n "${PACTO_KIND_SHARED:-}" ]; then
   keep="$KIND_CLUSTER"

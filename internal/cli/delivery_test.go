@@ -77,6 +77,8 @@ func deliveryDeps(user string, dynErr error) deps {
 	d := defaultDeps()
 	d.newDeliveryRegistry = func(...string) app.DeliveryRegistry { return cliRegistry{} }
 	d.served = func(*rest.Config, string) (bool, error) { return true, nil }
+	// One login: every review answers the same auth time, never one a second later.
+	authTime := strconv.FormatInt(time.Now().Unix(), 10)
 	d.newDynamic = func() (dynamic.Interface, error) {
 		lists := map[schema.GroupVersionResource]string{
 			{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "operations"}:     "OperationList",
@@ -110,7 +112,7 @@ func deliveryDeps(user string, dynErr error) deps {
 		c.PrependReactor("create", "selfsubjectreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
 			return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"userInfo": map[string]any{
 				"username": user, "groups": []any{"team-payments"},
-				"extra": map[string]any{"delivery.pacto.trianalab.io/auth-time": []any{strconv.FormatInt(time.Now().Unix(), 10)}}}}}}, nil
+				"extra": map[string]any{"delivery.pacto.trianalab.io/auth-time": []any{authTime}}}}}}, nil
 		})
 		c.PrependReactor("create", "approvals", func(a k8stesting.Action) (bool, runtime.Object, error) {
 			o := a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)

@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -53,8 +52,7 @@ func newKeylessEnv(t *testing.T, mode capabilities.ReferrersMode, email string) 
 	old := ocireferrer.Probes
 	ocireferrer.Probes = &ocireferrer.Prober{}
 	t.Cleanup(func() { ocireferrer.Probes = old })
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{Unsupported: mode == capabilities.ReferrersWriteOnceTags}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{Unsupported: mode == capabilities.ReferrersWriteOnceTags}))
 	ss := sigtest.New(t)
 	e := &keylessEnv{d: deliveryDeps("alice", nil), host: strings.TrimPrefix(srv.URL, "http://")}
 	e.policy = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: keylessIssuer, ClientID: "sigstore", UsernamePrefix: "oidc:",

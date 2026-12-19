@@ -5,9 +5,10 @@ import (
 	"crypto/rand"
 	"io"
 	"log"
-	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/google/go-containerregistry/pkg/registry"
 	"oras.land/oras-go/v2/registry/remote"
@@ -25,8 +26,7 @@ import (
 // default; a registry that does not read leaves the map unread, never the
 // plan refused.
 func TestServicePlanReadsThePlatformMap(t *testing.T) {
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	reg := host + "/acme"

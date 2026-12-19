@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,8 +88,7 @@ func newClusterEnv(t *testing.T, mode capabilities.ReferrersMode) *clusterEnv {
 	for _, env := range ambientTokens {
 		t.Setenv(env, "")
 	}
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{Unsupported: mode == capabilities.ReferrersWriteOnceTags, TagsLink: true}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{Unsupported: mode == capabilities.ReferrersWriteOnceTags, TagsLink: true}))
 	ss := sigtest.New(t)
 	e := &clusterEnv{repo: strings.TrimPrefix(srv.URL, "http://") + "/acme/" + delivery.TargetSnapshotRepository, ss: ss,
 		user: alice, email: "alice@acme.com", mayApprove: true, userReview: func(u string) (bool, error) { return u == alice, nil }}

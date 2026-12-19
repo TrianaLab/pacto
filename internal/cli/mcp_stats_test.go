@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -25,6 +24,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
@@ -196,11 +196,10 @@ func TestMCPStatsSignedInIsRestricted(t *testing.T) {
 
 func TestRestrictedServiceFilterHiddenIsNotFound(t *testing.T) {
 	var requests atomic.Int32
-	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	reg := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
-	t.Cleanup(reg.Close)
 	t.Setenv("PACTO_INSECURE_REGISTRIES", strings.TrimPrefix(reg.URL, "http://"))
 	s := signedInStats(t, strings.TrimPrefix(reg.URL, "http://")+"/acme/pacto-stats", aliceFleetView)
 	hidden, isErr := callText(t, s, "pacto_stats", map[string]any{"service": "vault"})

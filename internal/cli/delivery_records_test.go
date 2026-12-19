@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,8 +46,7 @@ func writeTrust(t *testing.T, pub ed25519.PublicKey) string {
 // registry.
 func recordDeps(t *testing.T, key ed25519.PrivateKey) deps {
 	t.Helper()
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
 	streams := strings.TrimPrefix(srv.URL, "http://") + "/delivery/streams"
 	repo, _ := ocireferrer.Open(streams, ocireferrer.Options{})
 	anchor := deliveryrecord.Anchor(cliStream)

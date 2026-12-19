@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -35,14 +34,13 @@ import (
 func draftsRegistry(t *testing.T, down *bool) (string, *draftstore.Store) {
 	t.Helper()
 	h := testutil.NewReferrersRegistry(testutil.ReferrersOptions{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if down != nil && *down {
 			http.Error(w, "down", http.StatusForbidden)
 			return
 		}
 		h.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	reg := strings.TrimPrefix(srv.URL, "http://") + "/acme"
 	s, err := draftstore.Open(reg, nil, nil)
 	if err != nil {

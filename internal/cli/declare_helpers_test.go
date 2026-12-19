@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"log"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,11 +22,12 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/publish"
-	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // kubeObject is an object of kind in ns, with fields merged into it.
@@ -105,8 +105,7 @@ func newDeclareWorld(t *testing.T) *declareWorld {
 	for _, env := range []string{"SIGSTORE_ID_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"} {
 		t.Setenv(env, "")
 	}
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	w := &declareWorld{host: strings.TrimPrefix(srv.URL, "http://"), dyn: declareCluster(), kubeconfig: new(int)}
 	t.Setenv("PACTO_INSECURE_REGISTRIES", w.host)
 	// The repository read builds its own client from the kubeconfig: none.
@@ -132,7 +131,7 @@ func (w *declareWorld) pulled(t *testing.T, tag string) *contract.InferredRecord
 }
 
 func personToken() string {
-	return testutil.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": "https://accounts.google.com"})
+	return sigtest.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": "https://accounts.google.com"})
 }
 
 // claimFleet is a fleet of services and of external systems, each claimed

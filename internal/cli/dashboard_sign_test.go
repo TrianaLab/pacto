@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 )
 
@@ -45,11 +46,10 @@ func mustOIDC(t *testing.T) *authn.OIDC {
 func fakeFulcio(t *testing.T, body string) (string, *atomic.Int32) {
 	t.Helper()
 	var reads atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reads.Add(1)
 		_, _ = w.Write([]byte(body))
 	}))
-	t.Cleanup(srv.Close)
 	return srv.URL, &reads
 }
 

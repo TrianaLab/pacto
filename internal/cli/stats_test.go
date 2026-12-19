@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,13 +58,12 @@ func statsRegistryOf(t *testing.T, seal bool, recs ...runrecord.Record) string {
 	t.Helper()
 	var sealed atomic.Bool
 	inner := testutil.NewReferrersRegistry(testutil.ReferrersOptions{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if sealed.Load() && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			t.Errorf("pacto stats wrote to the registry: %s %s", r.Method, r.URL.Path)
 		}
 		inner.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	path := host + "/acme/pacto-stats"
 	repo, err := registry.Open(path, nil, []string{host}, nil)

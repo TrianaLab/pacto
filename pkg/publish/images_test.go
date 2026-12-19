@@ -5,10 +5,11 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/google/go-containerregistry/pkg/registry"
 )
@@ -75,7 +76,7 @@ func newFaultyRegistry(t *testing.T) *faultyRegistry {
 	t.Helper()
 	f := &faultyRegistry{}
 	h := registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s := f.deny.Load(); s != nil && strings.HasSuffix(r.URL.Path, *s) {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -85,7 +86,6 @@ func newFaultyRegistry(t *testing.T) *faultyRegistry {
 		}
 		h.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	f.host = strings.TrimPrefix(srv.URL, "http://")
 	f.reg = NewClient(anonymous, f.host)
 	return f
