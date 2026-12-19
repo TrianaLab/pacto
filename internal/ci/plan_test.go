@@ -156,3 +156,22 @@ func TestPlanRedactsP6Fields(t *testing.T) {
 		t.Fatalf("redacted %d strings, want 15: %s", n, out)
 	}
 }
+
+// A blocked row in a test folder names the .pactoignore line that leaves the
+// folder out; any other blocked row does not.
+func TestSettleNamesIgnoreLineForTestFolders(t *testing.T) {
+	p := &Plan{Rows: []Row{
+		{Service: "a", Dir: "pkg/x/testdata/svc", Impact: Impact{Gate: "blocked"}},
+		{Service: "b", Dir: "e2e/scenarios/one", Impact: Impact{Gate: "blocked"}},
+		{Service: "c", Dir: "tests", Impact: Impact{Gate: "blocked"}},
+		{Service: "d", Dir: "svc", Impact: Impact{Gate: "blocked"}},
+		{Service: "e", Dir: "tests/ok", Impact: Impact{Gate: "clear"}},
+	}}
+	p.Settle(".")
+	for i, want := range []string{"pkg/x/testdata/", "e2e/scenarios/", "tests/", "", ""} {
+		got := strings.Join(p.Rows[i].Notes, "\n")
+		if want == "" && strings.Contains(got, ".pactoignore") || want != "" && !strings.Contains(got, "add "+want+" to .pactoignore") {
+			t.Errorf("row %s notes %q, want %q", p.Rows[i].Service, got, want)
+		}
+	}
+}

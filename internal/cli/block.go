@@ -164,7 +164,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
-	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)")
+	f.StringVar(&kind, "kind", "", "list only blocks of this kind: "+blockKindNames()+" (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)")
 	f.StringVar(&state, "state", "", "list only blocks in this state: built, draft or inferred")
 	f.StringVar(&source, "source", "", "list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)")
 	f.BoolVar(&q.Consumable, "consumable", false, "list only the offerings you may consume (implies --kind offering)")
@@ -611,7 +611,17 @@ adapter it records the hashes of the target XRD and of each class
 Composition and the cluster's identity. With --attach the conformance proof
 is signed with your signer and attached to the adapter's digest. The
 dashboard and the shared HTTP /mcp never run it
-(LiveTestNeedsLocalCredentials).`,
+(LiveTestNeedsLocalCredentials).
+
+Each composite it creates is in the live test scope: named pacto-live-<class>,
+labelled pacto.trianalab.io/live-test and pacto.trianalab.io/expires (an
+hour on) and annotated pacto.trianalab.io/live-tester with the username the
+cluster knows you by. Under profile platform the chart admits a Pacto
+catalog composite in that scope from a person in
+crossplane.adapter.liveTestGroups (pacto:live-testers by default), never an
+agent, who deletes only their own; anyone else is WrittenOutsideBlock. The
+Crossplane provider adapter deletes one the run left behind once it
+expires.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
@@ -852,4 +862,14 @@ func printLive(w io.Writer, lv *adapterkit.LiveReport) {
 	for _, r := range lv.Refusals {
 		_, _ = fmt.Fprintf(w, "  %s %s: %s\n", r.Code, r.Path, r.Message)
 	}
+}
+
+// blockKindNames is every kind Pacto plans, in block.Kinds order, so each
+// help names the same list (flow audit M14).
+func blockKindNames() string {
+	var names []string
+	for _, k := range block.Kinds() {
+		names = append(names, string(k.Kind))
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }

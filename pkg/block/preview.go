@@ -45,11 +45,20 @@ const (
 // previewID is the form of a preview id: lower-case letters and digits.
 var previewID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 
-// NewPreviewID is a fresh preview id, 8 hex digits.
+// readRandom fills a preview id's bytes; a test replaces it.
+var readRandom = rand.Read
+
+// NewPreviewID is a fresh preview id, 8 hex digits. An id of digits alone
+// with a leading zero ("01503642") is drawn again: a preview version names
+// it as a semver pre-release identifier, where such a number is invalid.
 func NewPreviewID() string {
 	b := make([]byte, 4)
-	_, _ = rand.Read(b) // crypto/rand never fails on supported platforms
-	return hex.EncodeToString(b)
+	for {
+		_, _ = readRandom(b) // crypto/rand never fails on supported platforms
+		if id := hex.EncodeToString(b); id[0] != '0' || strings.Trim(id, "0123456789") != "" {
+			return id
+		}
+	}
 }
 
 // PreviewEnvironment is the name of preview id's environment.

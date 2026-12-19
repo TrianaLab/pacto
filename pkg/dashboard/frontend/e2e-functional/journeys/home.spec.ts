@@ -1,7 +1,7 @@
 // Home, map, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
 // UC-MAP, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, LIVE } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, nodeAt, LIVE } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -49,9 +49,8 @@ test.describe('UC-HOME', () => {
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
       expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits left of the map`).toBe(true);
       const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
-      const at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt(n), name);
-      expect(at, `${h} draws ${name}`).not.toBeNull();
-      await page.mouse.click(at!.x, at!.y); // 1
+      const at = await nodeAt(page, name);
+      await page.mouse.click(at.x, at.y); // 1
       const pick = page.locator('#me-queue [data-mq-pick]');
       await expect(pick, `${h} the list names the node`).toContainText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+ of the \\d+`));
       await expect(pick.locator('a[data-open]')).toHaveText(`Open ${name}`);
@@ -485,9 +484,8 @@ test.describe('UC-HOME rebuilt', () => {
     await row.locator('[data-why]').click(); // 1
     await check();
     await open(page, '#/');
-    const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('chargebacks-service'));
-    expect(at, 'the drawing draws chargebacks-service').not.toBeNull();
-    await page.mouse.click(at!.x, at!.y); // 1
+    const at = await nodeAt(page, 'chargebacks-service');
+    await page.mouse.click(at.x, at.y); // 1
     await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();
     await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2
     await check();
@@ -512,4 +510,59 @@ test.describe('UC-HOME rebuilt', () => {
       await expect(dialog(page).locator('[data-fix-next]'), 'what to do, in words').not.toBeEmpty();
     }
   });
+});
+
+// A reload keeps the view (#452): the overview's choices and the folds a reader opened stay in the address, and the map's
+// camera in the tab's session, keyed by the page; Fit and another page or entity start fresh.
+test.describe('the view a page keeps', () => {
+  const level = (page: Page) => view(page).locator('#ladder [aria-current=step]').getAttribute('data-l');
+  test('[UC-HOME] happy: a reload keeps the map\'s camera, the overview\'s choices and the folds a reader opened', async ({ page }) => {
+    await open(page, '#/');
+    await view(page).getByRole('button', { name: 'Team', exact: true }).click();
+    await expect(page).toHaveURL(/group=team/);
+    await view(page).getByRole('button', { name: 'Expected', exact: true }).click();
+    await expect(page).toHaveURL(/layer=expected/);
+    // the framing this address opens on, which Fit comes back to
+    await page.reload();
+    await settled(page);
+    await expect(view(page).locator('#ladder [aria-current=step]')).toBeVisible();
+    const start = await level(page);
+    // this framing stands on a level past Groups: zooming out leaves it
+    for (let i = 0; i < 3; i++) await view(page).locator('#zout:not([disabled])').click();
+    await expect.poll(() => level(page), { message: 'zoomed out a level' }).not.toBe(start);
+    // the glide settles before the level is read: two reads a moment apart agree
+    let lv: string | null = null;
+    await expect.poll(async () => { const a = await level(page); await page.waitForTimeout(400); const b = await level(page); lv = b; return a === b; }).toBe(true);
+    const fold = view(page).locator('#ov-ext');
+    await fold.locator(':scope > summary').click();
+    await expect(fold).toHaveAttribute('open', '');
+    await page.reload();
+    await settled(page);
+    await expect(page, 'the overview\'s choices stay in the address').toHaveURL(/group=team/);
+    await expect(page).toHaveURL(/layer=expected/);
+    await expect.poll(() => level(page), { message: 'the camera is where the reader left it' }).toBe(lv);
+    await expect(view(page).locator('#ov-ext'), 'the fold the reader opened stays open').toHaveAttribute('open', '');
+    // Fit forgets the camera: the next reload opens on the address's own framing
+    await view(page).locator('#zfit').click();
+    await page.reload();
+    await settled(page);
+    await expect.poll(() => level(page)).toBe(start);
+  });
+  const cam = (page: Page) => view(page).locator('.iso-stage g.vp').first().getAttribute('transform');
+  const FRAMED = 'translate(0,0) scale(1.000)';
+  for (const [what, a, b] of [['a service page', '#/services/payments-service', '#/services/orders-service'], ['an offering', '#/offerings/postgresql', '#/offerings/s3-bucket']] as const) {
+    test(`[UC-HOME] edge: a reload keeps the model's camera on ${what}, and another one starts framed`, async ({ page }) => {
+      await open(page, a);
+      await expect.poll(() => cam(page)).toBe(FRAMED);
+      await view(page).locator('.iso-stage [data-z="1.25"]').first().click();
+      await view(page).locator('.iso-stage [data-z="1.25"]').first().click();
+      const zoomed = await cam(page);
+      expect(zoomed, 'the camera moved').not.toBe(FRAMED);
+      await page.reload();
+      await settled(page);
+      await expect.poll(() => cam(page), { message: 'the reload keeps the camera' }).toBe(zoomed);
+      await open(page, b);
+      await expect.poll(() => cam(page), { message: 'another entity does not inherit it' }).toBe(FRAMED);
+    });
+  }
 });

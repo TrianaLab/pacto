@@ -1,0 +1,343 @@
+# The Argo CD half of the GitOps promotion gate: a violated Pacto contract
+# turns its Argo Application red, and satisfying it turns it green.
+#
+# The health customization integrations/kubernetes/docs/delivery-operations.md publishes
+# is the thing under test, and it fails SILENTLY: a data key Argo does not
+# recognise is ignored and a Lua slip leaves the object unjudged, both
+# looking exactly like having configured nothing. So this scenario runs the
+# documented file itself, fixtures/gitops/argocd-cm-pacto-health.yaml.
+#
+#   offline: `argocd admin settings resource-overrides health` (the CLI at
+#   the server's release) judges every contract verdict with the Lua sandbox
+#   the server runs, including the ones a live cluster cannot cheaply make.
+#
+#   live: a real Argo CD, reading that ConfigMap from its own namespace,
+#   reports the Application Degraded, end to end with the operator.
+name: gitops-argocd
+summary: the documented Argo CD health customization judges every verdict offline and turns a live Application red and green
+profile: argocd
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-gitops-argo}
+  NS: pacto-system
+  APP_NS: demo
+  ARGO_NS: argocd
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5602"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  MANIFEST_REPO: demo/orders-manifests
+  FIXTURE: ${ROOT}/tests/acceptance/kind/fixtures/gitops/argocd-cm-pacto-health.yaml
+  HEALTH_KEY: '{.data.resource\.customizations\.health\.pacto\.trianalab\.io_Pacto}'
+  ARGOCD: ${WORK}/argocd
+  PACTO_HEALTH: '{.status.resources[?(@.kind=="Pacto")].health.status}'
+  PACTO_MSG: '{.status.resources[?(@.kind=="Pacto")].health.message}'
+templates:
+  # A Pacto carrying one verdict; the script under test reads status and
+  # metadata.generation and nothing else.
+  verdict: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: { name: orders, namespace: ${APP_NS}, generation: ${gen} }
+    spec: { contractRef: { inline: "pactoVersion: '2.0'" } }
+    status: { contractStatus: ${status}, observedGeneration: ${obs} }
+macros:
+  # health: the CLI judges manifest with the documented file. "Health script
+  # is not configured" is the silent failure, on stdout with exit 0, so the
+  # output is read, not the exit status.
+  health:
+    - run: ["${ARGOCD}", admin, settings, resource-overrides, health, "${manifest}", --argocd-cm-path, "${FIXTURE}"]
+      expect:
+        notContains: [Health script is not configured]
+        matches: ['(?m)^STATUS: ${want}$', '(?m)^MESSAGE: .*\Q${msg}\E']
+      because: "${case}: Argo judges it ${want} with a message naming ${msg}"
+    - pass: ${case} -> ${want} (${msg})
+  verdict:
+    - write: {path: "${WORK}/health/${id}.yaml", template: verdict}
+    - use: health
+      with: {manifest: "${WORK}/health/${id}.yaml"}
+  # publish: the Application's manifests (workload, tag) as the OCI artifact
+  # Argo pulls. workload is what the contract DECLARES; what ships is always
+  # a Deployment, so job contradicts the cluster. The workloadRef names the
+  # kind, or the operator reports EVIDENCE_INSUFFICIENT, not WORKLOAD_MISMATCH.
+  publish:
+    - artifact:
+        ref: ${LREG}/${MANIFEST_REPO}:${tag}
+        mediaType: ${ARGO_LAYER_TYPE}
+        files:
+          deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: { name: orders, namespace: ${APP_NS} }
+            spec:
+              replicas: 1
+              selector: { matchLabels: { app: orders } }
+              template:
+                metadata: { labels: { app: orders } }
+                spec:
+                  containers:
+                    - { name: app, image: "${PAUSE_IMG}" }
+          pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: { name: orders, namespace: ${APP_NS} }
+            spec:
+              checkIntervalSeconds: 30
+              contractRef:
+                inline: |
+                  pactoVersion: '2.0'
+                  service: {name: orders, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+                  workload: ${workload}
+                  state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+              target: {workloadRef: {name: orders, kind: Deployment}}
+    - pass: published ${tag} (the contract declares workload ${workload})
+  pacto_status:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: pacto, name: orders, namespace: "${APP_NS}"}
+          expect: {json: [{path: "{.status.contractStatus}", equals: "${want}"}]}
+          because: the orders contract reaches ${want}
+
+steps:
+  - name: offline
+    title: the documented customization, judged offline
+    do:
+      # The CLI at the pin the live phase deploys, never whatever is on PATH.
+      - run: [go, env, GOOS]
+        save: ARGO_OS
+      - run: [go, env, GOARCH]
+        save: ARGO_ARCH
+      - run: [curl, -sSfL, -o, "${ARGOCD}", "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-${ARGO_OS}-${ARGO_ARCH}"]
+        because: the argocd CLI ${ARGOCD_VERSION} downloads for ${ARGO_OS}/${ARGO_ARCH}
+      - run: [chmod, "+x", "${ARGOCD}"]
+      # Every contractStatus of the CRD enum, and the two states a live
+      # cluster passes through too fast to assert. None expects Argo's
+      # Unknown: it ranks worse than Degraded in the roll-up and does not
+      # fire the on-degraded trigger.
+      - use: verdict
+        with: {case: Compliant, id: compliant, status: Compliant, gen: "1", obs: "1", want: Healthy, msg: contract satisfied}
+      - use: verdict
+        with: {case: Reference, id: reference, status: Reference, gen: "1", obs: "1", want: Healthy, msg: contract satisfied}
+      - use: verdict
+        with: {case: Warning, id: warning, status: Warning, gen: "1", obs: "1", want: Healthy, msg: contract satisfied with warnings}
+      - use: verdict
+        with: {case: NonCompliant, id: noncompliant, status: NonCompliant, gen: "1", obs: "1", want: Degraded, msg: contract violated}
+      - use: verdict
+        with: {case: Invalid, id: invalid, status: Invalid, gen: "1", obs: "1", want: Degraded, msg: invalid}
+      - use: verdict
+        with: {case: Unknown, id: unknown, status: Unknown, gen: "1", obs: "1", want: Progressing, msg: "verdict pending: Unknown"}
+      - use: verdict
+        with: {case: NotEvaluated, id: notevaluated, status: NotEvaluated, gen: "1", obs: "1", want: Progressing, msg: "verdict pending: NotEvaluated"}
+      # Fail closed: a verdict some later release adds holds the promotion.
+      - use: verdict
+        with: {case: a verdict added later, id: later, status: Provisional, gen: "1", obs: "1", want: Progressing, msg: "verdict pending: Provisional"}
+      - use: verdict
+        with: {case: verdict behind the contract, id: behind, status: Compliant, gen: "2", obs: "1", want: Progressing, msg: not yet evaluated at this generation}
+      # A Pacto the operator has not reached: the absent field is the case.
+      - write:
+          path: ${WORK}/health/no-status.yaml
+          content: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: { name: orders, namespace: ${APP_NS}, generation: 1 }
+            spec: { contractRef: { inline: "pactoVersion: '2.0'" } }
+      - use: health
+        with: {case: no status yet, manifest: "${WORK}/health/no-status.yaml", want: Progressing, msg: waiting for the first contract evaluation}
+      # The findings loop puts the reason in the Argo UI instead of a bare
+      # red dot: the one branch that reads a nested list in the sandbox.
+      - write:
+          path: ${WORK}/health/findings.yaml
+          content: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: { name: orders, namespace: ${APP_NS}, generation: 1 }
+            spec: { contractRef: { inline: "pactoVersion: '2.0'" } }
+            status:
+              contractStatus: NonCompliant
+              observedGeneration: 1
+              findings:
+                - { severity: warning, code: CONFIGURATION_ABSENT, message: not the headline }
+                - { severity: error, code: WORKLOAD_MISMATCH, message: declared job, observed Deployment }
+      - use: health
+        with: {case: the reason reaches the UI, manifest: "${WORK}/health/findings.yaml", want: Degraded, msg: WORKLOAD_MISMATCH}
+
+  - name: operator
+    title: the operator and the manifests of v1
+    do:
+      # The application namespace is OUTSIDE Argo's inventory: with automated
+      # pruning a namespace inside it would take the Pacto under test down.
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+      - run: [helm, install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - use: publish
+        with: {workload: job, tag: v1}
+
+  - name: argocd
+    title: Argo CD (core install) with the DOCUMENTED customization patched before its controller restarts
+    do:
+      - argoSynced: {version: "${ARGOCD_VERSION}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}"}
+      # The core install has no API server, which creates the default
+      # AppProject: without it every Application sits at InvalidSpecError.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: { name: default, namespace: ${ARGO_NS} }
+            spec:
+              sourceRepos: ['*']
+              destinations: [{ server: '*', namespace: '*' }]
+              clusterResourceWhitelist: [{ group: '*', kind: '*' }]
+      # Patched before the controller restarts, the page's recipe: on a core
+      # install a running controller never reloads health customizations
+      # (the settings reload errors on argocd-secret's missing key), so a
+      # verdict would only be noticed on the periodic resync.
+      - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cm, --type, merge, --patch-file, "${FIXTURE}"]
+        because: the documented customization merges into argocd-cm
+      # Read back before anything depends on it: argocd-cm takes every key.
+      - get: {kind: configmap, name: argocd-cm, namespace: "${ARGO_NS}"}
+        expect:
+          json:
+            - {path: "${HEALTH_KEY}", empty: false}
+            - {path: '{.metadata.labels.app\.kubernetes\.io/part-of}', matches: argocd}
+        because: argocd-cm carries the customization and the merge patch kept Argo's own keys
+      - pass: the customization is live in argocd-cm and Argo's own keys survived
+      # Persisted resource health puts Argo's per-resource verdict on
+      # .status.resources[], where kubectl reads it with no API server.
+      - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cmd-params-cm, --type, merge, -p, '{"data":{"controller.resource.health.persist":"true"}}']
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, restart, statefulset/argocd-application-controller]
+      - argoSynced: {rollout: "${ARGO_NS}"}
+      # type oci and insecureOCIForceHttp: the registry speaks plain HTTP.
+      - apply:
+          manifest: |
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: orders-manifests
+              namespace: ${ARGO_NS}
+              labels: { argocd.argoproj.io/secret-type: repository }
+            stringData:
+              name: orders-manifests
+              type: oci
+              url: oci://${REG_HOST}/${MANIFEST_REPO}
+              insecureOCIForceHttp: "true"
+            ---
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: { name: orders, namespace: ${ARGO_NS} }
+            spec:
+              project: default
+              source:
+                repoURL: oci://${REG_HOST}/${MANIFEST_REPO}
+                targetRevision: v1
+                path: .
+              destination: { server: https://kubernetes.default.svc, namespace: ${APP_NS} }
+              syncPolicy:
+                automated: { prune: true }
+
+  - name: synced
+    title: A Argo pulls the artifact and applies it
+    do:
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: "{.status.sync.status}", equals: Synced}]}
+            because: Argo syncs the OCI source
+      - get: {kind: pacto, name: orders, namespace: "${APP_NS}"}
+        because: the Pacto from the artifact is in the cluster once Argo reports Synced
+      # appTree means the verdict stays in the controller's cache, where no
+      # health read below would find it.
+      - check:
+          not:
+            get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: "{.status.resourceHealthSource}", equals: appTree}]}
+          because: controller.resource.health.persist reached the controller (per-resource health on the Application)
+      - pass: Argo pulled v1 over plain HTTP and applied it
+
+  - name: verdict
+    title: B the verdict arrives
+    do:
+      - use: pacto_status
+        with: {want: NonCompliant}
+      - get: {kind: pacto, name: orders, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.findings[*].code}", contains: [WORKLOAD_MISMATCH]}]}
+        because: it is NonCompliant for the reason this scenario set up
+      - pass: "WORKLOAD_MISMATCH: the contract contradicts the workload that shipped"
+
+  - name: red
+    title: C Argo turns the Application red, and names the reason
+    do:
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, deployment/orders, --timeout=180s]
+      # 60s: the verdict landed in B, so all that is left is Argo noticing
+      # it, event-driven; the periodic resync cannot fire sooner than 120s.
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: "${PACTO_HEALTH}", equals: Degraded}]}
+            because: Argo judges the Pacto Degraded (empty means the customization did not take)
+      - get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+        expect: {json: [{path: "${PACTO_MSG}", matches: WORKLOAD_MISMATCH}]}
+        save: {var: MSG, path: "${PACTO_MSG}"}
+        because: Argo's Degraded names the reason
+      - always:
+          for: 60s
+          check:
+            get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: "{.status.health.status}", equals: Degraded}]}
+            because: the Application holds Degraded while the contract is violated
+      - pass: "Application Degraded, Pacto health: ${MSG}"
+
+  - name: green
+    title: D fix the contract and publish v2
+    do:
+      - use: publish
+        with: {workload: service, tag: v2}
+      - run: [kubectl, -n, "${ARGO_NS}", patch, application, orders, --type, merge, -p, '{"spec":{"source":{"targetRevision":"v2"}}}']
+      - use: pacto_status
+        with: {want: Compliant}
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+            expect:
+              json:
+                - {path: "{.status.health.status}", equals: Healthy}
+                - {path: "${PACTO_HEALTH}", equals: Healthy}
+            because: the Application and its Pacto recover
+      # The page tells a reader to look for this exact message.
+      - get: {kind: application, name: orders, namespace: "${ARGO_NS}"}
+        expect: {json: [{path: "${PACTO_MSG}", equals: contract satisfied}]}
+        because: the Application is Healthy because the customization said so
+      - pass: "the Application went green: contract satisfied"
+
+  - name: recipe
+    title: E the page's own read-back recipe, run against this cluster
+    do:
+      - run: [kubectl, -n, "${ARGO_NS}", get, cm, argocd-cm, -o, yaml]
+        save: CM_DUMP
+      - run: [kubectl, -n, "${APP_NS}", get, pacto, orders, -o, yaml]
+        save: CR_DUMP
+      - write: {path: "${WORK}/recipe/argocd-cm.yaml", content: "${CM_DUMP}\n"}
+      - write: {path: "${WORK}/recipe/pacto.yaml", content: "${CR_DUMP}\n"}
+      - run: ["${ARGOCD}", admin, settings, resource-overrides, health, "${WORK}/recipe/pacto.yaml", --argocd-cm-path, "${WORK}/recipe/argocd-cm.yaml"]
+        expect: {matches: ['(?m)^STATUS: Healthy', '(?m)^MESSAGE: contract satisfied']}
+        because: the documented read-back recipe reports the status and message the page says
+      - pass: the recipe agrees with the cluster
+
+diagnostics:
+  - run: [kubectl, -n, "${ARGO_NS}", describe, application, orders]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ARGO_NS}", get, application, orders, -o,
+      'jsonpath={range .status.resources[*]}{.kind}{"/"}{.name}{" health="}{.health.status}{" msg="}{.health.message}{"\n"}{end}']
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ARGO_NS}", get, cm, argocd-cm, -o, "jsonpath=${HEALTH_KEY}"]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "all,pactos"]
+    expect: {exit: any}
+  # Each line is Argo saying a Pacto write is why it looked again: expect one
+  # per verdict transition plus one for the initial apply.
+  - run: [kubectl, -n, "${ARGO_NS}", logs, argocd-application-controller-0]
+    expect: {exit: any}

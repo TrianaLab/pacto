@@ -391,6 +391,12 @@ Composition makes the provision gate refuse the binding with
 `AdapterNotConformant` until a new live test attaches a fresh proof. See
 [interfaces and adapters](contract-reference/index.md#interfaces-and-adapters).
 
+- Under profile platform, only a person in `crossplane.adapter.liveTestGroups`
+  (`pacto:live-testers` by default) writes a Pacto catalog composite in the
+  live test scope, so the platform team runs the live test without
+  break-glass. The provider adapter deletes a composite a run left behind
+  within the hour.
+
 </section>
 <section data-for="walk" data-kicker="Walkthrough" markdown>
 

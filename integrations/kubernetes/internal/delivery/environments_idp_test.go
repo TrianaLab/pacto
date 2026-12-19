@@ -565,7 +565,7 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	fail[delivery.PlacementsConfigMap] = true
 	// No question is raised without its placement sentence: the promote
 	// waits (requeues) instead.
-	if _, err := pe.r.question(t.Context(), s); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
+	if _, err := pe.r.question(t.Context(), s, false); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
 		t.Fatalf("unreadable state: %v", err)
 	}
 	fail[delivery.PlacementsConfigMap] = false
@@ -610,7 +610,7 @@ func confirmPlacementRowRefusals(t *testing.T, pe *placeEnv, ok *dv1.Operation, 
 		t.Fatal(err)
 	}
 	// Nor is a question raised without the sentence a later row may ask.
-	if _, qerr := pe.r.question(t.Context(), s); !errContains(qerr, "is not known yet") {
+	if _, qerr := pe.r.question(t.Context(), s, false); !errContains(qerr, "is not known yet") {
 		t.Fatalf("question with no row: %v", qerr)
 	}
 	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "is not known") {
@@ -747,6 +747,60 @@ func TestHeldPromoteReasonCarriesPlacement(t *testing.T) {
 	}
 }
 
+// TestAutomaticPromoteAsksThePlacementItself: an automatic promote raised
+// without the placement sentence in its reason is held on it by its plan,
+// and the person's approval confirms the placement once it runs: the
+// pointer is unsuspended.
+func TestAutomaticPromoteAsksThePlacementItself(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	// Raised before the placement was known: the reason names none.
+	op := e.ops()[0]
+	op.Spec.Reason = "automatic promote of the newest eligible candidate"
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, e.getStage().Spec)
+	must(t, e.c.Update(t.Context(), &op))
+	held := e.drive(op.Name)
+	if held.Status.Phase != delivery.PhaseHeld || !strings.HasPrefix(held.Status.Question, "deploy payments to namespace "+ns) {
+		t.Fatalf("not held on the placement: %+v", held.Status)
+	}
+	e.approve(held, "a1", "alice", delivery.Approve)
+	e.drive(op.Name)
+	e.drive(op.Name)
+	ptr := &unstructured.Unstructured{}
+	ptr.SetGroupVersionKind(gvkOCIRepository)
+	if err := e.c.Get(t.Context(), client.ObjectKey{Namespace: ns, Name: "payments-prod"}, ptr); err != nil || suspended(ptr) {
+		t.Fatalf("pointer %v %v; op %+v", err, ptr.Object, e.getOp(op.Name).Status)
+	}
+}
+
+// TestRunningPromoteWaitsOnAnUnreadPlacement: a promote that wrote its digest
+// waits, naming why, while the placement cannot be read: it never applies
+// through a pointer whose placement it could not confirm.
+func TestRunningPromoteWaitsOnAnUnreadPlacement(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	name := e.ops()[0].Name
+	e.approve(e.drive(name), "a1", "alice", delivery.Approve)
+	for range 20 {
+		if o := e.getOp(name); o.Status.Phase == delivery.PhaseRunning && o.Status.Applied {
+			break
+		}
+		e.reconcileOp(name)
+	}
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	e.reconcileOp(name)
+	if o := e.getOp(name); o.Status.Phase != delivery.PhaseRunning || o.Status.Message == "" {
+		t.Fatalf("op %+v", o.Status)
+	}
+}
+
 func TestUnapprovedPromoteNeverUnsuspends(t *testing.T) {
 	e := managedStageWorld(t, false, inferredHere())
 	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
@@ -754,7 +808,9 @@ func TestUnapprovedPromoteNeverUnsuspends(t *testing.T) {
 	}
 	e.drive(e.ops()[0].Name)
 	op := e.drive(e.ops()[0].Name)
-	if !strings.HasPrefix(op.Status.Message, "deploy payments to namespace "+ns) {
+	// The automatic promote asks the placement question itself: it is held
+	// for a person on it, never left running until its deadline.
+	if op.Status.Phase != delivery.PhaseHeld || !strings.HasPrefix(op.Status.Question, "deploy payments to namespace "+ns) {
 		t.Fatalf("op %+v", op.Status)
 	}
 	ptr := &unstructured.Unstructured{}
@@ -787,7 +843,7 @@ func TestTrustQuestionCarriesPlacement(t *testing.T) {
 // q1 is question's sentence, failing t on an error.
 func q1(t *testing.T, r *EnvironmentReconciler, s *dv1.Stage) string {
 	t.Helper()
-	q, err := r.question(t.Context(), s)
+	q, err := r.question(t.Context(), s, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -811,6 +867,54 @@ func TestApprovalOfAnotherQuestionNeverConfirmsPlacement(t *testing.T) {
 	}
 	if !suspended(pe.flux(t, "OCIRepository", "staging", "payments-staging")) || len(pe.state(t).Confirmations) != 0 {
 		t.Fatal("an approval of another question confirmed the placement")
+	}
+}
+
+// TestApprovalOfTheHeldQuestionConfirmsPlacement: an automatic promote
+// raised before the placement was known names no placement in its reason,
+// but its plan holds it on the placement question (placementGate), and the
+// approval of that question confirms the placement.
+func TestApprovalOfTheHeldQuestionConfirmsPlacement(t *testing.T) {
+	pe := idpEnv(t, contract.ArtifactManifests, interceptor.Funcs{}, namespace("staging"), namespace("production"))
+	pe.pass(t)
+	s := pe.stage(t, "staging", "payments-staging")
+	op := approved("staging", "payments-staging", "alice")
+	op.Spec.Reason = "automatic promote of the newest eligible candidate"
+	op.Status.Plan = &delivery.Plan{Question: q1(t, pe.r, s) + " Approve sha256:abc? Asked of: team-payments"}
+	if err := pe.r.confirmPlacement(t.Context(), op, s); err != nil {
+		t.Fatal(err)
+	}
+	if suspended(pe.flux(t, "OCIRepository", "staging", "payments-staging")) || len(pe.state(t).Confirmations) != 1 {
+		t.Fatal("the approval of the held placement question did not confirm it")
+	}
+}
+
+// TestHoldForPlacement: a promote whose placement waits for a person is held
+// on its sentence, first in the question when another gate already holds it;
+// a refused or waiting plan, or no sentence, is left as it is.
+func TestHoldForPlacement(t *testing.T) {
+	q := "deploy payments to namespace qa (each environment is a namespace of the same name)?"
+	p := delivery.Plan{Predicted: delivery.PredictProceeds, To: dB, Floor: delivery.Floor{Owners: []string{"team-payments"}}}
+	holdForPlacement(&p, q)
+	if p.Predicted != delivery.PredictHeld || !p.Floor.Human || p.Floor.Decision != delivery.Approve ||
+		!strings.HasPrefix(p.Question, q+" Approve ") || !strings.HasSuffix(p.Question, "Asked of: team-payments") {
+		t.Fatalf("proceeding: %+v", p)
+	}
+	p = delivery.Plan{Predicted: delivery.PredictHeld, Floor: delivery.Floor{Human: true, Decision: delivery.AcceptUnknown}, Question: "Accept the unknown?"}
+	holdForPlacement(&p, q)
+	if p.Question != q+" Accept the unknown?" || p.Floor.Decision != delivery.Approve {
+		t.Fatalf("held: %+v", p)
+	}
+	for _, pred := range []delivery.Prediction{delivery.PredictRejected, delivery.PredictWaits, delivery.PredictProceeds} {
+		p = delivery.Plan{Predicted: pred}
+		w := q
+		if pred == delivery.PredictProceeds {
+			w = ""
+		}
+		holdForPlacement(&p, w)
+		if p.Predicted != pred || p.Floor.Human || p.Question != "" {
+			t.Fatalf("%s: %+v", pred, p)
+		}
 	}
 }
 
@@ -838,6 +942,96 @@ func TestQuestionWaitsForAReadableState(t *testing.T) {
 	w.p.listings = nil
 	if err := w.e.reconcileStage("payments-prod"); err == nil || len(w.trustOps()) != 0 {
 		t.Fatalf("trust question raised on an unread state: %v %+v", err, w.trustOps())
+	}
+}
+
+// TestPromotePlanWaitsForAReadableState: a promote is never planned without
+// the placement question while the private state cannot be read: the
+// reconcile fails and is retried.
+func TestPromotePlanWaitsForAReadableState(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	var err error
+	for range 5 {
+		if err = e.reconcileOpErr(e.ops()[0].Name); err != nil {
+			break
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "could not be read") || e.ops()[0].Status.Plan != nil {
+		t.Fatalf("planned on an unread state: %v %+v", err, e.ops()[0].Status)
+	}
+}
+
+// TestSettlingPlacementRaisesNoAutomaticPromote: a Stage the ladder
+// created, recorded before its placement row and its Flux objects, raises no
+// automatic promote until its placement is known, and an unreadable state
+// raises none either.
+func TestSettlingPlacementRaisesNoAutomaticPromote(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[{"kind":"Stage","namespace":"` + ns + `","name":"payments-prod","uid":"uid-stage","service":"payments","environment":"prod"}]}`
+	cm.Data["rows.json"] = "[]"
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on a settling placement: %v %d", err, len(e.ops()))
+	}
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unread state: %v %d", err, len(e.ops()))
+	}
+}
+
+// TestUnrecordedStageRaisesNoQuestionlessPromote: a pass creates the Stage
+// before it writes its UID into the private state. In that window no
+// automatic promote is raised and no promote is planned: either would lack
+// the placement question, and the person's approval would then never
+// confirm the placement. Once the state holds the Stage, the promote asks it.
+func TestUnrecordedStageRaisesNoQuestionlessPromote(t *testing.T) {
+	e := managedStageWorld(t, true, inferredHere())
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	recorded := cm.Data["stages.json"]
+	cm.Data["stages.json"] = `{"objects":[]}`
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || !strings.Contains(err.Error(), "not recorded") || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unrecorded Stage: %v %d", err, len(e.ops()))
+	}
+	// A Stage block recorded at the name with another UID is the block's
+	// Stage, not one waiting for the state write: it is not read unknown.
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[],"stageBlocks":[{"block":"payments-prod","namespace":"` + ns + `","name":"payments-prod","uid":"other"}]}`
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err != nil && strings.Contains(err.Error(), "not recorded") {
+		t.Fatalf("a Stage block's Stage read as unrecorded: %v", err)
+	}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[]}`
+	must(t, e.c.Update(t.Context(), cm))
+	op := opObj("p1", delivery.TypePromote, dA, dB, bot)
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, e.getStage().Spec)
+	must(t, e.c.Create(t.Context(), op))
+	var err error
+	for range 5 {
+		if err = e.reconcileOpErr("p1"); err != nil {
+			break
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "not recorded") || e.getOp("p1").Status.Plan != nil {
+		t.Fatalf("planned on an unrecorded Stage: %v %+v", err, e.getOp("p1").Status)
+	}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = recorded
+	must(t, e.c.Update(t.Context(), cm))
+	if held := e.drive("p1"); held.Status.Plan == nil || !strings.HasPrefix(held.Status.Plan.Question, "deploy payments to namespace "+ns) {
+		t.Fatalf("the plan does not ask the placement: %+v", held.Status)
 	}
 }
 

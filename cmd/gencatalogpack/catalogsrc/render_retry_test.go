@@ -22,6 +22,10 @@ func TestRetryTransientRetriesOnlyNetworkErrors(t *testing.T) {
 		wantErr   bool
 	}{
 		{"transient", errors.New("crossplane render: exit status 1\ncannot pull xpkg.crossplane.io/crossplane-contrib/function-auto-ready: net/http: TLS handshake timeout"), 2, false},
+		{"network name drawn twice", errors.New(`crossplane render: exit status 1
+crossplane: error: cannot create Docker network for rendering: cannot create Docker network "crossplane-render-9kk7cj59": Error response from daemon: network with name crossplane-render-9kk7cj59 already exists`), 2, false},
+		{"pull deadline", errors.New(`crossplane render: exit status 1
+crossplane: error: cannot render composite resource: crossplane internal render in Docker returned error with output: : failed to read image pull output for "xpkg.crossplane.io/crossplane/crossplane:stable": context deadline exceeded`), 2, false},
 		{"render error", errors.New("crossplane render: exit status 1\ncannot render composite resource: validation failed"), 1, true},
 		{"unavailable", adapterkit.ErrRendererUnavailable, 1, true},
 	} {

@@ -439,6 +439,9 @@ and [refuses](refusal-reference.md#provision) any other. A restore that
 replaces objects, or whose target Pacto cannot read, waits for a person. Once
 approved, the Composition runs it. To undo a restore, restore an earlier backup.
 
+- To delete the data a retire kept on purpose, see
+  [Delete the data a retire kept](integrations/kubernetes/delivery-setup.md#delete-kept-data).
+
 </section>
 </div>
 

@@ -73,6 +73,11 @@ func ambiguousSpecMessage(label string, paths []string) string {
 	return fmt.Sprintf("%d %s files: %s; declare the one this service serves", len(paths), label, strings.Join(paths, ", "))
 }
 
+// componentsMessage says a values file sets the image of n components.
+func componentsMessage(n int) string {
+	return fmt.Sprintf("%d components: one contract per component; each image this values file sets is a service of its own", n)
+}
+
 // unlockedDependencyMessage says the chart dependency name has no Chart.lock
 // digest, so it is not read.
 func unlockedDependencyMessage(name string) string {

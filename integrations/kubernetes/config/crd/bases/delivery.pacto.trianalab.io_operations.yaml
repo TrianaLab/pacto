@@ -180,6 +180,18 @@ spec:
                     description: Claim is the secrets-store offering claim a rotate-secret
                       rotates.
                     type: string
+                  deleteData:
+                    description: DeleteData is what a delete-data operation deletes.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the retired consumer configuration whose kept
+                          objects are deleted.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   expiresAt:
                     description: ExpiresAt is when a scale-override is reverted (RFC
                       3339).
@@ -454,6 +466,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -608,6 +621,11 @@ spec:
                   IntentRecord is the signed record of this operation's intent, written
                   once the promoter admitted it. Only the recorder writes it.
                 properties:
+                  approvals:
+                    description: |-
+                      Approvals is, for an intent record, the approvals repository anchor it
+                      names (empty: it names none, so no keyless decision answers it).
+                    type: string
                   digest:
                     description: 'Digest is the record id: the sha256 of its signed
                       payload.'
@@ -980,6 +998,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - delete-data
                               type: string
                             adapter:
                               description: |-
@@ -1016,8 +1035,15 @@ spec:
                                   items:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      outputs.keys names it, the key of the Secret it is read from and the
+                                      environment variable it lands in.
                                     properties:
+                                      env:
+                                        description: |-
+                                          Env is the environment variable the key lands in: EnvName of the
+                                          configuration and Name. Optional only so an Operation recorded before
+                                          it was named still validates.
+                                        type: string
                                       key:
                                         type: string
                                       name:
@@ -1069,6 +1095,17 @@ spec:
                             fields:
                               items:
                                 type: string
+                              type: array
+                            kept:
+                              description: |-
+                                Kept lists, as Kind[.group]/name in Namespace, on a delete with
+                                deletionPolicy Orphan the objects the resource composed, which the
+                                delete keeps on purpose (from the provider's newest report; empty
+                                before one), and on a delete-data the objects the retire kept, which
+                                it deletes.
+                              items:
+                                type: string
+                              maxItems: 50
                               type: array
                             kind:
                               description: |-
@@ -1817,9 +1854,20 @@ spec:
                       Held is when the operation was last held for a person. An approval
                       created before it answered an earlier question and does not count.
                     type: string
+                  provisionDeadline:
+                    description: |-
+                      ProvisionDeadline is how long an applied promote waits for the
+                      resources its revision asks for before it verifies (ProvisionWait);
+                      set while it waits.
+                    type: string
                   started:
                     type: string
                   verifyDeadline:
+                    type: string
+                  verifyStarted:
+                    description: |-
+                      VerifyStarted is when the verify window started: when the version
+                      was applied, or once the resources its revision asks for read Ready.
                     type: string
                 type: object
               verdicts:
@@ -2041,6 +2089,18 @@ spec:
                     description: Claim is the secrets-store offering claim a rotate-secret
                       rotates.
                     type: string
+                  deleteData:
+                    description: DeleteData is what a delete-data operation deletes.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the retired consumer configuration whose kept
+                          objects are deleted.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   expiresAt:
                     description: ExpiresAt is when a scale-override is reverted (RFC
                       3339).
@@ -2315,6 +2375,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
                 - delivery.pacto.trianalab.io/restart
@@ -2469,6 +2530,11 @@ spec:
                   IntentRecord is the signed record of this operation's intent, written
                   once the promoter admitted it. Only the recorder writes it.
                 properties:
+                  approvals:
+                    description: |-
+                      Approvals is, for an intent record, the approvals repository anchor it
+                      names (empty: it names none, so no keyless decision answers it).
+                    type: string
                   digest:
                     description: 'Digest is the record id: the sha256 of its signed
                       payload.'
@@ -2841,6 +2907,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - delete-data
                               type: string
                             adapter:
                               description: |-
@@ -2877,8 +2944,15 @@ spec:
                                   items:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
-                                      outputs.keys names it, and the key of the Secret it is read from.
+                                      outputs.keys names it, the key of the Secret it is read from and the
+                                      environment variable it lands in.
                                     properties:
+                                      env:
+                                        description: |-
+                                          Env is the environment variable the key lands in: EnvName of the
+                                          configuration and Name. Optional only so an Operation recorded before
+                                          it was named still validates.
+                                        type: string
                                       key:
                                         type: string
                                       name:
@@ -2930,6 +3004,17 @@ spec:
                             fields:
                               items:
                                 type: string
+                              type: array
+                            kept:
+                              description: |-
+                                Kept lists, as Kind[.group]/name in Namespace, on a delete with
+                                deletionPolicy Orphan the objects the resource composed, which the
+                                delete keeps on purpose (from the provider's newest report; empty
+                                before one), and on a delete-data the objects the retire kept, which
+                                it deletes.
+                              items:
+                                type: string
+                              maxItems: 50
                               type: array
                             kind:
                               description: |-
@@ -3678,9 +3763,20 @@ spec:
                       Held is when the operation was last held for a person. An approval
                       created before it answered an earlier question and does not count.
                     type: string
+                  provisionDeadline:
+                    description: |-
+                      ProvisionDeadline is how long an applied promote waits for the
+                      resources its revision asks for before it verifies (ProvisionWait);
+                      set while it waits.
+                    type: string
                   started:
                     type: string
                   verifyDeadline:
+                    type: string
+                  verifyStarted:
+                    description: |-
+                      VerifyStarted is when the verify window started: when the version
+                      was applied, or once the resources its revision asks for read Ready.
                     type: string
                 type: object
               verdicts:

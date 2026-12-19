@@ -13,6 +13,13 @@ import (
 // (its slug) the XRD implements: a brownfield adapter may target it.
 const AnnotationImplements = "pacto.trianalab.io/implements"
 
+// LabelNamespace, on the cluster-scoped composite of a Cluster XRD, names
+// the namespace of the service the composite serves: the Pacto Crossplane
+// adapter writes it, and the Composition reads it for the namespace the
+// composite acts on (the one a backup schedule includes), since the
+// composite itself sits in none.
+const LabelNamespace = "pacto.trianalab.io/namespace"
+
 // XRD is the part of a CompositeResourceDefinition the kit reads.
 type XRD struct {
 	Kind     string `yaml:"kind"`

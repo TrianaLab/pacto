@@ -3,7 +3,10 @@ package delivery
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +17,8 @@ import (
 
 func TestTier0Types(t *testing.T) {
 	ts := Types()
-	if len(ts) != 20 {
-		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, restore, adopt, release the six day-2 types and unplanned-change, got %d", len(ts))
+	if len(ts) != 21 {
+		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, restore, delete-data, adopt, release the six day-2 types and unplanned-change, got %d", len(ts))
 	}
 	ts[0].ID = "mutated"
 	if p, _ := TypeByID(TypePromote); p.ID != TypePromote {
@@ -531,5 +534,25 @@ func TestFreezePointsAtAWindowPolicy(t *testing.T) {
 	f, _ := TypeByID(TypeFreeze)
 	if !strings.Contains(f.Description, "recurring hold by day and hour in a timezone, plan a window policy, a block of kind policy") {
 		t.Fatal(f.Description)
+	}
+}
+
+// TestOperationTypeEnumListsEveryType: the CRD's spec.type enum admits
+// every registered type; one missing there is refused by the API server
+// whatever the promoter supports (delete-data was).
+func TestOperationTypeEnumListsEveryType(t *testing.T) {
+	src, err := os.ReadFile("model.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*// \+kubebuilder:validation:Enum=(\S+)\n\s*Type string`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("OperationSpec.Type names no enum")
+	}
+	enum := strings.Split(string(m[1]), ";")
+	for _, ty := range Types() {
+		if !slices.Contains(enum, ty.ID) {
+			t.Errorf("the OperationSpec.Type enum does not admit %s", ty.ID)
+		}
 	}
 }

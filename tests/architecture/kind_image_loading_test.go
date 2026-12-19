@@ -58,13 +58,14 @@ func scenarios(t *testing.T) []string {
 }
 
 // sourced reports whether another kind script sources path as a part of
-// itself (delivery.sh sources delivery-identity.sh), so it runs when that
+// itself (delivery-demo.sh sources delivery-identity.sh), so it runs when that
 // script runs and needs no target of its own.
 func sourced(t *testing.T, path string) bool {
 	t.Helper()
-	line := `source "$(dirname "$0")/` + filepath.Base(path) + `"`
+	base := filepath.Base(path)
 	for _, other := range scenarios(t) {
-		if other != path && strings.Contains(code(t, other), line) {
+		body := code(t, other)
+		if other != path && (strings.Contains(body, `source "$(dirname "$0")/`+base+`"`) || strings.Contains(body, `source "$HERE/`+base+`"`)) {
 			return true
 		}
 	}
@@ -116,6 +117,12 @@ func TestEveryKindScenarioRuns(t *testing.T) {
 		if sourced(t, path) {
 			continue // a part of a scenario, run when that scenario runs
 		}
+		// A shared bash lib is no scenario: while the declarative port (Lane N)
+		// moves its callers to YAML, a lib may outlive the last script that
+		// sources it until the cleanup deletes the libs.
+		if strings.HasSuffix(path, "-lib.sh") {
+			continue
+		}
 		// The blind agent evaluation (#625) runs once, by hand, on a developer
 		// machine with Claude Code subagents as the agents (maintainer,
 		// 2026-12-02): no pipeline runs it, so it has no target to find.
@@ -148,56 +155,63 @@ func TestEveryKindScenarioRuns(t *testing.T) {
 }
 
 // TestEveryDeliveryPhaseHasAShard ties the ci-e2e-kind-delivery matrix to the
-// phases delivery.sh defines. Each shard runs one phase (DELIVERY_PHASES), so a
-// phase missing from the matrix silently stops running in CI, and a matrix leg
-// naming no phase fails every run.
+// delivery legs: each leg is one declarative scenario,
+// scenarios/delivery-<leg>.yaml, run by the ci.mk target
+// test-acceptance-kind-delivery-<leg>, and every such target is a leg of the
+// matrix and of DELIVERY_LEGS (the local run of all of them). A leg missing
+// from the matrix silently stops running in CI, and a matrix leg naming no
+// scenario fails every run.
 func TestEveryDeliveryPhaseHasAShard(t *testing.T) {
-	sh := code(t, filepath.Join(kindDir(t), "delivery.sh"))
-	_, after, ok := strings.Cut(sh, "\nPHASES=\"")
-	if !ok {
-		t.Fatal(`no PHASES="..." in delivery.sh; the phases are defined some other way now`)
-	}
-	list, _, _ := strings.Cut(after, "\"")
-	phases := strings.Fields(list)
-
 	wf := code(t, filepath.Join(repoRoot(t), ".github", "workflows", "ci.yml"))
 	_, job, ok := strings.Cut(wf, "\n  ci-e2e-kind-delivery:\n")
 	if !ok {
 		t.Fatal("no ci-e2e-kind-delivery job in .github/workflows/ci.yml")
 	}
-	_, after, ok = strings.Cut(job, "phase: [")
+	_, after, ok := strings.Cut(job, "phase: [")
 	if !ok {
 		t.Fatal("ci-e2e-kind-delivery has no `phase: [...]` matrix")
 	}
-	list, _, _ = strings.Cut(after, "]")
-	// A leg may name several phases, separated by spaces: one setup, then each.
+	list, _, _ := strings.Cut(after, "]")
 	var matrix []string
 	for leg := range strings.SplitSeq(list, ",") {
-		matrix = append(matrix, strings.Fields(leg)...)
+		matrix = append(matrix, strings.TrimSpace(leg))
 	}
-
-	slices.Sort(phases)
+	if !strings.Contains(job, `make "test-acceptance-kind-delivery-$LEG"`) {
+		t.Error("ci-e2e-kind-delivery does not run make test-acceptance-kind-delivery-<leg>")
+	}
+	mk := code(t, filepath.Join(repoRoot(t), "ci.mk"))
+	_, local, _ := strings.Cut(mk, "\nDELIVERY_LEGS ?= ")
+	local, _, _ = strings.Cut(local, "\n")
+	legs := strings.Fields(local)
+	for _, leg := range legs {
+		recipe := "\ntest-acceptance-kind-delivery-" + leg + ":\n\t$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-" + leg + ".yaml\n"
+		if !strings.Contains(mk, recipe) {
+			t.Errorf("no ci.mk target test-acceptance-kind-delivery-%s runs scenarios/delivery-%s.yaml", leg, leg)
+		}
+	}
+	slices.Sort(legs)
 	slices.Sort(matrix)
-	if !slices.Equal(phases, matrix) {
-		t.Errorf("delivery.sh PHASES %v and the ci-e2e-kind-delivery matrix %v differ; every phase needs exactly one shard",
-			phases, matrix)
+	if len(legs) == 0 || !slices.Equal(legs, matrix) {
+		t.Errorf("DELIVERY_LEGS %v and the ci-e2e-kind-delivery matrix %v differ; every leg needs exactly one shard", legs, matrix)
 	}
 }
 
-// TestEveryEnvironmentOfferingsPhaseHasAShard ties the phases
-// environment-offerings.sh defines (ENV_OFFERINGS_PHASES) to one ci.mk
-// target and one ci-e2e-kind leg each: the scenario is split so each phase
-// fits the shared step, and a phase with no leg silently stops running.
+// TestEveryEnvironmentOfferingsPhaseHasAShard ties the phases of the
+// environment-offerings scenario (one declarative file each,
+// scenarios/environment-offerings-<phase>.yaml) to one ci.mk target and one
+// ci-e2e-kind leg each: the scenario is split so each phase fits the shared
+// step, and a phase with no leg silently stops running.
 func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
-	sh := code(t, filepath.Join(kindDir(t), "environment-offerings.sh"))
-	_, after, ok := strings.Cut(sh, "\nENV_OFFERINGS_PHASES=\"${ENV_OFFERINGS_PHASES:-")
-	if !ok {
-		t.Fatal(`no ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-...}" in environment-offerings.sh; the phases are defined some other way now`)
+	files, err := filepath.Glob(filepath.Join(kindDir(t), "scenarios", "environment-offerings-*.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	list, _, _ := strings.Cut(after, "}")
-	phases := strings.Fields(list)
+	var phases []string
+	for _, f := range files {
+		phases = append(phases, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "environment-offerings-"), ".yaml"))
+	}
 	if len(phases) < 3 {
-		t.Fatalf("environment-offerings.sh defines phases %v, want at least create, retire and refusals", phases)
+		t.Fatalf("scenarios/environment-offerings-*.yaml define phases %v, want at least create, retire and refusals", phases)
 	}
 	mk := readRepoFile(t, "ci.mk")
 	matrix := kindMatrixScenarios(t)
@@ -210,7 +224,7 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 	slices.Sort(defined)
 	want := slices.Sorted(slices.Values(phases))
 	if !slices.Equal(defined, want) {
-		t.Errorf("ci.mk defines the environment-offerings targets %v, the script the phases %v: every phase needs exactly one target", defined, want)
+		t.Errorf("ci.mk defines the environment-offerings targets %v, the scenario files the phases %v: every phase needs exactly one target", defined, want)
 	}
 	_, aggregate, _ := strings.Cut(mk, "\ntest-acceptance-kind-environment-offerings:")
 	aggregate, _, _ = strings.Cut(aggregate, "\n\n")
@@ -225,8 +239,8 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 			continue // reported above
 		}
 		recipe, _, _ = strings.Cut(recipe, "\n\n")
-		if !strings.Contains(recipe, "ENV_OFFERINGS_PHASES="+p+" ") || !strings.Contains(recipe, "bash tests/acceptance/kind/environment-offerings.sh") {
-			t.Errorf("ci.mk %s%s does not run environment-offerings.sh with ENV_OFFERINGS_PHASES=%s: %q", prefix, p, p, recipe)
+		if !strings.Contains(recipe, "$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-"+p+".yaml") {
+			t.Errorf("ci.mk %s%s does not run scenarios/environment-offerings-%s.yaml: %q", prefix, p, p, recipe)
 		}
 		if !slices.Contains(matrix, "environment-offerings-"+p) {
 			t.Errorf("the ci-e2e-kind matrix has no environment-offerings-%s leg, so phase %s never runs in CI", p, p)
@@ -530,35 +544,32 @@ func TestInClusterRegistrySupportsNativeReferrers(t *testing.T) {
 
 // TestNoReferrersRegistryIsPinned pins the registry the registrytags delivery
 // phase records on: CNCF distribution by tag and index digest, deployed from
-// the copy the run loaded (imagePullPolicy: Never) and pulled and loaded with
-// the other images of the run only when that phase runs. Nothing else names
+// the copy the run loaded (imagePullPolicy: Never) and pulled and loaded by
+// that leg alone (scenarios/delivery-registrytags.yaml). Nothing else names
 // it, so zot stays the registry of every other scenario.
 func TestNoReferrersRegistryIsPinned(t *testing.T) {
 	lib := code(t, filepath.Join(kindDir(t), "lib.sh"))
 	if !regexp.MustCompile(`\nPACTO_NOREFERRERS_REGISTRY_IMAGE="registry:[0-9.]+@sha256:[0-9a-f]{64}"`).MatchString(lib) {
 		t.Error("PACTO_NOREFERRERS_REGISTRY_IMAGE must pin CNCF distribution by tag and index digest")
 	}
-	_, after, ok := strings.Cut(lib, "install_noreferrers_registry() {")
-	if !ok {
-		t.Fatal("install_noreferrers_registry not found in lib.sh")
-	}
-	fn, _, _ := strings.Cut(after, "\n}")
-	for _, want := range []string{"image: ${PACTO_NOREFERRERS_REGISTRY_IMAGE%@*}", "imagePullPolicy: Never"} {
-		if !strings.Contains(fn, want) {
-			t.Errorf("install_noreferrers_registry must contain %q", want)
+	yml := code(t, filepath.Join(kindDir(t), "scenarios", "delivery-registrytags.yaml"))
+	for _, want := range []string{"NOREF_PIN: ${pin:PACTO_NOREFERRERS_REGISTRY_IMAGE}", `images: {pull: ["${NOREF_PIN}"]}`,
+		`images: {cluster: "${CLUSTER}", load: ["${NOREF_PIN}"]}`, `image: "${NOREF_IMG}", imagePullPolicy: Never`} {
+		if !strings.Contains(yml, want) {
+			t.Errorf("scenarios/delivery-registrytags.yaml must pull, load and deploy PACTO_NOREFERRERS_REGISTRY_IMAGE from the run's copy: it lacks %q", want)
 		}
 	}
-	sh := code(t, filepath.Join(kindDir(t), "delivery.sh"))
-	if !strings.Contains(sh, `phase_runs registrytags && { pull_pinned "$PACTO_NOREFERRERS_REGISTRY_IMAGE"; EXTRA_IMAGES+=("${PACTO_NOREFERRERS_REGISTRY_IMAGE%@*}"); }`) {
-		t.Error("delivery.sh must pull and load PACTO_NOREFERRERS_REGISTRY_IMAGE with the run's images when registrytags runs")
+	others, err := filepath.Glob(filepath.Join(kindDir(t), "scenarios", "*.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, path := range scenarios(t) {
+	for _, path := range append(scenarios(t), others...) {
 		base := filepath.Base(path)
-		if base == "lib.sh" || base == "delivery.sh" || base == "delivery-registry-tags.sh" {
+		if base == "lib.sh" || base == "delivery-registrytags.yaml" {
 			continue
 		}
-		if body := code(t, path); strings.Contains(body, "PACTO_NOREFERRERS_REGISTRY_IMAGE") || strings.Contains(body, "install_noreferrers_registry") {
-			t.Errorf("%s uses the registry without Referrers; only the registrytags delivery phase may", base)
+		if body := code(t, path); strings.Contains(body, "PACTO_NOREFERRERS_REGISTRY_IMAGE") || strings.Contains(body, "pacto-registry-tags") {
+			t.Errorf("%s uses the registry without Referrers; only the registrytags delivery leg may", base)
 		}
 	}
 }

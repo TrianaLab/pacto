@@ -2419,10 +2419,10 @@ outputs:
 A file that declares only `outputs` names no producer: a catalog package the
 platform team installs makes the offering. An offering that implements an
 interface declares no `outputs`; its adapters do. The adapters of the
-starter `postgresql`, `oidc-auth`, `cache`, `bucket` and `vcluster`
+starter `postgresql`, `oidc-auth`, `cache`, `bucket`, `queue` and `vcluster`
 interfaces declare `<resource>-app`, `<resource>-oidc-client`,
-`<resource>-valkey-auth`, `<resource>-s3` and `<resource>-kubeconfig`. A
-hosted producer composes the Secret named from the composite's
+`<resource>-valkey-auth`, `<resource>-s3`, `<resource>-nats` and
+`<resource>-kubeconfig`. A hosted producer composes the Secret named from the composite's
 `metadata.name`, so its offering declares `secret: "{name}"`.
 
 #### The only Secret a producer composes { #connection-secret-only }
@@ -2450,10 +2450,10 @@ each bound adapter that declares none. The starter `http-route` and
 ### How Pacto wires a connection { #how-pacto-wires-a-connection }
 
 In platform mode Pacto adds one patch to the Kustomization it created for a
-managed Stage, and mediation accepts no other patch there. The patch gives
-an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys it
-gives an `env` entry per key and a pod volume named like the Secret that
-projects each key at its own name.
+managed Stage, and mediation accepts no other patch there. For each
+connection the patch gives an `env` entry per key and a pod volume named like
+the Secret that projects each key at its own name, for a workload that mounts
+it.
 
 The patch goes to the workload's only container, whatever its name, at the
 pod template of its kind (a CronJob's under `jobTemplate`). When the workload
@@ -2468,6 +2468,25 @@ connection Secret.
 Anywhere else `pacto delivery plan` prints the snippet to add, and Resources
 reads `wired: yes`, `no` or `unknown` from whether the workload references
 the Secret.
+
+### How the variables are named { #how-the-variables-are-named }
+
+Pacto names each variable by the configuration and the key, each in upper
+snake case (upper case, each run of other characters one `_`), joined by
+`_`:
+
+| Configuration | Key | Variable |
+|---|---|---|
+| `database` | `uri` | `DATABASE_URI` |
+| `cache` | `password` | `CACHE_PASSWORD` |
+| `backups` | `AWS_ENDPOINT_URL` | `BACKUPS_AWS_ENDPOINT_URL` |
+| `jobs` | `NATS_URL` | `JOBS_NATS_URL` |
+
+The prefix is the configuration's name, which a contract gives once, so two
+databases never share a variable, and a key two offerings both give, such as
+`password`, lands in two variables. The patch reads each key by name with
+`secretKeyRef`: an `envFrom` entry would give every key of the Secret
+unprefixed, and its `prefix` keeps a key such as `uri` in lower case.
 
 ## Validation layers { #validation }
 
@@ -3918,7 +3937,8 @@ never into `pacto.yaml`.
 |---|---|---|---|---|
 | Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile` | ports from `EXPOSE`, `service.summary` from the `org.opencontainers.image.description` label, a health check from a localhost URL in `HEALTHCHECK` | the `HEALTHCHECK` command and the URL query | `DISCOVERY_UNRESOLVED` for a port set through a variable or a range |
 | OpenAPI, AsyncAPI and gRPC | any `.yaml`, `.yml`, `.json` or `.proto` file that parses as one | one interface per kind: `api`, `events` or `grpc` | GraphQL (`*.graphql`, `*.graphqls`, `*.gql`), which has no Pacto interface type, and package tool files such as `package-lock.json` | `DISCOVERY_AMBIGUOUS` when two files hold one kind, and no interface for that kind |
-| Helm chart | `Chart.yaml`, `Chart.lock`, `values.yaml`, `values-<env>.yaml` and `templates/*.yaml`, up to two folders deep | image, ports, configuration keys, environments and each locked dependency under `inputs.chartDependencies` | a configuration value beyond the host it names; it never renders a template, downloads a dependency, opens a vendored `charts/*.tgz` or reads a subchart unpacked under `charts/` | `DISCOVERY_CHART_DEPENDENCY_UNLOCKED` for a dependency with no `Chart.lock` digest; `DISCOVERY_UNRESOLVED` once per template with an expression it does not resolve |
+| Helm chart | `Chart.yaml`, `Chart.lock`, `values.yaml`, `values-<env>.yaml` and `templates/*.yaml`, up to two folders deep | image, ports and configuration keys, also under each dependency's alias or name; environments; each locked dependency under `inputs.chartDependencies`; a dependency per in-cluster values URL | a configuration value beyond the host it names; it never renders a template, downloads a dependency, opens a vendored `charts/*.tgz` or reads a subchart unpacked under `charts/` | `DISCOVERY_CHART_DEPENDENCY_UNLOCKED` for a dependency with no `Chart.lock` digest; `DISCOVERY_AMBIGUOUS` when several components set an image; `pacto init` refuses a library chart (`type: library`), which deploys nothing; `DISCOVERY_UNRESOLVED` once per template with an expression it does not resolve |
+| Test and example folders | `tests/`, `test/`, `testdata/`, `fixtures/`, `__fixtures__/` and `examples/` | nothing: `pacto init` lists them as not read as the service | any file in them | |
 | Kubernetes manifests | Deployment, StatefulSet, DaemonSet, Job and CronJob outside a chart's `templates/`, `charts/` and `crds/` folders | image, container ports and environment key names | an environment value beyond the host it names | `DISCOVERY_UNREADABLE` for YAML that does not parse |
 | Kustomize | `kustomization.yaml` and its local `resources` | image from `images`, an environment per `overlays/<env>/` | remote resources and `helmCharts` | `DISCOVERY_UNSUPPORTED_FILE`, naming a remote resource without its credentials |
 | Compose | `compose.yaml` or `docker-compose.yaml` at the folder root | image, container ports and environment keys of the service named like yours (the `service.name` in `pacto.yaml`, else the folder's name), else of the only one | `include`, `extends` from another file and `env_file`; an environment value only for the host it names | `DISCOVERY_AMBIGUOUS` when it lists several services and none is named like yours |
@@ -6768,9 +6788,12 @@ under a skeleton's `skeletons/<id>/` folder), a file a tool runs on clone,
 open or commit (`.devcontainer/`, `.vscode/`, `.husky/`, `.envrc`,
 `.pre-commit-config.yaml`, `.gitmodules`, `.npmrc`, `.yarnrc` and
 `.yarnrc.yml`), `CODEOWNERS`, a `Dockerfile` or a secret reference is
-sensitive. `pacto init --from` lists them under Sensitive and writes them only
-once you confirm at the prompt or pass `--confirm-sensitive`; without it the
-creation is refused with `TemplateFileSensitive` and nothing is written. An
+sensitive. `pacto init --from` lists them under Sensitive. When a template
+key of the trust config verified the golden path's signature (the starter
+catalog's publisher or your organization's), the path's own files are written
+with no prompt: its trusted publisher reviewed them. Otherwise, and for a file
+a plugin returns, they are written only once you confirm at the prompt or pass
+`--confirm-sensitive`; without it the creation is refused with `TemplateFileSensitive` and nothing is written. An
 agent never confirms one: a golden-path plan holds them for a person with
 `TemplateFileSensitive`, so an agent's publish stays a draft. The Create
 service page lists them first, ahead of any other file. Every path a golden path writes is relative, with no `..`.
@@ -7848,12 +7871,17 @@ platform:
         clientID: invoices
         clientSecret: {name: corp-sso-client, key: client-secret}
         namespaces: [invoices]
+        # Only for a provider behind a private certificate authority: a
+        # ConfigMap in the release namespace with its PEM certificate.
+        caConfigMapRef: {name: corp-sso-ca, key: ca.crt}
 ```
 
 - `platform.gateway.install` installs Envoy Gateway through Flux, pinned by
-  digest, and the two GatewayClasses the reference compositions target:
+  digest, and the three GatewayClasses the reference compositions target:
   `pacto` (public, a LoadBalancer Service) and `pacto-internal` (a ClusterIP
-  Service).
+  Service), each merging its Gateways into one proxy, and `pacto-models`
+  (a ClusterIP Service per Gateway), which runs one proxy per model Gateway
+  so Envoy AI Gateway can inject its extproc sidecar.
 - `platform.certManager.install` installs cert-manager the same way. The issuers
   in `platform.allowed.issuers` are ClusterIssuers you create.
 - Each install is refused outside profile `platform`, without Flux and when that
@@ -8035,6 +8063,23 @@ for the host, read through your view of the fleet. When the gate cannot read
 the provisioning reports of the environment, the check reads Unknown and a
 person decides.
 
+`host` is tunable on `http-route`, `grpc-route` and `certificate`: the
+contract sets the default and an environment file may set its own. Every
+Gateway of a class shares one proxy, so give each environment that shares a
+cluster a host of its own:
+
+```yaml
+# environments/staging.yaml
+route: {host: invoices-staging.apps.acme.io}
+tls: {host: invoices-staging.apps.acme.io}
+```
+
+The `http-route` and `grpc-route` compositions check the same on the
+cluster: a route whose host another route of its kind already serves on the
+same proxy composes nothing and reads `Ready` False with the reason
+`HostClaimed`, naming the route that holds the host. The route created
+first keeps it.
+
 ### The compositions check the lists too
 
 The Pacto gate covers changes made through Pacto. Anyone with RBAC on the
@@ -8080,8 +8125,9 @@ To use another Gateway API implementation:
 
 1. Set `platform.gateway.install=false`. Flux removes the Envoy Gateway release and
    keeps its CRDs.
-2. Install your implementation and create both GatewayClasses, `pacto` and
-   `pacto-internal`, for it.
+2. Install your implementation and create the GatewayClasses `pacto` and
+   `pacto-internal` for it. The model compositions run on Envoy AI Gateway
+   and target `pacto-models`, an Envoy Gateway class that merges no Gateways.
 
 Routes and certificates keep serving HTTPS with the same contracts. The
 reference `oidc-auth` composition composes an Envoy Gateway `SecurityPolicy`,

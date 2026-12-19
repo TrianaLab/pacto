@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // Plugin execution limits. They bound a buggy or hostile plugin:
@@ -152,7 +153,7 @@ func Installed() []InstalledPlugin {
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		scan(dir)
 	}
-	if configDir, err := pactoConfigDir(); err == nil {
+	if configDir, err := oci.PactoConfigDir(); err == nil {
 		scan(filepath.Join(configDir, "plugins"))
 	}
 	return out
@@ -174,7 +175,7 @@ func findPlugin(name string) (string, error) {
 		return path, nil
 	}
 
-	if configDir, err := pactoConfigDir(); err == nil {
+	if configDir, err := oci.PactoConfigDir(); err == nil {
 		pluginPath := filepath.Join(configDir, "plugins", binaryName)
 		if info, err := os.Stat(pluginPath); err == nil && !info.IsDir() {
 			return pluginPath, nil
@@ -182,17 +183,4 @@ func findPlugin(name string) (string, error) {
 	}
 
 	return "", fmt.Errorf("plugin %q not found (looked for %s in $PATH and ~/.config/pacto/plugins/)", name, binaryName)
-}
-
-// pactoConfigDir returns the pacto configuration directory path.
-func pactoConfigDir() (string, error) {
-	configDir := os.Getenv("XDG_CONFIG_HOME")
-	if configDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		configDir = filepath.Join(home, ".config")
-	}
-	return filepath.Join(configDir, "pacto"), nil
 }

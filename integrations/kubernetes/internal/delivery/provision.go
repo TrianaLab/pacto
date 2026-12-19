@@ -12,6 +12,8 @@ import (
 	"context"
 	"slices"
 
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -22,6 +24,13 @@ import (
 // running revision moved past the operation's, and the operation reconciler
 // then concludes it Superseded.
 const SupersededByAnnotation = "delivery.pacto.trianalab.io/superseded-by"
+
+// ProvisionNoneAnnotation, on a promote waiting for its resources, names
+// the running revision whose provision planning found no resource change, so
+// none was raised: the promote has no resource to wait for before it
+// verifies. The promoter writes it on the operation, never on the Stage: a
+// hand-written Stage is not the promoter's to write.
+const ProvisionNoneAnnotation = "delivery.pacto.trianalab.io/provision-none"
 
 // raiseProvision raises one provision operation for the revision running in
 // the Stage's environment when its plan holds a resource change: from the
@@ -49,6 +58,7 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 	if err != nil {
 		return err
 	}
+	waiting := promotesWaitingOn(ops, running)
 	provisions := slices.DeleteFunc(ops, func(o dv1.Operation) bool { return !consumerProvision(o) })
 	open, err := r.supersede(ctx, provisions, running)
 	if err != nil || open {
@@ -72,7 +82,7 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 	}
 	plan := delivery.PlanFor(ctx, in)
 	if plan.Provision == nil || len(plan.Provision.Changes) == 0 {
-		return nil
+		return markRaisedNone(ctx, r.Client, waiting, running)
 	}
 	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
 	if !producerMissing(plan.Verdicts) {
@@ -86,6 +96,37 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 		return nil
 	}
 	return r.raise(ctx, stage, "provision", spec)
+}
+
+// markRaisedNone names running on each promote of it waiting for its
+// resources (ProvisionNoneAnnotation), once: its provision planning found no
+// resource change, so none was raised.
+func markRaisedNone(ctx context.Context, c client.Client, waiting []dv1.Operation, running string) error {
+	for i := range waiting {
+		o := &waiting[i]
+		if o.Annotations[ProvisionNoneAnnotation] == running {
+			continue
+		}
+		if err := mergePatch(ctx, c, o, map[string]any{"metadata": map[string]any{
+			"annotations": map[string]any{ProvisionNoneAnnotation: running}}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// promotesWaitingOn are the promotes among ops waiting for the resources
+// revision asks for before they verify (copies: ops is reused after).
+func promotesWaitingOn(ops []dv1.Operation, revision string) []dv1.Operation {
+	var out []dv1.Operation
+	for _, o := range ops {
+		if revision != "" && o.Spec.Type == delivery.TypePromote && o.Status.Times.ProvisionDeadline != "" &&
+			o.Status.Times.VerifyDeadline == "" && o.Status.Plan != nil && o.Status.Plan.Provision != nil &&
+			o.Status.Plan.Provision.Revision == revision {
+			out = append(out, *o.DeepCopy())
+		}
+	}
+	return out
 }
 
 // supersede marks every open provision operation for a revision other than

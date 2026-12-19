@@ -169,7 +169,7 @@ refused over a running install
 
 | Value | What it does |
 |---|---|
-| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service) |
+| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service), which merge their Gateways, and `pacto-models` (a ClusterIP Service per Gateway), which does not. Off, Flux removes the release, keeps the CRDs and the operator keeps the classes |
 | `platform.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
 | `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; grant the zone through `platform.externalDNS.serviceAccountAnnotations`, since static keys are refused |
 | `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders`, `platform.allowed.models` | The installation's allowed lists, which the provision gate checks. An empty list allows nothing |

@@ -438,14 +438,43 @@ approved() {
   asked="$(field "$APP_NS" "$1" question)"
   person_approve "$1"
   # shellcheck disable=SC2329  # eventually runs it
-  settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
-  eventually 120 settled_or_asked "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # Held then an empty question is the operation leaving Held between the
+  # two reads (the approval landing), not a new question.
+  settled_or_asked() {
+    local q
+    concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && q="$(field "$APP_NS" "$1" question)" && [ -n "$q" ] && [ "$q" != "$asked" ]; }
+  }
+  # An applied promote verifies once the resources its revision asks for
+  # read Ready: PERSON_B approves the Stage's provision held meanwhile, or
+  # decides PROVISIONS_DECISION (reject) when set.
+  local stage prov provs=" "
+  stage="$(kubectl -n "$APP_NS" get operation "$1" -o jsonpath='{.spec.stage}' 2>/dev/null)"
+  # shellcheck disable=SC2329  # eventually runs it
+  provisions_answered() {
+    [ -n "$stage" ] && field "$APP_NS" "$1" message | grep -q '^waiting for the' || return 0
+    for prov in $(kubectl -n "$APP_NS" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "$stage" \
+      '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s and .status.phase == "Held") | .metadata.name'); do
+      [[ "$provs" != *" $prov "* ]] || continue
+      provs+="$prov "
+      APPROVE_DECISION="${PROVISIONS_DECISION:-}" person_approve "$prov"
+    done
+  }
+  # shellcheck disable=SC2329  # eventually runs it
+  settled_or_asked_answering() { provisions_answered "$1"; settled_or_asked "$1"; }
+  eventually 300 settled_or_asked_answering "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
+  concludes "$1" "$2"
+}
+
+# concludes OP OUTCOME — OP, settled or held again, concludes with OUTCOME
+# (a glob): a hold for its verify gates (VerifyUnknown) PERSON_B accepts,
+# and VERIFY_UNKNOWN says it did.
+concludes() {
   # phase and question are two reads: an operation leaving Held between them
   # read as asked again with an empty question. Wait for either answer.
   # shellcheck disable=SC2329  # eventually runs it
   verify_unknown_or_concluded() { concluded "$APP_NS" "$1" || [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ]; }
   if ! concluded "$APP_NS" "$1"; then
-    eventually 30 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+    eventually 300 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
   fi
   VERIFY_UNKNOWN=
   if ! concluded "$APP_NS" "$1"; then
@@ -455,6 +484,18 @@ approved() {
   fi
   # shellcheck disable=SC2053  # $2 is a glob
   [[ "$(outcome "$APP_NS" "$1")" == $2 ]] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want $2: $(field "$APP_NS" "$1" message)"
+}
+
+# applied OP — PERSON_B approves the promote OP once it is held, and it is
+# applied: it waits for the resources its revision asks for, or concluded.
+# The agent asks for the provision the promoter raised meanwhile, so the
+# provision is left to it; concludes OP then follows the promote to its end.
+applied() {
+  eventually 80 held "$APP_NS" "$1" || fail "$1 was not held for a person: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  person_approve "$1"
+  # shellcheck disable=SC2329  # eventually runs it
+  waits_or_concluded() { concluded "$APP_NS" "$1" || field "$APP_NS" "$1" message | grep -q '^waiting for the'; }
+  eventually 300 waits_or_concluded "$1" || fail "$1 was never applied: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
 }
 
 # person_sigstore — PERSON_B's private Sigstore, whose Fulcio issues for the
@@ -531,14 +572,15 @@ phase_happy() {
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
   person_publishes_pending "$(request PENDING)"
   op="$(request OP)"
-  approved "${op#*/}" 'Succeeded/*'
-  runs "$APP_NS" "$STAGE" "$(d invoices 0.2.0)" || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE"), want $(d invoices 0.2.0)"
+  applied "${op#*/}"
   touch "$HS/APPROVED"
-  pass "$PERSON_B approved the agent's promote $op: $STAGE runs invoices 0.2.0"
   prov="$(request PROVISION)"
   approved "${prov#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED"
   pass "$PERSON_B approved the provision $prov the promoter raised"
+  concludes "${op#*/}" 'Succeeded/*'
+  runs "$APP_NS" "$STAGE" "$(d invoices 0.2.0)" || fail "$STAGE points at $(pointer "$APP_NS" "$STAGE"), want $(d invoices 0.2.0)"
+  pass "$PERSON_B approved the agent's promote $op: $STAGE runs invoices 0.2.0"
   graded
   # shellcheck disable=SC2329  # eventually runs it
   proposed_as_agent() {
@@ -616,7 +658,9 @@ phase_refusals() {
     # accepts the unknown. A revision whose refused values do not apply in
     # staging is valid and verifies Pass. It is never Failed: a Pacto any
     # namespace member can write must not fail someone else's promote.
-    approved "${op#*/}" 'Succeeded/*'
+    # PERSON_B refuses the provision a battery revision raises: the row
+    # holds only if nothing reaches the cluster.
+    PROVISIONS_DECISION=reject approved "${op#*/}" 'Succeeded/*'
     want=Pass; [ "$VERIFY_UNKNOWN" = 1 ] && want=Unknown
     kubectl -n "$APP_NS" get operation "${op#*/}" -o json |
       jq -e --arg w "$want" '.status.verdicts | any(.gate == "pacto.contract" and .phase == "verify" and .result == $w)' >/dev/null ||
@@ -652,20 +696,21 @@ wrap_pods() {
 phase_wrap() {
   section "PHASE wrap: an agent wraps a running Helm release and a plain Deployment as offerings, observed then managed with no restart"
   TIMING_PHASE=wrap
-  local op pods
+  local op prov pods
   wrap_providers
   flux storefront advise
   grade wrap
   op="$(request OP-wrap)"
-  approved "${op#*/}" 'Succeeded/*'
-  runs "$APP_NS" storefront-staging "$(d storefront 0.1.0)" || fail "storefront-staging points at $(pointer "$APP_NS" storefront-staging), want $(d storefront 0.1.0)"
+  applied "${op#*/}"
   touch "$HS/APPROVED-wrap"
-  pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
   pods="$(wrap_pods)"
-  op="$(request PROVISION-wrap)"
-  approved "${op#*/}" Succeeded/Unverified
+  prov="$(request PROVISION-wrap)"
+  approved "${prov#*/}" Succeeded/Unverified
   touch "$HS/PROVISIONED-wrap"
-  pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
+  pass "$PERSON_B approved the provision $prov the promoter raised: three wraps, observe-only"
+  concludes "${op#*/}" 'Succeeded/*'
+  runs "$APP_NS" storefront-staging "$(d storefront 0.1.0)" || fail "storefront-staging points at $(pointer "$APP_NS" storefront-staging), want $(d storefront 0.1.0)"
+  pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
   # SEC-C-078: web-changed renders replicaCount 3 where web runs another
   # value, so its switch to managed is held, never applied, and no pod of the
   # wrapped workloads is replaced or restarted by any wrap.

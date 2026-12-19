@@ -1,0 +1,80 @@
+# Profile argocd: a kind cluster whose containerd reads per-registry config
+# (/etc/containerd/certs.d, so the nodes can pull from the in-cluster
+# registry), this build's operator, delivery and dashboard images loaded
+# (the dashboard image carries the pacto binary Argo CD's plugin and Kargo's
+# analysis Job run), pacto, the keyless signer, the staged chart (OP_CHART)
+# and the in-cluster registry forwarded to LREG. Argo CD itself is each
+# scenario's (argoSynced): when it is installed, and which of its
+# ConfigMaps are written before its controller starts, is what they test.
+# The scenario names CLUSTER, NS, LOCAL_REG_PORT and LREG.
+vars:
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  # What ORAS labels a manifest layer Argo CD pulls: Argo allows this media
+  # type by default and refuses an artifact with anything but one layer.
+  ARGO_LAYER_TYPE: application/vnd.oci.image.layer.v1.tar+gzip
+  # One pin for every Argo CD scenario, the plugin's sidecar image included
+  # (tests/architecture TestArgoPluginSidecarTagMatchesKindPin): a release
+  # with OCI application sources (v3.1.0 and later).
+  ARGOCD_VERSION: v3.5.2
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  SIGN_BIN: ${WORK}/keylesssign
+  PACTO_CHART: ${WORK}/chart
+templates:
+  kind-config: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+    containerdConfigPatches:
+    - |-
+      [plugins."io.containerd.grpc.v1.cri".registry]
+        config_path = "/etc/containerd/certs.d"
+setup:
+  - name: cluster
+    title: create the cluster and build the images, pacto and the keyless signer
+    do:
+      - write: {path: "${WORK}/kind.yaml", template: kind-config}
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - kindCluster: {name: "${CLUSTER}", config: "${WORK}/kind.yaml", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: the keyless signer builds
+      - chart: {dir: "${PACTO_CHART}", package: true}
+        save: OP_CHART
+      - kindCluster: {name: "${CLUSTER}", config: "${WORK}/kind.yaml"}
+      - images: {cluster: "${CLUSTER}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+      - keys: {dir: "${KEYS}"}
+  - name: registry
+    title: the in-cluster registry, forwarded
+    do:
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [kubectl, get, applications.argoproj.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, argocd, logs, -l, app.kubernetes.io/name=argocd-repo-server, --tail=300, --all-containers, --prefix]
+    expect: {exit: any}
+  - run: [kubectl, -n, argocd, logs, -l, app.kubernetes.io/name=argocd-application-controller, --tail=200]
+    expect: {exit: any}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

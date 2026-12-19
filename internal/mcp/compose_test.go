@@ -231,7 +231,7 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 	}
 	assertInstallationParts(t, got)
 	caller := got["caller"].(map[string]any)
-	for key, want := range map[string]any{"user": "local", "callerSource": "local", "class": "agent", "policyError": "", "writes": true} {
+	for key, want := range map[string]any{"user": "local", "callerSource": "local", "class": "agent", "policyError": ""} {
 		if caller[key] != want {
 			t.Errorf("caller.%s = %#v, want %#v", key, caller[key], want)
 		}
@@ -247,8 +247,12 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 	}
 	// Over HTTP the block tools only plan new contracts: the server writes nothing.
 	blocks := capabilitiesOf(t, Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true}})
-	if blocks["writes"] != false {
-		t.Errorf("http plan-only blocks write: %v", blocks["writes"])
+	if blocks["writes"] != false || blocks["writesReason"] != "this server exposes no write tool to you" {
+		t.Errorf("http plan-only blocks write: %v %v", blocks["writes"], blocks["writesReason"])
+	}
+	// One writes field, with the reason (flow audit B14).
+	if _, ok := caller["writes"]; ok || !strings.Contains(got["writesReason"].(string), "delivery propose and cancel for you") {
+		t.Errorf("caller = %v, writesReason = %v", caller, got["writesReason"])
 	}
 	t.Run("unreadable policy", capabilitiesUnreadablePolicy)
 	t.Run("remote callers", capabilitiesRemoteCallers)
@@ -261,7 +265,7 @@ func capabilitiesUnreadablePolicy(t *testing.T) {
 	m.Delivery.Caller = delivery.Caller{Identity: delivery.Identity{User: "alice"}, Class: delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"}),
 		PolicyErr: "configmaps is forbidden"}
 	caller := capabilitiesOf(t, Authoring{}, m)["caller"].(map[string]any)
-	if caller["policyError"] != "configmaps is forbidden" || caller["class"] != string(delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"})) || caller["writes"] != false {
+	if caller["policyError"] != "configmaps is forbidden" || caller["class"] != string(delivery.DefaultClassPolicy().Classify(delivery.Identity{User: "alice"})) {
 		t.Errorf("unreadable policy caller = %+v", caller)
 	}
 }

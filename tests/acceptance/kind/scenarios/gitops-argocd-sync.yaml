@@ -1,0 +1,772 @@
+# The Argo CD sync gate: a Pacto Config Management Plugin sidecar on
+# argocd-repo-server judges every render with `pacto impact --running`
+# before Argo CD applies anything.
+#
+# The plugin files integrations/kubernetes/docs/delivery-operations.md publishes are the
+# thing under test: they are applied verbatim from fixtures/gitops/ and the
+# repo server overrides exactly three things: the init container image (the
+# locally built Pacto image), PACTO_TARGET_SNAPSHOT (this cluster's tag) with
+# PACTO_INSECURE_REGISTRIES, and, for the last case, PACTO_ALLOW_UNVERIFIED.
+#
+# Delivery is absent: the operator runs with only the top-level registry
+# value and publishes the signed target snapshot the plugin reads, signed
+# with the installation key its detected ConfigMap advertises. The gate is a
+# published adoption step alice signs. It proves: clear (a NON_BREAKING
+# change syncs and the health customization still judges it), blocked (a
+# BREAKING change a running consumer rejects fails the render, the sidecar
+# log names the consumer, nothing is applied), PACTO_GATE_SCOPE=declared
+# (only declared Applications are judged, by annotation or namespace
+# selector; removing the declaration ungates after one snapshot interval;
+# the 4.6 plugin image fails closed), mismatch, unverified (fails by default,
+# an Application cannot grant itself the opt-in, per-application lets it
+# through), no repo-server privilege, a valid PreSync fallback Job, and Helm
+# parity with Argo CD's native Helm.
+name: gitops-argocd-sync
+summary: the Pacto plugin on argocd-repo-server clears, blocks, scopes and fails closed on renders before Argo CD applies them
+profile: argocd
+budget: 58m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-gitops-argo-sync}
+  NS: pacto-system
+  APP_NS: demo
+  ARGO_NS: argocd
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5603"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  ARGO_IMAGE: quay.io/argoproj/argocd:${ARGOCD_VERSION}@sha256:e2aadfae709d904e87f46ba4aa49601d827b3022db22cd4d03aae816a2e7097b
+  REDIS_IMAGE: public.ecr.aws/docker/library/redis:8.2.3-alpine@sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba
+  FIXTURES: ${ROOT}/tests/acceptance/kind/fixtures/gitops
+  HEALTH_KEY: '{.data.resource\.customizations\.health\.pacto\.trianalab\.io_Pacto}'
+  APP_ERROR: '{.status.conditions[?(@.type=="ComparisonError")].message}'
+  ADOPTIONS: pacto-targets:adoptions-${CLUSTER_UID}
+  ADOPTED: '{range .predicate.adoptions[*]}{.object.kind}/{.object.namespace}/{.object.name}{"\n"}{end}'
+templates:
+  # A contract folder's pacto.yaml.
+  contract: |
+    pactoVersion: '2.0'
+    service:
+      name: ${name}
+      version: ${version}
+      owner: {team: team-${name}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: ${workload}
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    ${deps}
+macros:
+  # contract: the folder ${WORK}/contracts/${name}-${version}.
+  contract:
+    - write: {path: "${WORK}/contracts/${name}-${version}/pacto.yaml", template: contract}
+  push:
+    - use: contract
+    - pacto: [push, "oci://${REG_HOST}/demo/${name}:${version}", -p, "${WORK}/contracts/${name}-${version}"]
+      expect: {matches: ['sha256:[0-9a-f]{64}']}
+      because: pacto pushes ${name} ${version} and names its digest
+  # publish_manifests: the payments folder the Application pulls, a
+  # Kustomization of the Deployment and its Pacto (contractRef ref) beside
+  # the contract pacto.yaml of version, which the plugin's discovery matches.
+  publish_manifests:
+    - artifact:
+        ref: ${LREG}/demo/payments-manifests:${tag}
+        mediaType: ${ARGO_LAYER_TYPE}
+        files:
+          pacto.yaml: |
+            pactoVersion: '2.0'
+            service:
+              name: payments
+              version: ${version}
+              owner: {team: team-payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+            workload: ${workload}
+            state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+          kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources: [deployment.yaml, pacto-cr.yaml]
+          deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: payments}}
+              template:
+                metadata: {labels: {app: payments}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE_IMG}"}]
+          pacto-cr.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${ref}"}
+              target: {serviceName: payments, workloadRef: {name: payments, kind: Deployment}}
+  # republish: restart the operator, whose publisher pushes at start, and
+  # wait for a new cluster-<uid> manifest.
+  republish:
+    - run: [oras, resolve, --plain-http, "${LREG}/pacto-targets:cluster-${CLUSTER_UID}"]
+      expect: {exit: any}
+      save: SNAP_BEFORE
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+    - wait:
+        timeout: 3m
+        check:
+          all:
+            - run: [oras, resolve, --plain-http, "${LREG}/pacto-targets:cluster-${CLUSTER_UID}"]
+              expect: {matches: ['sha256:']}
+            - not:
+                run: [oras, resolve, --plain-http, "${LREG}/pacto-targets:cluster-${CLUSTER_UID}"]
+                expect: {equals: "${SNAP_BEFORE}"}
+          because: the operator republishes pacto-targets:cluster-${CLUSTER_UID}
+  # retarget moves payments to rev with the hard refresh in the same write:
+  # a spec change alone serves the repo server's cached render.
+  retarget:
+    - run: [kubectl, -n, "${ARGO_NS}", patch, application, payments, --type, merge, -p,
+        '{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"}},"spec":{"source":{"targetRevision":"${rev}"}}}']
+  refresh:
+    - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+  synced_at:
+    - wait:
+        timeout: 3m
+        check:
+          all:
+            - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+              expect: {json: [{path: "{.status.sync.status}", equals: Synced}]}
+            - get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
+              expect: {json: [{path: "{.spec.contractRef.oci}", equals: "oci://${REG_HOST}/demo/payments:${version}"}]}
+          because: payments syncs and the cluster's payments Pacto names ${version}
+  # blocked: the render error is redacted (PACTO_SHOW_REASON=false); the
+  # sidecar log carries the reason that names ledger.
+  blocked:
+    - wait:
+        timeout: 3m
+        check:
+          all:
+            # A render the controller cancels (a second refresh landing on
+            # the hard one) is cached by the repo-server as "context
+            # canceled", which the controller treats as temporary: no
+            # ComparisonError is ever set and every later normal refresh
+            # hits that cache. With no error to read and no refresh pending,
+            # each round asks for another hard refresh, which skips it.
+            - any:
+                - not:
+                    get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                    expect:
+                      json:
+                        - {path: "${APP_ERROR}", empty: true}
+                        - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+            - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+              expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: BLOCKED\E'}]}
+            - not:
+                get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: "${APP_ERROR}", matches: ledger}]}
+            - run: [kubectl, -n, "${ARGO_NS}", logs, deployment/argocd-repo-server, -c, pacto, --since=10m]
+              expect: {contains: [ledger]}
+          because: the breaking render is blocked, with ledger in the sidecar log only
+  held:
+    - always:
+        for: 30s
+        check:
+          all:
+            - not:
+                get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: "{.status.sync.status}", equals: Synced}]}
+            - get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
+              expect: {json: [{path: "{.spec.contractRef.oci}", equals: "oci://${REG_HOST}/demo/payments:1.1.0"}]}
+          because: the held change does not reach the cluster, which still runs payments 1.1.0
+  unverified:
+    - wait:
+        timeout: 3m
+        check:
+          all:
+            - any:
+                - not:
+                    get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                    expect:
+                      json:
+                        - {path: "${APP_ERROR}", empty: true}
+                        - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+            - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+              expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: UNVERIFIED\E'}]}
+          because: the render fails UNVERIFIED
+  # gate_refreshed: the operator hard-refreshes the live Application once
+  # for its new gate (impact, then the operator's verdict) right after it
+  # pushes the statement that lists it. Retarget only after Argo CD consumed
+  # that refresh: a retarget that lands while it is pending loses its own
+  # hard refresh to it, and the spec change alone is served the cached
+  # undeclared render of breaking.
+  gate_refreshed:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+          expect:
+            json:
+              - {path: '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}', matches: '^impact(:.*)?$'}
+              - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+          because: ${what}
+  # gate_dropped: the operator saw the gate go and Argo CD consumed the
+  # refresh that dropped its mark.
+  gate_dropped:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+          expect:
+            json:
+              - {path: '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}', empty: true}
+              - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+          because: the operator's refresh for the removed gate settles on payments
+  gate_scope:
+    - run: [kubectl, -n, "${ARGO_NS}", set, env, deployment/argocd-repo-server, -c, pacto, "${env}"]
+    - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+  declare_gate:
+    - adopt:
+        publish: {kind: Application, namespace: "${ARGO_NS}", name: payments, step: gate, registry: "${REG_HOST}", want: impact/}
+  undeclare_gate:
+    - adopt:
+        publish: {kind: Application, namespace: "${ARGO_NS}", name: payments, step: revert, registry: "${REG_HOST}", want: /}
+  # listed: the statement is complete and lists (yes) or does not list
+  # (no) the payments Application.
+  listed_yes:
+    - adopt: {statement: "${ADOPTIONS}", timeout: 2m}
+      expect:
+        json:
+          - {path: "{.predicate.sources[0].completeness}", equals: complete}
+          - {path: "${ADOPTED}", lines: true, contains: ["Application/${ARGO_NS}/payments"]}
+      because: the adoptions statement reads complete and lists payments
+  listed_no:
+    - adopt: {statement: "${ADOPTIONS}", timeout: 2m}
+      expect:
+        json:
+          - {path: "{.predicate.sources[0].completeness}", equals: complete}
+          - {path: "${ADOPTED}", lines: true, notContains: ["Application/${ARGO_NS}/payments"]}
+      because: the adoptions statement reads complete without payments
+
+setup:
+  - name: operator
+    title: the operator with only the registry value, delivery absent
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: List, items: [{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}, {apiVersion: v1, kind: Namespace, metadata: {name: \"${ARGO_NS}\"}}]}"}
+      - run: [helm, install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "registry=${REG_HOST}", --set, "insecureRegistries[0]=${REG_HOST}", --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - run: [kubectl, get, crd, stages.delivery.pacto.trianalab.io]
+        expect: {exit: failure}
+        because: the Stage CRD is not installed with delivery off
+      - check:
+          not:
+            get: {kind: deploy, allNamespaces: true}
+            expect: {json: [{path: "{.items[*].metadata.name}", matches: promoter|recorder|delivery}]}
+          because: no delivery Deployment runs with delivery off
+      - get: {kind: namespace, name: kube-system}
+        save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
+      - pass: no Stage CRD, no promoter or recorder; cluster uid ${CLUSTER_UID}
+
+steps:
+  - name: bundles
+    title: publish payments 1.0.0, 1.1.0 and 2.0.0 and the ledger consumer
+    do:
+      - use: contract
+        with: {name: payments, version: 1.0.0, workload: service, deps: ""}
+      - pacto: [push, "oci://${REG_HOST}/demo/payments:1.0.0", -p, "${WORK}/contracts/payments-1.0.0"]
+        save: {var: P100, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/payments@{}"}
+        because: pacto pushes payments 1.0.0 and names its digest
+      # NON_BREAKING: only the version changes; BREAKING: the workload does.
+      - use: push
+        with: {name: payments, version: 1.1.0, workload: service, deps: ""}
+      - use: push
+        with: {name: payments, version: 2.0.0, workload: job, deps: ""}
+      - use: contract
+        with: {name: ledger, version: 1.0.0, workload: service,
+          deps: 'dependencies: [{name: payments, ref: "oci://${REG_HOST}/demo/payments", required: true, compatibility: "^1.0.0"}]'}
+      - pacto: [push, "oci://${REG_HOST}/demo/ledger:1.0.0", -p, "${WORK}/contracts/ledger-1.0.0"]
+        save: {var: L100, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/ledger@{}"}
+        because: pacto pushes ledger 1.0.0 and names its digest
+      # Digest-pinned, so the snapshot links each target to its revision
+      # exactly (a tag link is not proof and never clears); a Service in
+      # front of each, so a consumer resolves to ready endpoints.
+      - apply:
+          manifest: |
+            apiVersion: v1
+            kind: Service
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec: {selector: {app: payments}, ports: [{port: 80}]}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec: {selector: {app: ledger}, ports: [{port: 80}]}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: payments}}
+              template:
+                metadata: {labels: {app: payments}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE_IMG}"}]
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${P100}"}
+              target: {serviceName: payments, workloadRef: {name: payments, kind: Deployment}}
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: ledger}}
+              template:
+                metadata: {labels: {app: ledger}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE_IMG}"}]
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${L100}"}
+              target: {serviceName: ledger, workloadRef: {name: ledger, kind: Deployment}}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.contractStatus}", equals: Compliant}]}
+            because: payments 1.0.0 reaches Compliant
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: pacto, name: ledger, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.contractStatus}", equals: Compliant}]}
+            because: ledger reaches Compliant
+      - use: republish
+      - pass: the operator published pacto-targets:cluster-${CLUSTER_UID} with payments 1.0.0 and ledger (^1.0.0) running
+
+  - name: trust
+    title: the trust entry, the installation key scoped to this cluster
+    do:
+      - wait:
+          timeout: 90s
+          check:
+            run: [kubectl, get, cm, -n, "${NS}", pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+            expect: {json: [{path: "{.installation.snapshotKey}", empty: false}]}
+            because: the detected ConfigMap advertises installation.snapshotKey
+      - run: [kubectl, get, cm, -n, "${NS}", pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+        save: {var: SNAPSHOT_KEY, path: "{.installation.snapshotKey}"}
+      - write:
+          path: ${WORK}/trust.yaml
+          content: |
+            keys:
+              - name: cluster-${CLUSTER_UID}
+                publicKey: "-----BEGIN PUBLIC KEY-----\n${SNAPSHOT_KEY}\n-----END PUBLIC KEY-----\n"
+                streams: ["${CLUSTER_UID}/*/*"]
+      - run: [kubectl, -n, "${ARGO_NS}", create, configmap, pacto-trust, "--from-file=trust.yaml=${WORK}/trust.yaml"]
+
+  - name: argocd
+    title: Argo CD (core install), its ConfigMaps written first
+    do:
+      # Created before the install, so the controller starts with them: the
+      # manifest's ConfigMaps carry no data, and a server-side apply under
+      # another field manager keeps these keys.
+      - run: [kubectl, apply, --server-side, --field-manager=pacto-gitops, -f, "${FIXTURES}/argocd-cm-pacto-health.yaml"]
+      - run: [kubectl, -n, "${ARGO_NS}", create, configmap, argocd-cmd-params-cm, --from-literal=controller.resource.health.persist=true]
+      - argoSynced: {version: "${ARGOCD_VERSION}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}", pins: ["${ARGO_IMAGE}", "${REDIS_IMAGE}"]}
+      - get: {kind: cm, name: argocd-cm, namespace: "${ARGO_NS}"}
+        expect:
+          json:
+            - {path: "${HEALTH_KEY}", empty: false}
+            - {path: '{.metadata.labels.app\.kubernetes\.io/part-of}', matches: argocd}
+        because: argocd-cm keeps the health customization and Argo CD's labels through the core install
+      - get: {kind: cm, name: argocd-cmd-params-cm, namespace: "${ARGO_NS}"}
+        expect:
+          json:
+            - {path: '{.data.controller\.resource\.health\.persist}', equals: "true"}
+            - {path: '{.metadata.labels.app\.kubernetes\.io/part-of}', matches: argocd}
+        because: argocd-cmd-params-cm keeps controller.resource.health.persist and Argo CD's labels through the core install
+      - pass: both keys read back after the install, and Argo CD's labels are on both ConfigMaps
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: {name: default, namespace: ${ARGO_NS}}
+            spec:
+              sourceRepos: ['*']
+              destinations: [{server: '*', namespace: '*'}]
+              clusterResourceWhitelist: [{group: '*', kind: '*'}]
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata: {name: payments-manifests, namespace: ${ARGO_NS}, labels: {argocd.argoproj.io/secret-type: repository}}
+            stringData: {name: payments-manifests, type: oci, url: "oci://${REG_HOST}/demo/payments-manifests", insecureOCIForceHttp: "true"}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata: {name: capcheck-manifests, namespace: ${ARGO_NS}, labels: {argocd.argoproj.io/secret-type: repository}}
+            stringData: {name: capcheck-manifests, type: oci, url: "oci://${REG_HOST}/demo/capcheck-manifests", insecureOCIForceHttp: "true"}
+      - get: {kind: deploy, name: argocd-repo-server, namespace: "${ARGO_NS}"}
+        save: {var: TOKEN_BEFORE, path: "{.spec.template.spec.automountServiceAccountToken}"}
+
+  - name: plugin
+    title: install the plugin, the documented ConfigMap and repo-server patch verbatim
+    do:
+      - run: [kubectl, apply, -f, "${FIXTURES}/argocd-cmp-pacto.yaml"]
+      - run: [kubectl, -n, "${ARGO_NS}", patch, deployment, argocd-repo-server, --patch-file, "${FIXTURES}/argocd-repo-server-pacto-patch.yaml"]
+      - run: [kubectl, -n, "${ARGO_NS}", set, image, deployment/argocd-repo-server, "pacto-install=${DASH_IMG}"]
+      - run: [kubectl, -n, "${ARGO_NS}", set, env, deployment/argocd-repo-server, -c, pacto,
+          "PACTO_TARGET_SNAPSHOT=oci://${REG_HOST}/pacto-targets:cluster-${CLUSTER_UID}", "PACTO_INSECURE_REGISTRIES=${REG_HOST}"]
+      - argoSynced: {rollout: "${ARGO_NS}"}
+
+  - name: no_privilege
+    title: the repo-server gains no privilege
+    do:
+      - run: [kubectl, auth, can-i, update, applications.argoproj.io, -n, "${ARGO_NS}", --as, "system:serviceaccount:${ARGO_NS}:argocd-repo-server"]
+        expect: {exit: any, equals: "no"}
+        because: argocd-repo-server cannot update Applications
+      - get: {kind: deploy, name: argocd-repo-server, namespace: "${ARGO_NS}"}
+        expect: {json: [{path: "{.spec.template.spec.automountServiceAccountToken}", equals: "${TOKEN_BEFORE}"}]}
+        because: the patch leaves automountServiceAccountToken as it was ('${TOKEN_BEFORE}')
+      - pass: "can-i update applications: no; automountServiceAccountToken unchanged ('${TOKEN_BEFORE}')"
+
+  - name: clear
+    title: "clear: payments 1.1.0 renders and syncs"
+    do:
+      - use: publish_manifests
+        with: {tag: clear, version: 1.1.0, workload: service, ref: "oci://${REG_HOST}/demo/payments:1.1.0"}
+      - use: publish_manifests
+        with: {tag: breaking, version: 2.0.0, workload: job, ref: "oci://${REG_HOST}/demo/payments:2.0.0"}
+      - use: publish_manifests
+        with: {tag: mismatch, version: 2.0.0, workload: job, ref: "oci://${REG_HOST}/demo/payments:1.1.0"}
+      # No helm, kustomize or directory section: Argo CD discovers the plugin.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: {name: payments, namespace: ${ARGO_NS}}
+            spec:
+              project: default
+              source: {repoURL: "oci://${REG_HOST}/demo/payments-manifests", targetRevision: clear, path: .}
+              destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+              syncPolicy: {automated: {}}
+      - use: synced_at
+        with: {version: 1.1.0}
+      - pass: Synced, and the cluster's payments Pacto names 1.1.0
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: '{.status.resources[?(@.kind=="Pacto")].health.status}', equals: Healthy}]}
+            because: the documented health customization judges the synced Pacto Healthy
+      - pass: "the documented health customization still judges the Pacto the plugin rendered: Healthy"
+      - use: republish
+
+  - name: blocked
+    title: "blocked: payments 2.0.0 breaks ledger, which runs and accepts ^1.0.0"
+    do:
+      - use: retarget
+        with: {rev: breaking}
+      - use: blocked
+      - use: held
+      - pass: BLOCKED, ledger named in the sidecar log only; the cluster still runs payments 1.1.0
+      - pass: "scope_all_still_gates: with no PACTO_GATE_SCOPE (the 4.6 snippet) every Application is judged"
+
+  - name: declared_scope
+    title: "declared scope: the plugin judges only the Applications a signed adoptions statement declares"
+    do:
+      # The gate is declared and reverted only by a published adoption step
+      # the operator applies: alice, an approver signer with delivery off,
+      # signs each.
+      - adopt: {signer: {}}
+      - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, pacto.trianalab.io/gate=impact]
+        expect: {exit: failure, contains: [WrittenOutsideBlock]}
+        because: a hand-written gate annotation is refused as WrittenOutsideBlock
+      - pass: a hand-written gate annotation reads WrittenOutsideBlock
+      - use: gate_scope
+        with: {env: PACTO_GATE_SCOPE=declared}
+      # The restart re-reads discovery, so the publisher serves Argo CD's kinds.
+      - use: republish
+      - use: listed_no
+      - use: refresh
+      - use: synced_at
+        with: {version: 2.0.0}
+      - pass: "undeclared_passes: the same breaking change syncs when payments declares no gate"
+      - use: retarget
+        with: {rev: clear}
+      - use: synced_at
+        with: {version: 1.1.0}
+      # The publisher writes a statement every 5m: the restart publishes the
+      # declaration at once.
+      - use: declare_gate
+      - use: republish
+      - use: listed_yes
+      - use: gate_refreshed
+        with: {what: the operator's refresh for gate impact reaches payments and Argo CD consumes it}
+      - use: retarget
+        with: {rev: breaking}
+      # Blocking it also shows ARGOCD_APP_NAME is the bare name for an
+      # Application in the control-plane namespace.
+      - use: blocked
+      - use: held
+      - pass: "declared_blocks: annotated payments stays at its render error"
+      # No restart: the next snapshot interval (5m) publishes the removal,
+      # recorded once as a finding (GateRemoved): payments is still judged in
+      # that statement; the statement after it lists payments no more.
+      - use: undeclare_gate
+      - adopt: {statement: "${ADOPTIONS}", timeout: 6m}
+        expect:
+          json:
+            - path: '{range .predicate.adoptions[*]}{.object.kind}/{.object.namespace}/{.object.name}/{.gate}/{.gateReason}/{.refusal.code}{"\n"}{end}'
+              matches: '(?m)^Application/${ARGO_NS}/payments/unverified/unverified: GateRemoved/GateRemoved$'
+        because: the next adoptions statement records the gate's removal
+      - use: republish
+      - use: listed_no
+      - use: refresh
+      - use: synced_at
+        with: {version: 2.0.0}
+      - pass: "removing_declaration_ungates: one snapshot interval after the annotation went, the change syncs"
+      - use: retarget
+        with: {rev: clear}
+      - use: synced_at
+        with: {version: 1.1.0}
+
+  - name: namespace_selector
+    title: a namespace selector gate survives the annotation's removal
+    do:
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
+          --set, adoption.gate.namespaceSelector=pacto.trianalab.io/gated=true, --wait, --timeout, 240s]
+      - run: [kubectl, label, namespace, "${ARGO_NS}", pacto.trianalab.io/gated=true, --overwrite]
+      - use: declare_gate
+      - use: undeclare_gate
+      - use: republish
+      - use: listed_yes
+      # The selector match is a gate change of its own: the operator asks
+      # Argo CD to drop the render it cached while payments was undeclared.
+      - use: gate_refreshed
+        with: {what: the operator refreshes payments for its namespace's gate}
+      - use: retarget
+        with: {rev: breaking}
+      - use: blocked
+      - use: held
+      - pass: annotation_removed_in_selected_namespace_still_gates
+      - run: [kubectl, label, namespace, "${ARGO_NS}", pacto.trianalab.io/gated-]
+
+  - name: old_plugin_new_operator
+    title: the 4.6 plugin fails closed on this operator's snapshot
+    do:
+      # The published patch pins the 4.6 image; with no PACTO_GATE_SCOPE it
+      # passes no --gate-of. It decodes the snapshot strictly, this
+      # operator's carries fields it does not know, so it reads
+      # TARGET_SNAPSHOT_INVALID and answers UNVERIFIED: it passes nothing.
+      - run: [cat, "${FIXTURES}/argocd-repo-server-pacto-patch.yaml"]
+        save: {var: OLD_PLUGIN_IMG, regex: '(?s)name: pacto-install.*?image:\s*(\S+)'}
+        because: the repo-server patch pins a pacto-install image
+      - run: [kubectl, -n, "${ARGO_NS}", set, image, deployment/argocd-repo-server, "pacto-install=${OLD_PLUGIN_IMG}"]
+      - use: gate_scope
+        with: {env: PACTO_GATE_SCOPE-}
+      - use: declare_gate
+      - use: republish
+      - use: listed_yes
+      - use: gate_refreshed
+        with: {what: the operator's refresh for gate impact settles on payments}
+      - use: retarget
+        with: {rev: breaking}
+      - use: unverified
+      - use: held
+      - use: retarget
+        with: {rev: clear}
+      - use: unverified
+      - use: held
+      - run: [kubectl, -n, "${ARGO_NS}", logs, deployment/argocd-repo-server, -c, pacto, --since=10m]
+        expect: {contains: [TARGET_SNAPSHOT_INVALID]}
+        because: the 4.6 plugin's UNVERIFIED comes from the snapshot it cannot read
+      - pass: the 4.6 image (${OLD_PLUGIN_IMG}) reads UNVERIFIED on the breaking and the clear change and passes neither
+      - use: undeclare_gate
+      - run: [kubectl, -n, "${ARGO_NS}", set, image, deployment/argocd-repo-server, "pacto-install=${DASH_IMG}"]
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
+      - use: refresh
+      - use: synced_at
+        with: {version: 1.1.0}
+
+  - name: mismatch
+    title: "mismatch: the rendered contractRef disagrees with pacto.yaml"
+    do:
+      - use: retarget
+        with: {rev: mismatch}
+      - wait:
+          timeout: 3m
+          check:
+            all:
+              - any:
+                  - not:
+                      get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                      expect:
+                        json:
+                          - {path: "${APP_ERROR}", empty: true}
+                          - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                  - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+              - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: "${APP_ERROR}", matches: '\QERROR rendered contractRef\E'}]}
+            because: a contractRef that disagrees with pacto.yaml is refused
+      - pass: the render failed on the rendered contractRef
+
+  - name: unverified
+    title: "unverified: ledger accepts >=1.0.0, so the break can be neither cleared nor blocked"
+    do:
+      - use: contract
+        with: {name: ledger, version: 1.0.1, workload: service,
+          deps: 'dependencies: [{name: payments, ref: "oci://${REG_HOST}/demo/payments", required: true, compatibility: ">=1.0.0"}]'}
+      - pacto: [push, "oci://${REG_HOST}/demo/ledger:1.0.1", -p, "${WORK}/contracts/ledger-1.0.1"]
+        save: {var: L101, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/ledger@{}"}
+        because: pacto pushes ledger 1.0.1 and names its digest
+      - apply:
+          manifest: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: ledger, namespace: ${APP_NS}}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${L101}"}
+              target: {serviceName: ledger, workloadRef: {name: ledger, kind: Deployment}}
+      - get: {kind: pacto, name: ledger, namespace: "${APP_NS}"}
+        save: {var: LEDGER_GEN, path: "{.metadata.generation}"}
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: pacto, name: ledger, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.observedGeneration}", equals: "${LEDGER_GEN}"}]}
+            because: the operator evaluates ledger 1.0.1
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: pacto, name: ledger, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.contractStatus}", equals: Compliant}]}
+            because: ledger 1.0.1 reaches Compliant
+      - use: republish
+      # The gate was undeclared after the last statement: this one drops its
+      # mark with a hard refresh, which must not swallow the retarget's own.
+      - use: gate_dropped
+      - use: retarget
+        with: {rev: breaking}
+      - use: unverified
+      - pass: UNVERIFIED by default
+      - run: [kubectl, -n, "${ARGO_NS}", patch, application, payments, --type, merge, -p,
+          '{"spec":{"source":{"plugin":{"env":[{"name":"PACTO_ALLOW_UNVERIFIED","value":"true"}]}}}}']
+      - use: refresh
+      - always:
+          for: 30s
+          check:
+            all:
+              - any:
+                  - not:
+                      get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                      expect:
+                        json:
+                          - {path: "${APP_ERROR}", empty: true}
+                          - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                  - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+              - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: UNVERIFIED\E'}]}
+              - get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
+                expect: {json: [{path: "{.spec.contractRef.oci}", equals: "oci://${REG_HOST}/demo/payments:1.1.0"}]}
+            because: the Application cannot grant itself the opt-in
+      - pass: the Application's own PACTO_ALLOW_UNVERIFIED is ignored while the installation says false
+      - use: gate_scope
+        with: {env: PACTO_ALLOW_UNVERIFIED=per-application}
+      - use: refresh
+      - use: synced_at
+        with: {version: 2.0.0}
+      - pass: with the installation at per-application, the Application's opt-in renders 2.0.0
+
+  - name: presync
+    title: the PreSync fallback Job is a valid object
+    do:
+      - run: [kubectl, apply, --dry-run=server, -n, "${APP_NS}", -f, "${FIXTURES}/argocd-presync-pacto-impact.yaml"]
+        because: the API server accepts argocd-presync-pacto-impact.yaml
+      - pass: argocd-presync-pacto-impact.yaml passes a server-side dry run
+
+  - name: helm_parity
+    title: "helm parity: the plugin renders what Argo CD's native Helm renders"
+    do:
+      # A PodDisruptionBudget only when the cluster serves policy/v1, so a
+      # render without Argo CD's KUBE_API_VERSIONS drops it.
+      - use: contract
+        with: {name: capcheck, version: 1.0.0, workload: service, deps: ""}
+      - write:
+          path: ${WORK}/contracts/capcheck-1.0.0/Chart.yaml
+          content: "apiVersion: v2\nname: capcheck\nversion: 0.1.0\n"
+      - write:
+          path: ${WORK}/contracts/capcheck-1.0.0/templates/objects.yaml
+          content: |
+            apiVersion: v1
+            kind: ConfigMap
+            metadata: {name: {{ .Release.Name }}}
+            data: {release: {{ .Release.Name }}}
+            {{- if .Capabilities.APIVersions.Has "policy/v1" }}
+            ---
+            apiVersion: policy/v1
+            kind: PodDisruptionBudget
+            metadata: {name: {{ .Release.Name }}}
+            spec: {maxUnavailable: 1, selector: {matchLabels: {app: {{ .Release.Name }}}}}
+            {{- end }}
+      - run: [tar, -czf, "${WORK}/capcheck.tgz", -C, "${WORK}/contracts/capcheck-1.0.0", .]
+      - run: [oras, push, --plain-http, --disable-path-validation, "${LREG}/demo/capcheck-manifests:v1", "${WORK}/capcheck.tgz:${ARGO_LAYER_TYPE}"]
+        because: the capcheck chart is published
+      # capcheck is in no fleet domain, so its answer is unverified; the
+      # installation is at per-application and this Application opts in.
+      # The control names Helm, which skips plugin discovery. Neither syncs:
+      # the comparison alone lists the objects each render produced.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: {name: capcheck, namespace: ${ARGO_NS}}
+            spec:
+              project: default
+              source:
+                repoURL: "oci://${REG_HOST}/demo/capcheck-manifests"
+                targetRevision: v1
+                path: .
+                plugin: {env: [{name: PACTO_ALLOW_UNVERIFIED, value: "true"}]}
+              destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+            ---
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: {name: capcheck-native, namespace: ${ARGO_NS}}
+            spec:
+              project: default
+              source:
+                repoURL: "oci://${REG_HOST}/demo/capcheck-manifests"
+                targetRevision: v1
+                path: .
+                helm: {releaseName: capcheck}
+              destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+      - wait:
+          timeout: 3m
+          check:
+            all:
+              - get: {kind: application, name: capcheck, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: '{range .status.resources[*]}{.kind}{"\n"}{end}', lines: true, contains: [PodDisruptionBudget]}]}
+              - get: {kind: application, name: capcheck-native, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: '{range .status.resources[*]}{.kind}{"\n"}{end}', lines: true, contains: [PodDisruptionBudget]}]}
+            because: neither render drops the policy/v1 object
+      - get: {kind: application, name: capcheck, namespace: "${ARGO_NS}"}
+        save: {var: PLUGIN_KINDS, path: '{range .status.resources[*]}{.kind}/{.name}{" "}{end}'}
+      - get: {kind: application, name: capcheck-native, namespace: "${ARGO_NS}"}
+        expect: {json: [{path: '{range .status.resources[*]}{.kind}/{.name}{" "}{end}', equals: "${PLUGIN_KINDS}"}]}
+        because: the plugin and native Helm render the same objects
+      - pass: "the plugin and native Helm render the same objects: ${PLUGIN_KINDS}"
+
+diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", get, "all,pactos", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ARGO_NS}", describe, pod, -l, app.kubernetes.io/name=argocd-repo-server]
+    expect: {exit: any}

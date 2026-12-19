@@ -186,7 +186,7 @@ e2e: test-integration
 # dependency edge) and a signed EvidenceEnvelope ingested as an external target —
 # everything a fully-configured install shows. Tears down unless KEEP_E2E_CLUSTER=1.
 e2e-operational-graph:
-	bash tests/acceptance/kind/operational-graph.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/operational-graph.yaml
 
 # Cluster-free core: the hermetic operational-graph acceptance (graph, evidence,
 # OTel, reconcile, impact) — the same run as test-acceptance-local, verifiable
@@ -196,13 +196,15 @@ e2e-operational-graph-core: test-acceptance-local
 # Bring the full vertical UP and LEAVE it running for manual, end-to-end testing
 # (prints how to reach the dashboard). Inspect with -status/-logs; tear down with -down.
 e2e-operational-graph-up:
-	KEEP_E2E_CLUSTER=1 bash tests/acceptance/kind/operational-graph.sh up
+	KEEP_E2E_CLUSTER=1 $(SCENARIO_RUN) tests/acceptance/kind/scenarios/operational-graph.yaml
 e2e-operational-graph-status:
-	bash tests/acceptance/kind/operational-graph.sh status
+	kubectl --context kind-$${KIND_CLUSTER:-pacto-og} -n pacto-system get pods,svc,pvc
+	kubectl --context kind-$${KIND_CLUSTER:-pacto-og} -n demo get pacto -o wide
 e2e-operational-graph-logs:
-	bash tests/acceptance/kind/operational-graph.sh logs
+	for d in pacto-operator pacto-dashboard pacto-evidence; do \
+	  kubectl --context kind-$${KIND_CLUSTER:-pacto-og} -n pacto-system logs deploy/$$d --all-containers --tail=200; done
 e2e-operational-graph-down:
-	bash tests/acceptance/kind/operational-graph.sh down
+	kind delete cluster --name $${KIND_CLUSTER:-pacto-og}
 
 # OTel observation acceptance is step 3 of the operational-graph story above; there
 # is no collector-backed cluster scenario, so this runs the same cluster-free run.
@@ -292,13 +294,16 @@ e2e-upgrade-kind: test-acceptance-kind-upgrade
 # up/status/logs/down lifecycle as the operational-graph vertical.
 e2e-observation-kind: test-acceptance-kind-observation
 e2e-observation-kind-up:
-	KEEP_E2E_CLUSTER=1 bash tests/acceptance/kind/observation.sh up
+	KEEP_E2E_CLUSTER=1 $(SCENARIO_RUN) tests/acceptance/kind/scenarios/observation.yaml
 e2e-observation-kind-status:
-	bash tests/acceptance/kind/observation.sh status
+	kubectl --context kind-$${KIND_CLUSTER:-pacto-obs} -n pacto-system get pods,pvc
+	kubectl --context kind-$${KIND_CLUSTER:-pacto-obs} -n pacto-system get deployment pacto-dashboard \
+	  -o jsonpath='{range .spec.template.spec.containers[0].volumeMounts[*]}{.name}{" "}{.mountPath}{" readOnly="}{.readOnly}{"\n"}{end}'
 e2e-observation-kind-logs:
-	bash tests/acceptance/kind/observation.sh logs
+	for d in pacto-operator pacto-dashboard; do \
+	  kubectl --context kind-$${KIND_CLUSTER:-pacto-obs} -n pacto-system logs deploy/$$d --all-containers --tail=200; done
 e2e-observation-kind-down:
-	bash tests/acceptance/kind/observation.sh down
+	kind delete cluster --name $${KIND_CLUSTER:-pacto-obs}
 
 # eBPF runtime conformance in a local kind cluster: the node agent, the kernel
 # merge and every runtime contract field's verdict against live workloads. Same
@@ -353,7 +358,7 @@ test-browser-docs-site: $(MERMAID_RUNTIME)
 # Playwright/Chromium run against the LIVE, port-forwarded dashboard over keys
 # DISCOVERED from the real Product API.
 test-browser-live:
-	bash tests/acceptance/kind/operational-graph.sh browser
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/operational-graph.yaml
 
 # Level 7 on the OTHER surface: the same journeys, in the same browser, against
 # the demo a stranger pulled — so what ships as "try Pacto" is held to the product

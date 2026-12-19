@@ -2170,6 +2170,10 @@ type ProvisioningRecord struct {
 	// Cluster is the report's identity of the cluster an environment
 	// offering produced; nil for any other resource.
 	Cluster *evidence.ProducedCluster `json:"cluster,omitempty"`
+	// Composed is what the resource composed in its namespace, as the
+	// report says (see evidence.ProvisionedObservation): on a Deleting
+	// report of a delete with deletionPolicy Orphan, what the delete kept.
+	Composed []string `json:"composed,omitempty" maxItems:"50"`
 	// Objects are the report's native objects, each with one condition.
 	Objects []evidence.ProvisionedObject `json:"objects,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed

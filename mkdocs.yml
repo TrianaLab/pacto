@@ -280,6 +280,7 @@ plugins:
         environment-compositions.md: provision-infrastructure.md#build-an-environment
         offering-only-check.md: contract-reference/index.md#how-the-offering-only-path-is-checked
         producers.md: contract-reference/index.md#producers
+        delete-kept-data.md: integrations/kubernetes/delivery-setup.md#delete-kept-data
         restore-a-backup.md: provision-infrastructure.md#restore-a-backup
         share-building-blocks.md: contract-reference/index.md#share-building-blocks
         block-secrets.md: contract-reference/index.md#block-secrets

@@ -386,18 +386,18 @@ func repoServerPatch(t *testing.T) (initC, sidecar patchContainer) {
 
 var (
 	argoImageTag  = regexp.MustCompile(`quay\.io/argoproj/argocd:(\S+)`)
-	kindArgoPin   = regexp.MustCompile(`(?m)^ARGOCD_VERSION=(\S+)$`)
+	kindArgoPin   = regexp.MustCompile(`(?m)^\s*ARGOCD_VERSION(?:=|: *)(\S+)$`)
 	markdownTitle = regexp.MustCompile(`(?m)^#{1,6} +(.+?) *$`)
 )
 
 // TestArgoPluginSidecarTagMatchesKindPin keeps the sidecar on the Argo CD
-// release the kind scenarios install, whose argocd-cmp-server it runs, in the
-// health scenario, in the sync-gate scenario that runs the plugin and in
-// argocd-lib.sh, which the linked-workloads scenario installs Argo CD with.
+// release the kind scenarios install, whose argocd-cmp-server it runs: the
+// argocd profile every declarative Argo CD scenario (the health and sync-gate
+// scenarios among them) installs it from, and argocd-lib.sh.
 func TestArgoPluginSidecarTagMatchesKindPin(t *testing.T) {
 	_, sidecar := repoServerPatch(t)
 	tag := argoImageTag.FindStringSubmatch(sidecar.Image)
-	for _, script := range []string{"gitops-argocd.sh", "gitops-argocd-sync.sh", "argocd-lib.sh"} {
+	for _, script := range []string{"scenarios/profiles/argocd.yaml", "argocd-lib.sh"} {
 		pin := kindArgoPin.FindStringSubmatch(readRepoFile(t, "tests", "acceptance", "kind", script))
 		if tag == nil || pin == nil || tag[1] != pin[1] {
 			t.Errorf("sidecar image %q does not match ARGOCD_VERSION in %s (%v)", sidecar.Image, script, pin)

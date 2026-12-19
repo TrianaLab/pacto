@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -88,11 +89,12 @@ func TestUIRuleRefusesExposedWithoutLogin(t *testing.T) {
 
 // TestExposureOfferingsUseAllowedLists: each value the installation bounds
 // is closed against its list, each sibling configuration is named by
-// offering, and the route's identity fields are contract while its
-// shaping fields are tunable.
+// offering, and the route's identity fields are contract while its host
+// (one per environment on a shared proxy) and shaping fields are tunable.
 func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 	keywords := map[string]map[string]string{
 		"http-route":  {"host": schemax.AllowedDomains, "tls.certificate": "dependency:certificate", "auth.policy": "dependency:oidc-auth"},
+		"grpc-route":  {"host": schemax.AllowedDomains, "tls.certificate": "dependency:certificate"},
 		"certificate": {"host": schemax.AllowedDomains, "issuer": schemax.AllowedIssuers},
 		"oidc-auth":   {"identityProvider": schemax.AllowedIdentityProviders, "route": "dependency:http-route"},
 	}
@@ -116,8 +118,9 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 		}
 	}
 	tiers := map[string]map[string]string{
-		"http-route":  {"host": schemax.TierContract, "visibility": schemax.TierContract, "tls": schemax.TierContract, "auth": schemax.TierContract, "path": schemax.TierTunable, "rewrite": schemax.TierTunable, "timeoutSeconds": schemax.TierTunable},
-		"certificate": {"host": schemax.TierContract, "issuer": schemax.TierContract, "durationDays": schemax.TierTunable, "renewBeforeDays": schemax.TierTunable},
+		"http-route":  {"host": schemax.TierTunable, "visibility": schemax.TierContract, "tls": schemax.TierContract, "auth": schemax.TierContract, "path": schemax.TierTunable, "rewrite": schemax.TierTunable, "timeoutSeconds": schemax.TierTunable},
+		"grpc-route":  {"host": schemax.TierTunable, "visibility": schemax.TierContract, "tls": schemax.TierContract, "gateway": schemax.TierContract, "interface": schemax.TierContract, "port": schemax.TierTunable},
+		"certificate": {"host": schemax.TierTunable, "issuer": schemax.TierContract, "durationDays": schemax.TierTunable, "renewBeforeDays": schemax.TierTunable},
 		"oidc-auth":   {"identityProvider": schemax.TierContract, "route": schemax.TierContract, "claims": schemax.TierContract},
 	}
 	for name, want := range tiers {
@@ -126,6 +129,29 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 			if got, declared := schemax.TierAt(doc, []string{field}); !declared || got != tier {
 				t.Errorf("%s.%s is %s (declared %v), want %s", name, field, got, declared, tier)
 			}
+		}
+	}
+}
+
+// TestRouteAndCertificateHostSetPerEnvironment: every Gateway of a class
+// shares one proxy, so environments on one cluster each serve a host of
+// their own: an environment sets the host of an http or gRPC route and of
+// its certificate over the contract's default, still closed against the
+// installation's domains.
+func TestRouteAndCertificateHostSetPerEnvironment(t *testing.T) {
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}}
+	for name, values := range map[string]map[string]any{
+		"http-route":  {"host": "orders.apps.acme.io", "visibility": "internal"},
+		"grpc-route":  {"host": "orders.apps.acme.io", "visibility": "internal"},
+		"certificate": {"host": "orders.apps.acme.io", "issuer": "letsencrypt"},
+	} {
+		doc := offeringSchema(t, offering(t, name))
+		if got := validation.BlockFindings(doc, values, map[string]map[string]any{"staging": {"host": "orders-staging.apps.acme.io"}}, nil, lists); len(got) != 0 {
+			t.Errorf("%s: a host per environment: %v", name, got)
+		}
+		got := validation.BlockFindings(doc, values, map[string]map[string]any{"staging": {"host": "orders.example.com"}}, nil, lists)
+		if len(got) != 1 || got[0].Code != finding.Code(refusal.HostNotAllowed) || got[0].Field != "environments[staging].values.host" {
+			t.Errorf("%s: an environment's host outside the domains: %v", name, got)
 		}
 	}
 }
@@ -247,7 +273,7 @@ type renderCase struct {
 // render runs crossplane render for c.
 func render(t *testing.T, c renderCase) rendered {
 	t.Helper()
-	bin := crossplaneCLI(t)
+	crossplaneCLI(t)
 	dir := t.TempDir()
 	args := []string{"render", writeFile(t, dir, "xr.yaml", c.xr),
 		filepath.Join(pkgDir(c.pkg), "composition-"+c.composition+".yaml"), functions(t, dir, c.pkg)}
@@ -258,7 +284,7 @@ func render(t *testing.T, c renderCase) rendered {
 		args = append(args, "-o", writeFile(t, dir, "observed.yaml", c.observed))
 	}
 	renderSlots <- struct{}{}
-	out, err := exec.CommandContext(t.Context(), bin, args...).CombinedOutput()
+	out, err := catalogsrc.CrossplaneCLI(t.Context(), args...) // retries what a later attempt clears
 	<-renderSlots
 	if err != nil {
 		t.Fatalf("crossplane %s: %v\n%s", strings.Join(args, " "), err, out)
@@ -581,8 +607,9 @@ func compositionCase(c allowedCase) (renderCase, string) {
 		}
 		return renderCase{pkg: "oidc-auth", composition: "oidc", xr: oidcXR("team-a", c.Value), required: required}, "SecurityPolicy"
 	case schemax.AllowedModels:
-		// The value is the class, so the composition named after it.
-		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: required}, "AIGatewayRoute"
+		// The value is the class, so the composition named after it, on a
+		// cluster running the proxy of its own Gateway.
+		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: append(required, modelProxy("team-a", "agent-model-staging"))}, "AIGatewayRoute"
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }

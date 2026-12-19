@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,34 +16,60 @@ import (
 
 // Connection is one connection a claim gives its workload: the Secret its
 // offering's outputs declare (producer.Outputs), in the Stage's namespace,
-// and the keys the workload reads from it when outputs.keyMap renames any.
-// Nil Keys reads the Secret whole.
+// and each key the workload reads from it as an environment variable.
 type Connection struct {
 	Secret string          `json:"secret" doc:"The Secret, in the Stage's namespace, the offering's outputs declare"`
-	Keys   []ConnectionKey `json:"keys,omitempty" doc:"Each key the workload reads and the Secret key it is read from, when outputs.keyMap renames any; empty reads the Secret whole"`
+	Keys   []ConnectionKey `json:"keys,omitempty" doc:"Each key the workload reads, the Secret key it is read from and the environment variable it lands in"`
 }
 
 // ConnectionKey is one key the workload reads, named as the offering's
-// outputs.keys names it, and the key of the Secret it is read from.
+// outputs.keys names it, the key of the Secret it is read from and the
+// environment variable it lands in.
 type ConnectionKey struct {
 	Name string `json:"name" doc:"The key the workload reads, as outputs.keys names it"`
 	Key  string `json:"key" doc:"The key of the Secret it is read from"`
+	// Env is the environment variable the key lands in: EnvName of the
+	// configuration and Name. Optional only so an Operation recorded before
+	// it was named still validates.
+	// +optional
+	Env string `json:"env,omitempty" doc:"The environment variable the key lands in: the configuration name and the key in upper snake case, joined by _"`
 }
 
-// connectionOf is the connection a claim of resource gives its workload
-// through the producers file b: nil when its outputs declare no Secret for
-// the workload (producer.Binding.WorkloadSecret).
-func connectionOf(b *producer.Binding, resource string) *Connection {
+// envUnsafe is a run of characters an environment variable name in upper
+// snake case does not hold.
+var envUnsafe = regexp.MustCompile(`[^A-Z0-9]+`)
+
+// EnvName is the environment variable the key of a configuration's
+// connection lands in: the configuration name, then the key, each in upper
+// snake case (upper case, each run of other characters one _), joined by _.
+// database and uri give DATABASE_URI; backups and AWS_ENDPOINT_URL give
+// BACKUPS_AWS_ENDPOINT_URL. The prefix is the configuration, not the
+// offering: a contract names each configuration once
+// (DUPLICATE_CONFIGURATION_NAME), so two configurations of one offering (two
+// databases) never land in the same variable, and neither does a key two
+// offerings share (password).
+//
+// ponytail: names are not checked against each other, so configuration a-b
+// key c and configuration a key b-c both give A_B_C. Refuse that pair if a
+// contract ever holds it.
+func EnvName(configuration, key string) string {
+	snake := func(s string) string { return strings.Trim(envUnsafe.ReplaceAllString(strings.ToUpper(s), "_"), "_") }
+	return snake(configuration) + "_" + snake(key)
+}
+
+// connectionOf is the connection a claim of resource for configuration
+// gives its workload through the producers file b: nil when its outputs
+// declare no Secret for the workload (producer.Binding.WorkloadSecret). Its
+// keys are each key of outputs.keys, then each key keyMap renames that they
+// leave out, sorted (an adapter's keyMap may rename a key of its interface
+// its own outputs.keys leaves out), each read from the Secret key keyMap
+// maps it from, itself otherwise.
+func connectionOf(b *producer.Binding, resource, configuration string) *Connection {
 	secret, ok := b.WorkloadSecret(resource)
 	if !ok {
 		return nil
 	}
 	c := &Connection{Secret: secret}
-	if len(b.Outputs.KeyMap) == 0 {
-		return c
-	}
-	// An adapter's keyMap may rename a key of its interface its own
-	// outputs.keys leaves out: the keys, then those, sorted.
 	names := slices.Clone(b.Outputs.Keys)
 	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
 		if !slices.Contains(names, k) {
@@ -50,7 +77,7 @@ func connectionOf(b *producer.Binding, resource string) *Connection {
 		}
 	}
 	for _, k := range names {
-		c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k)})
+		c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k), Env: EnvName(configuration, k)})
 	}
 	return c
 }
@@ -69,7 +96,7 @@ func Connections(svc ServiceRef, rev Revision, env string) (conns []Connection, 
 		if r == nil {
 			continue
 		}
-		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env)); c != nil {
+		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env), name); c != nil {
 			conns = append(conns, *c)
 		}
 	}
@@ -93,14 +120,15 @@ var podTemplates = map[string]struct {
 // ConnectionPatch is the one Flux Kustomization patches entry Pacto writes
 // in platform mode on the Kustomization it created for a managed Stage, and
 // the only patch mediation accepts there: a strategic-merge patch giving one
-// container of workload, at the pod template of its kind, each connection: an
-// envFrom secretRef entry for one read whole; for one whose keyMap renames
-// keys, an env entry per key (valueFrom.secretKeyRef of the Secret's key)
-// and a pod volume named like the Secret whose items project each Secret key
-// at the key's own name, for a workload that mounts it. Nil when there
-// is no connection. The patch is JSON,
-// which is YAML, encoded with sorted keys, so the same input always gives
-// the same bytes.
+// container of workload, at the pod template of its kind, each connection:
+// an env entry per key, named by the key's Env (EnvName) and read with
+// valueFrom.secretKeyRef from the Secret's key, and a pod volume named like
+// the Secret whose items project each Secret key at the key's own name, for
+// a workload that mounts it. Never envFrom: it would give every key of the
+// Secret, unprefixed, so two offerings' password would collide, and envFrom
+// prefix cannot upper-case a key such as uri. Nil when there is no
+// connection. The patch is JSON, which is YAML, encoded with sorted keys,
+// so the same input always gives the same bytes.
 //
 // containers are the names of the workload's containers as the version
 // renders them (WorkloadContainers). The patch names a container the
@@ -109,9 +137,7 @@ var podTemplates = map[string]struct {
 // service. Several containers and none of that name is
 // ConnectionContainerAmbiguous; no container, or a kind whose pod template
 // Pacto does not know, is ConnectionContainersUnread: never a patch left out.
-//
-// ponytail: envFrom has no merge key, so the patch replaces the container's
-// own envFrom (env merges by name). Merge it if a workload carries one.
+// env and volumes merge by name, so the workload's own entries stay.
 func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers []string, conns []Connection) (map[string]any, *refusal.Refusal) {
 	if len(conns) == 0 {
 		return nil, nil
@@ -136,25 +162,16 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers []string, 
 	}
 	container := map[string]any{"name": name}
 	spec := map[string]any{"containers": []any{container}}
-	var from, env, volumes []any
+	var env, volumes []any
 	for _, c := range conns {
-		if c.Keys == nil {
-			from = append(from, map[string]any{"secretRef": map[string]any{"name": c.Secret}})
-			continue
-		}
 		items := make([]any, len(c.Keys))
 		for i, k := range c.Keys {
-			env = append(env, map[string]any{"name": k.Name, "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": c.Secret, "key": k.Key}}})
+			env = append(env, map[string]any{"name": k.Env, "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": c.Secret, "key": k.Key}}})
 			items[i] = map[string]any{"key": k.Key, "path": k.Name}
 		}
 		volumes = append(volumes, map[string]any{"name": volumeName(c.Secret), "secret": map[string]any{"secretName": c.Secret, "items": items}})
 	}
-	if from != nil {
-		container["envFrom"] = from
-	}
-	if env != nil {
-		container["env"], spec["volumes"] = env, volumes
-	}
+	container["env"], spec["volumes"] = env, volumes
 	var at any = map[string]any{"spec": spec}
 	for i := len(pod.path) - 1; i >= 0; i-- {
 		at = map[string]any{pod.path[i]: at}

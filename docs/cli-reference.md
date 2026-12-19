@@ -351,7 +351,7 @@ pacto block list [flags]
       --environment string        with --touched, keep only the objects of this environment
   -h, --help[=true|false]         help for list
       --installation string       with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial
-      --kind string               list only blocks of this kind (service, offering, golden-path, source for the data source instances of --registry, or placement for where each environment of --registry runs, with its target)
+      --kind string               list only blocks of this kind: service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
       --q string                  keep only the blocks or objects whose name holds this text, ignoring case
@@ -368,9 +368,8 @@ pacto block list [flags]
 
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering,
-golden-path, producer, environment-offering or adoption; the name is the
-block's.
+digest pacto block publish binds to. The kind is service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage;
+the name is the block's.
 
 A producer takes its spec fields as values (type, package pinned by digest,
 dependencies, install, identity, hosted) and resolves each member it installs
@@ -847,6 +846,16 @@ is signed with your signer and attached to the adapter's digest. The
 dashboard and the shared HTTP /mcp never run it
 (LiveTestNeedsLocalCredentials).
 
+Each composite it creates is in the live test scope: named pacto-live-&lt;class&gt;,
+labelled pacto.trianalab.io/live-test and pacto.trianalab.io/expires (an
+hour on) and annotated pacto.trianalab.io/live-tester with the username the
+cluster knows you by. Under profile platform the chart admits a Pacto
+catalog composite in that scope from a person in
+crossplane.adapter.liveTestGroups (pacto:live-testers by default), never an
+agent, who deletes only their own; anyone else is WrittenOutsideBlock. The
+Crossplane provider adapter deletes one the run left behind once it
+expires.
+
 ```
 pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest> [flags]
 ```
@@ -1291,9 +1300,9 @@ Launches an operational dashboard over the fleet snapshot: the same
 operational graph the CLI's `pacto fleet` commands query, served as a web UI.
 
 The dashboard is the exploration and observability layer of the Pacto system.
-It visualizes the same contracts the CLI manages and the operator verifies,
-organised around four workflows: an operational Overview, the Services
-inventory, the Operational Graph and Change analysis.
+It shows the same contracts the CLI manages and the operator verifies: Home
+(what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
+Metrics, Data sources, the Audit log and Settings.
 
 Each positional argument is a contract source reference:
   - oci://registry/repo  → OCI registry source (can be repeated)
@@ -1741,7 +1750,7 @@ pacto delivery plan [flags]
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
       --claim string                                                for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
-      --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
+      --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql); for delivery.pacto.trianalab.io/delete-data: the retired configuration whose kept data to delete
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
       --expires-at string                                           for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)
@@ -1763,7 +1772,7 @@ pacto delivery plan [flags]
       --stage string                                                the Stage to change; or name --service and --environment to request a promote on the hub's members
       --target-namespace string                                     for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
       --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
-      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace) (default "delivery.pacto.trianalab.io/promote")
+      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace); delete-data deletes what a retire of a configuration kept on purpose (--configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
       --undoes string                                               for a rollback: the name of the operation it undoes
 ```
 
@@ -1780,7 +1789,7 @@ pacto delivery propose [flags]
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
       --claim string                                                for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
-      --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
+      --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql); for delivery.pacto.trianalab.io/delete-data: the retired configuration whose kept data to delete
       --confirm[=true|false]                                        member mode: sign one request per member as you, after a fresh login in your browser
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
@@ -1808,7 +1817,7 @@ pacto delivery propose [flags]
       --target-namespace string                                     for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
       --timestamp-url string                                        member mode: timestamp authority to date the signature with, when the hub's signer names none
       --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
-      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace) (default "delivery.pacto.trianalab.io/promote")
+      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace); delete-data deletes what a retire of a configuration kept on purpose (--configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
       --undoes string                                               for a rollback: the name of the operation it undoes
 ```
 
@@ -3215,8 +3224,10 @@ files each one names. --language picks the skeleton the service starts from
 among the ids the path's service.template.skeletons lists (go, python, java,
 node or dotnet in the starter catalog): its files are copied into the service
 and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
-secret reference is listed under Sensitive and written only once you confirm
-it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
+secret reference is listed under Sensitive. When a template key of --trust verified the path's
+signature, the path's own files are written with no prompt; otherwise, and for a file a plugin
+returns, it is written only once you confirm it at the prompt or pass --confirm-sensitive
+(TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
 under publish.deploy; otherwise the delivery step says why none was planned.
 
@@ -3249,7 +3260,7 @@ pacto init [dir...] [flags]
 ```
       --call-window duration               with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)
       --cluster[=true|false]               draft a contract for every workload in the cluster that no Pacto describes, reading the current kubeconfig context
-      --confirm-sensitive[=true|false]     with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking
+      --confirm-sensitive[=true|false]     with --from: write the sensitive files an unverified golden path or a plugin gives (CI, code owners, a Dockerfile or a secret reference) without asking
       --continue string                    with --cluster: resume the read where a run --max-items stopped while listing workloads left off
       --delivery[=true|false]              also writes delivery/pacto.yaml, the Pacto resource that ships inside every version of a manifests deploy; Pacto creates each environment's Stage once delivery is on
       --describe-only[=true|false]         write a contract that only describes the service: its next steps say how to validate it, never how to publish it
@@ -4096,7 +4107,7 @@ SKIP closure            not requested (--closure)
 Next: fix workload at svc/pacto.yaml:6:1 [SCHEMA_VIOLATION], then run pacto validate svc
 ```
 
-Errors within a stage are listed in file order. An unknown field or an enum value close to a known one carries a `did you mean` hint. A failed `lock` stage names the `pacto lock` command that repairs it. When every stage passes, `Next` is `pacto impact PUBLISHED_REF <dir>`, which shows the services the change breaks; replace `PUBLISHED_REF` with the `oci://` reference of the version you run today. In JSON, `stages` lists each stage with its `status`, `reason` and `errors`, each error carries `line` and `column` when known, `file` is the file they point into, and `next` holds the command. `errors` and `warnings` still list every stage's findings. With `--set` or `-f` an error in `pacto.yaml` carries no `line` or `column`, because those flags validate a merged document whose lines differ from the file. An error in an environment's file keeps them.
+Errors within a stage are listed in file order. An unknown field or an enum value close to a known one carries a `did you mean` hint. A failed `lock` stage names the `pacto lock` command that repairs it. When every stage passes, `Next` is `pacto impact --running <dir>`, which judges the contract against the revisions of its service that run and shows the services the change breaks. In JSON, `stages` lists each stage with its `status`, `reason` and `errors`, each error carries `line` and `column` when known, `file` is the file they point into, and `next` holds the command. `errors` and `warnings` still list every stage's findings. With `--set` or `-f` an error in `pacto.yaml` carries no `line` or `column`, because those flags validate a merged document whose lines differ from the file. An error in an environment's file keeps them.
 
 **Exit code:** Non-zero if validation fails.
 

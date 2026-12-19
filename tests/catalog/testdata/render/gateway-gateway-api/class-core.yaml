@@ -1,0 +1,61 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Gateway
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Creating
+          status: "False"
+          type: Ready
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: gateway
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Gateway
+          name: fixture
+          uid: b48c09b2-f327-568f-9df0-2650c376109f
+spec:
+    gatewayClassName: pacto-internal
+    infrastructure:
+        labels:
+            pacto.trianalab.io/service: fixture
+    listeners:
+        - allowedRoutes:
+            namespaces:
+                from: All
+          hostname: edge.conformance.test
+          name: http-80
+          port: 80
+          protocol: HTTP

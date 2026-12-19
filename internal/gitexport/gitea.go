@@ -22,13 +22,7 @@ func newGitea(u *url.URL, c *client) *gitea {
 	return &gitea{c: c, api: api, repoAPI: api + "/repos/" + strings.Trim(u.Path, "/")}
 }
 
-func (g *gitea) login(ctx context.Context) (string, *Error) {
-	var u struct {
-		Login string `json:"login"`
-	}
-	_, e := g.c.do(ctx, http.MethodGet, g.api+"/user", nil, &u)
-	return u.Login, e
-}
+func (g *gitea) login(ctx context.Context) (string, *Error) { return g.c.login(ctx, g.api) }
 
 func (g *gitea) repo(ctx context.Context) (string, bool, *Error) {
 	var r struct {

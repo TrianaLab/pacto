@@ -1,0 +1,289 @@
+# Environments as offerings (#633), phase refusals, the declarative port of
+# environment-offerings.sh (ENV_OFFERINGS_PHASES=refusals): the
+# environment-cloud offering (an XRD with no Composition whose target maps
+# to a fixture ProviderConfig kind): prod-eu (no such ProviderConfig) reads
+# unavailable with ProviderConfigMissing and is refused at plan (pacto block
+# plan reads the operator's detection; the promoter reads none and holds it
+# for a person); static-eu (a key in a Secret) reads
+# StaticCredentialsRefused, then risk once allowed; a target outside the
+# list is TargetNotAllowed; pr-9 on dev-eu, outside unattendedTargets,
+# waits for a person; dropping the persistent qa-1 (a person approved its
+# create) waits with EnvironmentDeleteNeedsPerson. The cluster inventory
+# (claim, composite, managed) is the same before and after each.
+#
+# The hub: profile platform-starter on a cluster with a worker beside the
+# control plane (room for a whole member), the starter catalog copied into
+# the in-cluster registry and this build's operator chart pushed there and
+# pinned by digest as platform.member, the chart a produced cluster
+# installs inside itself.
+name: environment-offerings-refusals
+summary: each environment target a platform cannot vouch for is refused at plan or waits for a person, with the cluster unchanged
+profile: platform-starter
+# The CI step allows 60 minutes and kind-scenario.sh 55: past 50 the step
+# that is running fails named.
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-env-offerings-refusals}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5641"
+  LOCAL_VC_PORT: "5642"
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  DETECTED: pacto-operator-detected
+  # read by the payments fixture's render.sh, which pacto ci --publish runs
+  PAUSE_IMG_REF: registry.k8s.io/pause:3.9
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  VC_VALUES: '{class: vcluster-small, kubernetesVersion: "1.36"}'
+  CLOUD_GROUP: e2e.pacto.trianalab.io
+  CLOUD_XRD: environmentclouds.${CLOUD_GROUP}
+  CLOUD_REF: oci://${REG_HOST}/acme/environment-cloud:1.0.0@${CLOUD}
+clusters:
+  member: ${VC_KUBECONFIG}
+
+macros:
+  # inventory: every claim, composite and managed resource in the cluster.
+  inventory:
+    - run: [kubectl, get, claim, -A, -o, name]
+      expect: {exit: any}
+      save: INV_CLAIM
+    - run: [kubectl, get, composite, -A, -o, name]
+      expect: {exit: any}
+      save: INV_COMPOSITE
+    - run: [kubectl, get, managed, -A, -o, name]
+      expect: {exit: any}
+      save: INV_MANAGED
+  # unchanged what: the inventory is the one saved last.
+  unchanged:
+    - check:
+        run: [kubectl, get, claim, -A, -o, name]
+        expect: {exit: any, equals: "${INV_CLAIM}"}
+        because: ${what} leaves the cluster's claims as they were
+    - check:
+        run: [kubectl, get, composite, -A, -o, name]
+        expect: {exit: any, equals: "${INV_COMPOSITE}"}
+        because: ${what} leaves the cluster's composites as they were
+    - check:
+        run: [kubectl, get, managed, -A, -o, name]
+        expect: {exit: any, equals: "${INV_MANAGED}"}
+        because: ${what} leaves the cluster's managed resources as they were
+    - pass: "${what}: cluster unchanged"
+  # refused env code: the plan of env is refused with code, publishing it is
+  # refused too, and nothing in the cluster changes.
+  refused:
+    - pacto: [block, plan, "environment-offering/${env}", --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}",
+        --trusted-root, "${KEYS}/trusted_root.json", -o, json]
+      dir: ${WORK}
+      expect: {exit: any, json: [{path: "{.refusal.code}", equals: "${code}"}]}
+      because: pacto block plan environment-offering/${env} is refused ${code}
+    - pacto: [block, publish, "environment-offering/${env}", --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}",
+        --trusted-root, "${KEYS}/trusted_root.json", -o, json]
+      dir: ${WORK}
+      expect: {exit: failure, json: [{path: "{.refusal.code}", equals: "${code}"}]}
+      because: pacto block publish environment-offering/${env} publishes nothing and is refused ${code}
+    - pass: "${env}: ${code} at plan and at publish"
+    - use: unchanged
+      with: {what: "${code}"}
+setup:
+  - name: environments
+    title: the starter catalog copied, the vcluster offering served and this build's operator chart pinned as the member chart
+    context: {offering: vcluster, environment: hub, step: install}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${VCXRD}", --timeout=180s]
+        because: the XRD ${VCXRD} reads Established
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
+      - pass: the starter catalog is copied, ${VCXRD} is served, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}
+
+steps:
+  - name: offering
+    title: environment-cloud, its ProviderConfig kind and two ProviderConfigs
+    context: {offering: environment-cloud, environment: hub, step: offering}
+    do:
+      - run: [kubectl, apply, -f, "${FIX}/providerconfig-crd.yaml"]
+        because: the ProviderConfig CRD applies
+      - run: [kubectl, wait, --for=condition=Established, "crd/providerconfigs.${CLOUD_GROUP}", --timeout=60s]
+        because: the ProviderConfig CRD reads Established
+      - run: [kubectl, apply, -f, "${FIX}/providerconfigs.yaml", -f, "${FIX}/environment-cloud-xrd.yaml"]
+        because: the ProviderConfigs and the environment-cloud XRD apply
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${CLOUD_XRD}", --timeout=120s]
+        because: the XRD ${CLOUD_XRD} reads Established
+      - pacto: [push, "oci://${REG_HOST}/acme/environment-cloud:1.0.0", -p, "${FIX}/environment-cloud"]
+        save: {var: CLOUD, regex: 'sha256:[0-9a-f]{64}'}
+        because: pushing environment-cloud:1.0.0 resolves a digest
+
+  - name: refusals
+    title: each code refused at plan with the cluster unchanged
+    context: {offering: environment-cloud, environment: hub, step: refusals}
+    do:
+      # qa-1 on dev-eu is persistent: a person approves its create, so the
+      # drop below has something to delete.
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments:
+              - {name: eu-prod, lifetime: temporary, expiresIn: 600m, offering: "${CLOUD_REF}", values: "{class: cloud-standard, target: prod-eu}"}
+              - {name: eu-static, lifetime: temporary, expiresIn: 600m, offering: "${CLOUD_REF}", values: "{class: cloud-standard, target: static-eu}"}
+              - {name: pr-9, lifetime: temporary, expiresIn: 600m, offering: "${CLOUD_REF}", values: "{class: cloud-standard, target: dev-eu}"}
+              - {name: qa-1, lifetime: persistent, offering: "${CLOUD_REF}", values: "{class: cloud-standard, target: dev-eu}"}
+        save: DEPLOY_090
+      - envRequest: {sign: {offerings: [vcluster, http-route, certificate], versions: [0.9.0], refs: ["acme/environment-cloud@${CLOUD}"]}}
+      # The operator reads the ProviderConfigs only of the resources listed.
+      - envRequest: {trust: {setJSON: ['platform.environments.providerConfigResources=[{"group":"${CLOUD_GROUP}","resource":"providerconfigs"}]']}}
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+        because: the operator restarts
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+        because: the restarted operator is Ready
+      - wait:
+          timeout: 300s
+          check:
+            pacto: [fleet, entity, offering, environment-cloud, --discover, "${REG_HOST}/acme", --local, "", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+            expect:
+              json:
+                - {path: '{.offering.targets.items[?(@.name=="prod-eu")].state}', equals: unavailable}
+                - {path: '{.offering.targets.items[?(@.name=="prod-eu")].code}', equals: ProviderConfigMissing}
+            because: prod-eu reads unavailable with ProviderConfigMissing
+      - wait:
+          timeout: 90s
+          check:
+            pacto: [fleet, entity, offering, environment-cloud, --discover, "${REG_HOST}/acme", --local, "", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+            expect:
+              json:
+                - {path: '{.offering.targets.items[?(@.name=="static-eu")].state}', equals: unavailable}
+                - {path: '{.offering.targets.items[?(@.name=="static-eu")].code}', equals: StaticCredentialsRefused}
+            because: static-eu reads unavailable with StaticCredentialsRefused
+      - check:
+          pacto: [fleet, entity, offering, environment-cloud, --discover, "${REG_HOST}/acme", --local, "", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+          expect:
+            json:
+              - {path: '{.offering.targets.items[?(@.name=="dev-eu")].state}', equals: available}
+              - {path: '{.offering.targets.items[?(@.name=="dev-eu")].code}', equals: ""}
+          because: dev-eu reads available
+      - pass: "environment-cloud targets: prod-eu unavailable ProviderConfigMissing, static-eu unavailable StaticCredentialsRefused, dev-eu available"
+      - use: inventory
+      - use: refused
+        with: {env: eu-prod, code: ProviderConfigMissing}
+      - use: refused
+        with: {env: eu-static, code: StaticCredentialsRefused}
+      - write: {path: "${WORK}/out-of-list.yaml", content: "target: us-east-9\n"}
+      - pacto: [block, plan, environment-offering/pr-9, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}",
+          --trusted-root, "${KEYS}/trusted_root.json", -o, json, --values, "${WORK}/out-of-list.yaml"]
+        dir: ${WORK}
+        expect: {exit: any, json: [{path: "{.refusal.code}", equals: TargetNotAllowed}]}
+        because: pacto block plan environment-offering/pr-9 --values out-of-list.yaml is refused TargetNotAllowed
+      - pacto: [block, publish, environment-offering/pr-9, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}",
+          --trusted-root, "${KEYS}/trusted_root.json", -o, json, --values, "${WORK}/out-of-list.yaml"]
+        dir: ${WORK}
+        expect: {exit: failure, json: [{path: "{.refusal.code}", equals: TargetNotAllowed}]}
+        because: pacto block publish environment-offering/pr-9 --values out-of-list.yaml publishes nothing and is refused TargetNotAllowed
+      - pass: "pr-9: TargetNotAllowed at plan and at publish"
+      - use: unchanged
+        with: {what: TargetNotAllowed}
+      # The promoter reads no ProviderConfig evidence: it raises each, and
+      # none renders without a person, since none of their targets is
+      # unattended.
+      - envRequest: {created: {environment: eu-prod, held: true}}
+      - envRequest: {created: {environment: eu-static, held: true}}
+      - use: unchanged
+        with: {what: the held creates of eu-prod and eu-static}
+
+  - name: person
+    title: pr-9 on a target outside unattendedTargets waits for a person
+    context: {offering: environment-cloud, environment: pr-9, step: person}
+    do:
+      - envRequest: {created: {environment: pr-9, held: true, question: unattendedTargets}}
+        save: OP
+      - use: unchanged
+        with: {what: pr-9 waiting for a person}
+      - pass: "${OP}: pr-9 waits for a person, asked about unattendedTargets"
+
+  - name: static_allowed
+    title: static-eu reads risk once the installation allows it
+    context: {offering: environment-cloud, environment: static-eu, step: static-allowed}
+    do:
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "platform.environments.allowStaticCredentials={static-eu}",
+          --wait, --timeout, 240s]
+        because: helm upgrade allowing static-eu rolls out
+      - wait:
+          timeout: 300s
+          check:
+            pacto: [fleet, entity, offering, environment-cloud, --discover, "${REG_HOST}/acme", --local, "", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+            expect: {json: [{path: '{.offering.targets.items[?(@.name=="static-eu")].state}', equals: risk}]}
+            because: static-eu reads risk once allowed
+      - pass: static-eu reads risk once platform.environments.allowStaticCredentials lists it
+
+  - name: delete
+    title: dropping the persistent qa-1 waits with EnvironmentDeleteNeedsPerson
+    context: {offering: environment-cloud, environment: qa-1, step: delete}
+    do:
+      # carol, of team-payments (the environment's owner), may approve in the
+      # delivery namespace through the chart's aggregated -edit role.
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: carol-edit, namespace: "${DNS}"}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+      - envRequest: {created: {environment: qa-1, held: true, approver: carol}}
+      - wait:
+          timeout: 300s
+          check:
+            get: {kind: "${CLOUD_XRD}", namespace: pacto-env-qa-1, selector: "pacto.trianalab.io/environment=qa-1"}
+            expect: {json: [{path: "{.items[0].metadata.name}", matches: "."}]}
+            because: the adapter writes a composite for qa-1
+      - use: inventory
+      # Dropping environments grades POTENTIAL_BREAKING, so the drop is a
+      # minor bump.
+      - envRequest:
+          publish:
+            version: 0.10.0
+            environments: [{name: eu-prod, lifetime: temporary, expiresIn: 600m, offering: "${CLOUD_REF}", values: "{class: cloud-standard, target: prod-eu}"}]
+        save: DEPLOY_0100
+      - envRequest: {sign: {versions: [0.10.0]}}
+      - envRequest: {trust: {}}
+      - envRetire: {environment: qa-1, kind: "${CLOUD_XRD}", cites: [EnvironmentDeleteNeedsPerson]}
+        save: OP
+      - pass: "qa-1: EnvironmentDeleteNeedsPerson"
+      - use: unchanged
+        with: {what: EnvironmentDeleteNeedsPerson}
+      - pass: "${OP}: dropping qa-1 waits for a person with EnvironmentDeleteNeedsPerson"
+
+diagnostics:
+  - run: [kubectl, -n, "${DNS}", get, operations, -l, delivery.pacto.trianalab.io/environment, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${VCXRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", get, "helmreleases.helm.toolkit.fluxcd.io,pods", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${VCNS}", logs, -l, app=vcluster, -c, syncer, --previous, --tail=60]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=200]
+    expect: {exit: any}
+  - pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+    dir: ${WORK}
+    expect: {exit: any}

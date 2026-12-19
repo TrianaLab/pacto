@@ -34,7 +34,7 @@ type renderedRole struct {
 
 // TestIdpInstallsRBACIsNarrow renders the chart with every platform install on and
 // checks the roles they add: no wildcard anywhere, the operator patches only
-// the GatewayClasses pacto and pacto-internal, and the installer holds no `*`
+// the GatewayClasses pacto, pacto-internal and pacto-models, and the installer holds no `*`
 // verb on `*` resources.
 func TestIdpInstallsRBACIsNarrow(t *testing.T) {
 	helm, err := exec.LookPath("helm")
@@ -86,7 +86,7 @@ func decodeRenderedRoles(t *testing.T, out []byte) []renderedRole {
 }
 
 // checkIdpRoleRules fails on a wildcard in any rule of r and on a GatewayClasses patch beyond
-// pacto and pacto-internal.
+// pacto, pacto-internal and pacto-models.
 func checkIdpRoleRules(t *testing.T, r renderedRole) {
 	t.Helper()
 	for _, rule := range r.Rules {
@@ -96,8 +96,8 @@ func checkIdpRoleRules(t *testing.T, r renderedRole) {
 			}
 		}
 		if slices.Contains(rule.Resources, "gatewayclasses") && !slices.Equal(rule.Verbs, []string{"create"}) &&
-			!slices.Equal(rule.ResourceNames, []string{"pacto", "pacto-internal"}) {
-			t.Errorf("%s patches GatewayClasses beyond pacto and pacto-internal: %+v", r.Metadata.Name, rule)
+			!slices.Equal(rule.ResourceNames, []string{"pacto", "pacto-internal", "pacto-models"}) {
+			t.Errorf("%s patches GatewayClasses beyond pacto, pacto-internal and pacto-models: %+v", r.Metadata.Name, rule)
 		}
 	}
 }

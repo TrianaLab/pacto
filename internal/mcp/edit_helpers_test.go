@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
@@ -19,6 +20,24 @@ func TestDependencyEntryShapes(t *testing.T) {
 	got = dependencyEntry(DependencyInput{Name: "pg", Ref: "oci://r/pg:1.0.0", External: true, Identity: "postgres://db:5432"})
 	if got["ref"] != "oci://r/pg:1.0.0" || got["external"] != true || got["identity"] != "postgres://db:5432" || got["compatibility"] != contract.CompatibilityUnknown {
 		t.Errorf("with a ref: %v", got)
+	}
+}
+
+// TestDependencyEntryRequiredDefault: a dependency added with no required
+// keeps the schema's default, true, and false only when given (flow audit C18).
+func TestDependencyEntryRequiredDefault(t *testing.T) {
+	no := false
+	for _, c := range []struct {
+		in   DependencyInput
+		want bool
+	}{
+		{DependencyInput{Ref: "oci://r/pg:1.0.0"}, true},
+		{DependencyInput{Name: "stripe", External: true, Version: "v1"}, true},
+		{DependencyInput{Ref: "oci://r/pg:1.0.0", Required: &no}, false},
+	} {
+		if got := dependencyEntry(c.in)["required"]; got != c.want {
+			t.Errorf("%+v: required %v", c.in, got)
+		}
 	}
 }
 
@@ -68,5 +87,13 @@ func TestInputSchemaPattern(t *testing.T) {
 	s := inputSchema(map[string]property{"v": {Type: "string", Pattern: "^[0-9]+$"}}, []string{"v"})
 	if p := s["properties"].(map[string]any)["v"].(map[string]any); p["pattern"] != "^[0-9]+$" {
 		t.Errorf("%v", p)
+	}
+}
+
+// TestOffersParametersSkipsRefOnly: a configuration with no schema of its
+// own declares no parameter (flow audit B15).
+func TestOffersParametersSkipsRefOnly(t *testing.T) {
+	if offersParameters(fstest.MapFS{}, &contract.Contract{Configurations: []contract.Configuration{{Name: "shared"}}}) {
+		t.Fatal("a ref-only configuration offers no parameter")
 	}
 }

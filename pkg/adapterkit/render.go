@@ -5,10 +5,12 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math/rand/v2"
 	"path"
@@ -76,7 +78,24 @@ type RenderReport struct {
 // runner that answers ErrRendererUnavailable stops the leg with no result
 // and that error.
 func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRunner) (RenderReport, error) {
-	rep := RenderReport{Seed: seed, Result: ResultPassed}
+	rep, err := render(ctx, iface, adapter, func() []Fixture { return Fixtures(iface, adapter, seed) }, run)
+	rep.Seed = seed
+	return rep, err
+}
+
+// RenderFixtures is the render leg over fixtures instead of the leg's own
+// (Fixtures), with the same platform values, required objects and
+// assertions, its report carrying no seed. A fixture of a class the
+// adapter does not serve is skipped, so a caller compares its Rendered
+// with fixtures.
+func RenderFixtures(ctx context.Context, iface, adapter Bundle, fixtures []Fixture, run RenderRunner) (RenderReport, error) {
+	return render(ctx, iface, adapter, func() []Fixture { return fixtures }, run)
+}
+
+// render is the render leg over the fixtures fixtures answers, called only
+// once the interface and the adapter read.
+func render(ctx context.Context, iface, adapter Bundle, fixtures func() []Fixture, run RenderRunner) (RenderReport, error) {
+	rep := RenderReport{Result: ResultPassed}
 	refuse := func(code refusal.Code, at, msg string) {
 		rep.Refusals = append(rep.Refusals, *refusal.New(code, at, msg))
 		rep.Result = ResultFailed
@@ -99,7 +118,7 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 	}
 	rep.Platform = hashOf(platform)
 	comps := compositionsOf(adapter.Files)
-	for _, f := range Fixtures(iface, adapter, seed) {
+	for _, f := range fixtures() {
 		comp := doc.Composition(stringOf(f.Values[schemax.ClassProperty]))
 		if comp == "" {
 			continue // a class the adapter does not serve: partial coverage, the static leg's note
@@ -108,11 +127,11 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 		spec, err := Spec(values, doc)
 		var xr []byte
 		if err == nil {
-			xr, err = composite(*doc.Target, comp, spec)
+			xr, err = composite(*doc.Target, comp, spec, xrdDefining(*doc.Target, iface, adapter))
 		}
 		if err == nil {
 			var out []byte
-			if out, err = run(ctx, xr, comps[comp], adapter.Files[RequiredFile]); err == nil {
+			if out, err = run(ctx, xr, comps[comp], asServed(adapter.Files[RequiredFile])); err == nil {
 				rep.Rendered = append(rep.Rendered, f.Name)
 				for _, r := range judgeRender(ic.Interface, doc, out) {
 					refuse(r.Code, f.Name, f.Name+": "+r.Message)
@@ -121,7 +140,7 @@ func Render(ctx context.Context, iface, adapter Bundle, seed int64, run RenderRu
 			}
 		}
 		if errors.Is(err, ErrRendererUnavailable) {
-			return RenderReport{Seed: seed, Platform: rep.Platform}, err
+			return RenderReport{Platform: rep.Platform}, err
 		}
 		code, why := renderFailure(f.Name)
 		refuse(code, f.Name, f.Name+" does not render through "+comp+" ("+why+"): "+err.Error())
@@ -442,15 +461,41 @@ func setPath(root map[string]any, segs []string, v any) {
 // renders.
 const fixtureName = "fixture"
 
-// composite is the composite of target, named fixtureName in the namespace
-// fixtureName with the service label Pacto writes on every composite,
-// picking the Composition comp, with spec.
-func composite(target producer.AdapterTarget, comp string, spec map[string]any) ([]byte, error) {
+// composite is the composite of target, named fixtureName with the service
+// label Pacto writes on every composite, picking the Composition comp, with
+// spec. Of a Cluster XRD (xrd, nil for none read) it is cluster-scoped and
+// labelled LabelNamespace fixtureName, as the adapter writes it for a
+// service in the namespace fixtureName; else it sits in that namespace.
+func composite(target producer.AdapterTarget, comp string, spec map[string]any, xrd map[string]any) ([]byte, error) {
 	spec = maps.Clone(spec)
 	spec["crossplane"] = map[string]any{"compositionRef": map[string]any{"name": comp}}
-	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind,
-		"metadata": map[string]any{"name": fixtureName, "namespace": fixtureName,
-			"labels": map[string]any{"pacto.trianalab.io/service": fixtureName}}, "spec": spec})
+	labels := map[string]any{"pacto.trianalab.io/service": fixtureName}
+	meta := map[string]any{"name": fixtureName, "labels": labels}
+	if xrdShape(xrd).scope == "Cluster" {
+		labels[LabelNamespace] = fixtureName
+	} else {
+		meta["namespace"] = fixtureName
+	}
+	return yaml.Marshal(map[string]any{"apiVersion": target.APIVersion, "kind": target.Kind, "metadata": meta, "spec": spec})
+}
+
+// xrdDefining is the XRD among the files of bundles that defines t, nil for
+// none.
+func xrdDefining(t producer.AdapterTarget, bundles ...Bundle) map[string]any {
+	for _, b := range bundles {
+		for _, p := range slices.Sorted(maps.Keys(b.Files)) {
+			for _, d := range documents(b.Files[p]) {
+				if kindOf(d) != "CompositeResourceDefinition" {
+					continue
+				}
+				raw, _ := yaml.Marshal(d) // decoded YAML always marshals
+				if x, err := ReadXRD(raw); err == nil && x.Defines(t.APIVersion, t.Kind) {
+					return d
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // compositionsOf are the Compositions of files (under crossplane/), each
@@ -621,4 +666,45 @@ func SeedOf(adapterDigest string) int64 {
 		s = s<<8 | int64(h[i])
 	}
 	return s
+}
+
+// asServed is the required objects as the API server serves them: a
+// Secret's stringData folded into data, base64-encoded, as a write does.
+// A render reads them as served, and a required file keeps a credential
+// out of the bundle's bytes in stringData (the block secret scan reads an
+// encoded value as one). A stream with no stringData, or one that does not
+// parse, is returned as it is, for the renderer to refuse.
+func asServed(stream []byte) []byte {
+	if !bytes.Contains(stream, []byte("stringData")) {
+		return stream
+	}
+	var out bytes.Buffer
+	dec := yaml.NewDecoder(bytes.NewReader(stream))
+	for {
+		var doc map[string]any
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			return out.Bytes()
+		}
+		if err != nil {
+			return stream
+		}
+		if doc == nil {
+			continue
+		}
+		if sd, ok := doc["stringData"].(map[string]any); ok && doc["kind"] == "Secret" {
+			data, _ := doc["data"].(map[string]any)
+			if data == nil {
+				data = map[string]any{}
+			}
+			for k, v := range sd {
+				data[k] = base64.StdEncoding.EncodeToString([]byte(fmt.Sprint(v)))
+			}
+			doc["data"] = data
+			delete(doc, "stringData")
+		}
+		b, _ := yaml.Marshal(doc) // ponytail: a decoded document always marshals
+		out.WriteString("---\n")
+		out.Write(b)
+	}
 }

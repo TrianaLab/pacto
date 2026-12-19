@@ -1,0 +1,227 @@
+# The FULL Pacto operational-graph vertical in a kind cluster, the
+# declarative port of operational-graph.sh (its `browser` run): the
+# operator, the dashboard, the Evidence Server and an in-cluster OCI
+# registry, with real published contract revisions, real declared services
+# (Pacto CRs the operator reconciles from those revisions), a declared
+# dependency edge, an operator-managed observation source carrying the
+# matching observed edge, reconciled runtime targets and signed
+# EvidenceEnvelopes ingested from a "remote" environment as external
+# targets; then the live Product journeys in Chromium (Playwright,
+# pkg/dashboard/frontend/e2e-live) against the same dashboard.
+#
+# WHAT the fixture is, this file does not know: tests/acceptance/scenario
+# declares it once and projects an execution plan (TAB-separated records);
+# the graphPlan steps read that plan as data and act on it. No service name,
+# repository, tag, source id, subject or producer is written here. What
+# stays here is what cannot exist before the run: the registry address, the
+# digests the registry chose, forwarded ports, waits and diagnostics. Every
+# semantic claim about the result is made against the real Product API by
+# tests/acceptance/kind/productready (Go), which also emits the discovered
+# keys the browser journeys use.
+name: operational-graph
+summary: the full operational-graph vertical, projected from the scenario, is proven ready by the live Product API and its browser journeys
+profile: operator
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-og}
+  NS: pacto-system
+  DEMO_NS: demo
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5601"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  DOMAIN: ${REG_HOST}/demo
+  # The workload that really serves its interface: with the node agent
+  # watching the kernel, a pause container bound to a port would be caught
+  # as deaf.
+  AGNHOST: registry.k8s.io/e2e-test-images/agnhost:2.53@sha256:99c6b4bb4a1e1df3f0b3752168c89358794d02258ebebc26bf21c29399011a85
+  AGNHOST_IMG: registry.k8s.io/e2e-test-images/agnhost:2.53
+  PAUSE: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  BDIR: ${WORK}/fixture
+  PLAN: ${BDIR}/plan.tsv
+  CRS: ${BDIR}/pactos.yaml
+  GRAPH_KEYS: ${WORK}/graph-keys
+  EV: http://127.0.0.1:8687
+  DASH: http://127.0.0.1:8080
+macros:
+  managed_ready:
+    - wait:
+        timeout: 2m
+        check:
+          get: {kind: deploy, name: "${deploy}", namespace: "${NS}"}
+          because: the operator creates deployment/${deploy}
+    - run: [kubectl, -n, "${NS}", rollout, status, "deployment/${deploy}", --timeout=150s]
+      because: ${deploy} is Ready
+  # inferred: the inferred service entities the dashboard lists for a
+  # Deployment in DEMO_NS, counted.
+  inferred:
+    - run: [curl, -fsS, -o, "${WORK}/inferred.json", "${DASH}/api/fleet/entities?declaration=inferred&kinds=service&text=${deploy}"]
+      because: the dashboard lists inferred services
+    - run: [jq, -e, --arg, ns, "${DEMO_NS}", --arg, d, "${deploy}", '[.entities[] | select(.declaration == "inferred" and .scope == $$ns and .secondary == "Deployment" and (.label | endswith("/Deployment/" + $$d)))] | length == ${count}', "${WORK}/inferred.json"]
+      because: ${count} inferred service entity names the Deployment ${DEMO_NS}/${deploy}
+
+setup:
+  - name: workload_image
+    title: the agnhost image, pinned
+    do:
+      - images: {pull: ["${AGNHOST}"], cluster: "${CLUSTER}", load: ["${AGNHOST}"]}
+
+steps:
+  - name: project
+    title: "project the fixture: bundles, observation exports and the execution plan"
+    do:
+      # Everything the Product reasons about downstream is REAL published
+      # content: the external-evidence subject, two revisions of one service
+      # that differ by exactly one deterministic semantic change, and a
+      # consumer revision that DECLARES the dependency between them.
+      - run: [go, run, ./tests/acceptance/scenario/project, bundles, -dir, "${BDIR}", -domain, "${DOMAIN}", -plan, "${PLAN}"]
+        dir: ${ROOT}
+        because: the scenario projects its bundles and plan
+      # WHO signs is the scenario's to declare, and the trust store binds the
+      # key to exactly that producer.
+      - graphPlan: {plan: "${PLAN}", trust: {keys: "${GRAPH_KEYS}", namespace: "${NS}"}}
+
+  - name: publish
+    title: the fixture's contract revisions published, then what needs their digests projected
+    do:
+      # The Evidence Server's subjects are these same digests: the registry
+      # holding the revisions IS the evidence store.
+      - graphPlan:
+          plan: ${PLAN}
+          publish:
+            project: [go, run, ./tests/acceptance/scenario/project, cluster, -dir, "${BDIR}", -domain, "${DOMAIN}", -namespace, "${DEMO_NS}", -crs, "${CRS}", -helm-out, "${BDIR}/helm-evidence.txt"]
+      # The declarative form: named sources the OPERATOR mounts read-only
+      # into the dashboard, carrying the export the scenario derived from the
+      # declared edge, so observed and declared cannot drift apart.
+      - graphPlan: {plan: "${PLAN}", observations: {namespace: "${NS}"}}
+      # WHICH sources the dashboard is told about is the scenario's to say:
+      # the same declaration the Compose surface renders
+      # (tests/acceptance/scenario/parity_test.go compares the two).
+      - run: [go, run, ./tests/acceptance/scenario/project, helm, -out, "${BDIR}/helm-values.txt"]
+        dir: ${ROOT}
+        because: the scenario projects the chart values
+
+  - name: install
+    title: install the operator with the dashboard and the Evidence Server enabled
+    do:
+      # The remaining values are this RUN's: the image kind just loaded, the
+      # registry it just brought up, the components under test. The
+      # documented anonymous path: this journey tests the product API and
+      # its browser journeys, not sign-in (dashboard-modes.yaml does).
+      - helm:
+          install: ${OP_CHART}
+          namespace: ${NS}
+          timeout: 240s
+          set:
+            - global.imageRegistry=
+            - image.repository=${OP_REPO}
+            - image.tag=${VER}
+            - image.pullPolicy=Never
+            - dashboard.enabled=true
+            - dashboard.auth.tokenSignIn.enabled=false
+            - dashboard.auth.allowAnonymous=true
+            - evidence.enabled=true
+            - evidence.trust.existingSecret=pacto-evidence-trust
+            - insecureRegistries[0]=${REG_HOST}
+          setFrom: ["${BDIR}/helm-values.txt", "${BDIR}/helm-evidence.txt"]
+      - use: managed_ready
+        with: {deploy: pacto-dashboard}
+      - use: managed_ready
+        with: {deploy: pacto-evidence}
+
+  - name: declared
+    title: "declared services: the projected Pacto CRs, resolved FROM THE REGISTRY"
+    do:
+      # Every CR pins an immutable digest. A declared port gets a Service and
+      # a binding; the mode decides what runs: a served workload really
+      # listens (agnhost netexec), an idle one has nothing to listen for, and
+      # the deaf one is Ready behind its Service while listening on nothing,
+      # the one workload expected to reconcile NonCompliant. Reconciled is
+      # this run's readiness barrier; the gate below re-derives every verdict
+      # from the live Product API.
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${DEMO_NS}\"}}"}
+      - graphPlan: {plan: "${PLAN}", workloads: {namespace: "${DEMO_NS}", serve: "${AGNHOST_IMG}", idle: "${PAUSE}"}}
+        save: FIRST_DEPLOYMENT
+      - run: [kubectl, apply, -f, "${CRS}"]
+        because: the projected Pacto CRs apply
+      - graphPlan: {plan: "${PLAN}", reconciled: {namespace: "${DEMO_NS}"}}
+
+  - name: evidence
+    title: the declared signed EvidenceEnvelopes ingested from a 'remote' environment
+    do:
+      # The payloads were projected with the real published ContractRef;
+      # sequence numbers come from the plan.
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "8687", remote: "8686"}
+      - graphPlan: {plan: "${PLAN}", evidence: {keys: "${GRAPH_KEYS}", url: "${EV}"}}
+      # The operator read the cluster id (the kube-system namespace UID) at
+      # start and handed it to the Evidence Server, which stamps it on every
+      # record it accepts.
+      - run: [kubectl, get, ns, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: CLUSTER_UID
+      - run: [curl, -fsS, -o, "${WORK}/targets.json", "${EV}/api/evidence/v1/targets"]
+        because: the Evidence Server lists its targets
+      - run: [jq, -e, --arg, u, "${CLUSTER_UID}", '.schemaVersion == "pacto.dev/evidence-source/v5" and .cluster.id == $$u and all(.targets[]; .cluster == $$u)', "${WORK}/targets.json"]
+        because: the Evidence Server names cluster ${CLUSTER_UID} on every target
+      - pass: the Evidence Server names its cluster on every target
+
+  - name: product_ready
+    title: the live Product API proves the fixture is ready
+    do:
+      # productready re-checks EVERY fact each round against the real
+      # Product endpoints (source usability, service identity, revision
+      # retrievability, target linkage, the declared and observed edges and
+      # their reconciliation, the external evidence target), proves the
+      # post-cache state by the facts, holds across a refresh (-snapshots 2)
+      # and emits the keys it DISCOVERED.
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "8080", remote: "3000"}
+      - run: [go, run, ./tests/acceptance/kind/productready, -base, "${DASH}", -domain, "${DOMAIN}", -snapshots, "2", -out, "${WORK}/fixture.json"]
+        dir: ${ROOT}
+        because: the live Product API proves the fixture on two distinct snapshots
+      - pass: the live Product API proves the fixture, twice, across a refresh
+      # The managed dashboard reads the kube-system namespace by name (its
+      # ClusterRole grants exactly that): the one proof that the RBAC works
+      # against a real API server.
+      - check:
+          http: {url: "${DASH}/api/fleet/snapshot"}
+          expect: {json: [{path: '{.sources[?(@.kind=="kubernetes")].id}', contains: ["${CLUSTER_UID}"]}]}
+          because: the dashboard's live source is keyed by the cluster UID ${CLUSTER_UID}
+      - pass: the dashboard's live source is keyed by the cluster UID
+
+  - name: inferred
+    title: a Deployment no Pacto targets shows as an inferred service, a targeted one never does
+    do:
+      - run: [kubectl, -n, "${DEMO_NS}", create, deployment, untracked, "--image=${PAUSE}"]
+        expect: {exit: any}
+      - wait:
+          timeout: 2m
+          check:
+            because: the Deployment ${DEMO_NS}/untracked shows as an inferred service
+            run: [curl, -fsS, "${DASH}/api/fleet/entities?declaration=inferred&kinds=service&text=untracked"]
+            expect:
+              json:
+                - path: '{range .entities[*]}{.declaration}|{.scope}|{.secondary}|{.label}{"\n"}{end}'
+                  lines: true
+                  where: ['^inferred\|${DEMO_NS}\|Deployment\|.*/Deployment/untracked$']
+                  count: 1
+      - pass: a Deployment no Pacto targets shows as an inferred service
+      - use: inferred
+        with: {deploy: "${FIRST_DEPLOYMENT}", count: "0"}
+      - pass: a Deployment a Pacto targets is never inferred
+
+  - name: browser
+    title: live Product journeys against the LIVE dashboard (Playwright/Chromium)
+    do:
+      # The real frontend bundle, the real HTTP API and the real operator
+      # data render together: the only live-browser layer.
+      - run: [npm, ci, --ignore-scripts]
+        dir: ${ROOT}/pkg/dashboard/frontend
+        because: the frontend dependencies install
+      - run: [npx, playwright, install, --with-deps, chromium]
+        dir: ${ROOT}/pkg/dashboard/frontend
+        because: Chromium installs
+      - run: [cat, "${WORK}/fixture.json"]
+        save: FIXTURE
+      - run: [npx, playwright, test, --config, playwright.live.config.ts]
+        dir: ${ROOT}/pkg/dashboard/frontend
+        env: {PW_BASE_URL: "${DASH}/", PW_FIXTURE: "${FIXTURE}"}
+        because: the live dashboard product journeys pass
+      - pass: live dashboard product journeys

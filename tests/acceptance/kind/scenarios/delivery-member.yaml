@@ -1,0 +1,778 @@
+# Deliver to a remote cluster through its member (#570) on two real kind
+# clusters and an authenticated zot, the declarative port of
+# delivery-member.sh. The hub writes nothing into the member and needs no
+# route to it: a person's signed request goes to the member's request stream
+# in <registry>/pacto-targets, the member's operator raises a promote as an
+# agent on that person's behalf, and the member's gates, approvals and Flux
+# decide the rest.
+#
+# Unit tests pin the request and outcome records, the intake's refusals, the
+# placement and the hub's plan on fakes; only real clusters run the intake
+# against a real API server (its SubjectAccessReview, the Operation admission
+# that names the operator as actor), the promoter's pacto.published gate on a
+# real signature and an apply through Flux while the hub is down.
+#
+#   zot (ZOT)           on the kind docker network, htpasswd auth: pusher may
+#                       push, puller may only read
+#   hub (CLUSTER)       the operator chart with registry=<zot>/acme and
+#                       delivery, its approver signers one per joinsign run
+#   member (MEMBER)     profile govern (the default) with delivery,
+#                       registry=<zot>/acme, the recorder with its public key,
+#                       no hub.url, egress to the hub denied by NetworkPolicy,
+#                       Flux installed first from the chart's vendored
+#                       manifests (the adopted applier), its node named
+#                       us-prod (so it takes requests for production only), a
+#                       billing Stage in production on an OCIRepository
+#                       labelled apply-ref that holds every promote for a
+#                       person, and a billing Stage in staging
+#
+# joinsign (tests/acceptance/kind/joinsign) plays each person against a private
+# Sigstore with no browser login: `request` signs a member request through the
+# WriteOperationRequests `pacto delivery propose --confirm` calls, and
+# `approve-intent` signs a decision through the MemberTrust, IntentAt and
+# ApproveIntent `pacto delivery approve --intent --registry` calls. Every run
+# has its own Sigstore, so the run writes its root and waits; the scenario
+# lists its signer on the member (and on the hub, which verifies requests too)
+# and only then lets it sign (memberRequest). keylesssign signs the published
+# versions as acme's release workflow.
+#
+# Claims:
+#   1. the member publishes its join block naming the recorder key, the billing
+#      Stage stream and the environments it takes requests for; alice approves
+#      it on the hub;
+#   2. billing 1.5.0 and 1.7.0 are signed by the trusted release workflow and
+#      1.6.0 by nobody;
+#   3. alice may create Operations in billing on the member, as a user;
+#   4. `pacto delivery plan --service billing --environment production` on the
+#      hub places billing on us-prod, source unconfirmed, with no request yet;
+#   5. alice's request for 1.5.0 raises billing-req-<hex> on the member, its
+#      actor the member operator's ServiceAccount, on behalf of alice, from
+#      the hub that approved the member (not claimed), held for a person; the
+#      hub plan reads held, confirmed by alice, with the approve command;
+#   6. with the hub's operator and dashboard scaled to zero, bob approves from
+#      the intent record with no kubeconfig of the member: 1.5.0 ships through
+#      Flux and billing runs it; with the hub back the plan reads applied
+#      (AC4: delivery through the member with no hub);
+#   7. alice's request for the forged 1.6.0 raises an Operation that
+#      pacto.published rejects; the hub plan reads it refused (Rejected) and
+#      `pacto delivery refusals --registry` lists a Rejected member row for
+#      us-prod (the forged-Operation acceptance);
+#   8. a request for staging is refused OutsideAllowlist; carol, listed as a
+#      signer but granted nothing, is refused NotAllowedHere; a request from a
+#      run whose issuer nobody lists gets no outcome and the member's
+#      pacto_member_requests_unverified_total grows by one;
+#   9. with the member's operator, promoter and recorder scaled to zero and zot
+#      unreachable from the member, billing stays Ready on 1.5.0 (an
+#      unreachable hub or registry never undoes an apply).
+# Not run here: a rung that follows another member's Stage stream (Decision 11)
+# needs a third cluster beyond this leg's time budget; the promoter's follow
+# binding is covered by integrations/kubernetes/internal/delivery's
+# TestFollowUpstream* harness tests.
+name: delivery-member
+summary: a person's signed request delivers to a member through its own gates and Flux, with the hub down, while forged, unlisted and unsigned requests ship nothing
+profile: two-cluster
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-member-hub}
+  MEMBER: pacto-member-us
+  # The release namespace in both clusters.
+  NS: pacto-member
+  DNS: pacto-delivery
+  ZOT: pacto-member-zot
+  # The service, its namespace on the member and its Stage.
+  APP: billing
+  MEMBER_NAME: us-prod
+  OP_SA: system:serviceaccount:${NS}:pacto-operator
+  GITOPS_USERS: '["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PAUSE: registry.k8s.io/pause:3.9
+  FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
+  SOURCE: https://github.com/acme/shop
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  SIGN_BIN: ${WORK}/keylesssign
+  CI_ROOT: ${WORK}/ci-root.json
+  FLUX_DIR: ${PACTO_CHART}/files/flux
+  KC_MEMBER: ${WORK}/kubeconfig-${MEMBER}
+
+templates:
+  contract: |
+    pactoVersion: '2.0'
+    service:
+      name: ${APP}
+      version: ${v}
+      owner: {team: team-${APP}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: service
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    # A passing readiness: the Stage is production (pacto.readiness).
+    readiness:
+      minScore: 90
+      expires: "2099-12-31"
+      claims: [{id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/${APP}", weight: 1}]
+  deployment: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ${APP}}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: ${APP}}}
+      template:
+        metadata: {labels: {app: ${APP}}, annotations: {version: "${v}"}}
+        spec:
+          containers: [{name: app, image: "${PAUSE}"}]
+  # The Pacto pulls its contract with billing's own pull secret: a tenant's
+  # contract never rides on the installation's registry credential, so the
+  # member install grants the operator that one Secret
+  # (controller.secretGrants).
+  pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata:
+      name: ${APP}
+      labels: {delivery.pacto.trianalab.io/environment: production}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef: {oci: "${ref}", pullSecretRef: zot-push}
+      target: {workloadRef: {name: ${APP}, kind: Deployment}}
+  # The member takes nothing from the hub but the registry: no pod in the
+  # release or delivery namespace may reach the hub's node.
+  no-route: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: {name: no-route-to-hub, namespace: ${ns}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress: [{to: [{namespaceSelector: {}}]}, {to: [{ipBlock: {cidr: 0.0.0.0/0, except: ["${HUB_IP}/32"]}}]}]
+  stages: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${APP}-deployer, namespace: ${APP}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: ${APP}-deployer, namespace: ${APP}}
+    rules:
+    - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+    - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+    - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${APP}-deployer, namespace: ${APP}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ${APP}-deployer}
+    subjects: [{kind: ServiceAccount, name: ${APP}-deployer, namespace: ${APP}}]
+    ---
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${APP}
+      namespace: ${APP}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${APP}}
+    spec:
+      interval: 1m
+      url: oci://${REG}/acme/apps/${APP}
+      insecure: true
+      secretRef: {name: zot-push}
+      ref: {tag: unreleased}
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${APP}, namespace: ${APP}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${APP}}
+      path: ./
+      prune: true
+      targetNamespace: ${APP}
+      serviceAccountName: ${APP}-deployer
+      wait: true
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${APP}, namespace: ${APP}}
+    spec:
+      service: {name: ${APP}}
+      environment: production
+      applyRef: {kind: OCIRepository, name: ${APP}}
+      workload: {kind: Deployment, name: ${APP}}
+      candidates: {registry: {repository: "${REG}/acme/apps/${APP}"}}
+      startLevel: advise
+      approval: {always: true}
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 60s}}
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${APP}-staging, namespace: ${APP}}
+    spec:
+      service: {name: ${APP}}
+      environment: staging
+      applyRef: {kind: OCIRepository, name: ${APP}-staging}
+      workload: {kind: Deployment, name: ${APP}-staging}
+      candidates: {registry: {repository: "${REG}/acme/apps/${APP}"}}
+      startLevel: advise
+  requester: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: ${APP}-requester, namespace: ${APP}}
+    rules: [{apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [create]}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${APP}-requester, namespace: ${APP}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ${APP}-requester}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "oidc:alice@acme.test"}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: bob-edit, namespace: ${APP}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "oidc:bob@acme.test"}]
+
+macros:
+  # publish v tag: the contract bundle and a Flux content artifact at
+  # acme/apps/billing holding the Deployment and its Pacto, labelled
+  # production; saves the artifact's digest as D<tag>.
+  publish:
+    - write: {path: "${WORK}/billing-${v}/contract/pacto.yaml", template: contract}
+    - run: ["${PACTO}", push, "oci://${REG}/acme/${APP}:${v}", -p, "${WORK}/billing-${v}/contract"]
+      env: {DOCKER_CONFIG: "${PUSH_CFG}"}
+      save: {var: "REF${tag}", regex: '(sha256:[0-9a-f]{64})', format: "oci://${REG}/acme/${APP}@{}"}
+      because: pacto push ${APP} ${v} works
+    - write: {path: "${WORK}/billing-${v}/tree/deployment.yaml", template: deployment}
+    - write: {path: "${WORK}/billing-${v}/tree/pacto.yaml", template: pacto}
+      with: {ref: "${REF${tag}}"}
+    - run: [tar, -czf, "${WORK}/billing-${v}.tgz", -C, "${WORK}/billing-${v}/tree", .]
+    - run: [oras, push, --plain-http, --disable-path-validation, -u, pusher, -p, "${PUSH_PW}", --format, "go-template={{.digest}}",
+        --annotation, "delivery.pacto.trianalab.io/contract=${REF${tag}}", --annotation, "org.opencontainers.image.source=${SOURCE}",
+        "${REG}/acme/apps/${APP}:${v}", "${WORK}/billing-${v}.tgz:${FLUX_LAYER_TYPE}"]
+      save: {var: "D${tag}", regex: '(sha256:[0-9a-f]{64})'}
+      because: pushing ${APP} ${v} resolves a digest
+  # secret kc ns: the push credential in ns of the cluster kc names.
+  secret:
+    - run: [kubectl, -n, "${ns}", create, secret, docker-registry, zot-push, "--docker-server=${REG}", --docker-username=pusher,
+        "--docker-password=${PUSH_PW}", --dry-run=client, -o, yaml]
+      save: SECRET_YAML
+    - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${ns}\"}}\n---\n${SECRET_YAML}"}
+      env: {KUBECONFIG: "${kc}"}
+  # plan digest env: the hub's member plan.
+  plan:
+    - run: ["${PACTO}", delivery, plan, --service, "${APP}", --environment, "${env}", --to, "${digest}", --registry, "${REG}/acme", --output-format, json]
+      dir: ${WORK}
+      env: {DOCKER_CONFIG: "${PULL_CFG}"}
+      save: PLAN
+      because: pacto delivery plan --service ${APP} works on the hub
+  # plan-state digest row what: within 180s the hub plan reads the member's
+  # state|next|reason matching row.
+  plan-state:
+    - wait:
+        timeout: 180s
+        check:
+          run: ["${PACTO}", delivery, plan, --service, "${APP}", --environment, production, --to, "${digest}", --registry, "${REG}/acme", --output-format, json]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect:
+            json:
+              - path: '{range .members.members[?(@.uid=="${M_UID}")]}{.state}|{.next}|{.reason}{"\n"}{end}'
+                matches: '${row}'
+          because: the hub plan reads the member ${what}
+  # raised digest: the member raises a promote for the request of digest;
+  # saves its name as OP.
+  raised:
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: operations, namespace: "${APP}", selector: delivery.pacto.trianalab.io/member-request}
+          cluster: member
+          expect: {json: [{path: '{.items[?(@.spec.params.to=="${digest}")].metadata.name}', empty: false}]}
+          because: the member raises a promote for the request of ${digest}
+    - get: {kind: operations, namespace: "${APP}", selector: delivery.pacto.trianalab.io/member-request}
+      cluster: member
+      save: OPS
+    - run: [jq, -rn, --argjson, l, "${OPS}", --arg, d, "${digest}", 'first($$l.items[] | select(.spec.params.to == $$d) | .metadata.name)']
+      save: OP
+  # concluded outcome: within 300s the Operation OP concludes so.
+  concluded:
+    - wait:
+        timeout: 300s
+        check:
+          get: {kind: operation, name: "${OP}", namespace: "${APP}"}
+          cluster: member
+          expect: {json: [{path: '{.status.outcome}', equals: "${outcome}"}]}
+          because: ${OP} concludes ${outcome}
+  # refused row: a member row of pacto delivery refusals
+  # (check|cluster|digest|code|actor|cli|reason) matches row.
+  refused:
+    - wait:
+        timeout: 120s
+        check:
+          run: ["${PACTO}", delivery, refusals, --registry, "${REG}/acme"]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect:
+            json:
+              - path: '{range .refusals[*]}{.check}|{.cluster}|{.digest}|{.code}|{.actor}|{.cli}|{.reason}{"\n"}{end}'
+                matches: '(?m)^member\|${MEMBER_NAME}\|${row}'
+          because: pacto delivery refusals lists the member row ${what}
+  hub-scale:
+    - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, deploy/pacto-dashboard, "--replicas=${replicas}"]
+  # unverified: the member operator's count of requests that did not
+  # verify (0 when it exports none yet), saved as UNVERIFIED.
+  unverified:
+    - get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+      cluster: member
+      save: OP_DEPLOY
+    - run: [jq, -rn, --argjson, d, "${OP_DEPLOY}", '$$d.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",")']
+      save: OP_SELECTOR
+    - run: [kubectl, -n, "${NS}", get, pods, -l, "${OP_SELECTOR}", --field-selector=status.phase=Running, -o, 'jsonpath={.items[0].metadata.name}']
+      cluster: member
+      save: OP_POD
+    - run: [kubectl, get, --raw, "/api/v1/namespaces/${NS}/pods/${OP_POD}:8443/proxy/metrics"]
+      cluster: member
+      save: METRICS
+      because: the member operator's metrics are scraped
+    - run: [printf, '%s\npacto_member_requests_unverified_total 0\n', "${METRICS}"]
+      save: {var: UNVERIFIED, regex: '(?m)^pacto_member_requests_unverified_total (\S+)'}
+
+setup:
+  - name: images
+    title: the images in both clusters and the signers
+    do:
+      - images: {pull: ["${PAUSE_IMG}"]}
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        env: {CGO_ENABLED: "0"}
+        because: keylesssign builds
+      - images: {cluster: "${CLUSTER}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}"]}
+      - images: {cluster: "${MEMBER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${PAUSE_IMG}"]}
+      - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${CLUSTER}-control-plane"]
+        save: {var: HUB_IP, regex: '^(\S+)'}
+      - pass: hub ${CLUSTER} and member ${MEMBER} run with the images
+      - wait:
+          timeout: 90s
+          check:
+            http: {url: "http://${REG}/v2/", status: 401}
+            because: zot at ${REG} asks for credentials
+      - pass: zot answers at ${REG} and asks for credentials
+
+steps:
+  - name: signed
+    title: "CLAIM 2: billing 1.5.0 and 1.7.0 signed by acme's release workflow, 1.6.0 by nobody"
+    do:
+      - use: publish
+        with: {v: 1.5.0, tag: "150"}
+      - use: publish
+        with: {v: 1.6.0, tag: "160"}
+      - use: publish
+        with: {v: 1.7.0, tag: "170"}
+      - run: ["${SIGN_BIN}", -root, "${CI_ROOT}", -registry, "${REG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
+          "acme/apps/${APP}@${D150}", "acme/apps/${APP}@${D170}"]
+        env: {DOCKER_CONFIG: "${PUSH_CFG}"}
+        because: 1.5.0 and 1.7.0 are signed
+      - pass: billing 1.5.0 (${D150}) and 1.7.0 carry a signature by ${CI_SUBJECT}; 1.6.0 (${D160}) carries none
+
+  - name: member
+    title: "the member: adopted Flux, then Pacto with delivery and no hub"
+    do:
+      - use: secret
+        with: {kc: "${KC_MEMBER}", ns: "${NS}"}
+      - use: secret
+        with: {kc: "${KC_MEMBER}", ns: "${DNS}"}
+      - use: secret
+        with: {kc: "${KC_MEMBER}", ns: "${APP}"}
+      - run: [kubectl, label, node, "${MEMBER}-control-plane", "alpha.eksctl.io/cluster-name=${MEMBER_NAME}", --overwrite]
+        cluster: member
+      - keys: {dir: "${WORK}/keys", ed25519: [recorder]}
+      - run: [kubectl, -n, "${DNS}", create, secret, generic, recorder-key, "--from-file=key.pem=${WORK}/keys/recorder.key", --dry-run=client, -o, yaml]
+        save: RECORDER_SECRET
+      - apply: {manifest: "${RECORDER_SECRET}"}
+        cluster: member
+      - apply: {template: no-route}
+        with: {ns: "${NS}"}
+        cluster: member
+      - apply: {template: no-route}
+        with: {ns: "${DNS}"}
+        cluster: member
+      # Flux before Pacto: delivery.flux.enabled is auto and reads the served
+      # kinds. Every vendored manifest but the helm-controller's (its
+      # Deployment and ServiceAccount; the HelmRelease CRD, which carries the
+      # same label, is applied on its own).
+      - run: [kubectl, apply, --server-side, -f, "${FLUX_DIR}/namespace-flux-system.yaml"]
+        cluster: member
+        because: the flux-system namespace applies
+      - run: [kubectl, apply, --server-side, -f, "${FLUX_DIR}", -l, app.kubernetes.io/component!=helm-controller]
+        cluster: member
+        because: the vendored Flux applies
+      - run: [kubectl, apply, --server-side, -f, "${FLUX_DIR}/customresourcedefinition-helmreleases.helm.toolkit.fluxcd.io.yaml"]
+        cluster: member
+        because: the HelmRelease CRD applies
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/ocirepositories.source.toolkit.fluxcd.io, crd/kustomizations.kustomize.toolkit.fluxcd.io]
+        cluster: member
+        because: the member serves Flux's kinds
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "registryPullSecret=${NS}/zot-push",
+          --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}", --set, delivery.enabled=true,
+          --set, dashboard.enabled=false,
+          --set, metrics.secure=false, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, delivery.environments.enabled=false, --set, delivery.promoter.poll=2s,
+          --set, delivery.promoter.registryCredentials.secretName=zot-push,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${CI_ROOT}",
+          --set, delivery.recorder.enabled=true, --set, delivery.recorder.poll=5s, --set, delivery.recorder.registryCredentials.secretName=zot-push,
+          --set, "controller.secretGrants[0]=billing/zot-push",
+          --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
+          --set-file, "delivery.recorder.signing.publicKey=${WORK}/keys/recorder.pub",
+          --wait, --timeout, 300s]
+        cluster: member
+        because: helm install pacto-operator on the member rolls out
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/source-controller, --timeout=240s]
+        cluster: member
+        because: Flux's source-controller rolls out
+      - run: [kubectl, -n, flux-system, rollout, status, deploy/kustomize-controller, --timeout=240s]
+        cluster: member
+        because: Flux's kustomize-controller rolls out
+      - run: [kubectl, -n, "${NS}", get, deploy, pacto-operator, -o, 'jsonpath={.spec.template.spec.containers[0].args}']
+        cluster: member
+        expect: {contains: [--member-requests, --recorder-trust-file=, --member-streams-repository=], notContains: [--hub-url]}
+        because: the member operator takes member requests and dials no hub
+      - pass: the member runs delivery with member requests on, no hub.url and no route to the hub
+
+  - name: hub
+    title: "the hub: delivery, and the member's billing Stages on Flux"
+    do:
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-push, "--docker-server=${REG}", --docker-username=pusher,
+          "--docker-password=${PUSH_PW}", --dry-run=client, -o, yaml]
+        save: PUSH_SECRET
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-pull, "--docker-server=${REG}", --docker-username=puller,
+          "--docker-password=${PULL_PW}", --dry-run=client, -o, yaml]
+        save: PULL_SECRET
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}\n---\n${PUSH_SECRET}\n---\n${PULL_SECRET}"}
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "registryPullSecret=${NS}/zot-push",
+          --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}", --set, delivery.enabled=true,
+          --set, "dashboard.ociSecrets[0]=zot-pull", --wait, --timeout, 240s]
+        because: helm install pacto-operator on the hub rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the hub dashboard Deployment is Ready
+      - apply: {template: stages}
+        cluster: member
+        as: hand
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: stage, name: "${APP}", namespace: "${APP}"}
+            cluster: member
+            expect: {json: [{path: '{.status.stream.id}', empty: false}]}
+            because: the recorder anchors a stream for ${APP}/${APP}
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: stage, name: "${APP}", namespace: "${APP}"}
+            cluster: member
+            expect: {json: [{path: '{.status.published[*]}', contains: ["${D150}"]}]}
+            because: billing 1.5.0 reaches status.published
+      - pass: hub ${H_UID} runs delivery; the member's Stage ${APP}/${APP} records its stream and knows 1.5.0 as published
+
+  - name: join
+    title: "CLAIM 1: the member joins, naming its recorder key, its Stage stream and the requests it takes"
+    do:
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+            cluster: member
+            expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}]}
+            because: the member publishes its snapshot
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        expect:
+          json:
+            - {path: '{.cluster}', equals: "${M_UID}"}
+            - {path: '{.installation.snapshotKeyID}', empty: false}
+            - {path: '{.installation.snapshotKey}', empty: false}
+        save: {var: K1, path: '{.installation.snapshotKeyID}'}
+        because: the member detection names its cluster and its key
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        save: {var: P1, path: '{.installation.snapshotKey}'}
+      # alice approves the member as `pacto cluster approve` does; her signer
+      # is listed on the hub (which counts the record) and on the member
+      # (which derives its own hub from it).
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: pacto-cluster-approver}
+            rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: pacto-cluster-approver}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-cluster-approver}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: oidc:alice@acme.test}]
+      - joinSign:
+          person: join
+          member: true
+          args: [-approver, oidc:alice@acme.test, -email, alice@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]
+      # The snapshot published at start can precede the intake's first read
+      # of the approver signers, so restart until the hub's row matches.
+      - member:
+          name: ${MEMBER}
+          republish:
+            namespace: ${NS}
+            configmap: ${DETECTED}
+            until:
+              all:
+                - run: ["${PACTO}", cluster, list, --context, "kind-${CLUSTER}", --registry, "${REG}/acme", --output-format, json]
+                  dir: ${WORK}
+                  env: {DOCKER_CONFIG: "${PULL_CFG}"}
+                  expect:
+                    json:
+                      - path: '{range .clusters[?(@.uid=="${M_UID}")]}{.state}|{.name}|{.recorderKey}|{.requests.environments[*]}{"\n"}{end}'
+                        matches: '^approved\|${MEMBER_NAME}\|[^|\n]+\|(?:[^|\n]* )?production(?: [^|\n]*)?(?:\n|$)'
+                      - {path: '{range .clusters[?(@.uid=="${M_UID}")].streams[*]}{.service.name}|{.environment}{"\n"}{end}', lines: true, contains: ["${APP}|production"]}
+              because: the hub reads ${M_UID} approved as ${MEMBER_NAME} with a recorder key, the ${APP} stream and requests for production
+      - pass: ${MEMBER_NAME} (${M_UID}) is approved and its join block names its recorder key, the ${APP} stream and its requests
+
+  - name: grants
+    title: "CLAIM 3: alice may create Operations in billing on the member; bob may approve there"
+    do:
+      - apply: {template: requester}
+        cluster: member
+      - run: [kubectl, auth, can-i, create, operations.delivery.pacto.trianalab.io, -n, "${APP}", --as=oidc:alice@acme.test]
+        cluster: member
+        expect: {exit: any, equals: "yes"}
+        because: oidc:alice@acme.test may create Operations in ${APP}
+      - run: [kubectl, auth, can-i, create, operations.delivery.pacto.trianalab.io, -n, "${APP}", --as=oidc:carol@acme.test]
+        cluster: member
+        expect: {exit: any, equals: "no"}
+        because: oidc:carol@acme.test may not create Operations in ${APP}
+      - pass: oidc:alice@acme.test may create Operations in ${APP}; oidc:carol@acme.test may not
+
+  - name: placed
+    title: "CLAIM 4: the hub plans billing on us-prod, proposed from the environments it takes requests for"
+    do:
+      - use: plan
+        with: {digest: "${D150}", env: production}
+      - run: [printf, "%s", "${PLAN}"]
+        expect:
+          json:
+            - {path: '{.members.placement.source}', equals: unconfirmed}
+            - {path: '{.members.placement.clusters[*].uid}', contains: ["${M_UID}"]}
+            - {path: '{.members.members[?(@.uid=="${M_UID}")].state}', equals: no request}
+        because: the plan places billing on ${M_UID} unconfirmed and reads no request
+      - pass: the plan places billing on ${MEMBER_NAME} (unconfirmed) and reads no request
+
+  - name: request
+    title: "CLAIM 5: alice's request raises a held promote on the member, as its operator on her behalf"
+    do:
+      - memberRequest:
+          person: req-150
+          command: request
+          trust: both
+          args: [-cluster, "${M_UID}", -requester, oidc:alice@acme.test, -email, alice@acme.test, -service, "${APP}", -environment, production,
+            -digest, "${D150}", -reason, ship 1.5.0 to us-prod]
+      - use: raised
+        with: {digest: "${D150}"}
+      - check:
+          run: [printf, "%s", "${OP}"]
+          expect: {matches: ['^billing-req-']}
+          because: the raised Operation is named ${APP}-req-<hex>
+      - get: {kind: operation, name: "${OP}", namespace: "${APP}"}
+        cluster: member
+        expect:
+          notContains: ["(claimed)"]
+          json:
+            - {path: '{.spec.actor.user}', equals: "${OP_SA}"}
+            - {path: '{.spec.onBehalfOf.user}', equals: oidc:alice@acme.test}
+            - {path: '{.spec.reason}', matches: 'from hub ${H_UID} \(request'}
+        because: ${OP} is the operator's promote on alice's behalf from hub ${H_UID}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: "${OP}", namespace: "${APP}"}
+            cluster: member
+            expect: {json: [{path: '{.status.phase}', equals: Held}]}
+            because: ${OP} is held for a person
+      - use: plan-state
+        with: {digest: "${D150}", row: '^held\|[^|\n]*--intent', what: held with the approve command}
+      - use: plan
+        with: {digest: "${D150}", env: production}
+      - run: [printf, "%s", "${PLAN}"]
+        expect:
+          json:
+            - {path: '{.members.placement.source}', equals: advertised}
+            - {path: '{.members.placement.confirmedBy}', equals: oidc:alice@acme.test}
+        because: the plan's placement is confirmed by alice
+      - run: [jq, -rn, --argjson, p, "${PLAN}", --arg, u, "${M_UID}", 'first($$p.members.members[]? | select(.uid == $$u)) | .next']
+        save: {var: INTENT, regex: '--intent (\S+)'}
+        because: the held member names its intent record
+      - pass: ${OP} acts as ${OP_SA} on behalf of oidc:alice@acme.test, held; the hub reads held, confirmed by alice, intent ${INTENT}
+
+  - name: hub_down
+    title: "CLAIM 6: with the hub down, bob approves from the intent and Flux ships 1.5.0"
+    do:
+      - use: hub-scale
+        with: {replicas: "0"}
+      - run: [kubectl, -n, "${NS}", wait, --for=delete, pod, -l, app.kubernetes.io/instance=pacto-operator, --timeout=120s]
+        expect: {exit: any}
+      - memberRequest:
+          person: approve-150
+          command: approve-intent
+          trust: member
+          args: [-email, bob@acme.test, -intent, "${INTENT}"]
+      - use: concluded
+        with: {outcome: Succeeded}
+      - wait:
+          timeout: 180s
+          check:
+            all:
+              - run: [kubectl, -n, "${APP}", rollout, status, "deploy/${APP}", --timeout=5s]
+                cluster: member
+              - get: {kind: deploy, name: "${APP}", namespace: "${APP}"}
+                cluster: member
+                expect: {json: [{path: '{.spec.template.metadata.annotations.version}', equals: 1.5.0}]}
+            because: billing runs 1.5.0 on the member
+      - use: hub-scale
+        with: {replicas: "1"}
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+        because: the hub operator comes back
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-dashboard, --timeout=180s]
+        because: the hub dashboard comes back
+      - use: plan-state
+        with: {digest: "${D150}", row: '^applied\|', what: applied}
+      - pass: bob's decision shipped 1.5.0 through Flux with the hub down; the hub, back, reads applied
+
+  - name: forged
+    title: "CLAIM 7: a request for the forged 1.6.0 is rejected by pacto.published and listed as a member refusal"
+    do:
+      - memberRequest:
+          person: req-160
+          command: request
+          trust: both
+          args: [-cluster, "${M_UID}", -requester, oidc:alice@acme.test, -email, alice@acme.test, -service, "${APP}", -environment, production,
+            -digest, "${D160}", -reason, ship the forged 1.6.0]
+      - use: raised
+        with: {digest: "${D160}"}
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: operation, name: "${OP}", namespace: "${APP}"}
+            cluster: member
+            expect: {json: [{path: '{.status.outcome}', equals: Rejected}]}
+            because: ${OP} is rejected
+      # The published gate's failure reads NotPublished when the plan refused
+      # the version, and names the gate when its check ran: either is
+      # pacto.published.
+      - check:
+          any:
+            - get: {kind: operation, name: "${OP}", namespace: "${APP}"}
+              cluster: member
+              expect: {json: [{path: '{.status.reason}', equals: NotPublished}]}
+            - get: {kind: operation, name: "${OP}", namespace: "${APP}"}
+              cluster: member
+              expect: {contains: [pacto.published]}
+          because: ${OP} is rejected by pacto.published
+      - use: plan-state
+        with: {digest: "${D160}", row: '^refused\|[^|\n]*\|Rejected', what: refused as Rejected}
+      - use: refused
+        with: {row: '${D160}\|Refused\|[^|\n]*\|[^|\n]*pacto delivery explain', what: for the forged request}
+      - pass: the forged 1.6.0 shipped nothing, ${OP} Rejected by pacto.published, and the hub lists the member refusal
+
+  - name: refusals
+    title: "CLAIM 8: outside the allowlist, without a grant and unsigned by a listed issuer: refused or never answered"
+    do:
+      - memberRequest:
+          person: req-staging
+          command: request
+          trust: both
+          args: [-cluster, "${M_UID}", -requester, oidc:alice@acme.test, -email, alice@acme.test, -service, "${APP}", -environment, staging,
+            -digest, "${D170}"]
+      - use: refused
+        with: {row: '[^|\n]*\|OutsideAllowlist\|[^|\n]*\|[^|\n]*\|[^\n]*staging', what: OutsideAllowlist for staging}
+      - memberRequest:
+          person: req-carol
+          command: request
+          trust: both
+          args: [-cluster, "${M_UID}", -requester, oidc:carol@acme.test, -email, carol@acme.test, -service, "${APP}", -environment, production,
+            -digest, "${D170}"]
+      - use: refused
+        with: {row: '[^|\n]*\|NotAllowedHere\|oidc:carol@acme\.test\|', what: NotAllowedHere for carol}
+      - get: {kind: operations, namespace: "${APP}", selector: delivery.pacto.trianalab.io/member-request}
+        cluster: member
+        expect: {json: [{path: '{.items[?(@.spec.params.to=="${D170}")].metadata.name}', empty: true}]}
+        because: a refused request raises no Operation
+      - use: unverified
+      - run: [expr, "${UNVERIFIED}", +, "1"]
+        save: WANT
+      - memberRequest:
+          person: req-unlisted
+          command: request
+          trust: none
+          args: [-cluster, "${M_UID}", -requester, oidc:alice@acme.test, -email, alice@acme.test, -service, "${APP}", -environment, production,
+            -digest, "${D170}"]
+      - wait:
+          timeout: 90s
+          check:
+            run: [kubectl, get, --raw, "/api/v1/namespaces/${NS}/pods/${OP_POD}:8443/proxy/metrics"]
+            cluster: member
+            expect: {matches: ['(?m)^pacto_member_requests_unverified_total ${WANT}$']}
+            because: pacto_member_requests_unverified_total reaches ${WANT}
+      - always:
+          for: 15s
+          check:
+            run: [kubectl, get, --raw, "/api/v1/namespaces/${NS}/pods/${OP_POD}:8443/proxy/metrics"]
+            cluster: member
+            expect: {matches: ['(?m)^pacto_member_requests_unverified_total ${WANT}$']}
+            because: pacto_member_requests_unverified_total stays at ${WANT}
+      - get: {kind: operations, namespace: "${APP}", selector: delivery.pacto.trianalab.io/member-request}
+        cluster: member
+        expect: {json: [{path: '{.items[?(@.spec.params.to=="${D170}")].metadata.name}', empty: true}]}
+        because: the unverifiable request raises no Operation
+      - pass: staging is OutsideAllowlist, carol is NotAllowedHere, and the request no listed issuer signed was counted and never answered
+
+  - name: no_hub_no_registry
+    title: "CLAIM 9: with the member's Pacto stopped and zot unreachable, billing keeps 1.5.0"
+    do:
+      - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=0]
+        cluster: member
+      - run: [kubectl, -n, "${DNS}", scale, deploy/pacto-operator-delivery, deploy/pacto-operator-delivery-recorder, --replicas=0]
+        cluster: member
+      - run: [docker, network, disconnect, kind, "${ZOT}"]
+        because: zot is cut off the kind network
+      - always:
+          for: 60s
+          check:
+            all:
+              - run: [kubectl, -n, "${APP}", rollout, status, "deploy/${APP}", --timeout=5s]
+                cluster: member
+              - get: {kind: deploy, name: "${APP}", namespace: "${APP}"}
+                cluster: member
+                expect: {json: [{path: '{.spec.template.metadata.annotations.version}', equals: 1.5.0}]}
+            because: billing stays on 1.5.0 once the member's Pacto stopped and zot went away
+      - pass: billing stays Ready on 1.5.0 with the member's operator, promoter and recorder at zero and zot unreachable
+
+diagnostics:
+  - run: [kubectl, get, "stages,operations,approvals,ocirepositories,kustomizations", -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", logs, deploy/pacto-operator, --tail=300]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=300]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery-recorder, --tail=300]
+    cluster: member
+    expect: {exit: any}

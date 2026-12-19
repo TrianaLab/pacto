@@ -83,7 +83,8 @@ approve() {
   at="$(now)"; kc="$(person_kubeconfig "$1" "$2" "$at")"
   uid="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.metadata.uid}')"
   intent="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.spec.intentDigest}')"
-  decision="$(field "$3" "$4" plan.floor.decision)"
+  # APPROVE_DECISION, when set, is the person's decision (reject refuses).
+  decision="${APPROVE_DECISION:-$(field "$3" "$4" plan.floor.decision)}"
   # A promote held again because its verify window closed unconfirmed
   # (VerifyUnknown) is answered by accepting the unknown: an approval of the
   # version that already shipped no longer counts.

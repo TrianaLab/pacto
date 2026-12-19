@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // starterAuthor is who a proposed starter catalog upgrade's pending draft
@@ -50,6 +51,12 @@ by itself. Running it again for the same version does nothing.`,
 			var res app.StarterResult
 			if err == nil {
 				res, err = svc.ImportStarter(app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc), c)
+			}
+			if err == nil && res.Outcome == app.StarterNone {
+				// The operator reads StarterNone as nothing to do; a person who
+				// ran the command expected an import (flow audit C17).
+				err = refusal.New(refusal.ArgumentInvalid, "--catalog", "this build of Pacto publishes no starter catalog of its own, so nothing was imported: "+
+					"name one with --catalog <repository>:<version>")
 			}
 			var draft *blockdraft.Draft
 			if err == nil && res.Outcome == app.StarterProposed {
@@ -120,8 +127,6 @@ func printStarter(w io.Writer, res app.StarterResult, draft *blockdraft.Draft) {
 	case app.StarterProposed:
 		_, _ = fmt.Fprintf(w, "%s was imported; %s waits for a person as pending draft %s: pacto block publish --pending %s --registry <registry>\n",
 			res.Imported, res.Catalog, draftID(draft), draftID(draft))
-	case app.StarterNone:
-		_, _ = fmt.Fprintln(w, "this build of Pacto publishes no starter catalog of its own: nothing to import (name one with --catalog)")
 	default:
 		_, _ = fmt.Fprintf(w, "%s was imported already: nothing to do\n", res.Imported)
 	}

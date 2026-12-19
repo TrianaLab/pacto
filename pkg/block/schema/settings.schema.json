@@ -1187,9 +1187,28 @@
         "adapter": {
           "additionalProperties": false,
           "properties": {
+            "dataNamespaces": {
+              "description": "Namespaces where the adapter may delete what a retire kept (a delete-data a person approved), bound by RoleBinding; pacto-env-* is refused; empty grants nothing.",
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "type": "array",
+              "x-pacto-tier": "sensitive-person"
+            },
             "enabled": {
               "description": "Run Pacto's Crossplane provider adapter under profile platform while Crossplane is served, the Evidence Server runs and the delivery recorder is on.",
               "type": "boolean"
+            },
+            "liveTestGroups": {
+              "description": "Groups whose people may create and delete their own pacto-live-* composite of the Pacto catalog for pacto block test --live; empty lets only break-glass.",
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array",
+              "x-pacto-tier": "sensitive-person"
             },
             "providerRepositories": {
               "description": "Provider repositories (registry/path prefixes, lowercase, no trailing slash) the adapter's key may report ResourceProvisioned about; empty is registry.",
@@ -5226,6 +5245,28 @@
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "caConfigMapRef": {
+                    "additionalProperties": false,
+                    "description": "A ConfigMap in the release namespace holding the PEM certificate authority the provider's TLS certificate chains to; the gateway's proxy trusts it for the token exchange.",
+                    "properties": {
+                      "key": {
+                        "maxLength": 253,
+                        "minLength": 1,
+                        "pattern": "^[-._a-zA-Z0-9]+$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 253,
+                        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "key"
+                    ],
+                    "type": "object"
+                  },
                   "clientID": {
                     "maxLength": 256,
                     "minLength": 1,
@@ -5414,6 +5455,112 @@
               "description": "A Secret of static DNS provider keys. Refused under profile platform.",
               "type": "string"
             },
+            "env": {
+              "description": "Environment variables of the external-dns container; a secretKeyRef is refused under profile platform. Needs install.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "valueFrom": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "configMapKeyRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "fieldRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "apiVersion": {
+                            "type": "string"
+                          },
+                          "fieldPath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "fieldPath"
+                        ],
+                        "type": "object"
+                      },
+                      "resourceFieldRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "containerName": {
+                            "type": "string"
+                          },
+                          "divisor": {
+                            "type": [
+                              "string",
+                              "integer"
+                            ]
+                          },
+                          "resource": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "resource"
+                        ],
+                        "type": "object"
+                      },
+                      "secretKeyRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "extraArgs": {
+              "description": "Extra arguments of external-dns; the flags the chart sets itself are refused. Needs install.",
+              "items": {
+                "pattern": "^-",
+                "type": "string"
+              },
+              "type": "array"
+            },
             "install": {
               "description": "Install upstream external-dns through Flux, limited to platform.allowed.domains. Needs profile platform, Flux, provider and an allowed domain.",
               "type": "boolean"
@@ -5457,9 +5604,333 @@
         "gateway": {
           "additionalProperties": false,
           "properties": {
+            "extensionApis": {
+              "additionalProperties": false,
+              "description": "The extension APIs Envoy Gateway serves (extensionApis of config.envoyGateway). Needs install.",
+              "properties": {
+                "disableLua": {
+                  "type": "boolean"
+                },
+                "enableBackend": {
+                  "type": "boolean"
+                },
+                "enableEnvoyPatchPolicy": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "extensionManager": {
+              "additionalProperties": false,
+              "description": "The extension server Envoy Gateway calls while it translates (extensionManager of config.envoyGateway): it may rewrite every route, listener and cluster, so a person confirms it. Needs install.",
+              "properties": {
+                "backendResources": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "version",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "failOpen": {
+                  "type": "boolean"
+                },
+                "hooks": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "xdsTranslator": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "post": {
+                          "items": {
+                            "pattern": "^[A-Z][A-Za-z]*$",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "pre": {
+                          "items": {
+                            "pattern": "^[A-Z][A-Za-z]*$",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "translation": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cluster": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "listener": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "route": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "secret": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "includeAll": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "maxMessageSize": {
+                  "type": "string"
+                },
+                "policyResources": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "version",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "resources": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "version",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "service": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "fqdn": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "hostname": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "maximum": 65535,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "hostname",
+                        "port"
+                      ],
+                      "type": "object"
+                    },
+                    "ip": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "maximum": 65535,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "port"
+                      ],
+                      "type": "object"
+                    },
+                    "tls": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "certificateRef": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "group": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        "clientCertificateRef": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "group": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object",
+              "x-pacto-tier": "sensitive-person"
+            },
             "install": {
-              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed.",
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto, pacto-internal and pacto-models. Needs profile platform and Flux; refused when Envoy Gateway is already installed.",
               "type": "boolean"
+            },
+            "rateLimit": {
+              "additionalProperties": false,
+              "description": "Envoy Gateway's global rate limit (rateLimit of config.envoyGateway). Needs install.",
+              "properties": {
+                "backend": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "redis": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tls": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "certificateRef": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "group": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "namespace": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "type": "object"
+                    },
+                    "type": {
+                      "enum": [
+                        "Redis"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                "failClosed": {
+                  "type": "boolean"
+                },
+                "timeout": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
             }
           },
           "type": "object"

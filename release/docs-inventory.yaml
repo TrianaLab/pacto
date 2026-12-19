@@ -2851,6 +2851,21 @@
   llms_full: false
   phase: P14b
   done: true
+- path: docs/delete-kept-data.md
+  type: guide
+  audience: platform
+  job: 'Delete the data a stateful retire kept on purpose, through a person-approved delete-data operation.'
+  duplicates: []
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#delete-kept-data
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Main sync (#663): the page landed on main after the cut; its content moved whole to integrations/kubernetes/docs/delivery-setup.md#delete-kept-data, linked from docs/provision-infrastructure.md#restore-a-backup.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
 - path: docs/restore-a-backup.md
   type: guide
   audience: platform

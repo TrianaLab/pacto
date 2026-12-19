@@ -1,0 +1,63 @@
+# Profile platform: a kind cluster with this build's operator, delivery and
+# dashboard images, the pinned pause and Crossplane images and the chart's
+# vendored Flux images loaded, the pacto CLI and keylesssign built, and the
+# chart staged (PACTO_CHART) and packaged (OP_CHART) from the working tree.
+# What each platform scenario installs on it (a profile, its own Crossplane,
+# the registry) is the scenario's own. The scenario names CLUSTER and NS,
+# and, when the cluster needs a kind config of its own, its template
+# kind-config and KIND_CONFIG: ${WORK}/kind-config.yaml.
+vars:
+  KIND_CONFIG: ""
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
+  ARGO_LAYER_TYPE: application/vnd.oci.image.layer.v1.tar+gzip
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  SIGN_BIN: ${WORK}/keylesssign
+  PACTO_CHART: ${WORK}/chart
+templates:
+  kind-config: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+setup:
+  - name: cluster
+    title: create the cluster, build the images, pacto and keylesssign, and load them
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}", package: true}
+        save: OP_CHART
+      - write: {path: "${WORK}/kind-config.yaml", template: kind-config}
+      # The cluster is created while the images build and pull.
+      - kindCluster: {name: "${CLUSTER}", config: "${KIND_CONFIG}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: keylesssign builds
+      - kindCluster: {name: "${CLUSTER}", config: "${KIND_CONFIG}"}
+      # The Functions' packages and runtime images are pulled by Crossplane in
+      # the cluster, by digest: Crossplane names them itself, so no load can
+      # stand in.
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

@@ -1,0 +1,383 @@
+# The GitOps promotion gate on Flux: a violated Pacto contract stops a Flux
+# promotion, and satisfying it lets the promotion through.
+#
+# The claim is not "the CR says NonCompliant" (reconcile proves that): the
+# verdict CHANGES WHAT SHIPS. Two Flux Kustomizations model the promotion:
+# orders-staging carries a healthCheckExprs entry reading the Pacto verdict
+# and orders-production dependsOn staging. While the contract is violated
+# production's own manifest must not exist in the cluster; once it is
+# satisfied it must appear. The ConfigMap is the assertion: a condition can
+# be argued about, an absent object cannot.
+#
+# The Kustomizations are applied VERBATIM from fixtures/gitops/flux-kustomization.yaml,
+# the file integrations/kubernetes/docs/delivery-operations.md publishes. The operator
+# runs at its DEFAULT stabilization window (two minutes): the violation is a
+# WORKLOAD_MISMATCH, which the docs say is NonCompliant on the first
+# reconcile with no window to wait out.
+#
+# Then the declared gate (adoption.flux.gate): the operator judges the Pactos
+# a declared Kustomization applies and suspends it while a consumer's range
+# excludes what it applied. alice publishes the gate as an adoption step the
+# operator applies; a hand-written gate is refused.
+name: gitops-flux
+summary: a violated contract holds a Flux promotion and a declared Kustomization; satisfying it lets both through
+profile: flux
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-gitops}
+  NS: pacto-system
+  APP_NS: demo
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5601"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  MANIFEST_REPO: demo/orders-manifests
+  PAY_REPO: demo/payments-manifests
+  READY: '{.status.conditions[?(@.type=="Ready")].status}'
+  REASON: '{.status.conditions[?(@.type=="Ready")].reason}'
+macros:
+  # publish: the promotion's manifests (workload, tag), as the OCI artifact
+  # Flux pulls. workload is what the contract DECLARES; what ships is always
+  # a Deployment, so job is a contract that contradicts the cluster. Its
+  # workloadRef carries both name and kind: without the kind the operator
+  # reports EVIDENCE_INSUFFICIENT (Unknown), not WORKLOAD_MISMATCH.
+  publish:
+    - artifact:
+        ref: ${LREG}/${MANIFEST_REPO}:${tag}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files:
+          staging/kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources:
+              - deployment.yaml
+              - pacto.yaml
+          staging/deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: { name: orders, namespace: ${APP_NS} }
+            spec:
+              replicas: 1
+              selector: { matchLabels: { app: orders } }
+              template:
+                metadata: { labels: { app: orders } }
+                spec:
+                  containers:
+                    - { name: app, image: "${PAUSE_IMG}" }
+          staging/pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: { name: orders, namespace: ${APP_NS} }
+            spec:
+              checkIntervalSeconds: 30
+              contractRef:
+                inline: |
+                  pactoVersion: '2.0'
+                  service: {name: orders, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+                  workload: ${workload}
+                  state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+              target: {workloadRef: {name: orders, kind: Deployment}}
+          production/kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources:
+              - configmap.yaml
+          # The promotion's payload: whether production RAN AT ALL, and the
+          # cheapest object that answers that is the honest one.
+          production/configmap.yaml: |
+            apiVersion: v1
+            kind: ConfigMap
+            metadata: { name: orders-release, namespace: ${APP_NS} }
+            data: { promoted: "${tag}" }
+    - pass: published ${tag} (the contract declares workload ${workload})
+  # checkout: the consumer, applied outside Flux, accepting payments range.
+  checkout:
+    - apply:
+        manifest: |
+          apiVersion: pacto.trianalab.io/v1
+          kind: Pacto
+          metadata: { name: checkout, namespace: ${APP_NS} }
+          spec:
+            checkIntervalSeconds: 30
+            contractRef:
+              inline: |
+                pactoVersion: '2.0'
+                service: {name: checkout, version: 1.0.0, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+                dependencies:
+                  - {name: payments, ref: payments, required: true, compatibility: '${range}'}
+            target: {workloadRef: {name: checkout, kind: Deployment}}
+  # publish_payments: the payments Pacto at version and a ConfigMap naming
+  # tag, the revision the Kustomization applies.
+  publish_payments:
+    - artifact:
+        ref: ${LREG}/${PAY_REPO}:${tag}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files:
+          payments/kustomization.yaml: |
+            apiVersion: kustomize.config.k8s.io/v1beta1
+            kind: Kustomization
+            resources: [pacto.yaml, configmap.yaml]
+          payments/pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: { name: payments, namespace: ${APP_NS} }
+            spec:
+              checkIntervalSeconds: 30
+              contractRef:
+                inline: |
+                  pactoVersion: '2.0'
+                  service: {name: payments, version: ${version}, owner: {team: audit, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+              target: {workloadRef: {name: payments, kind: Deployment}}
+          payments/configmap.yaml: |
+            apiVersion: v1
+            kind: ConfigMap
+            metadata: { name: payments-release, namespace: ${APP_NS} }
+            data: { applied: "${tag}" }
+    - pass: published payments ${version} as ${tag}
+  pacto_status:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: pacto, name: orders, namespace: "${APP_NS}"}
+          expect: {json: [{path: "{.status.contractStatus}", equals: "${want}"}]}
+          because: the orders contract reaches ${want}
+
+setup:
+  - name: operator
+    title: the operator, at its DEFAULT stabilization window
+    do:
+      # The application namespace is OUTSIDE the Flux inventory: a namespace
+      # inside it would be pruned with everything in it the moment a
+      # Kustomization failed, the Pacto under test included.
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+      - run: [helm, install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - run: [kubectl, -n, "${NS}", get, deploy, pacto-operator, -o, "jsonpath={.spec.template.spec.containers[0].args}"]
+        expect: {notContains: [stabilization-window]}
+        because: the chart sets no explicit stabilization window; this scenario runs at the default
+      - pass: operator installed with no --stabilization-window override
+
+steps:
+  - name: publish_v1
+    title: publish v1, a contract that CONTRADICTS the workload that ships
+    do:
+      - use: publish
+        with: {workload: job, tag: v1}
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata: { name: orders, namespace: flux-system }
+            spec:
+              interval: 20s
+              insecure: true
+              url: oci://${REG_HOST}/${MANIFEST_REPO}
+              ref: { tag: v1 }
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: ocirepository, name: orders, namespace: flux-system}
+            expect: {json: [{path: "${READY}", equals: "True"}]}
+            because: Flux pulls the manifest artifact from the in-cluster registry
+      - pass: OCIRepository resolved v1
+
+  - name: documented_kustomizations
+    title: apply the DOCUMENTED Kustomizations, verbatim
+    do:
+      - run: [kubectl, apply, -f, "${ROOT}/tests/acceptance/kind/fixtures/gitops/flux-kustomization.yaml"]
+        because: the documented Kustomizations apply
+      # The gate is a CRD field, and an unknown CRD field is PRUNED without a
+      # word: read it back, or a fixture the installed kustomize-controller
+      # no longer matches would pass every assertion by gating nothing.
+      - get: {kind: kustomization, name: orders-staging, namespace: flux-system}
+        expect: {json: [{path: "{.spec.healthCheckExprs[0].failed}", empty: false}]}
+        save: {var: GATE_EXPR, path: "{.spec.healthCheckExprs[0].failed}"}
+        because: kustomize-controller kept spec.healthCheckExprs, the documented gate on Flux ${FLUX_VERSION}
+      - pass: "the gate survived admission: failed = ${GATE_EXPR}"
+
+  - name: verdict
+    title: A the verdict arrives with no window to wait out
+    do:
+      - use: pacto_status
+        with: {want: NonCompliant}
+      - get: {kind: pacto, name: orders, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.findings[*].code}", contains: [WORKLOAD_MISMATCH]}]}
+        because: it is NonCompliant for the reason this scenario set up
+      - pass: "WORKLOAD_MISMATCH at the DEFAULT two-minute window: a mismatch does not stabilize"
+
+  - name: staging_fails
+    title: B staging fails, and fails BECAUSE of the contract
+    do:
+      # The workload itself is healthy: staging failing for another reason
+      # would prove nothing, so the Deployment is asserted first and the
+      # failure message has to name the Pacto.
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, deployment/orders, --timeout=120s]
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: kustomization, name: orders-staging, namespace: flux-system}
+            expect: {json: [{path: "${REASON}", equals: HealthCheckFailed}]}
+            because: staging reports a failed health check
+      - get: {kind: kustomization, name: orders-staging, namespace: flux-system}
+        expect:
+          json:
+            - {path: '{.status.conditions[?(@.type=="Ready")].message}', matches: Pacto}
+            - {path: '{.status.conditions[?(@.type=="Ready")].message}', matches: orders}
+        save: {var: MSG, path: '{.status.conditions[?(@.type=="Ready")].message}'}
+        because: staging failed on the Pacto
+      - pass: "staging Ready=False, HealthCheckFailed: ${MSG}"
+
+  - name: production_blocked
+    title: C production does not run
+    do:
+      - wait:
+          timeout: 60s
+          check:
+            get: {kind: kustomization, name: orders-production, namespace: flux-system}
+            expect: {json: [{path: "${REASON}", equals: DependencyNotReady}]}
+            because: production is blocked by the gate
+      # Held for 90s, three times production's 30s dependency requeue: one
+      # check cannot tell "never promoted" from "promoted and rolled back".
+      - always:
+          for: 90s
+          check:
+            all:
+              - not:
+                  get: {kind: kustomization, name: orders-production, namespace: flux-system}
+                  expect: {json: [{path: "${READY}", equals: "True"}]}
+                because: production went Ready while the contract was violated
+              - get: {kind: configmap, name: orders-release, namespace: "${APP_NS}"}
+                expect: {exit: failure}
+                because: the production manifest is not applied while the contract is violated
+        because: the promotion gate stays closed while the contract is violated
+      - pass: production held at DependencyNotReady for 90s and applied nothing
+
+  - name: fixed
+    title: D fix the contract and publish v2
+    do:
+      - use: publish
+        with: {workload: service, tag: v2}
+      - run: [kubectl, -n, flux-system, patch, ocirepository, orders, --type, merge, -p, '{"spec":{"ref":{"tag":"v2"}}}']
+      - use: pacto_status
+        with: {want: Compliant}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: kustomization, name: orders-staging, namespace: flux-system}
+            expect: {json: [{path: "${READY}", equals: "True"}]}
+            because: staging recovers
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: kustomization, name: orders-production, namespace: flux-system}
+            expect: {json: [{path: "${READY}", equals: "True"}]}
+            because: production promotes
+      - get: {kind: configmap, name: orders-release, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.data.promoted}", equals: v2}]}
+        because: production's manifest is in the cluster at the revision that satisfied the contract
+      - pass: "the gate opened: production promoted v2"
+
+  - name: declared_flux_gate_holds
+    title: a declared Kustomization is held while its impact reads blocked
+    do:
+      # allowUnverified keeps the leg on the one verdict it is about
+      # (blocked): a Pacto still reconciling reads unverified and must not
+      # hold the first apply. With delivery off the chart gives the operator
+      # alice's approver signer and refuses a hand-written gate.
+      - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
+          --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, adoption.flux.gate=true, --set, adoption.flux.allowUnverified=true, --wait, --timeout, 240s]
+        because: the operator takes the Flux gate
+      - adopt: {signer: {}}
+      - use: checkout
+        with: {range: ^1.0.0}
+      - use: publish_payments
+        with: {version: 2.0.0, tag: p1}
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata: { name: payments, namespace: flux-system }
+            spec:
+              interval: 20s
+              insecure: true
+              url: oci://${REG_HOST}/${PAY_REPO}
+              ref: { tag: p1 }
+            ---
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            metadata:
+              name: payments
+              namespace: flux-system
+            spec:
+              interval: 20s
+              prune: true
+              sourceRef: { kind: OCIRepository, name: payments }
+              path: ./payments
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: configmap, name: payments-release, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.data.applied}", equals: p1}]}
+            because: Flux applies payments p1
+      - run: [kubectl, -n, flux-system, annotate, kustomization, payments, pacto.trianalab.io/gate=impact]
+        expect: {exit: failure, contains: [WrittenOutsideBlock]}
+        because: a hand-written gate annotation is refused as WrittenOutsideBlock
+      - pass: a hand-written gate annotation reads WrittenOutsideBlock
+      - adopt:
+          publish: {kind: Kustomization, namespace: flux-system, name: payments, step: gate, registry: "${REG_HOST}/acme", want: impact/}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: kustomization, name: payments, namespace: flux-system}
+            expect:
+              json:
+                - {path: "{.spec.suspend}", equals: "true"}
+                - {path: '{.metadata.annotations.pacto\.trianalab\.io/held}', equals: "blocked: GateFailed"}
+            because: payments 2.0.0 breaks checkout's ^1.0.0, so the declared Kustomization is held
+      - pass: "the Flux gate suspended payments: held = blocked: GateFailed"
+      # The operator's account may change only spec.suspend and the held
+      # annotation.
+      - run: [kubectl, "--as=system:serviceaccount:${NS}:pacto-operator", -n, flux-system, patch, kustomization, payments,
+          --type, merge, -p, '{"spec":{"path":"./other"}}']
+        expect: {exit: failure, contains: [ControllerOutOfBounds]}
+        because: the Flux gate policy refuses the operator's account any other field
+      - pass: the operator's account is refused any other field
+      - use: publish_payments
+        with: {version: 2.0.0, tag: p2}
+      - run: [kubectl, -n, flux-system, patch, ocirepository, payments, --type, merge, -p, '{"spec":{"ref":{"tag":"p2"}}}']
+      - always:
+          for: 30s
+          check:
+            not:
+              get: {kind: configmap, name: payments-release, namespace: "${APP_NS}"}
+              expect: {json: [{path: "{.data.applied}", equals: p2}]}
+            because: a held Kustomization does not apply the next revision
+      - pass: "held: the next revision waits"
+
+  - name: hold_lifts
+    title: fix it, checkout accepts ^2.0.0, the hold lifts and the next revision applies
+    do:
+      - use: checkout
+        with: {range: ^2.0.0}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: kustomization, name: payments, namespace: flux-system}
+            expect:
+              json:
+                - {path: "{.spec.suspend}", empty: true}
+                - {path: '{.metadata.annotations.pacto\.trianalab\.io/held}', empty: true}
+            because: checkout accepts payments 2.0.0, so the hold lifts
+      - wait:
+          timeout: 2m
+          check:
+            get: {kind: configmap, name: payments-release, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.data.applied}", equals: p2}]}
+            because: once the hold lifted Flux applies p2
+      - pass: the hold lifted and payments p2 applied
+
+diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", get, "all,configmaps,pactos"]
+    expect: {exit: any}

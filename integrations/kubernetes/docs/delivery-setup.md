@@ -1191,9 +1191,74 @@ The platform map's `maxLifetime` (such as `14d`) caps temporary
 environments. The promoter retires one once that time has passed since its
 first Stage was created, even when the contract's `expires` is later.
 
-The platform map's `maxLifetime` (such as `14d`) caps temporary
-environments. The promoter retires one once that time has passed since its
-first Stage was created, even when the contract's `expires` is later.
+## Delete the data a retire kept { #delete-kept-data }
+
+When a revision drops a configuration whose offering is stateful, the
+`provision` Operation deletes its resource with `deletionPolicy: Orphan`:
+the data stays on purpose. The retire says what it keeps:
+
+- the Operation's plan lists, per configuration, the objects the resource
+  composed under `kept` (the volume, its workload, its Secrets and claims),
+  read from the adapter's newest signed report;
+- a [`DATA_KEPT`](../../refusal-reference.md#notes-pacto-reports) note names
+  the configuration and the next step, and the `pacto.destructive` verdict,
+  which the operation's signed record keeps, lists the same objects;
+- the Crossplane adapter's signed `Deleting` report lists, under `composed`,
+  what the delete kept.
+
+`pacto delivery plan` and `pacto delivery get <operation>` print each delete
+as `keeps <objects>`, and the dashboard shows the same line on the change.
+
+### Delete it
+
+The delivery operation `delivery.pacto.trianalab.io/delete-data` deletes what
+a retire kept, exactly as the adapter's signed report of that retire lists
+it:
+
+```bash
+pacto delivery plan -n team-a --stage invoices-staging --type delete-data \
+  --configuration database
+```
+
+Agents call `pacto_delivery_operation_plan` and
+`pacto_delivery_operation_propose` with `delete_data_configuration`. The plan
+lists every object it deletes, and a person always approves it
+(`DestructiveNeedsPerson`): an agent may propose it but never approve it, and
+no autonomy level lifts it. A configuration that is not retired, or whose
+retire kept nothing, is refused with
+[`NotFound`](../../refusal-reference.md#delivery). The plan reads the
+adapter's reports from the Evidence Server: run the CLI with
+`--evidence-url` or `PACTO_EVIDENCE_SOURCE_URL`.
+
+Once approved, the adapter deletes each listed object in the Stage's
+namespace while it still carries the service's and environment's labels and
+no controller owns it, then reports `Deleting` with nothing kept. It names
+any object it leaves. A delete-data cannot be undone.
+
+### Grant the adapter the kinds
+
+The adapter needs `get` and `delete` on the kinds your offerings compose, in
+the namespaces your Stages run in. List those namespaces in the chart value
+`crossplane.adapter.dataNamespaces`: the chart binds the grant there with a
+RoleBinding, never cluster-wide, and refuses an environment's own namespace
+(`pacto-env-*`), which holds its cluster's admin kubeconfig. Grant the kinds
+with a ClusterRole that carries the label
+`pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"`:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crossplane-adapter-data-starter
+  labels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"}
+rules:
+  - apiGroups: [""]
+    resources: [secrets, persistentvolumeclaims]
+    verbs: [get, delete]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    verbs: [get, delete]
+```
 
 ## Approvals { #delivery-identity }
 
@@ -2238,8 +2303,8 @@ lists every field of an operation record.
 Beyond the Pacto contract check, a Stage can check a version's errors and
 response times in your monitoring, an AI agent's evals and that the service
 calls only what its contract declares (its claims). Every check answers Pass,
-Fail or Unknown and cites what it read, so anyone can run it again. An
-Unknown check holds the change for a person, who can accept the unknown.
+Fail or Unknown and cites what it read, so anyone can rerun it. An
+Unknown check holds the change for a person to accept or reject.
 
 The Pacto resource ships inside every version and names its own target, so
 `pacto.contract` and `pacto.runtime` count only a Pacto that evaluated the
@@ -2281,10 +2346,11 @@ spec:
           provider: pacto.runtime
 ```
 
-The checks run on the time since Flux applied the version, all at once, and
-one that takes longer than a minute is Unknown. The promoter works on
-`delivery.promoter.workers` (4 by default) operations and Stages at a time, so a slow
-provider does not hold up the others. Any Fail rolls it
+The checks run once Flux applied the version and its provisioned resources
+are Ready, refused or unneeded (else `ProvisionFailed`, or `ProvisionTimeout`
+after 30 minutes); a check that takes longer than a minute is Unknown.
+`delivery.promoter.workers` (4 by default) bounds the operations and Stages
+worked at once, so a slow provider blocks none. Any Fail rolls it
 back, all Pass verifies it and anything else waits; when `window` runs out a
 person is asked to accept the unknown or reject the version. While that
 question waits, the checks run again every `recheck`: a Fail still rolls the

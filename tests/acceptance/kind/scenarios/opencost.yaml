@@ -1,0 +1,202 @@
+# OpenCost as a cost data source (E100): OpenCost reads Prometheus in a kind
+# cluster, and pacto dashboard's cost answer attributes a labelled
+# workload's spend to its service, leaves an unlabelled one's Unknown and
+# names an unread OpenCost without making the contract answers partial.
+#
+# No operator runs: the dashboard runs on the runner with --context and
+# reads two Pacto resources (applied with no status) straight from the
+# cluster, and --opencost names the port-forwarded OpenCost API. Prometheus
+# (server and kube-state-metrics only, a 15s scrape that also scrapes
+# OpenCost's own metrics) and OpenCost (custom pricing, so no cloud API is
+# read) are installed from their charts, pinned by version.
+name: opencost
+summary: the dashboard's cost answer attributes a labelled workload's OpenCost spend, leaves an unlabelled one Unknown and names an unread source
+budget: 45m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-opencost}
+  NS: cost
+  PROM_NS: prometheus-system
+  OC_NS: opencost
+  PROM_CHART_VERSION: 31.0.2
+  OPENCOST_CHART_VERSION: 2.5.35
+  LOCAL_OC_PORT: "5721"
+  LOCAL_DASH_PORT: "5722"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PACTO: ${WORK}/pacto
+  CRD: ${ROOT}/integrations/kubernetes/charts/pacto-operator/files/crds/pacto.trianalab.io_pactos.yaml
+  SOURCES: '{range .sources[*]}{.id}/{.status}/{.asOf}/{.currencies[*]}{"\n"}{end}'
+macros:
+  # workload: a Deployment whose pod template carries labels and requests
+  # what OpenCost prices, and the Pacto resource describing it.
+  workload:
+    - apply:
+        manifest: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata: {name: ${name}, namespace: ${NS}}
+          spec:
+            replicas: 1
+            selector: {matchLabels: {app: ${name}}}
+            template:
+              metadata: {labels: {app: ${name}${labels}}}
+              spec:
+                containers: [{name: app, image: "${PAUSE_IMG}", resources: {requests: {cpu: 200m, memory: 128Mi}}}]
+          ---
+          apiVersion: pacto.trianalab.io/v1
+          kind: Pacto
+          metadata: {name: ${name}, namespace: ${NS}}
+          spec:
+            contractRef:
+              inline: |
+                pactoVersion: '2.0'
+                service: {name: ${name}, version: 1.0.0, owner: {team: cost}}
+            target: {workloadRef: {name: ${name}, kind: Deployment}}
+    - run: [kubectl, -n, "${NS}", rollout, status, "deploy/${name}", --timeout=180s]
+      because: ${name} rolls out
+
+setup:
+  - name: cluster
+    title: create the cluster and build pacto
+    do:
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - kindCluster: {name: "${CLUSTER}"}
+
+steps:
+  - name: install
+    title: "STEP 1 (install): Prometheus and OpenCost from their pinned charts"
+    do:
+      # OpenCost's own metrics (the pod labels among them) reach its
+      # allocation through Prometheus, so Prometheus scrapes OpenCost too.
+      - write:
+          path: ${WORK}/scrape.yaml
+          content: |
+            - job_name: opencost
+              honor_labels: true
+              scrape_interval: 15s
+              scrape_timeout: 10s
+              metrics_path: /metrics
+              scheme: http
+              dns_sd_configs:
+                - names: [opencost.${OC_NS}]
+                  type: A
+                  port: 9003
+      - run: [helm, install, prometheus, prometheus, --repo, https://prometheus-community.github.io/helm-charts, --version, "${PROM_CHART_VERSION}",
+          -n, "${PROM_NS}", --create-namespace,
+          --set, alertmanager.enabled=false, --set, prometheus-pushgateway.enabled=false, --set, prometheus-node-exporter.enabled=false,
+          --set, server.persistentVolume.enabled=false, --set, server.global.scrape_interval=15s, --set-file, "extraScrapeConfigs=${WORK}/scrape.yaml",
+          --wait, --timeout, 300s]
+        because: Prometheus ${PROM_CHART_VERSION} rolls out
+      - run: [helm, install, opencost, opencost, --repo, https://opencost.github.io/opencost-helm-chart, --version, "${OPENCOST_CHART_VERSION}",
+          -n, "${OC_NS}", --create-namespace,
+          --set, opencost.ui.enabled=false, --set, opencost.customPricing.enabled=true, --set, opencost.exporter.defaultClusterId=kind,
+          --wait, --timeout, 300s]
+        because: OpenCost ${OPENCOST_CHART_VERSION} rolls out
+      - pass: Prometheus ${PROM_CHART_VERSION} and OpenCost ${OPENCOST_CHART_VERSION} (custom pricing) run
+
+  - name: workloads
+    title: "STEP 2 (workloads): a labelled and an unlabelled workload, each with its contract"
+    do:
+      - run: [kubectl, apply, --server-side, -f, "${CRD}"]
+      - wait:
+          timeout: 90s
+          check:
+            run: [kubectl, wait, --for, condition=established, --timeout=10s, crd/pactos.pacto.trianalab.io]
+            because: the Pacto CRD reads Established
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+      - use: workload
+        with: {name: cost-labelled, labels: ", pacto.trianalab.io/service: cost-labelled"}
+      - use: workload
+        with: {name: cost-unlabelled, labels: ""}
+      - pass: cost-labelled carries pacto.trianalab.io/service on its pods and cost-unlabelled carries none
+
+  - name: attributed
+    title: "STEP 3 (attributed): the cost answer attributes the labelled workload's spend"
+    do:
+      - portForward: {name: opencost, namespace: "${OC_NS}", target: svc/opencost, local: "${LOCAL_OC_PORT}", remote: "9003"}
+      # The dashboard runs beside the run until it ends.
+      - background:
+          name: dashboard
+          argv: ["${PACTO}", dashboard, --no-cache, --port, "${LOCAL_DASH_PORT}", --context, "kind-${CLUSTER}", --opencost, "name=kind,url=http://127.0.0.1:${LOCAL_OC_PORT},currency=USD"]
+          log: ${WORK}/dashboard.log
+        dir: ${WORK}
+      - wait:
+          timeout: 2m
+          check:
+            http: {url: "${DASH}/"}
+            because: the dashboard answers on ${DASH}
+      - wait:
+          timeout: 2m
+          check:
+            run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/services?text=cost"]
+            expect:
+              json:
+                - {path: '{.services[?(@.name=="cost-labelled")].key}', empty: false}
+                - {path: '{.services[?(@.name=="cost-unlabelled")].key}', empty: false}
+            because: the fleet holds both services
+      - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/services?text=cost"]
+        save: {var: LABELLED, path: '{.services[?(@.name=="cost-labelled")].key}'}
+      - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/services?text=cost"]
+        save: {var: UNLABELLED, path: '{.services[?(@.name=="cost-unlabelled")].key}'}
+      # OpenCost needs a few scrape windows before it allocates anything.
+      - wait:
+          timeout: 10m
+          check:
+            run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/cost?by=service&limit=100"]
+            expect:
+              json:
+                - {path: '{.items[?(@.key=="${LABELLED}")].amounts[?(@.currency=="USD")].amount}', matches: '^[^-]*[1-9]'}
+                - {path: "${SOURCES}", lines: true, matches: '(?m)^opencost:kind/available/[^/\s]+/.*\bUSD\b'}
+            because: the cost answer attributes a positive USD amount to ${LABELLED} from opencost:kind, available with its asOf
+      - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/cost?by=service&limit=100"]
+        save: {var: AMOUNT, path: '{.items[?(@.key=="${LABELLED}")].amounts[?(@.currency=="USD")].amount}'}
+      - pass: "cost-labelled: ${AMOUNT} USD from opencost:kind"
+
+  - name: unknown
+    title: "STEP 4 (unknown): the unlabelled workload's spend is Unknown, never 0"
+    do:
+      - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/cost?by=service&limit=100"]
+        expect:
+          json:
+            - {path: '{.items[?(@.key=="${UNLABELLED}")].key}', empty: true}
+            - {path: "{.unattributed[0]}", empty: false}
+        because: ${UNLABELLED} has no cost row and the unattributed share is named
+      - pass: ${UNLABELLED} has no cost row (Unknown) and the unattributed share is named
+
+  - name: unread
+    title: "STEP 5 (unread): an unread OpenCost is named and the contract answers stay as complete"
+    do:
+      - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/services?text=cost"]
+        save: {var: BEFORE, path: "{.meta.completeness}"}
+      - stop: opencost
+      - wait:
+          timeout: 3m
+          check:
+            run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/cost?by=service&limit=100"]
+            expect:
+              json:
+                - {path: '{range .sources[*]}{.id}/{.status}/{.error.code}{"\n"}{end}', lines: true, matches: '(?m)^opencost:kind/[^/]+/COST_UNREAD$',
+                  notContains: [opencost:kind/available/COST_UNREAD]}
+                - {path: "{.completeness}", equals: partial}
+            because: the cost answer names opencost:kind unread (COST_UNREAD) and reads partial
+      - run: [curl, -fsS, --max-time, "30", "${DASH}/api/fleet/services?text=cost"]
+        expect: {json: [{path: "{.meta.completeness}", equals: "${BEFORE}"}]}
+        because: the contract answers stay as complete as before OpenCost went unread (a cost source is advisory)
+      - pass: opencost:kind reads COST_UNREAD; the contract answers stay ${BEFORE}
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [kubectl, -n, "${PROM_NS}", get, pods, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OC_NS}", get, pods, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OC_NS}", logs, deploy/opencost, --all-containers, --tail=200]
+    expect: {exit: any}
+  - run: [tail, -n, "100", "${WORK}/dashboard.log"]
+    expect: {exit: any}
+teardown:
+  - stop: dashboard
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

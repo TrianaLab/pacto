@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Browser E2E against the LIVE, operator-managed dashboard running in a kind
-// cluster (port-forwarded), seeded by tests/acceptance/kind/operational-graph.sh. Unlike
+// cluster (port-forwarded), seeded by tests/acceptance/kind/scenarios/operational-graph.yaml. Unlike
 // playwright.config.ts (which serves the static WASM demo), this exercises the real
 // HTTP API surface served by the dashboard container over the wire — so there is no
 // webServer here; the caller provides PW_BASE_URL for the forwarded Service.

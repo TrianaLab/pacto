@@ -37,7 +37,7 @@ pacto init --plan services/*            # what init would write; changes nothing
 pacto init --owner payments services/*
 ```
 
-`pacto init` reads the Dockerfile, Kubernetes files, Helm chart, Compose file and owner files a folder holds and writes `pacto.yaml`. Init keeps a `pacto.yaml` that is already there, so you can run it again after you fix a folder. The plan lists the services each one calls, what init could not tell under **Unknown** and what to do **Next** ([What pacto init reads](contract-reference/index.md#pactify)).
+`pacto init` reads the Dockerfile, Kubernetes files, Helm chart, Compose file and owner files a folder holds and writes `pacto.yaml`. Init keeps a `pacto.yaml` that is already there, so you can run it again after you fix a folder. The plan lists the services each one calls, what init could not tell under **Unknown** and what to do **Next** ([What pacto init reads](contract-reference/index.md#pactify)). For several services, the plan lists their folders under **Next**.
 
 You can start from somewhere else too:
 

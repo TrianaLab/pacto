@@ -1,0 +1,104 @@
+== .github/workflows/ci.yml
+== AGENTS.md
+== docs/overview.md
+== interfaces/tools.json
+== pacto.yaml
+pactoVersion: "2.6"
+service:
+  name: orders
+  version: 0.1.0
+  owner:
+    team: checkout
+  origin:
+    digest: <the path's bundle digest>
+    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-service:2.0.0
+    skeleton: java
+capabilities:
+  - type: health
+  - type: metrics
+configurations:
+  - configuration: provisioning
+    name: sandbox
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/agent-sandbox:1.0.0
+    required: true
+    values:
+      warmPoolSize: 1
+  - configuration: provisioning
+    name: model
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/model:1.0.0
+    required: true
+    values:
+      class: granite-3-1-8b
+      requestsPerMinute: 60
+  - configuration: provisioning
+    name: secrets
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
+    required: true
+    values:
+      entries: []
+      serviceAccountName: agent
+  - configuration: provisioning
+    name: telemetry
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.0.0
+    required: true
+    values:
+      endpoint: https://otlp.example.com
+dependencies:
+  - compatibility: ^2.0.0
+    name: agent-sandbox
+    required: true
+  - compatibility: ^2.0.0
+    name: model
+    required: true
+  - compatibility: ^2.0.0
+    name: secrets-store
+    required: true
+  - compatibility: ^2.0.0
+    name: observability
+    required: true
+interfaces:
+  - name: tools
+    ref: interfaces/tools.json
+    type: mcp
+    visibility: internal
+readiness:
+  claims:
+    - category: testing
+      description: The agent's eval suite passes on the model it calls
+      evidence: required by golden path agent-service 2.0.0; add evidence
+      id: eval-suite
+      status: not-done
+      type: report
+      weight: 30
+    - category: security
+      description: A person reviewed which tools the agent may call and what its sandbox may reach
+      evidence: required by golden path agent-service 2.0.0; add evidence
+      id: tool-scope-review
+      status: not-done
+      type: document
+      weight: 30
+    - category: security
+      description: The certificate of the agent's tools endpoint is Ready and not expiring
+      evidence: required by golden path agent-service 2.0.0; add evidence
+      id: tls-certificate
+      status: not-done
+      type: other
+      weight: 20
+    - category: documentation
+      description: An on-call runbook for the agent, including what to do when its quota runs out
+      evidence: required by golden path agent-service 2.0.0; add evidence
+      id: runbook
+      status: not-done
+      type: document
+      weight: 20
+  expires: <dated by the run>
+  minScore: 80
+state:
+  dataCriticality: medium
+  persistence:
+    durability: ephemeral
+    scope: local
+  type: stateless
+workload: service
+== pom.xml
+== src/main/java/com/example/agent/Agent.java

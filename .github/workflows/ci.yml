@@ -544,7 +544,7 @@ jobs:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 90 # the x1000 stress shard boots the story grown to 5000 services
+    timeout-minutes: 100 # the x1000 stress shard boots the story grown to 5000 services; 10 more for the Playwright system libraries
     strategy:
       fail-fast: false
       matrix:
@@ -561,6 +561,37 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # The .debs install-deps downloads, kept between runs so a slow mirror
+      # costs one run, not every run. Keyed on the lockfile that pins
+      # Playwright, so a Playwright bump fetches its own library set.
+      - name: Restore the Playwright system library packages
+        if: matrix.leg != 'layout'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: playwright-apt-${{ runner.os }}-${{ hashFiles('pkg/dashboard/frontend/package-lock.json') }}
+      # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
+      # own 10-minute bound with retries: a stalled mirror fails here instead
+      # of eating the browser acceptance's 35. test-browser's
+      # --with-deps then finds them installed.
+      - name: Playwright system libraries
+        if: matrix.leg != 'layout'
+        timeout-minutes: 10
+        run: |
+          # apt downloads into, and keeps, the cached directory.
+          mkdir -p "$HOME/apt-archives/partial"
+          printf 'Dir::Cache::Archives "%s";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" |
+            sudo tee /etc/apt/apt.conf.d/99playwright-apt-cache >/dev/null
+          cd pkg/dashboard/frontend && npm ci --ignore-scripts
+          # No per-try timeout: killing npx leaves its apt-get holding the dpkg
+          # lock. A failed try waits for any apt-get to finish before the next.
+          for try in 1 2 3; do
+            # apt writes the packages as root; the cache saves them as the runner.
+            npx playwright install-deps chromium webkit && { sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"; exit 0; }
+            echo "attempt $try failed; retrying"
+            while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
+          done
+          exit 1
       - name: Deterministic browser acceptance over the built WASM demo
         timeout-minutes: 80
         env:
@@ -864,7 +895,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The daemon's own BuildKit: the docker-container driver pulls
+      # moby/buildkit from Docker Hub, anonymously, on every run.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
       - name: Build operator image (production context, no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -911,8 +946,15 @@ jobs:
         with:
           node-version: '22'
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      # package-cache: no Crossplane in any cluster fetches a pinned package
+      # from xpkg.crossplane.io (kind-run.sh seeds the cache); render-images:
+      # no catalog render pulls a function mid-scenario.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          package-cache: 'true'
+          render-images: 'true'
+          render-core: 'false'
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
         run: make kind-install
@@ -982,10 +1024,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Pacto delivery, sharded by phase. The three Pacto images are built once here
-  # and every shard loads the same archive (the ci-e2e-kind shards too); each shard then runs its phase (plus
-  # the phases it needs: identity needs core, records needs core and publish) on
-  # its own small cluster, created while the shard pulls and preloads the rest.
+  # Pacto delivery, sharded by leg. The three Pacto images are built once here
+  # and every shard loads the same archive (the ci-e2e-kind shards too); each shard then runs its leg
+  # (scenarios/delivery-<leg>.yaml: identity, records and registrytags run phase 1
+  # first, records phase 3 too) on its own small cluster, created while the shard
+  # pulls and preloads the rest.
   # The delivery-demo shards load the same archive.
   delivery-images:
     needs: changes
@@ -994,9 +1037,8 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Only the build runs here, but delivery.sh is the one place the image names
-      # live, and the tooling gate (tests/release) cannot see that this mode stops
-      # before oras, cosign and helm: installing them costs seconds.
+      # The demo's save-images step below runs delivery-demo.sh, which reaches
+      # oras, cosign and helm (the tooling gate, tests/release, sees it).
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
@@ -1004,7 +1046,7 @@ jobs:
         timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/delivery-images"
-          DELIVERY_SAVE_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash tests/acceptance/kind/delivery.sh
+          bash scripts/ci/delivery-images.sh "$RUNNER_TEMP/delivery-images/delivery-images.tar"
       # The demo's third-party images (Argo CD, Dex, Keycloak, Flux, zot...), pulled
       # once here with retries so no demo shard pulls from a public registry.
       # A separate artifact, so the kind and delivery shards download only the
@@ -1046,9 +1088,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Longest first, as in ci-e2e-kind. A leg naming several phases runs the
-        # setup once and then each phase, one at a time, on that one cluster.
-        phase: [identity, health, registrytags, records, core, ladder, publish ordering appliers vulnerabilities waves]
+        # Longest first, as in ci-e2e-kind. Each leg is one declarative scenario,
+        # tests/acceptance/kind/scenarios/delivery-<leg>.yaml; publish runs
+        # phases 3, 5, 8, 10 and 11 one after another on its one cluster.
+        phase: [identity, health, registrytags, records, core, ladder, publish]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -1067,15 +1110,13 @@ jobs:
         with:
           name: delivery-images
           path: ${{ runner.temp }}/delivery-images
-      - name: Run the ${{ matrix.phase }} phases
+      - name: Run the ${{ matrix.phase }} leg
         timeout-minutes: 45
         env:
-          PHASES: ${{ matrix.phase }}
-          DELIVERY_SEQUENTIAL: '1'
+          LEG: ${{ matrix.phase }}
         run: |
-          export DELIVERY_PHASES="${PHASES// /,}"
-          export DELIVERY_LOAD_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar"
-          bash scripts/ci/kind-run.sh "$RUNNER_TEMP/diagnostics/run.log" make test-acceptance-kind-delivery
+          export PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar"
+          bash scripts/ci/kind-run.sh "$RUNNER_TEMP/diagnostics/run.log" make "test-acceptance-kind-delivery-$LEG"
       - name: Collect cluster diagnostics
         if: failure()
         timeout-minutes: 10
@@ -1184,9 +1225,12 @@ jobs:
           version: v5.5.0
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
-      # The dry run builds and publishes the starter catalog pack.
+      # The dry run builds and publishes the starter catalog pack, rendering
+      # its Compositions.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          render-images: 'true'
       - name: Install syft
         # build-cli.sh SKIPS the SBOM when syft is absent, so without this the
         # dry run rehearses a release the real one does not perform.
@@ -1240,9 +1284,12 @@ jobs:
             75) echo "::warning::the demo-bundle immutability check could not read the registry — it compared nothing this run, which is not evidence that there is no conflict" ;;
             *) exit "$rc" ;;
           esac
-      # The starter catalog's packages are built with the crossplane CLI.
+      # The starter catalog's packages are built and rendered with the
+      # crossplane CLI.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+        with:
+          render-images: 'true'
       # A published starter-catalog entry version never changes: check runs the
       # block conformance suite on every entry (a failed check exits 1), then
       # compares every entry with what is published at its version (a changed
@@ -1268,7 +1315,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.targeted != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1281,12 +1328,44 @@ jobs:
       # composition functions in Docker. Under CI a missing CLI fails them.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
-      # Every render runs crossplane:stable in Docker with a 60-second pull
-      # deadline; dozens of parallel renders racing for the first pull time
-      # out, so it is pulled once before them.
-      - name: Pull the image crossplane render runs
-        run: for _ in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
+        with:
+          render-images: 'true'
       - run: make ci-gates
+        env:
+          RENDER_ACTUAL_DIR: ${{ runner.temp }}/render-actual
+      # A golden that differs leaves what CI rendered, at the golden's path,
+      # so a person reviews the real diff and commits it from CI's output.
+      - name: Upload the renders that differ from their goldens
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: render-actual
+          path: ${{ runner.temp }}/render-actual
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The golden-path skeletons teams start from: each one's image is built from
+  # its own Dockerfile and run against a real PostgreSQL (http-postgres) or
+  # JetStream server (worker-queue) in Docker, reading the environment Pacto
+  # wires (tests/catalog TestSkeletonSmoke). One leg per skeleton, so a slow
+  # Maven or .NET build never holds the others; the toolchains live in the
+  # images, so the runner needs only Go and Docker.
+  skeleton-smoke:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [http-postgres, worker-queue]
+        language: [go, python, java, node, dotnet]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - run: make test-skeleton-smoke SKELETON=${{ matrix.template }}/${{ matrix.language }}
 
   artifact-drift:
     needs: changes
@@ -1341,6 +1420,7 @@ jobs:
       - changes
       - ci-static
       - ci-gates
+      - skeleton-smoke
       - ci-engine
       - ci-dashboard
       # The seven journeys of coherence C4 on the CLI, MCP and the dashboard API.

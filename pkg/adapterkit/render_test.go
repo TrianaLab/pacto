@@ -229,8 +229,82 @@ func TestRandomFixtureKeepsWhatItCannotDraw(t *testing.T) {
 	if f[0].Values["storageGi"] != 10 {
 		t.Errorf("the random leg changed the core-only fixture: %v", f[0].Values)
 	}
-	xr, err := composite(producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "PostgreSQL"}, "c", map[string]any{})
+	xr, err := composite(producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "PostgreSQL"}, "c", map[string]any{}, nil)
 	if err != nil || !strings.Contains(string(xr), "pacto.trianalab.io/service: fixture") {
 		t.Errorf("composite %s carries no service label: %v", xr, err)
+	}
+}
+
+// TestRenderClusterCompositeNamesItsNamespace: the render leg's composite
+// of a Cluster XRD (found among the bundles' files by its kind) sits in no
+// namespace and names the one it serves in LabelNamespace, as the adapter
+// writes it; a Namespaced one sits in the namespace fixture.
+func TestRenderClusterCompositeNamesItsNamespace(t *testing.T) {
+	const def = "apiVersion: apiextensions.crossplane.io/v2\nkind: CompositeResourceDefinition\nmetadata: {name: backups.catalog.pacto.trianalab.io}\n" +
+		"spec:\n  group: catalog.pacto.trianalab.io\n  names: {kind: Backup, plural: backups}\n  scope: Cluster\n" +
+		"  versions: [{name: v1, served: true, referenceable: true}]\n"
+	b := Bundle{Files: map[string][]byte{"configuration/x.schema.json": []byte("{}"), "crossplane/xrd.yaml": []byte(def)}}
+	target := producer.AdapterTarget{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "Backup"}
+	xrd := xrdDefining(target, Bundle{}, b)
+	if xrd == nil || xrdDefining(producer.AdapterTarget{APIVersion: target.APIVersion, Kind: "Bucket"}, b) != nil {
+		t.Fatal("the XRD defining Backup, and only it, is not found")
+	}
+	for scope, want := range map[string]string{"Cluster": "", "Namespaced": "fixture"} {
+		xrd["spec"].(map[string]any)["scope"] = scope
+		raw, err := composite(target, "backup-velero", map[string]any{"schedule": "0 2 * * *"}, xrd)
+		var xr map[string]any
+		if err == nil {
+			err = yaml.Unmarshal(raw, &xr)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta, spec := xr["metadata"].(map[string]any), xr["spec"].(map[string]any)
+		labels := meta["labels"].(map[string]any)
+		served := map[bool]any{true: "fixture"}[scope == "Cluster"]
+		if ns, _ := meta["namespace"].(string); ns != want || labels[LabelNamespace] != served ||
+			spec["crossplane"].(map[string]any)["compositionRef"].(map[string]any)["name"] != "backup-velero" {
+			t.Errorf("%s: %v", scope, xr)
+		}
+	}
+}
+
+// TestAsServed: a required Secret's stringData reaches the renderer as the
+// API server serves it, base64 data beside any data it had; everything else,
+// and a stream with no stringData or one that does not parse, is untouched.
+func TestAsServed(t *testing.T) {
+	plain := []byte("apiVersion: v1\nkind: ConfigMap\ndata: {a: b}\n")
+	if got := asServed(plain); string(got) != string(plain) {
+		t.Fatalf("a stream with no stringData changed: %s", got)
+	}
+	broken := []byte("kind: Secret\nstringData: [unclosed\n")
+	if got := asServed(broken); string(got) != string(broken) {
+		t.Fatalf("a stream that does not parse changed: %s", got)
+	}
+	in := []byte("---\n---\napiVersion: v1\nkind: Secret\nmetadata: {name: s}\ndata: {old: b2xk}\nstringData: {secret: conformance}\n---\n" +
+		"kind: Note\nstringData: {keep: me}\n")
+	dec := yaml.NewDecoder(strings.NewReader(string(asServed(in))))
+	var docs []map[string]any
+	for {
+		var d map[string]any
+		if err := dec.Decode(&d); err != nil {
+			break
+		}
+		docs = append(docs, d)
+	}
+	if len(docs) != 2 {
+		t.Fatalf("docs = %v", docs)
+	}
+	data, _ := docs[0]["data"].(map[string]any)
+	if _, has := docs[0]["stringData"]; has || data["secret"] != "Y29uZm9ybWFuY2U=" || data["old"] != "b2xk" {
+		t.Fatalf("secret = %v", docs[0])
+	}
+	if _, has := docs[1]["stringData"]; !has {
+		t.Fatalf("a non-Secret lost its stringData: %v", docs[1])
+	}
+	// A Secret with stringData and no data gets data.
+	got := string(asServed([]byte("kind: Secret\nstringData: {k: v}\n")))
+	if !strings.Contains(got, "k: dg==") || strings.Contains(got, "stringData") {
+		t.Fatalf("got %s", got)
 	}
 }

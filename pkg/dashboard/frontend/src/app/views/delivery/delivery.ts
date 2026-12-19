@@ -1,7 +1,7 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ, plural, localStamp, envHref } from '../../kit/kit.ts';
+import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
@@ -229,7 +229,6 @@ export function mUnder() { const c = document.querySelector('.mt-card')?.getBoun
 // the services a ladder takes, in words: the read names how many follow it, not the rule
 // where the ladders were read from, in words: a chart value's path stays in the tooltip, never in the line
 export const ladSrc = (src: string) => (/^the chart values? /.test(src) ? 'declared in the installation settings' : src);
-export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
 
 // targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
 // Stage a person or Pacto wrote, the GitOps source already applying it, or an inference from names. null when the read

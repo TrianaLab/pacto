@@ -63,7 +63,7 @@ func ReadWorkloadShape(kind, name string, obj map[string]any) WorkloadShape {
 		}
 		ports, _ := dig(c, "ports").([]any)
 		for j, p := range ports {
-			n, ok := number(dig(p, "containerPort"))
+			n, ok := Number(dig(p, "containerPort"))
 			if !ok {
 				continue
 			}
@@ -191,7 +191,7 @@ func readProbes(c any, at string) []Probe {
 		case string:
 			port = v
 		default:
-			if n, ok := number(v); ok {
+			if n, ok := Number(v); ok {
 				port = strconv.Itoa(n)
 			}
 		}
@@ -200,9 +200,9 @@ func readProbes(c any, at string) []Probe {
 	return out
 }
 
-// number reads an int that YAML decodes as int or int64 and encoding/json as
-// float64.
-func number(v any) (int, bool) {
+// Number reads an int that YAML decodes as int or int64 and encoding/json as
+// float64, and whether v was one.
+func Number(v any) (int, bool) {
 	switch n := v.(type) {
 	case int:
 		return n, true

@@ -1,0 +1,419 @@
+# Runtime conformance with no Pacto CR: a team publishes its contract with
+# `pacto publish --image`, Argo CD deploys the workload, and the operator
+# links the running workload to the published contract and evaluates it
+# with the same finding codes a Pacto CR gets.
+#
+# Nothing Pacto-specific is deployed beside the workloads: the operator runs
+# with only the top-level registry value (delivery absent), the manifests
+# Argo applies carry no Pacto, and `kubectl get pactos -A` stays empty until
+# the last step writes one by hand. payments links by image digest (its pod
+# runs an image the signed images record of payments 2.3.0 names); ledger
+# links by the pacto.trianalab.io/contract annotation on its Deployment.
+#
+# Then: payments is NonCompliant while ledger has no ready pod
+# (DEPENDENCY_UNREACHABLE; its interface reads OBSERVATION_UNSUPPORTED with
+# no binding, never INTERFACE_ABSENT); a new Argo revision names the Service
+# port after the interface and scales ledger up, and payments turns
+# Compliant; the CLI fleet shows the link and hands the inferred workload
+# over; the signed target snapshot carries the linked target; a hand-written
+# Pacto CR for ledger wins over its link; a digest two services record links
+# nothing. The images are single-platform builds pushed to the in-cluster
+# registry, which the nodes pull from through containerd's hosts.toml, so
+# the digest a pod reports is the digest pacto publish recorded.
+name: linked-workloads
+summary: the operator links workloads Argo CD deploys to contracts published with --image and evaluates them with no Pacto CR
+profile: argocd
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-linked}
+  NS: pacto-system
+  APP_NS: demo
+  ARGO_NS: argocd
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5611"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  MANIFEST_REPO: acme/shop-manifests
+  PAUSE_TAG: registry.k8s.io/pause:3.9
+  CONTRACTS: ${WORK}/contracts
+  PAY_IMAGE: ${REG_HOST}/acme/images/payments@${PAY_DIGEST}
+  LEDGER_IMAGE: ${REG_HOST}/acme/images/ledger@${LEDGER_DIGEST}
+  LINKED: '{range .targets[*]}{.metadata.namespace}/{.metadata.name}/{.metadata.labels.pacto\.trianalab\.io/linked-by}/{.metadata.labels.pacto\.trianalab\.io/linked-value}{"\n"}{end}'
+  NAMES: '{range .targets[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}'
+  STATUSES: '{range .targets[*]}{.metadata.namespace}/{.metadata.name}/{.status.contractStatus}{"\n"}{end}'
+  PAY_CODES: '{range .targets[?(@.metadata.name=="Deployment/payments")].status.findings[*]}{.code}:{.subject}{"\n"}{end}'
+templates:
+  # A 2.5 contract with no publish section.
+  contract: |
+    pactoVersion: "2.5"
+    service:
+      name: ${name}
+      version: ${version}
+      owner: {team: team-${name}, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: service
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    ${extra}
+macros:
+  # contract: commit the contract (the repository stamps the publish).
+  contract:
+    - write: {path: "${CONTRACTS}/${name}/pacto.yaml", template: contract}
+    - run: [git, -C, "${CONTRACTS}", add, -A]
+    - run: [git, -C, "${CONTRACTS}", -c, user.email=e2e@example.com, -c, user.name=e2e, commit, -qm, "${name} ${version}"]
+  # publish: pacto publish --image for the contract in name/, signed with
+  # the run's key (the images record needs its signature referrer), outside
+  # any CI context (a pull-request pipeline refuses to publish).
+  publish:
+    - pacto: [publish, --image, "${image}", --registry, "${REG_HOST}/acme", --sign-key, "${WORK}/sign.pem", --no-transparency-log]
+      dir: ${CONTRACTS}/${name}
+      env: {GITHUB_ACTIONS: "", GITLAB_CI: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "", CI_PROJECT_URL: "", SIGSTORE_ID_TOKEN: "", ACTIONS_ID_TOKEN_REQUEST_URL: ""}
+      because: pacto publish ${name} --image ${image} succeeds
+  images_referrer:
+    - run: [oras, resolve, --plain-http, "${LREG}/acme/${name}:${version}"]
+      save: REF_DIGEST
+      because: the published ${name} ${version} bundle resolves
+    - run: [oras, discover, --plain-http, --format, json, "${LREG}/acme/${name}@${REF_DIGEST}"]
+      expect: {matches: ['"artifactType": ?"application/vnd\.pacto\.images\.v1\+json"']}
+      because: the published ${name} ${version} bundle has an images record referrer
+  # manifests: the Application's manifests as the OCI artifact Argo pulls.
+  # payments runs by digest; ledger names its contract in its annotation.
+  manifests:
+    - artifact:
+        ref: ${LREG}/${MANIFEST_REPO}:${tag}
+        mediaType: ${ARGO_LAYER_TYPE}
+        files:
+          shop.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: { name: payments, namespace: ${APP_NS} }
+            spec:
+              replicas: 1
+              selector: { matchLabels: { app: payments } }
+              template:
+                metadata: { labels: { app: payments } }
+                spec:
+                  containers: [{ name: app, image: "${PAY_IMAGE}" }]
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: { name: payments, namespace: ${APP_NS} }
+            spec: { selector: { app: payments }, ports: [{ ${port}port: 8080, targetPort: 8080 }] }
+            ---
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: ledger
+              namespace: ${APP_NS}
+              annotations: { pacto.trianalab.io/contract: "oci://${REG_HOST}/acme/ledger:1.0.0" }
+            spec:
+              replicas: ${replicas}
+              selector: { matchLabels: { app: ledger } }
+              template:
+                metadata: { labels: { app: ledger } }
+                spec:
+                  containers: [{ name: app, image: "${LEDGER_IMAGE}" }]
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata: { name: ledger, namespace: ${APP_NS} }
+            spec: { selector: { app: ledger }, ports: [{ port: 8080, targetPort: 8080 }] }
+  # app: the Application shop syncing the manifests at tag into the
+  # application namespace with automated pruning, and the repository Secret
+  # that tells Argo the registry speaks plain HTTP.
+  app:
+    - apply:
+        manifest: |
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: shop-manifests
+            namespace: ${ARGO_NS}
+            labels: { argocd.argoproj.io/secret-type: repository }
+          stringData:
+            name: shop-manifests
+            type: oci
+            url: oci://${REG_HOST}/${MANIFEST_REPO}
+            insecureOCIForceHttp: "true"
+          ---
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata: { name: shop, namespace: ${ARGO_NS} }
+          spec:
+            project: default
+            source:
+              repoURL: oci://${REG_HOST}/${MANIFEST_REPO}
+              targetRevision: ${tag}
+              path: .
+            destination: { server: https://kubernetes.default.svc, namespace: ${APP_NS} }
+            syncPolicy:
+              automated: { prune: true }
+  no_pactos:
+    - get: {kind: pactos, allNamespaces: true}
+      expect: {json: [{path: "{.items[*].metadata.name}", empty: true}]}
+      because: no Pacto object exists
+
+setup:
+  - name: operator
+    title: the nodes pull from the in-cluster registry; the operator runs with only the registry value
+    do:
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+      # The nodes do not resolve cluster names: containerd maps the
+      # registry's name to its ClusterIP (config_path is certs.d).
+      - get: {kind: svc, name: pacto-registry, namespace: "${NS}"}
+        save: {var: REG_IP, path: "{.spec.clusterIP}"}
+      - write:
+          path: ${WORK}/hosts.toml
+          content: |
+            server = "http://${REG_IP}:5000"
+            [host."http://${REG_IP}:5000"]
+              capabilities = ["pull", "resolve"]
+      - run: [docker, exec, "${CLUSTER}-control-plane", mkdir, -p, "/etc/containerd/certs.d/${REG_HOST}"]
+      - run: [docker, cp, "${WORK}/hosts.toml", "${CLUSTER}-control-plane:/etc/containerd/certs.d/${REG_HOST}/hosts.toml"]
+      # A 5s window confirms a negative on the linker's next cycle;
+      # name-match discovery is the only way an interface with no binding is
+      # observed, and it can only add positives.
+      - run: [helm, install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "registry=${REG_HOST}/acme", --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, controller.stabilizationWindow=5s, --set, controller.interfaceNameMatchDiscovery=true, --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - run: [kubectl, get, crd, stages.delivery.pacto.trianalab.io]
+        expect: {exit: failure}
+        because: the delivery Stage CRD is not installed with delivery off
+      - check:
+          not:
+            get: {kind: deploy, allNamespaces: true}
+            expect: {json: [{path: "{.items[*].metadata.name}", matches: promoter|recorder}]}
+          because: no promoter or recorder runs with delivery off
+      - get: {kind: namespace, name: kube-system}
+        save: {var: CLUSTER_UID, path: "{.metadata.uid}"}
+      - pass: "the operator runs with only the registry value: no Stage CRD, no promoter, no recorder (cluster ${CLUSTER_UID})"
+
+steps:
+  - name: publish
+    title: 2 build and push two images, then publish payments 2.3.0 and ledger 1.0.0 with --image
+    do:
+      # A single-platform image distinct per service.
+      - write: {path: "${WORK}/images/payments/Dockerfile", content: "FROM ${PAUSE_TAG}\nLABEL io.trianalab.pacto.e2e.service=payments\n"}
+      - write: {path: "${WORK}/images/ledger/Dockerfile", content: "FROM ${PAUSE_TAG}\nLABEL io.trianalab.pacto.e2e.service=ledger\n"}
+      - run: [docker, build, -q, --provenance=false, -t, "localhost:${LOCAL_REG_PORT}/acme/images/payments:e2e", "${WORK}/images/payments"]
+        because: the payments image builds
+      - run: [docker, push, "localhost:${LOCAL_REG_PORT}/acme/images/payments:e2e"]
+        save: {var: PAY_DIGEST, regex: 'digest: (sha256:[0-9a-f]{64})'}
+        because: the payments image pushes and names its digest
+      - run: [docker, build, -q, --provenance=false, -t, "localhost:${LOCAL_REG_PORT}/acme/images/ledger:e2e", "${WORK}/images/ledger"]
+        because: the ledger image builds
+      - run: [docker, push, "localhost:${LOCAL_REG_PORT}/acme/images/ledger:e2e"]
+        save: {var: LEDGER_DIGEST, regex: 'digest: (sha256:[0-9a-f]{64})'}
+        because: the ledger image pushes and names its digest
+      # The contracts live in one git repository: publish stamps the commit.
+      - run: [mkdir, -p, "${CONTRACTS}"]
+      - run: [git, -C, "${CONTRACTS}", init, -q]
+      - use: contract
+        with: {name: ledger, version: 1.0.0, extra: ""}
+      - use: contract
+        with: {name: payments, version: 2.3.0, extra: "interfaces: [{name: api, type: openapi, ref: openapi.yaml, visibility: internal}]\ndependencies: [{name: ledger, ref: \"oci://${REG_HOST}/acme/ledger\", required: true, compatibility: \"^1.0.0\"}]"}
+      - write: {path: "${CONTRACTS}/payments/openapi.yaml", content: "openapi: \"3.0.0\"\ninfo: { title: payments, version: \"2.3.0\" }\npaths: {}\n"}
+      - run: [git, -C, "${CONTRACTS}", add, -A]
+      - run: [git, -C, "${CONTRACTS}", -c, user.email=e2e@example.com, -c, user.name=e2e, commit, -qm, payments api]
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, ec_paramgen_curve:P-256, -out, "${WORK}/sign.pem"]
+        because: openssl makes the publisher's key
+      - use: publish
+        with: {name: ledger, image: "${LEDGER_IMAGE}"}
+      - use: publish
+        with: {name: payments, image: "${PAY_IMAGE}"}
+      - run: [oras, repo, tags, --plain-http, "${LREG}/acme/pacto-index"]
+        expect: {matches: ['(?m)-2\.3\.0$', '(?m)-1\.0\.0$']}
+        because: the organization index ${REG_HOST}/acme/pacto-index has entries for payments 2.3.0 and ledger 1.0.0
+      - use: images_referrer
+        with: {name: payments, version: 2.3.0}
+      - use: images_referrer
+        with: {name: ledger, version: 1.0.0}
+      - pass: published payments 2.3.0 (${PAY_DIGEST}) and ledger 1.0.0, indexed, each with a signed images record
+
+  - name: argo_deploys
+    title: 3 Argo CD deploys both workloads from an OCI manifest artifact, with no Pacto
+    do:
+      - use: manifests
+        with: {tag: v1, port: "", replicas: "0"}
+      - argoSynced: {version: "${ARGOCD_VERSION}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}"}
+      # The core install has no API server, which creates the default
+      # AppProject: without it every Application sits at InvalidSpecError.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: { name: default, namespace: ${ARGO_NS} }
+            spec:
+              sourceRepos: ['*']
+              destinations: [{ server: '*', namespace: '*' }]
+              clusterResourceWhitelist: [{ group: '*', kind: '*' }]
+      - argoSynced: {rollout: "${ARGO_NS}"}
+      - use: app
+        with: {tag: v1}
+      - wait:
+          timeout: 3m
+          check:
+            get: {kind: application, name: shop, namespace: "${ARGO_NS}"}
+            expect: {json: [{path: "{.status.sync.status}", equals: Synced}]}
+            because: Argo CD syncs the OCI source
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, deployment/payments, --timeout=180s]
+        because: payments rolls out (the node pulls ${PAY_IMAGE} from the in-cluster registry)
+      - get: {kind: pods, namespace: "${APP_NS}", selector: app=payments}
+        expect: {json: [{path: "{.items[0].status.containerStatuses[0].imageID}", matches: '@${PAY_DIGEST}$'}]}
+        because: the payments pod reports the pushed digest (else no digest link can be expected)
+      - pass: Argo CD synced v1; the payments pod runs ${PAY_DIGEST}
+
+  - name: linked
+    title: 4 the operator links both workloads and evaluates them, with no Pacto object
+    do:
+      - use: no_pactos
+      - wait:
+          timeout: 3m
+          check:
+            run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+            expect: {json: [{path: "${LINKED}", matches: '(?m)^${APP_NS}/Deployment/payments/image-digest/'}]}
+            because: linked.json holds Deployment/payments linked by image-digest
+      - run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+        expect: {json: [{path: "${LINKED}", lines: true, contains: ["${APP_NS}/Deployment/payments/image-digest/${PAY_DIGEST}"]}]}
+        because: Deployment/payments is linked by the running digest ${PAY_DIGEST}
+      - wait:
+          timeout: 60s
+          check:
+            run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+            expect: {json: [{path: "${LINKED}", matches: '(?m)^${APP_NS}/Deployment/ledger/annotation/'}]}
+            because: linked.json holds Deployment/ledger linked by its annotation
+      - wait:
+          timeout: 5m
+          check:
+            run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+            expect:
+              json:
+                - {path: "${STATUSES}", lines: true, contains: ["${APP_NS}/Deployment/payments/NonCompliant"]}
+                - {path: "${PAY_CODES}", matches: '(?m)^DEPENDENCY_UNREACHABLE:'}
+            because: payments becomes NonCompliant with DEPENDENCY_UNREACHABLE while ledger has no pod
+      - run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+        expect:
+          json:
+            - {path: "${PAY_CODES}", lines: true, contains: ["OBSERVATION_UNSUPPORTED:interface/api"]}
+            - {path: "${PAY_CODES}", notContains: [INTERFACE_ABSENT]}
+        because: the api interface of payments reads OBSERVATION_UNSUPPORTED with no binding, never INTERFACE_ABSENT (only a declared binding may)
+      - use: no_pactos
+      - pass: payments NonCompliant (DEPENDENCY_UNREACHABLE), its api interface OBSERVATION_UNSUPPORTED, and still no Pacto object
+
+  - name: compliant
+    title: 5 a new Argo revision names the port after the interface and scales ledger up
+    do:
+      - use: manifests
+        with: {tag: v2, port: "name: api, ", replicas: "1"}
+      - use: app
+        with: {tag: v2}
+      # Three linker cycles of a minute each.
+      - wait:
+          timeout: 4m
+          check:
+            run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+            expect: {json: [{path: "${STATUSES}", lines: true, contains: ["${APP_NS}/Deployment/payments/Compliant"]}]}
+            because: payments becomes Compliant after the api port and a ready ledger
+      - pass: "payments Compliant: name-match discovery observes api and ledger is reachable"
+
+  - name: fleet
+    title: 6 the CLI fleet shows the link and hands the inferred workload over
+    do:
+      # --local "" keeps the repository's own contracts out.
+      - pacto: [fleet, get, "payments", --local, "", --k8s, --detected, "k8s:${NS}/pacto-operator-detected", --output-format, json]
+        expect:
+          exit: any
+          json:
+            - {path: '{range .targets[*]}{.compliance} {.link.signal}{"\n"}{end}', lines: true, where: ['^Compliant image-digest$'], count: 1}
+        because: pacto fleet get payments shows one Compliant target linked by image-digest
+      # Argo CD created the workload minutes before the link: a fresh
+      # install, so it is handed over with no recorded replacement and its
+      # k8s: name names no service of its own.
+      - pacto: [fleet, get, "k8s:${APP_NS}/Deployment/payments", --local, "", --k8s, --detected, "k8s:${NS}/pacto-operator-detected", --output-format, json]
+        expect: {exit: any, json: [{path: "{.service}", matches: '^(null)?$|"name":"payments"'}]}
+        because: the linked k8s:${APP_NS}/Deployment/payments is no inferred service of its own
+      - pass: one Compliant payments target linked by image-digest; k8s:${APP_NS}/Deployment/payments is no inferred service of its own
+
+  - name: snapshot
+    title: 7 the signed target snapshot carries the linked target
+    do:
+      # The publisher pushes every five minutes.
+      - adopt: {statement: "acme/pacto-targets:cluster-${CLUSTER_UID}", timeout: 7m}
+        expect:
+          json:
+            - path: '{.predicate.pactos[?(@.metadata.name=="Deployment/payments")].metadata.labels.pacto\.trianalab\.io/linked-by}'
+              equals: image-digest
+        because: the target snapshot holds Deployment/payments linked by image-digest, once
+      - pass: acme/pacto-targets:cluster-${CLUSTER_UID} holds Deployment/payments linked by image-digest
+
+  - name: cr_wins
+    title: 8 a hand-written Pacto CR for ledger wins over its link
+    do:
+      - apply:
+          manifest: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: { name: ledger, namespace: ${APP_NS} }
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: { oci: "oci://${REG_HOST}/acme/ledger:1.0.0" }
+              target: { serviceName: ledger, workloadRef: { name: ledger, kind: Deployment } }
+      - wait:
+          timeout: 150s
+          check:
+            run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+            expect: {json: [{path: "${NAMES}", lines: true, notContains: ["${APP_NS}/Deployment/ledger"]}]}
+            because: linked.json no longer holds Deployment/ledger two cycles after its Pacto CR
+      # --local "" keeps the repository's own contracts out.
+      - pacto: [fleet, get, "ledger", --local, "", --k8s, --detected, "k8s:${NS}/pacto-operator-detected", --output-format, json]
+        expect:
+          exit: any
+          json:
+            - {path: "{.targets[0]}", empty: false}
+            - {path: "{.targets[*].link}", matches: '^(null\s*)*$'}
+        because: the fleet target of ledger is the CR's alone, with no observed link
+      - pass: "the Pacto CR wins: Deployment/ledger is no longer linked, and the fleet shows ledger with no observed link"
+
+  - name: ambiguous
+    title: 9 a digest two services record links nothing
+    do:
+      - use: contract
+        with: {name: billing, version: 1.0.0, extra: ""}
+      - use: publish
+        with: {name: billing, image: "${PAY_IMAGE}"}
+      - apply:
+          manifest: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: { name: shared, namespace: ${APP_NS} }
+            spec:
+              replicas: 1
+              selector: { matchLabels: { app: shared } }
+              template:
+                metadata: { labels: { app: shared } }
+                spec:
+                  containers: [{ name: app, image: "${PAY_IMAGE}" }]
+      - wait:
+          timeout: 3m
+          check:
+            run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+            expect:
+              json:
+                - path: '{range .limitations[?(@.code=="INFERRED_REPLACEMENT_AMBIGUOUS")]}{.message}{"\n"}{end}'
+                  lines: true
+                  where: [Deployment/shared, billing, payments]
+                  count: 1
+            because: linked.json names Deployment/shared INFERRED_REPLACEMENT_AMBIGUOUS between billing and payments in exactly one limitation
+      - run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+        expect: {json: [{path: "${NAMES}", lines: true, notContains: ["${APP_NS}/Deployment/shared"]}]}
+        because: Deployment/shared is not linked, two services record its digest
+      - pass: "Deployment/shared links to none: INFERRED_REPLACEMENT_AMBIGUOUS names billing and payments"
+
+diagnostics:
+  - run: [kubectl, -n, "${NS}", get, cm, pacto-operator-detected, -o, 'jsonpath={.data.linked\.json}']
+    expect: {exit: any}
+  - run: [kubectl, -n, "${ARGO_NS}", describe, application, shop]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "all,pactos", -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, pods, -o, 'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}']
+    expect: {exit: any}

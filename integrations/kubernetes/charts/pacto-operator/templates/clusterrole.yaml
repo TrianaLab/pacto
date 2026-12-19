@@ -95,9 +95,10 @@ rules:
     resources: [applications]
     verbs: [list]
   {{- if and .Values.registry (not $readOnly) }}
-  # Declarative adoption: when an Application's pacto.trianalab.io/gate
-  # changes, the target snapshot asks Argo CD for one hard refresh on the
-  # live object, keyed on the gate value. The adoption-argo-refresh admission
+  # Declarative adoption: when an Application's gate changes (its annotation,
+  # a selector match or the operator's verdict), the target snapshot asks
+  # Argo CD for one hard refresh on the live object, keyed on that gate. The
+  # adoption-argo-refresh admission
   # policy narrows patch to argocd.argoproj.io/refresh and
   # pacto.trianalab.io/gate-refreshed.
   - apiGroups: [argoproj.io]

@@ -106,12 +106,29 @@ func TestIdpInstallsAppliesFluxObjectsWhenServed(t *testing.T) {
 		}
 	}
 	cm := get(t, c, helmReleases, ns, fullname+"-cert-manager")
+	if on, _, _ := unstructured.NestedBool(cm.Object, "spec", "values", "enableCertificateOwnerRef"); !on {
+		t.Error("cert-manager HelmRelease does not own the Secrets it issues by their Certificate")
+	}
 	if on, _, _ := unstructured.NestedBool(cm.Object, "spec", "values", "crds", "enabled"); !on {
 		t.Error("cert-manager HelmRelease does not set crds.enabled")
 	}
 	// Envoy Gateway is not served yet: no GatewayClass.
 	if l, _ := c.Resource(gatewayClasses).List(context.Background(), metav1.ListOptions{}); len(l.Items) != 0 {
 		t.Errorf("GatewayClasses applied before Envoy Gateway is served: %d", len(l.Items))
+	}
+}
+
+func TestIdpInstallsAppliesEnvoyGatewayWithItsValues(t *testing.T) {
+	c := newClient()
+	i := installer(c, served(sourceAPI, helmAPI))
+	i.GatewayValues = map[string]any{"config": map[string]any{"envoyGateway": map[string]any{
+		"rateLimit": map[string]any{"failClosed": true}}}}
+	if err := i.run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	hr := get(t, c, helmReleases, ns, fullname+"-envoy-gateway")
+	if closed, _, _ := unstructured.NestedBool(hr.Object, "spec", "values", "config", "envoyGateway", "rateLimit", "failClosed"); !closed {
+		t.Errorf("Envoy Gateway HelmRelease spec = %v, want the rate limit in its values", hr.Object["spec"])
 	}
 }
 
@@ -168,12 +185,18 @@ func TestIdpInstallsKeepsObjectsItDidNotApply(t *testing.T) {
 	get(t, c, helmReleases, ns, fullname+"-envoy-gateway")
 }
 
-func TestIdpInstallsAppliesBothGatewayClasses(t *testing.T) {
+// TestIdpInstallsAppliesEveryGatewayClass: pacto and pacto-internal merge
+// their Gateways; pacto-models does not, so each model Gateway runs a proxy
+// of its own that Envoy AI Gateway injects its extproc sidecar into.
+func TestIdpInstallsAppliesEveryGatewayClass(t *testing.T) {
 	c := newClient()
 	if err := installer(c, served(sourceAPI, helmAPI, envoyAPI, gatewayAPI)).run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	for class, service := range map[string]string{"pacto": "LoadBalancer", "pacto-internal": "ClusterIP"} {
+	for class, want := range map[string]struct {
+		service string
+		merge   bool
+	}{"pacto": {"LoadBalancer", true}, "pacto-internal": {"ClusterIP", true}, "pacto-models": {"ClusterIP", false}} {
 		gc := get(t, c, gatewayClasses, "", class)
 		ctrl, _, _ := unstructured.NestedString(gc.Object, "spec", "controllerName")
 		ref, _, _ := unstructured.NestedStringMap(gc.Object, "spec", "parametersRef")
@@ -183,8 +206,8 @@ func TestIdpInstallsAppliesBothGatewayClasses(t *testing.T) {
 		proxy := get(t, c, envoyProxies, ns, class)
 		merge, _, _ := unstructured.NestedBool(proxy.Object, "spec", "mergeGateways")
 		svc, _, _ := unstructured.NestedString(proxy.Object, "spec", "provider", "kubernetes", "envoyService", "type")
-		if !merge || svc != service {
-			t.Errorf("EnvoyProxy %s mergeGateways=%v service=%q, want true %s", class, merge, svc, service)
+		if merge != want.merge || svc != want.service {
+			t.Errorf("EnvoyProxy %s mergeGateways=%v service=%q, want %v %s", class, merge, svc, want.merge, want.service)
 		}
 	}
 }
@@ -207,6 +230,7 @@ func TestIdpInstallsNeverDeletesGatewayClasses(t *testing.T) {
 	}
 	get(t, c, gatewayClasses, "", "pacto")
 	get(t, c, gatewayClasses, "", "pacto-internal")
+	get(t, c, gatewayClasses, "", "pacto-models")
 }
 
 func TestIdpInstallsEnvoyServedErrorAndNotServed(t *testing.T) {

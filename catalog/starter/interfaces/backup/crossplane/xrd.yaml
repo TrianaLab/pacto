@@ -5,6 +5,14 @@
 # Composition. volumeSnapshotClass stays declared for the composites starter
 # 1.0.0 wrote, and the adapters that take it map their own extension onto
 # it. Status carries the outputs the interface declares.
+#
+# A Backup is cluster-scoped: a backup tool such as Velero reads its
+# Schedule and Restore only in its own namespace, and Crossplane composes
+# the resources of a namespaced composite only into that composite's
+# namespace. The Pacto Crossplane adapter maps the service's namespaced
+# request onto one Backup per namespace, service, configuration and
+# environment, and labels it pacto.trianalab.io/namespace with the
+# service's namespace, the one the backups include.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -14,7 +22,7 @@ metadata:
 spec:
   group: catalog.pacto.trianalab.io
   names: {kind: Backup, plural: backups}
-  scope: Namespaced
+  scope: Cluster
   versions:
     - name: v1
       served: true

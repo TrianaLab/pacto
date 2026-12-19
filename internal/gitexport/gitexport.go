@@ -228,6 +228,16 @@ type client struct {
 // do sends one request with a JSON body (when body is set) and decodes a
 // 2xx answer into out (when set). It returns the status for the caller to
 // read a conflict from.
+// login is the account the token authenticates as, read from api's /user
+// (Gitea and GitHub answer it the same way).
+func (c *client) login(ctx context.Context, api string) (string, *Error) {
+	var u struct {
+		Login string `json:"login"`
+	}
+	_, e := c.do(ctx, http.MethodGet, api+"/user", nil, &u)
+	return u.Login, e
+}
+
 func (c *client) do(ctx context.Context, method, rawURL string, body, out any) (int, *Error) {
 	if body == nil {
 		return c.send(ctx, method, rawURL, "", nil, out)

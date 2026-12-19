@@ -63,7 +63,9 @@ type Request struct {
 	Record string `json:"record,omitempty"`
 	// Restore is what a restore brings back and where.
 	Restore *RestoreParams `json:"restore,omitempty"`
-	Reason  string         `json:"reason,omitempty"`
+	// DeleteData is what a delete-data deletes: what a retire kept.
+	DeleteData *DeleteDataParams `json:"deleteData,omitempty"`
+	Reason     string            `json:"reason,omitempty"`
 	// CorrelationID ties the change to an incident or another change (a
 	// ticket id). It is kept with the change and its record and is not part
 	// of the intent digest, so setting it never stales a plan.

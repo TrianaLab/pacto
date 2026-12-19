@@ -230,3 +230,15 @@ func TestRestoreParams(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
+
+// TestDeleteDataParams: a delete-data carries the configuration it names
+// and no revision, whatever the request's to.
+func TestDeleteDataParams(t *testing.T) {
+	d, _, _ := sandboxFixture(t)
+	dd := &delivery.DeleteDataParams{Configuration: "database"}
+	p, err := d.params(t.Context(), delivery.Request{To: dlB, DeleteData: dd}, &delivery.StageObject{},
+		delivery.OperationType{ID: delivery.TypeDeleteData, Facet: delivery.FacetRestore})
+	if err != nil || p.To != "" || p.DeleteData != dd {
+		t.Fatalf("%+v %v", p, err)
+	}
+}

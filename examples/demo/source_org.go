@@ -173,6 +173,9 @@ func orgStats(now time.Time) ([]runrecord.Record, error) {
 func orgAuditObjects(services, sources, clusters []string) []auditDemoObject {
 	var out []auditDemoObject
 	for i, s := range services {
+		if s == "" { // a canonical record's place (auditServices)
+			continue
+		}
 		out = append(out, auditDemoObject{path: "ghcr.io/acme/" + s, name: s, kind: auditContract, revisions: 1 + i%3})
 	}
 	for _, s := range sources {

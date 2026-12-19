@@ -70,7 +70,7 @@ spec:
                 rewrite:
                   type: string
                   description: The prefix the matched path prefix is replaced with before the request reaches the service.
-                  pattern: "^/[-a-zA-Z0-9._~/]*$"
+                  pattern: "^(/[-a-zA-Z0-9._~/]*)?$"
                   maxLength: 256
                 timeoutSeconds:
                   type: integer

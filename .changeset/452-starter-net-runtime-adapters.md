@@ -1,0 +1,5 @@
+---
+"@pacto/starter-catalog": patch
+---
+
+The starter catalog's runtime adapters now read Ready only when their work runs and refuse what a cluster cannot run. The model adapters (`kserve`, `envoyAiGateway`) serve each model on a Gateway of their own on GatewayClass `pacto-models`, report the endpoint `http://<name>-model.<namespace>.svc.cluster.local/v1`, which resolves to that Gateway's proxy, attach the caller identity and quota policies to the HTTPRoute Envoy AI Gateway writes, read an AIGatewayRoute's `Accepted` condition and keep the policy readiness gate the interface package already had; until that proxy runs they read unready. The agent-sandbox adapters (`gvisor`, `kata`) compose the `v1beta1` kinds the agent-sandbox release serves, refuse a cluster with no RuntimeClass for their runtime (`RuntimeClassNotFound`) or no agent-sandbox controller (`SandboxAPINotServed`), and read Ready once the warm pool runs every sandbox. The observability adapter reads Ready once every collector pod reads Ready.

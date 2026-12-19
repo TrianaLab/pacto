@@ -8,11 +8,11 @@
   "properties": {
     "host": {
       "type": "string",
-      "description": "The host the route serves, under one of the installation's allowed domains.",
+      "description": "The host the route serves, under one of the installation's allowed domains. An environment may set its own, so environments that share a cluster each serve a host of their own.",
       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
       "maxLength": 253,
       "x-pacto-allowed": "domains",
-      "x-pacto-tier": "contract"
+      "x-pacto-tier": "tunable"
     },
     "visibility": {
       "type": "string",

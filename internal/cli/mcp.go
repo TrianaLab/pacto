@@ -612,8 +612,15 @@ func checkMCPMode(hasBundle, hasRoots, fleetMode, deliveryMode, publishMode bool
 // Write tools register only when the apiserver says the caller is an agent:
 // an agent must run under its own identity, and a person's credentials get
 // the read-only surface. The read tools run the dashboard's routes over fm,
-// the fleet mode when there is one.
+// the fleet mode when there is one. With no cluster to read (no kubeconfig)
+// it serves no delivery, says so on stderr and pacto_capabilities answers
+// delivery false: the rest of the server still starts (flow audit C17).
 func buildDeliveryMode(cmd *cobra.Command, svc *app.Service, d deps, fm *pactomcp.FleetMode) (*pactomcp.DeliveryMode, error) {
+	if _, err := d.newDynamic(); err != nil {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "pacto mcp: --delivery serves no delivery tools, since there is no cluster to read ("+err.Error()+
+			"); pacto_capabilities answers delivery false")
+		return nil, nil
+	}
 	c, _, err := deliveryClient(cmd, d)
 	if err != nil {
 		return nil, err

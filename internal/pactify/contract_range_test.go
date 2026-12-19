@@ -268,3 +268,61 @@ func TestDeclaredByNamesUndeclaredRange(t *testing.T) {
 		}
 	}
 }
+
+// TestChartValuesURLIsAFleetDependency: a cluster URL in a chart's values,
+// at its root or under a dependency's key, is a dependency like one in the
+// workload's environment, matched against --fleet with compatibility unknown.
+func TestChartValuesURLIsAFleetDependency(t *testing.T) {
+	fleetDir := writeTree(t, t.TempDir(), map[string]string{
+		"ledger/pacto.yaml": "pactoVersion: \"2.1\"\nservice: {name: ledger, version: 1.6.2}\npublish: {bundle: oci://reg.example/finance/ledger, sign: {key: k}}\n",
+	})
+	dir := writeTree(t, filepath.Join(t.TempDir(), "billing"), map[string]string{
+		"Chart.yaml":  "apiVersion: v2\nname: billing\nversion: 0.1.0\ndependencies:\n  - name: app\n    version: 1.0.0\n    repository: oci://registry.example/charts\n",
+		"values.yaml": "app:\n  config:\n    ledgerUrl: http://ledger.finance.svc.cluster.local:8080\nauditEndpoint: audit.ops.svc:9000\n",
+	})
+	r, err := Init(context.Background(), Options{Dir: dir, DescribeOnly: true, FleetRoots: []string{fleetDir}, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Finding{{Name: "ledger", Where: "values.yaml:3, value ledgerUrl"}, {Name: "audit", Where: "values.yaml:4, value auditEndpoint"}}
+	if !slices.Equal(r.Dependencies, want) {
+		t.Fatalf("dependencies: %+v", r.Dependencies)
+	}
+	if text := file(t, r, "pacto.yaml").Content; !strings.Contains(text, "  - name: ledger\n    ref: oci://reg.example/finance/ledger\n    required: true\n"+
+		"    compatibility: unknown   # proposed ^1.6.0, from its contract in --fleet at 1.6.2\n") {
+		t.Fatalf("pacto.yaml:\n%s", text)
+	}
+}
+
+// TestClaimProposesOfferingFromFleet: an infrastructure claim names the
+// offering contract in --fleet whose service.offering is its kind,
+// lowercased, as the XRD mapper names an offering: a dependency with
+// compatibility unknown. Two providers of one offering propose none.
+func TestClaimProposesOfferingFromFleet(t *testing.T) {
+	claim := "apiVersion: platform.example.org/v1alpha1\nkind: PostgreSQL\nmetadata: {name: orders-db}\nspec: {size: small}\n"
+	dir := writeTree(t, filepath.Join(t.TempDir(), "orders"), map[string]string{"Dockerfile": "FROM scratch\n", "k8s/db.yaml": claim,
+		"k8s/replica.yaml": strings.Replace(claim, "orders-db", "orders-replica", 1)})
+	fleetDir := writeTree(t, t.TempDir(), map[string]string{
+		"pg/pacto.yaml": "pactoVersion: \"2.4\"\nservice: {name: pg, version: 1.2.0, offering: postgresql}\npublish: {bundle: oci://reg.example/platform/pg, sign: {key: k}}\n",
+	})
+	r, err := Init(context.Background(), Options{Dir: dir, DescribeOnly: true, FleetRoots: []string{fleetDir}, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Finding{{Name: "pg", Where: "k8s/db.yaml:2, PostgreSQL orders-db"}}; !slices.Equal(r.Dependencies, want) {
+		t.Fatalf("dependencies: %+v", r.Dependencies)
+	}
+	if text := file(t, r, "pacto.yaml").Content; !strings.Contains(text, "  - name: pg\n    ref: oci://reg.example/platform/pg\n    required: true\n"+
+		"    compatibility: unknown   # proposed ^1.2.0, from its contract in --fleet at 1.2.0\n") {
+		t.Fatalf("pacto.yaml:\n%s", text)
+	}
+
+	writeTree(t, fleetDir, map[string]string{"pg2/pacto.yaml": "pactoVersion: \"2.4\"\nservice: {name: pg2, version: 1.0.0, offering: postgresql}\n"})
+	r, err = Init(context.Background(), Options{Dir: dir, DescribeOnly: true, FleetRoots: []string{fleetDir}, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Dependencies) != 0 || !hasLine(r.Unknown, "which provider of the offering postgresql the PostgreSQL orders-db in k8s/db.yaml:2 uses: pg, pg2 in --fleet provide it") {
+		t.Fatalf("dependencies %+v, unknown %q", r.Dependencies, r.Unknown)
+	}
+}

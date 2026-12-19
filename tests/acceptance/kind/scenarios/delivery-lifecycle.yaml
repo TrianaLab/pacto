@@ -1,0 +1,359 @@
+# Kind acceptance for how delivery starts, steps aside, pauses and leaves
+# (#550), the declarative port of delivery-lifecycle.sh: one cluster, four
+# installs of the pacto-operator chart in a row.
+#
+# It proves against the cluster:
+#   1. default_profile_no_promoter: with only the registry set, the chart
+#      renders no delivery promoter and no delivery CRD (delivery is opt-in);
+#   2. gate_only_kargo: with the two Kargo CRDs served, profile platform and a
+#      pactified workload, the promoter creates no Stage, OCIRepository,
+#      Kustomization or Application across two resyncs, the environments view
+#      says Kargo owns promotion and `pacto delivery ladder confirm` prints
+#      "Promotion is owned by Kargo";
+#   3. paused: with the promoter scaled to 0 past its heartbeat Lease,
+#      `pacto delivery status` shows the hand-written Stage paused with reason
+#      PromoterNotSeen and an asOf, the workload is untouched, and the state
+#      clears once the promoter is back;
+#   4. uninstall_keeps: helm uninstall releases the record finalizer of a
+#      concluded operation the recorder (off) never recorded, the hook log
+#      names it, the namespace and its Deployment stay and no hook
+#      ServiceAccount, ClusterRole or ClusterRoleBinding remains.
+# The namespaces Pacto creates, their deletion with
+# delivery.uninstall.deleteNamespaces and the service-wide raise need the
+# installation ladder and its keyless publishers: delivery-environments
+# proves them.
+name: delivery-lifecycle
+summary: delivery is opt-in, steps aside for Kargo, reads paused while its promoter is down and helm uninstall releases what the recorder never recorded
+budget: 40m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-lifecycle}
+  NS: pacto-system
+  DNS: pacto-delivery
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5608"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  PAUSE: registry.k8s.io/pause:3.9
+  HOOK: pacto-operator-delivery-uninstall
+  DELIVERY_GROUP: delivery.pacto.trianalab.io
+  KARGO_CRDS: ${ROOT}/tests/acceptance/kind/fixtures/delivery-lifecycle/kargo-crds.yaml
+  # Any name but the ones the promoter raises its own under (-freeze among them).
+  FREEZE: lifecycle-hold
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  PACTO: ${WORK}/pacto
+  PACTO_CHART: ${WORK}/chart
+  # install_pacto's flags: the chart from the working tree with the images
+  # this run built, the in-cluster registry as the organization's.
+  BASE_SET: ${WORK}/base-set.txt
+  DELIVERY_CRDS: '{.items[?(@.spec.group=="delivery.pacto.trianalab.io")].metadata.name}'
+
+macros:
+  # status_running: within 120s (eventually 40) pacto delivery status reads
+  # payments' first Stage running (a state, not paused); saves STATE.
+  status_running:
+    - wait:
+        timeout: 120s
+        check:
+          pacto: [delivery, status, --service, payments, -n, payments, --delivery-namespace, "${DNS}", --output-format, json]
+          expect: {json: [{path: '{.stages[0].state}', empty: false, notContains: ["null", paused]}]}
+          save: {var: STATE, path: '{.stages[0].state}'}
+          because: ${why}
+  # nothing_delivered: no delivery Deployment runs and no delivery CRD is
+  # served.
+  nothing_delivered:
+    - get: {kind: deploy, allNamespaces: true}
+      expect: {json: [{path: '{.items[*].metadata.name}', where: ['-delivery'], count: 0}]}
+      because: the default profile runs no delivery Deployment
+    - get: {kind: crd}
+      expect: {json: [{path: "${DELIVERY_CRDS}", empty: true}]}
+      because: the default profile installs no delivery CRD
+
+setup:
+  - name: cluster
+    title: create the cluster and build the images and pacto
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}"]}
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${NS}"}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${DNS}"}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: payments}}
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - write:
+          path: ${BASE_SET}
+          content: |
+            global.imageRegistry=
+            image.repository=${OP_REPO}
+            image.tag=${VER}
+            image.pullPolicy=Never
+            fullnameOverride=pacto-operator
+            registry=${REG_HOST}/acme
+            insecureRegistries[0]=${REG_HOST}
+            delivery.createNamespace=false
+            delivery.image.repository=${DL_REPO}
+            delivery.image.tag=${VER}
+            delivery.image.pullPolicy=Never
+            delivery.insecureRegistries[0]=${REG_HOST}
+            delivery.promoter.resync=15s
+
+steps:
+  - name: default-profile-no-promoter
+    title: "SCENARIO 1 default_profile_no_promoter: only the registry set, no delivery"
+    do:
+      - helm: {install: "${PACTO_CHART}", release: pacto, namespace: "${NS}", setFrom: ["${BASE_SET}"], timeout: 300s}
+        because: helm install pacto with the default profile rolls out
+      - use: nothing_delivered
+      - helm: {uninstall: true, release: pacto, namespace: "${NS}", timeout: 300s}
+        because: helm uninstall of the default profile succeeds
+      - pass: the default profile with a registry runs no delivery promoter and serves no delivery CRD
+
+  - name: gate-only-kargo
+    title: "SCENARIO 2 gate_only_kargo: profile platform with the Kargo CRDs served"
+    do:
+      - run: [kubectl, apply, -f, "${KARGO_CRDS}"]
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/stages.kargo.akuity.io]
+        because: the Kargo CRD stages is served
+      - run: [kubectl, wait, --for=condition=Established, --timeout=60s, crd/warehouses.kargo.akuity.io]
+        because: the Kargo CRD warehouses is served
+      - write:
+          path: ${WORK}/payments/pacto.yaml
+          content: |
+            pactoVersion: "2.6"
+            service:
+              name: payments
+              version: 1.0.0
+              owner: {team: team-payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+            workload: service
+            state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      - pacto: [push, "oci://${REG_HOST}/demo/payments:1.0.0", -p, "${WORK}/payments"]
+        save: {var: PAYMENTS, regex: 'sha256:[0-9a-f]{64}'}
+        because: pushing payments resolves a digest
+      - run: [kubectl, -n, payments, create, deployment, payments, "--image=${PAUSE}", --dry-run=client, -o, yaml]
+        save: PAYMENTS_DEPLOY
+      - apply: {manifest: "${PAYMENTS_DEPLOY}"}
+      - apply:
+          manifest: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: payments, namespace: payments}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "oci://${REG_HOST}/demo/payments@${PAYMENTS}"}
+              target: {workloadRef: {name: payments, kind: Deployment}}
+        as: hand
+      - helm: {install: "${PACTO_CHART}", release: pacto, namespace: "${NS}", setFrom: ["${BASE_SET}"], timeout: 300s,
+          set: [profile=platform, platform.flux.install=true, delivery.environments.enabled=true]}
+        because: helm install pacto with profile platform rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: configmap, name: pacto-delivery-environments, namespace: "${DNS}"}
+            expect: {json: [{path: '{.data.view\.json}', inner: '{.promotionOwnedBy}', equals: '["Kargo"]'}]}
+            because: the environments view says Kargo owns promotion
+      # Two resyncs (delivery.promoter.resync=15s) and a margin. A kind that
+      # is not served reads as nothing created, as the bash did.
+      - always:
+          for: 42s
+          check:
+            all:
+              - run: [kubectl, get, "stages.${DELIVERY_GROUP},ocirepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io", -A, -o, name]
+                expect: {exit: any, equals: ""}
+              - run: [kubectl, get, applications.argoproj.io, -A, -o, name]
+                expect: {exit: any, equals: ""}
+            because: a gate-only promoter creates no Stage, OCIRepository, Kustomization or Application
+      - pacto: [delivery, ladder, confirm, --delivery-namespace, "${DNS}"]
+        expect: {exit: any, contains: [Promotion is owned by Kargo]}
+        because: pacto delivery ladder confirm says Kargo owns promotion
+      - helm: {uninstall: true, release: pacto, namespace: "${NS}", timeout: 300s}
+        because: helm uninstall of profile platform succeeds
+      - run: [kubectl, delete, -f, "${KARGO_CRDS}", --wait, --timeout=60s]
+      - pass: with Kargo's CRDs served the promoter created nothing in two resyncs and every surface says Kargo owns promotion
+
+  - name: paused-running
+    title: "SCENARIO 3 paused: the promoter runs and renews its heartbeat"
+    do:
+      # Flux stays from scenario 2 (its objects keep helm.sh/resource-policy
+      # keep), so delivery.flux turns on; the recorder stays off. kind's
+      # kubernetes-admin (kubeadm:cluster-admins, not system:masters) creates
+      # the labelled pointer below as the GitOps controller would, so it joins
+      # gitopsUsers.
+      - write:
+          path: ${WORK}/gitops-users.yaml
+          content: |
+            delivery:
+              admissionPolicies:
+                gitopsUsers: ["system:serviceaccount:flux-system:kustomize-controller", "kubernetes-admin"]
+      - helm: {install: "${PACTO_CHART}", release: pacto, namespace: "${NS}", values: ["${WORK}/gitops-users.yaml"], setFrom: ["${BASE_SET}"],
+          set: [delivery.enabled=true, delivery.uninstall.wait=20s], timeout: 300s}
+        because: helm install pacto with delivery rolls out
+      - apply:
+          manifest: |
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata: {name: payments-candidates, namespace: payments}
+            spec: {interval: 1m, suspend: true, insecure: true, url: "oci://${REG_HOST}/apps/payments", ref: {tag: candidate}}
+            ---
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata:
+              name: payments
+              namespace: payments
+              labels: {delivery.pacto.trianalab.io/apply-ref: payments}
+            spec: {interval: 1m, suspend: true, insecure: true, url: "oci://${REG_HOST}/apps/payments", ref: {}}
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: payments, namespace: payments}
+            spec:
+              service: {name: payments}
+              environment: staging
+              applyRef: {name: payments}
+              workload: {kind: Deployment, name: payments}
+              candidates: {ociRepositoryRef: {name: payments-candidates}}
+              startLevel: advise
+        as: hand
+      - use: status_running
+        with: {why: the Stage payments reads as running}
+      - get: {kind: lease, name: pacto-delivery, namespace: "${DNS}"}
+        because: the promoter publishes the heartbeat Lease pacto-delivery
+      - pass: payments reads ${STATE} while the promoter renews its heartbeat
+
+  - name: freeze
+    title: "a person freezes payments: one concluded operation the recorder (off) never records"
+    do:
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: alice-edit, namespace: payments}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+      - pacto: [delivery, propose, -n, payments, --delivery-namespace, "${DNS}", --stage, payments, --type, freeze, --name, "${FREEZE}", --reason, the lifecycle run freezes]
+        as: person:alice:team-payments
+        because: alice proposes the freeze
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: operation, name: "${FREEZE}", namespace: payments}
+            expect: {json: [{path: '{.status.phase}', equals: Concluded}]}
+            because: payments/${FREEZE} concludes
+      - get: {kind: operation, name: "${FREEZE}", namespace: payments}
+        expect:
+          json:
+            - {path: '{.status.outcome}', equals: Succeeded}
+            - {path: '{.metadata.finalizers}', equals: '["delivery.pacto.trianalab.io/record"]'}
+        because: the freeze concluded Succeeded and holds the record finalizer, the recorder being off
+      - pass: alice's freeze concluded and holds the record finalizer, the recorder being off
+
+  - name: paused
+    title: "SCENARIO 3 paused: the promoter scaled to 0 past its heartbeat"
+    do:
+      - get: {kind: deploy, name: payments, namespace: payments}
+        save: {var: GEN, path: '{.metadata.generation}'}
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery, --replicas=0]
+      - run: [kubectl, -n, "${DNS}", wait, --for=delete, pod, -l, app.kubernetes.io/component=delivery-promoter, --timeout=120s]
+        expect: {exit: any}
+      # The Lease lasts 90s: the row reads paused once renewTime plus 90s passed.
+      - wait:
+          timeout: 180s
+          check:
+            pacto: [delivery, status, --service, payments, -n, payments, --delivery-namespace, "${DNS}", --output-format, json]
+            expect:
+              json:
+                - {path: '{.stages[0].state}', equals: paused}
+                - {path: '{.stages[0].paused.reason}', equals: PromoterNotSeen}
+                - {path: '{.stages[0].paused.asOf}', empty: false, notContains: ["null"]}
+            because: with the promoter at 0 payments reads paused (PromoterNotSeen with an asOf)
+      - pacto: [delivery, status, --service, payments, -n, payments, --delivery-namespace, "${DNS}", --output-format, json]
+        expect:
+          json:
+            - {path: '{.asOf}', empty: false, notContains: ["null"]}
+            - {path: '{.completeness}', empty: false, notContains: ["null"]}
+        save: {var: PAUSED, path: '{.stages[0].paused}'}
+        because: the paused status names an asOf and a completeness
+      - get: {kind: deploy, name: payments, namespace: payments}
+        expect: {json: [{path: '{.metadata.generation}', equals: "${GEN}"}]}
+        because: the Deployment payments keeps generation ${GEN} while the promoter is down
+      - pass: with the promoter down payments reads paused (${PAUSED}) and its Deployment kept generation ${GEN}
+      - run: [kubectl, -n, "${DNS}", scale, deploy, pacto-operator-delivery, --replicas=1]
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter comes back
+      - use: status_running
+        with: {why: payments no longer reads paused once the promoter is back}
+      - pass: "the pause cleared once the promoter renewed its heartbeat: payments reads ${STATE}"
+
+  - name: uninstall-keeps
+    title: "SCENARIO 4 uninstall_keeps: helm uninstall releases the finalizer and names the unrecorded operation"
+    do:
+      - helm: {uninstall: true, release: pacto, namespace: "${NS}", timeout: 300s}
+        because: helm uninstall with delivery finishes
+      - run: [kubectl, -n, "${NS}", logs, "job/${HOOK}"]
+        expect:
+          contains: ["uninstall: released payments/${FREEZE} (freeze, ", concluded unrecorded]
+          matches: ['[0-9]+ operations concluded but unrecorded \(([^)]*, )?payments/${FREEZE}(, [^)]*)?\); finalizers released']
+        because: the hook log names payments/${FREEZE}, says it concluded unrecorded and sums it up
+      - get: {kind: operation, name: "${FREEZE}", namespace: payments}
+        expect: {json: [{path: '{.metadata.finalizers}', matches: '^(\[\])?$'}]}
+        because: payments/${FREEZE} holds no finalizer after uninstall
+      - get: {kind: namespace, name: payments}
+        because: uninstall keeps the namespace payments
+      - get: {kind: deploy, name: payments, namespace: payments}
+        because: uninstall keeps the Deployment payments
+      - get: {kind: crd}
+        expect: {json: [{path: "${DELIVERY_CRDS}", empty: false}]}
+        because: uninstall keeps the delivery CRDs
+      # Every hook object but the Job, which keeps its log readable.
+      - run: [kubectl, -n, "${NS}", get, serviceaccount, "${HOOK}", -o, name]
+        expect: {exit: any, equals: ""}
+        because: the uninstall hook leaves no ServiceAccount
+      - run: [kubectl, get, clusterrole, "${HOOK}", -o, name]
+        expect: {exit: any, equals: ""}
+        because: the uninstall hook leaves no ClusterRole
+      - run: [kubectl, get, clusterrolebinding, "${HOOK}", -o, name]
+        expect: {exit: any, equals: ""}
+        because: the uninstall hook leaves no ClusterRoleBinding
+      - run: [kubectl, -n, "${DNS}", get, "role,rolebinding", "${HOOK}", -o, name]
+        expect: {exit: any, equals: ""}
+        because: the uninstall hook leaves no Role or RoleBinding
+      - pass: helm uninstall released payments/${FREEZE}, named it in the hook log, kept the namespace, its Deployment and the CRDs, and left no hook RBAC
+
+diagnostics:
+  - dumpDiag: {namespace: "${NS}"}
+  - run: [kubectl, get, "stages.${DELIVERY_GROUP},operations.${DELIVERY_GROUP}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", get, lease, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-environments, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=300]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", logs, "job/${HOOK}"]
+    expect: {exit: any}
+
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

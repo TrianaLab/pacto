@@ -141,8 +141,9 @@ func previewRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolR
 		t.Errorf("an unreadable view: %s", contentText(res))
 	}
 	mode.view = nil
-	if r := structuredRefusal(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana", "preview": map[string]any{}})); r == nil || r.Path != "preview.offering" {
-		t.Errorf("no view: %+v", r)
+	if r := structuredRefusal(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana", "preview": map[string]any{}})); r == nil || r.Path != "preview.offering" ||
+		!strings.Contains(r.Message, "the default preview offering vcluster") || !strings.Contains(r.Message, "oci://<registry>/vcluster@sha256:<digest>") {
+		t.Errorf("no view names the default offering and the ref to pass (flow audit C17): %+v", r)
 	}
 	if len(pl.published) != n {
 		t.Fatalf("a refused call published: %+v", pl.published[n:])

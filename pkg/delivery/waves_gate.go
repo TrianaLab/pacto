@@ -21,7 +21,7 @@ const conflictWavePending = string(refusal.WavePending) + ": "
 // another gate already failed plans none: it is refused anyway.
 func wavesGate(in PlanInput, p *Plan) {
 	g := in.Stage.Gates.Waves
-	if g == nil || slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Fail }) {
+	if g == nil || slices.ContainsFunc(p.Verdicts, Verdict.Refuses) {
 		return
 	}
 	v, w := wavesVerdict(in, *g)
