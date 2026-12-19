@@ -112,6 +112,9 @@ describe('one rendering per concept', () => {
   it('asks for a change only through kit/propose.ts, the one Propose this change rule (cold test 11 B5)', () => {
     expect(files.filter((f) => f.rel !== 'kit/propose.ts' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
+  it('writes a time only on the reader\'s clock (kit.ts localStamp), never a UTC timestamp cut as if local (cold test 12 M4)', () => {
+    expect(files.filter((f) => /(At|at|asOf|At\)|\.at)\.slice\((11, 16|0, 16)\)/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
 });
 
 // A page that draws a model (an isometric scene, a focus drawing or the fleet map) keeps its own actions in the rail beside

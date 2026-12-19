@@ -7,18 +7,6 @@
 (function () {
   "use strict";
 
-  // One fixed epoch (C5): the tab's clock starts at the demo seed's instant on every load and runs on from there, so
-  // every time the demo shows reads the same on each reload and "as of", "3 min ago" and the Audit log agree. The engine
-  // worker runs on the same shifted clock (engine.js reads ?shift=), and so does the Go runtime inside it, which reads
-  // Date.now before it starts. The instant is the one the docs screenshots are taken at (e2e-screenshots/capture.spec.ts).
-  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
-  var shift = EPOCH - Date.now();
-  (function (D) {
-    window.Date = class extends D {
-      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
-      static now() { return D.now() + shift; }
-    };
-  })(window.Date);
 
   // Story mode: ?story (the demo menu, or one demo with ?story=<id>), a ?frame deep link, or a bare URL in a tab a
   // story was running in (it resumes that frame) opens the demo story (story.js mounts it) as alice. Any other bare URL
@@ -42,6 +30,32 @@
   // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
   window.__pactoStoryMode = storyMode;
 
+  // One fixed epoch (C5): the tab's clock starts at the demo seed's instant when this browser first opens this build of
+  // the demo and runs on from there, so "as of", "3 min ago" and the Audit log agree. It keeps running across reloads
+  // (cold test 12 M4, round 11 C9): the real time of that first open is kept beside the writes (KEPT, below), so a reload
+  // resumes the clock where it is now, never at the epoch again, and a write replayed with its own time is never later
+  // than now. The story starts over by design, at the epoch. The engine worker runs on the same shifted clock (engine.js
+  // reads ?shift=), and so does the Go runtime inside it, which reads Date.now before it starts. The instant is the one the
+  // docs screenshots are taken at (e2e-screenshots/capture.spec.ts), which open a fresh browser each time.
+  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
+  var KEPT = "pacto.demo.writes";
+  var realNow = Date.now();
+  var firstOpen = (function () {
+    if (storyMode) { return realNow; }
+    try {
+      var src = (document.currentScript && document.currentScript.src) || window.location.href;
+      var v = JSON.parse(window.localStorage.getItem(KEPT) || "null");
+      return v && v.build === new URL(src).search && v.real > 0 && v.real <= realNow ? v.real : realNow;
+    } catch (e) { return realNow; }
+  })();
+  var shift = EPOCH - firstOpen;
+  (function (D) {
+    window.Date = class extends D {
+      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
+      static now() { return D.now() + shift; }
+    };
+  })(window.Date);
+
   // The demo's reader last opened the dashboard ten days ago, before the newest version
   // of each service (published a week before the demo loads): the line Home, the feed and the contract history's "Since
   // my last visit" draw at (lib/lastVisit.ts reads it once, then stores now).
@@ -54,7 +68,6 @@
   // with a different seed drops them instead of replaying them into a world they do not fit. The story keeps none: it
   // starts over by design. Only the routes that change something are kept: a plan, an impact analysis or a check sent as
   // a POST changes nothing.
-  var KEPT = "pacto.demo.writes";
   var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
   function keptBuild() { return new URL(scriptURL).search; }
   function kept() {
@@ -70,7 +83,7 @@
     var v = kept();
     if (v && v.start > 0) { return v.start; }
     var start = Date.now();
-    try { window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: start, writes: keptWrites() })); } catch (e) { /* storage off: this load's start */ }
+    try { window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: start, real: firstOpen, writes: keptWrites() })); } catch (e) { /* storage off: this load's start */ }
     return start;
   }
   // A write is kept as it is sent and settled once the engine answers (cold test 9 B5): a person who leaves the tab while
@@ -80,14 +93,14 @@
   function keepWrite(w) {
     if (storyMode || !WRITES.test(w.path.split("?")[0])) { return null; }
     w.id = String(Date.now()) + "-" + (++keptSeq);
-    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
+    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
     return w.id;
   }
   function settleWrite(id, w) {
     if (!id) { return; }
     try {
       var v = keptWrites().flatMap(function (x) { return x.id !== id ? [x] : w ? [Object.assign(w, { id: id })] : []; });
-      window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), writes: v }));
+      window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v }));
     } catch (e) { /* storage off or full: a reload starts over */ }
   }
   // The dashboard says it beside every publish (kit/ChangeFlow.svelte): the one place this copy lives.

@@ -19,7 +19,7 @@
   import ApAll from './ApAll.svelte';
   import ModelRail from './ModelRail.svelte';
   import FixFlow from './FixFlow.svelte';
-  import { G, withQ, pathOf } from './kit.ts';
+  import { G, withQ, pathOf, localStamp } from './kit.ts';
   import { svcLink } from './selection.ts';
   import { fixAllSpec, promptOf, type Decision as KitDecision } from './prompts.ts';
   import { scopeLabel } from './scope.ts';
@@ -105,7 +105,7 @@
   {/if}{/if}
   {#if decide}{:else if M && !of}<p class="more mq-sum" id="mq-sum">Decide {M.decide.length} + Fix {M.fix.length} + Review {M.review.length} = {M.total} for {M.label}</p>
   {:else if M && n}<p class="more mq-sum" id="mq-sum">Decide {dec.length} + Fix {fix.length} + Review {rev.length} = {n < M.total ? `${n} of ${M.label}'s ${M.total}` : `${n} for ${M.label}`}</p>{/if}
-  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.length}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{d.at.slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
+  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.length}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}

@@ -122,4 +122,28 @@ describe('demo boot.js keeps the tab\'s published work across a reload', () => {
     expect(seen.map((m) => `${m.op} ${m.args[0]}`)).toEqual(['persona alice']);
     localStorage.removeItem('pacto.demo.writes');
   });
+
+  // cold test 12 M4 (round 11 C9): the clock starts at the epoch when this browser first opens the build and keeps running
+  // across reloads, so a reload never reads earlier than a write it replays
+  it('resumes the demo clock across a reload, from the real time this browser first opened the build', async () => {
+    const RealDate = window.Date, EPOCH = RealDate.parse('2026-11-09T12:00:00Z');
+    try {
+      localStorage.removeItem('pacto.demo.writes'); sessionStorage.clear();
+      await start();
+      expect(Math.abs(Date.now() - EPOCH), 'a first open starts at the epoch').toBeLessThan(5000);
+      await fetch('/api/block/publish', { method: 'POST', body: '{"n":1}' });
+      const kept = JSON.parse(localStorage.getItem('pacto.demo.writes')!) as { real: number };
+      expect(Math.abs(kept.real - RealDate.now()), 'the real time of the first open is kept').toBeLessThan(5000);
+      // an hour later, a reload: the clock reads an hour past the epoch
+      localStorage.setItem('pacto.demo.writes', JSON.stringify({ ...kept, real: RealDate.now() - 3_600_000 }));
+      window.Date = RealDate; sessionStorage.clear();
+      await start();
+      expect(Math.abs(Date.now() - (EPOCH + 3_600_000))).toBeLessThan(5000);
+      // a kept time from the future (a clock moved back) is never trusted
+      localStorage.setItem('pacto.demo.writes', JSON.stringify({ ...kept, real: RealDate.now() + 3_600_000 }));
+      window.Date = RealDate;
+      await start();
+      expect(Math.abs(Date.now() - EPOCH)).toBeLessThan(5000);
+    } finally { window.Date = RealDate; localStorage.removeItem('pacto.demo.writes'); }
+  });
 });
