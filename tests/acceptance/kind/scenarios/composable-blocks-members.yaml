@@ -740,6 +740,14 @@ steps:
               'jsonpath={range .items[0].spec.ingest.trust[*]}{.cluster}/{.subject}={.tenant}{"\n"}{end}']
             expect: {contains: ["${M_UID}/system:serviceaccount:${OTHER_NS}:${SA_VC}=${T_VC}", "${MEMBER_UID}/system:serviceaccount:${OTHER_NS}:${SA_MEMBER}=${T_MEMBER}"]}
             because: obs-platform trusts checkout's ServiceAccount in the vcluster ${ENV} and in the member qa, each under its own tenant
+      # The new lgtm recomposes its releases; its users plan from the report
+      # the provider signs once it reads Ready again.
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: "lgtms.${GROUP}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=${STACK}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: obs-platform's lgtm reads Ready again
       - pass: pr-482 (${M_UID}) and qa (${MEMBER_UID}) are environments obs-platform admits checkout from
 
   - name: unverified
