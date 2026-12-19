@@ -769,7 +769,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
     expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
     expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
-    expect(document.body.querySelector('[data-bk-unused="queue"]')).not.toBeNull();
+    // cold test 11 C24: Interfaces and adapters lists each interface with what builds it and what uses it
+    expect(document.body.querySelector('[data-bk-iface="queue"]')?.textContent).toContain('no adapter builds it yet · used by no offering yet');
     unmount(o1); document.body.innerHTML = '';
     const o = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();

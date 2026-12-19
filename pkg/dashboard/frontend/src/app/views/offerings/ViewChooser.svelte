@@ -23,5 +23,5 @@
   <PageHeader title={canon.n} asOf={canon.asOf} />
   <p class="purpose">{kind === 'interface' ? 'An interface is what services ask for, the same on every platform.' : `An adapter builds ${canon.facts.interface || 'an interface'} on one platform.`} Open the offering that {kind === 'interface' ? 'implements' : 'binds'} it to see how it is built.</p>
   {#if offs.length}<ul class="rows" data-choose={kind} aria-label={plural(offs.length, 'offering')}>{#each offs as o (o)}<li><a class="t1" href="#/build/offer/{encodeURIComponent(o)}?tab=built">{o}</a></li>{/each}</ul>
-  {:else}<p class="more" data-choose-none="1">No offering {kind === 'interface' ? 'implements' : 'binds'} it yet. <a href="#/build/catalog?open=unused">The catalog</a> lists it with what no offering uses.</p>{/if}
+  {:else}<p class="more" data-choose-none="1">No offering {kind === 'interface' ? 'implements' : 'binds'} it yet. <a href="#/build/catalog?open=adapters">Interfaces and adapters</a> lists it with what no offering uses.</p>{/if}
 {/if}
