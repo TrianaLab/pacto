@@ -12,7 +12,7 @@ import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
-import { frame, loadInbox } from '../frame.svelte.ts';
+import { loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
@@ -476,9 +476,10 @@ export const readModel = async (scoped = false) => {
   return { model: last, inbox, env };
 };
 
-// ── the undo window: a decision confirmed here shows at once, as the reader will see it once it is
-// signed: its row leaves Needs you, its change moves into the environment (approved) or turns into a hold marker (held),
-// Just now gains the line. Nothing is written until the window ends; Undo inside it puts everything back.
+// ── the undo window: a decision confirmed here says it is on its way and never shows as done before the server stored
+// it (cold test 11 C1): its row stays in Needs you without its buttons, its change stays where it is, every count stays
+// and each says the decision sends when the Undo window closes. Once written, the server's answer replaces it (settled):
+// a change that still waits (another team answers too) says so, and a write that fails says it failed.
 export type PendingDecision = { key: string; verb: string; text: string; svc: string; env: string; at: string };
 const decided = new Map<string, PendingDecision>();
 // dlvDone: what the reader decided on a change inside the window ('approved', 'held', 'withdrawn' or '')
@@ -492,25 +493,21 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
-  if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
   focusKey = key; markActed(key);
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
 }
-function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; unmarkActed(key); lmRefresh(); }
+function undecide(key: string) { decided.delete(key); unmarkActed(key); lmRefresh(); }
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
 function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
-// needsYou(): what waits for this person, without what they decided inside the undo window, and every change
-// on the map as that decision leaves it.
+// what a decision inside the undo window says, everywhere it shows: on its way, nothing signed yet
+export const sendingSaid = (verb: string) => `Your ${({ hold: 'rejection', withdraw: 'withdrawal', accept: 'acceptance' } as Record<string, string>)[verb] ?? 'approval'} sends when the Undo window closes; nothing is signed yet`;
+// needsYou(): what waits for this person, each decision they made inside the undo window marked as on its way: the
+// change stays where the server has it, and its row stays without buttons, so no count moves before the server stored it.
 export function needsYou(M: DlvModel): DlvModel {
   if (!decided.size) return M;
-  const toks = M.toks.flatMap((t): Tok[] => {
-    const d = decided.get(t.key); if (!d) return [t];
-    if (d.verb === 'withdraw') return [];
-    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'rejected by you: signing once the Undo window closes', you: false }];
-    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: starting once the Undo window closes', you: false }];
-  });
-  return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
+  const toks = M.toks.map((t): Tok => { const d = decided.get(t.key); return d ? { ...t, why: sendingSaid(d.verb), you: false } : t; });
+  return { ...M, needs: M.needs.map((n) => { const d = decided.get(n.key); return d ? { ...n, acts: [], ev: sendingSaid(d.verb) } : n; }), toks };
 }
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
@@ -792,7 +789,7 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 
-type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown> };
+type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown>; read: (ns: string, name: string) => Promise<DeliveryOperation | null> };
 // the undo of a written decision: the server plans it (delivery-undo) and the plan is proposed as is; nothing planned is said.
 // The propose asks what the server planned (UndoOf): reason "undo <name>", and a rollback bound to the change (undoes) or a
 // promote back to the version it replaced (to): the intent digest binds them, so any other value is PlanStale
@@ -802,7 +799,7 @@ export async function undoWrite(ns: string, name: string) {
   const how = u.kind === 'rollback' ? { undoes: name } : { to: u.plan.to };
   return api.deliveryPropose({ namespace: ns, stage: A.operation?.spec.stage ?? '', type: u.plan.type, ...how, reason: `undo ${name}`, intentDigest: u.plan.intentDigest } as never);
 }
-const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite };
+const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {
@@ -813,7 +810,8 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   // the commit store holds it (windowed): leaving the page keeps its clock, leaving the tab commits it (cold test 9 B5)
   return windowed<unknown>(write, {
     undoHeld: () => undecide(key),
-    done: () => { settled(key); toast(signedSaid(actor().name), 6000); },
+    // what the server stored, in words: a change that still waits for another team says who (cold test 11 C1)
+    done: () => { settled(key); void w.read(p.ns, p.name).then((o) => { const s = o?.operation?.status; toast(`${signedSaid(actor().name)}${s?.phase === 'Held' && s.message ? ` ${s.message.replace(/\.?$/, '.')}` : ''}`, 6000); }, () => toast(signedSaid(actor().name), 6000)); },
     fail: (e) => { settled(key); refused(e, id); },
     undoWritten: async (r) => {
       if (p.verb === 'undo') { const n = (r as { metadata?: { name?: string } } | undefined)?.metadata?.name; if (n) await w.cancel(p.ns, n); return; }

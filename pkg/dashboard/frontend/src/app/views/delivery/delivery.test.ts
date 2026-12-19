@@ -207,11 +207,16 @@ describe('the Delivery data layer', () => {
     vi.useFakeTimers();
     try {
       setHeld(INBOX.held!);
-      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({ approval: 'approval-7f3a9c' })), cancel: vi.fn(), undo: vi.fn() } as never);
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({ approval: 'approval-7f3a9c' })), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       vi.advanceTimersByTime(11000);
       for (let i = 0; i < 5; i++) await Promise.resolve();
       expect(ui.toast).toMatch(/^Signed as .+\. The Audit log keeps the record\.$/);
       expect(ui.toast).not.toContain('approval-7f3a9c');
+      // a change the server still holds after the approval says who it waits for (cold test 11 C1)
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => ({ operation: { status: { phase: 'Held', message: 'alice answered; the change still waits for platform' } } })) } as never);
+      vi.advanceTimersByTime(11000);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(ui.toast).toMatch(/The Audit log keeps the record\. alice answered; the change still waits for platform\.$/);
     } finally { vi.useRealTimers(); }
   });
 
@@ -237,42 +242,44 @@ describe('the Delivery data layer', () => {
       const write = vi.fn(async () => ({}));
       const cancel = vi.fn(async () => ({}));
       const undo = vi.fn(async () => ({}));
-      const undone = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo });
+      const read = vi.fn(async () => null);
+      const undone = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo, read });
       await undone.undo!();
       vi.advanceTimersByTime(11000);
       expect(write).not.toHaveBeenCalled();
-      const late = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo });
+      const late = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo, read });
       vi.advanceTimersByTime(11000);
       expect(write).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject');
       // Undo once it is written asks the server for the undo and proposes it
       await late.undo!();
       expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-2');
-      confirmOf('withdraw:pay/payments-promote-2', { decide: write, cancel, undo });
+      confirmOf('withdraw:pay/payments-promote-2', { decide: write, cancel, undo, read });
       vi.advanceTimersByTime(11000);
       expect(cancel).toHaveBeenCalledWith('pay', 'payments-promote-2');
       // undoing a done change proposes the server's undo after the window
-      confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo });
+      confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo, read });
       vi.advanceTimersByTime(11000);
       expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-1');
     } finally { vi.useRealTimers(); }
   });
 
-  it('shows a decision inside the undo window as it will be once signed, and Undo puts everything back', async () => {
+  it('never shows a decision inside the undo window as done: it stays where the server has it and says it is on its way (cold test 11 C1)', async () => {
     vi.useFakeTimers();
     try {
       setHeld(INBOX.held!);
-      const w = { decide: vi.fn(async () => ({})), cancel: vi.fn(async () => ({})), undo: vi.fn(async () => ({})) };
+      const w = { decide: vi.fn(async () => ({})), cancel: vi.fn(async () => ({})), undo: vi.fn(async () => ({})), read: vi.fn(async () => null) };
       const M0 = modelOf(ENV, INBOX);
       const a = confirmOf('approve:pay/payments-promote-2', w);
       let M = needsYou(M0);
-      expect(M.needs).toEqual([]);
-      expect(M.toks[0]).toMatchObject({ id: 'payments-service@1.5.0', st: 'running', at: 'n' });
+      // the row stays, without its buttons, so no count moves before the server stored it
+      expect(M.needs.map((n) => [n.key, n.acts, n.ev])).toEqual([['pay/payments-promote-2', [], 'Your approval sends when the Undo window closes; nothing is signed yet']]);
+      expect(M.toks[0]).toMatchObject({ id: 'payments-service@1.5.0', st: 'waiting', why: 'Your approval sends when the Undo window closes; nothing is signed yet' });
       await a.undo!();
       M = needsYou(M0);
-      expect(M.needs.map((n) => n.key)).toEqual(['pay/payments-promote-2']);
+      expect(M.needs[0].acts.length).toBeGreaterThan(0);
       expect(M.toks[0].st).toBe('waiting');
       confirmOf('hold:pay/payments-promote-2', w);
-      expect(needsYou(M0).toks[0]).toMatchObject({ st: 'held', why: expect.stringMatching(/^rejected by you/) });
+      expect(needsYou(M0).toks[0]).toMatchObject({ st: 'waiting', why: expect.stringMatching(/^Your rejection sends/) });
       vi.advanceTimersByTime(11000);
       await Promise.resolve(); await Promise.resolve();
       // once written the server's answer replaces the window's
@@ -337,14 +344,16 @@ describe('a decision and a Stage', () => {
     expect(D.why).toBe('payments-service 1.5.0 waits for your approval to move into staging');
   });
 
-  it('reads the Approve result at once: approved, never still waiting at the gate (cold test 4 C2)', async () => {
+  it('reads the Approve at once as on its way, never as done before the server stored it (cold test 4 C2, cold test 11 C1)', async () => {
     vi.useFakeTimers();
     try {
       setHeld(INBOX.held!);
-      const a = confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn() } as never);
+      const a = confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
-      expect(D.why).toBe('payments-service 1.5.0 is approved: it moves into prod once the Undo window closes');
-      expect(D.where.find((x) => x.name === 'prod')).toMatchObject({ state: 'wait', sub: 'approved, starting' });
+      expect(D.status).toBe('Your approval sends when the Undo window closes; nothing is signed yet.');
+      expect(D.st).toBe('waiting');
+      expect(D.acts).toEqual([]);
+      expect(D.where.find((x) => x.name === 'prod')).toMatchObject({ state: 'wait', sub: 'your approval is on its way' });
       await a.undo!();
     } finally { vi.useRealTimers(); }
   });
