@@ -25,15 +25,15 @@ func TestRedactedChange(t *testing.T) {
 	}
 }
 
-// TestBlockPlanNext: a service plan is followed by publish and preview, any
-// other kind by publish alone, and a plan with no digest or one that needs
+// TestBlockPlanNext: a change a preview runs is followed by publish and
+// preview, any other by publish alone, and a plan with no digest or one that needs
 // a person by nothing; the plan view carries the same steps.
 func TestBlockPlanNext(t *testing.T) {
-	svc := block.Plan{Kind: block.KindService, IntentDigest: "sha256:a"}
+	svc := block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}
 	if n := BlockPlanNext(svc); len(n) != 2 || n[1].Command != "pacto block preview --plan plan.json" || n[1].Arguments["preview"] == nil || n[0].Arguments["intent_digest"] != "sha256:a" {
 		t.Fatalf("%+v", n)
 	}
-	if n := BlockPlanNext(block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:b"}); len(n) != 1 {
+	if n := BlockPlanNext(block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:b", Change: block.Change{Kind: block.KindOffering}}); len(n) != 1 {
 		t.Fatalf("%+v", n)
 	}
 	if BlockPlanNext(block.Plan{Kind: block.KindService}) != nil || BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:c", NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}) != nil {

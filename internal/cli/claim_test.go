@@ -38,7 +38,8 @@ func TestClaimCommandPlanText(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service/payments-stripe", "--start", "external:stripe", "--owner", "team-platform",
 		"--registry", "ghcr.io/acme")
-	want := claimPlanText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n"
+	want := claimPlanText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n" +
+		"or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}

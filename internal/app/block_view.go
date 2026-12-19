@@ -51,8 +51,8 @@ type BlockPlanStep struct {
 	Why       string         `json:"why"`
 }
 
-// BlockPlanNext is what follows plan p: publish it, and, for a service, try
-// it in a preview first (cold test r11, lane agent). None for a plan with
+// BlockPlanNext is what follows plan p: publish it, and, for a change a
+// preview runs (block.Previewable), try it in a preview first (cold test r11, lane agent). None for a plan with
 // no intent digest or one that needs a person, whose next step is the
 // decision it prepares.
 func BlockPlanNext(p block.Plan) []BlockPlanStep {
@@ -68,7 +68,7 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 	}
 	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: "pacto block publish --plan plan.json",
 		Why: "publish it: a person runs the command over this plan saved as plan.json; an agent writes a draft the person accepts"}}
-	if p.Kind == block.KindService {
+	if block.Previewable(p.Change) {
 		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json",
 			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
 	}

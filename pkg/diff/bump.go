@@ -41,7 +41,7 @@ func RequiredBump(c Classification, base string) Bump {
 // a person sets is still checked against RequiredBump only.
 func SuggestedBump(r *Result, base string) Bump {
 	need := RequiredBump(r.Classification, base)
-	if need == BumpPatch && slices.ContainsFunc(r.Changes, func(c Change) bool { return c.Type == Added && !strings.HasPrefix(c.Path, "service.") }) {
+	if need == BumpPatch && slices.ContainsFunc(r.Changes, func(c Change) bool { return c.Type == Added && addsFunction(c.Path) }) {
 		return BumpMinor
 	}
 	return need
@@ -95,4 +95,15 @@ func floorOf(b *semver.Version, need Bump) semver.Version {
 		return b.IncMinor()
 	}
 	return b.IncPatch()
+}
+
+// addsFunction says a change at path adds to what the service offers or
+// uses: a configuration, an interface or a dependency.
+func addsFunction(path string) bool {
+	for _, p := range []string{"configurations", "interfaces", "dependencies"} {
+		if path == p || strings.HasPrefix(path, p+"[") || strings.HasPrefix(path, p+".") {
+			return true
+		}
+	}
+	return false
 }

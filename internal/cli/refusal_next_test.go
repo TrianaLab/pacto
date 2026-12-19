@@ -152,7 +152,7 @@ func TestAgentPersonCommandsExist(t *testing.T) {
 	} {
 		cmds = append(cmds, c)
 	}
-	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a"}) {
+	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
 		cmds = append(cmds, s.Command)
 	}
 	for _, c := range cmds {
