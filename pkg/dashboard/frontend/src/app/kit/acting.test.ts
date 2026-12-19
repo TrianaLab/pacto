@@ -1,7 +1,8 @@
 // The commit store (cold test 9 B5): a submitted action with Undo is held by a store that outlives the page, and leaving
 // the tab commits it, the browser asking first, so a restore or an approval is never dropped in silence.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { windowed, commitOnLeave, unsettled, WINDOW } from './acting.ts';
+import { windowed, commitOnLeave, commitOnHide, unsettled, WINDOW } from './acting.ts';
+import { leaving, dashboardFetch, SentRequest } from '../../lib/transport.ts';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -57,5 +58,33 @@ describe('the commit store', () => {
     commitOnLeave({ preventDefault: vi.fn() });
     await d.undo!();
     expect(undoWritten).toHaveBeenCalledWith('op-1');
+  });
+
+  it('cold test 12 C14: a tab closed with no beforeunload still writes a held action, as a request the browser finishes after the page', async () => {
+    vi.useFakeTimers();
+    const seen: boolean[] = [];
+    const write = vi.fn(async () => { seen.push(leaving.now); return 'ok'; });
+    windowed(write);
+    commitOnHide();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(seen, 'sent while leaving: a keepalive request').toEqual([true]);
+    await vi.runAllTimersAsync();
+    expect(leaving.now, 'a person who stays sends plain requests again').toBe(false);
+    commitOnHide(); // nothing held: nothing written
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('cold test 12 C14: a write sent while leaving is keepalive, and every request carries the body it was built from', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    try {
+      const r = new SentRequest('http://x.local/api/block/preview/discard', { method: 'POST', body: '{"refs":["a"]}' });
+      expect(r.sentBody).toBe('{"refs":["a"]}');
+      leaving.now = true;
+      await dashboardFetch(r);
+      expect(f).toHaveBeenLastCalledWith(r, { keepalive: true });
+      leaving.now = false;
+      await dashboardFetch(r);
+      expect(f).toHaveBeenLastCalledWith(r);
+    } finally { f.mockRestore(); leaving.now = false; }
   });
 });

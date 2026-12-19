@@ -7,7 +7,7 @@
   import { ui, palette, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
-  import { commitOnLeave } from './kit/acting.ts';
+  import { commitOnLeave, commitOnHide } from './kit/acting.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -257,7 +257,7 @@
 {#snippet leaveDlg()}<p data-leave-why>{leave.why}</p>
   <p class="actions"><button type="button" class="btn" data-dclose data-leave-stay>Stay</button><button type="button" class="btn primary" data-leave-go onclick={() => { closeDialog(); location.hash = leave.to; }}>Leave</button></p>{/snippet}
 
-<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} />
+<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} onpagehide={commitOnHide} />
 
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>

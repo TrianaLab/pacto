@@ -139,6 +139,14 @@ describe('demo boot.js keeps the tab\'s published work across a reload', () => {
       // the promoter steps at once while the writes replay, so an approval finds the promote a publish held
       'persona alice', 'replaying true', 'serve POST /api/block/publish {"n":1}', 'persona pat', 'serve POST /api/block/publish/set {"n":4}', 'persona alice', 'replaying false',
     ]);
+    // cold test 12 C14: a write whose body the dashboard's Request carries (sentBody) is kept the moment it is sent, before
+    // any answer, so a tab closed right after an Undo window ends still replays it
+    const r = Object.assign(new Request('http://x.local/api/block/preview/discard', { method: 'POST', body: '{"n":5}' }), { sentBody: '{"n":5}' });
+    const sent = fetch(r);
+    const now = JSON.parse(localStorage.getItem('pacto.demo.writes')!) as { writes: { path: string; body: string }[] };
+    expect(now.writes.at(-1), 'kept as it is sent').toMatchObject({ path: '/api/block/preview/discard', body: '{"n":5}' });
+    await sent;
+    expect((JSON.parse(localStorage.getItem('pacto.demo.writes')!) as { writes: unknown[] }).writes.length, 'settled once, never kept twice').toBe(now.writes.length);
     // a rebuilt demo (another build) replays none of what an earlier one kept
     localStorage.setItem('pacto.demo.writes', JSON.stringify({ ...kept, build: '?v=an-earlier-build' }));
     seen = [];

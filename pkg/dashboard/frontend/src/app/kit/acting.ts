@@ -5,6 +5,7 @@
 // and confirming says it cannot be done here.
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
+import { leaving } from '../../lib/transport.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -56,9 +57,18 @@ export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) =
 // asks before the tab goes, so a submitted action is never dropped in silence
 export function commitOnLeave(e: Pick<Event, 'preventDefault'>): boolean {
   if (!unsettled()) return false;
-  commitHeld(); e.preventDefault();
+  leave(); e.preventDefault();
   return true;
 }
+// commitOnHide is the browser's pagehide (cold test 12 C14): a tab closed with no beforeunload (a closed window, a
+// script, a phone that drops the page) still writes every held action, as keepalive requests the browser finishes after
+// the page is gone. The same rule covers every write with an Undo window.
+export function commitOnHide(): void {
+  if (held.size) leave();
+}
+// leave commits every held write as keepalive requests; a person who stays (who cancels the browser's question) sends
+// plain requests again once those are on their way
+const leave = () => { leaving.now = true; commitHeld(); setTimeout(() => (leaving.now = false), 0); };
 
 let undoFn: Done['undo'];
 let actT: ReturnType<typeof setTimeout> | undefined;
