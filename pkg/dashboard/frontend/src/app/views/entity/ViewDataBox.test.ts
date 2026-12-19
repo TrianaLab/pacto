@@ -85,7 +85,7 @@ describe('a data box\'s page', () => {
   it('cold test 11 B3: reads the recovery record: a database created minutes ago offers no week, and one with its own log and no policy offers Add a backup', () => {
     const range = { from: '2026-12-14T11:55:00Z', to: '2026-12-14T12:00:00Z', continuous: true, since: 'created', days: 7 };
     let t = page({ range }, ['prod']);
-    expect(t.querySelector('[data-db-range]')!.textContent).toMatch(/\(when it was created\) to now\.$/);
+    expect(t.querySelector('[data-db-range]')!.textContent).toMatch(/\(when it was created\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(.+\)\.$/);
     expect(t.querySelector('[data-db-backup-now]')).not.toBeNull();
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({ range, policy: null, restore: ['pointInTime'] }, ['prod']);
