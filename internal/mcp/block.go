@@ -481,7 +481,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
 				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding, with no start, takes " + strings.Join(block.OfferingEditPaths, ", ") +
 				" (implements names the interface a new offering copies its core from; null drops a key); a published service, with no start or a revision start, " +
-				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
+				"takes pacto_edit's fields and attach, which pacto_edit lacks, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
 				" (version defaults to the bump the change needs; a contract it references is oci://; attach is [{attachable, target}], each a configuration of the service, " +
 				"and sets the attachable's name at the input its target takes, an empty target attaching it to the service itself, or refuses AttachmentNotAccepted). With no start a published service also takes " + strings.Join(block.ServiceLifecyclePaths, ", ") +
 				", a published offering " + strings.Join(block.ContractEditPaths, ", ") + ", a published golden path " + strings.Join(block.GoldenPathEditPaths, ", ") +

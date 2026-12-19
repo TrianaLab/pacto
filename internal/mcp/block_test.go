@@ -1333,3 +1333,23 @@ func TestBlockListRefRoundTrips(t *testing.T) {
 		t.Fatal(contentText(res))
 	}
 }
+
+// TestBlockPlanEditFieldAtTopLevel: an edit field passed beside edit is
+// refused naming where it belongs, never only "unexpected additional
+// properties"; another unknown argument keeps the schema's words (cold test
+// r11 C25).
+func TestBlockPlanEditFieldAtTopLevel(t *testing.T) {
+	s := blockServer(t, true, &echoPlanner{})
+	r := structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "x", "attach": []any{}}))
+	if r == nil || r.Path != "attach" || !strings.Contains(r.Message, `it belongs inside edit, as {"edit": {"attach": ...}}`) {
+		t.Fatalf("%+v", r)
+	}
+	r = structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "x", "nonsense": 1}))
+	if r == nil || !strings.Contains(r.Message, "unexpected additional properties") {
+		t.Fatalf("%+v", r)
+	}
+	r = structuredRefusal(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": "x", "attach": 1}))
+	if r == nil || strings.Contains(r.Message, "belongs inside") {
+		t.Fatalf("a tool with no edit: %+v", r)
+	}
+}
