@@ -49,6 +49,11 @@ describe('enhanceSelects', () => {
     // a person picks one: the trigger names it
     cb.click(); key(cb, 'ArrowDown'); key(cb, 'Enter');
     expect(sel.value).toBe('b'); expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    // cold test 12 M14: an option's data-more says what it is, under its name in the list
+    sel.options[0].dataset.more = 'the newest backup';
+    cb.click();
+    expect(document.querySelector(`#${cb.getAttribute('aria-controls')} .dd-o .more`)!.textContent).toBe('the newest backup');
+    key(cb, 'Escape');
     // a disabled field reads disabled, and enabled again once it is not
     sel.closest('fieldset')!.disabled = true; await Promise.resolve();
     expect(cb.getAttribute('aria-disabled')).toBe('true');

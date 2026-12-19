@@ -36,6 +36,7 @@ const option = (id: string, i: number, text: string, selected: boolean, disabled
 };
 
 // One themed dropdown for every <select>: the native select stays in the DOM as the value holder (its input/change events still fire),
+// an option's data-more (an adapter's catalog summary, cold test 12 M14) shows under its name in the list,
 // and a select-only combobox with a listbox popup replaces its OS popup (APG select-only combobox pattern).
 export function enhanceSelects(root: ParentNode = document) {
   for (const sel of root.querySelectorAll<HTMLSelectElement>('select:not([data-dd])')) {
@@ -71,7 +72,7 @@ export function enhanceSelects(root: ParentNode = document) {
       lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
       if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
-    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
+    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled, o.dataset.more ?? ''))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
     const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
     const typeAhead = (ch: string) => { clearTimeout(typedT); typed += ch.toLowerCase(); typedT = setTimeout(() => (typed = ''), 600); const os = opts(); const start = typed.length === 1 ? act + 1 : act; for (let j = 0; j < os.length; j++) { const i = (start + j) % os.length; if (os[i].text.toLowerCase().startsWith(typed)) { act = i; mark(); return; } } };
     const at = (e: Event) => (e.target as Element).closest('.dd-o');
