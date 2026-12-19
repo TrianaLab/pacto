@@ -93,10 +93,12 @@ export function closeSearch() {
 // The one toast of the dashboard (cold test 5, C8), in the top bar clear of every page. A toast may link to what it names
 // (href), offer one button (act) and say what it is about (about: true while that state holds): it closes as soon as
 // that state changes ('Connected' goes when the connection is removed or undone), never outliving what it describes.
-export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean };
+// page: the page it was said on (set by toast): a toast with an action belongs to its page and closes when the person
+// leaves it (cold test 11 m3: Undo connect followed the person to Delivery and covered its buttons)
+export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean; page?: string };
 let toastT: ReturnType<typeof setTimeout> | undefined;
 export function toast(msg: string, o: number | ToastOpt = {}) {
-  const tx = typeof o === 'number' ? { ms: o } : o;
+  const tx = { ...(typeof o === 'number' ? { ms: o } : o), page: pathOf() };
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
@@ -106,7 +108,7 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds
-export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true);
+export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true) && (!ui.tx.act || !ui.tx.page || ui.tx.page === (nav.hash.replace(/^#/, '').split('?')[0] || '/'));
 
 // The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.

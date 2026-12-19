@@ -7,6 +7,7 @@ import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 import { markMine } from './mine.ts';
+import { ui, clearToast } from '../ui.svelte.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
 const mine = (l: BlockPublished[]) => markMine(l.filter((r) => !r.draft).map((r) => r.ref));
@@ -98,13 +99,15 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
       if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan), ps.every((p) => p.c.action === 'delete' || p.c.action === 'retire') ? 'this removal' : 'this revision'), () => false))) return (s.busy = false);
       // the ordered publish loads with the one page that uses it (the service builder), never on first load
-      if (o.set) return import('./blockSet.ts').then((m) => m.publishSet(s, ps, o.then), (e) => { s.refused = refusalOf(e); s.error = e; s.busy = false; return false; }).then((ok) => { if (ok) mine(s.published); return ok; });
+      if (o.set) return import('./blockSet.ts').then((m) => m.publishSet(s, ps, o.then), (e) => { s.refused = refusalOf(e); s.error = e; s.busy = false; return false; }).then((ok) => { if (ok) { mine(s.published); if (ui.tx.act) clearToast(); } return ok; });
       try {
         for (const p of ps) out.push(await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! }));
         // a draft changes nothing yet; a publish is said once the store serves it
         await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
         forget(); window.dispatchEvent(new Event('pacto:refresh'));
         s.published = out; mine(out);
+        // an edit's toast and its Undo (Undo connect) close once the change is published (cold test 11 m3)
+        if (ui.tx.act) clearToast();
         return true;
       } catch (e) { s.refused = refusalOf(e); s.error = e; s.published = out; return false; } finally { s.busy = false; }
     },
