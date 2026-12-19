@@ -251,7 +251,8 @@ describe('SchemaForm', () => {
     expect(choicesOf(cls)).toEqual(['small', 'medium', 'large']);
     // cold test 10 C11: a choice reads the label its schema gives it, else its value in words, never a raw id
     expect(choiceLabel({ enum: ['csiSnapshot'], 'x-pacto-labels': { csiSnapshot: 'Volume snapshots' } } as JsonSchema, 'csiSnapshot')).toBe('Volume snapshots');
-    expect(choiceLabel({ enum: ['databaseNative'] }, 'databaseNative')).toBe("the database's own backups");
+    // cold test 11 C16: the labels live in the schema, so a value it gives none reads as itself, never from a table here
+    expect(choiceLabel({ enum: ['databaseNative'] }, 'databaseNative')).toBe('databaseNative');
     expect(choicesOf({ type: 'string', enum: ['b', 'a'], description: 'Pick a.' })).toEqual(['b', 'a']);
     const el = show({ schema: { type: 'object', required: ['class'], properties: { class: cls } }, vals: held({}), check: null });
     expect([...el.querySelector<HTMLSelectElement>('[name="p.class"]')!.options].map((o) => o.value)).toEqual(['', 'small', 'medium', 'large']);
@@ -312,8 +313,8 @@ describe('SchemaForm', () => {
     expect(el.innerHTML).not.toContain('a value');
   });
   it('r5 C5: the choice the attach target recommends says so', () => {
-    const el = show({ schema: { type: 'object', properties: { method: { type: 'string', enum: ['csiSnapshot', 'databaseNative'], default: 'csiSnapshot', 'x-pacto-recommended': 'databaseNative' } } }, vals: held({}), check: null });
-    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['volume snapshots', "the database's own backups (recommended)"]);
+    const el = show({ schema: { type: 'object', properties: { method: { type: 'string', enum: ['csiSnapshot', 'databaseNative'], default: 'csiSnapshot', 'x-pacto-recommended': 'databaseNative', 'x-pacto-labels': { csiSnapshot: 'Volume snapshots', databaseNative: "The database's own backups" } } } }, vals: held({}), check: null });
+    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['Volume snapshots', "The database's own backups (recommended)"]);
   });
 });
 

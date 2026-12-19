@@ -8,7 +8,7 @@ import (
 
 const paramSchema = `{"type":"object","additionalProperties":false,"required":["engine","class","storageGB"],"properties":{
 "engine":{"type":"string","enum":["postgres"],"x-pacto-tier":"contract"},
-"class":{"type":"string","enum":["small","large"]},
+"class":{"type":"string","enum":["small","large"],"x-pacto-labels":{"small":"Small","large":"Large","bad":1}},
 "storageGB":{"type":"integer","minimum":10,"maximum":500,"default":20,"x-pacto-tier":"tunable"},
 "ratio":{"type":["number","null"],"exclusiveMinimum":0,"exclusiveMaximum":1.5},
 "name":{"type":"string","minLength":3,"maxLength":63,"pattern":"^[a-z]+$"},
@@ -35,7 +35,7 @@ func TestParametersTiersAndBounds(t *testing.T) {
 	got := byPath(ps)
 	want := map[string]Parameter{
 		"engine":    {Path: "engine", Type: "string", Tier: TierContract, Required: true, Enum: []any{"postgres"}},
-		"class":     {Path: "class", Type: "string", Tier: TierContract, Required: true, Enum: []any{"small", "large"}},
+		"class":     {Path: "class", Type: "string", Tier: TierContract, Required: true, Enum: []any{"small", "large"}, Labels: map[string]string{"small": "Small", "large": "Large"}},
 		"storageGB": {Path: "storageGB", Type: "integer", Tier: TierTunable, Required: true, Minimum: fp(10), Maximum: fp(500), Default: float64(20)},
 		"ratio":     {Path: "ratio", Type: "number", Tier: TierContract, ExclusiveMinimum: fp(0), ExclusiveMaximum: fp(1.5)},
 		"name":      {Path: "name", Type: "string", Tier: TierContract, MinLength: ip(3), MaxLength: ip(63), Pattern: "^[a-z]+$"},

@@ -9305,6 +9305,10 @@ export interface components {
             exclusiveMinimum?: number;
             /** @description The field's schema format, such as duration or hostname */
             format?: string;
+            /** @description The words a person reads for each allowed value (x-pacto-labels) */
+            labels?: {
+                [key: string]: string;
+            };
             /** Format: int64 */
             maxLength?: number;
             /** Format: double */
