@@ -26,7 +26,6 @@
   const golden = $derived((cat?.golden ?? []).filter((g) => g.prov === 'declared'));
   const foundGp = $derived((cat?.golden ?? []).filter((g) => g.prov === 'inferred'));
   const starters = $derived(STARTER.filter((x) => x.kind === 'offering' && x.name !== 'vcluster' && !offered.some((o) => o.n === x.name)));
-  const unused = $derived((ifaces ?? []).filter((i) => !i.offerings.length));
   let bundles = $state<Record<string, Bundle[] | null | undefined>>({});
   $effect(() => { for (const g of golden) if (!(g.key in untrack(() => bundles))) { bundles[g.key] = undefined; void readBundles(g.key).then((b) => (bundles[g.key] = b)); } });
   // Add to the catalog from a reference: one action, four kinds, each named by the level it adds
@@ -63,7 +62,9 @@
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
     <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
       <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href="#/sources?focus=src:crossplane&install=1">Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
-  <section class="sec" id="unused" aria-labelledby="bk-un"><h2 id="bk-un" class="h4">Not used by any offering yet</h2>
-    <ul class="rows">{#each unused as i (i.key)}<li data-bk-unused={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">interface, level 3{i.adapters.length ? ` · ${plural(i.adapters.length, 'adapter')}` : ''}</span><span class="r"><CanonEdit kind="interface" name={i.n} /></span></li>{:else}<li class="more">{ifaces ? 'Every interface is used by an offering.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul></section>
+  <!-- cold test 11 C24: every interface with the adapters that build it, the list Build > Advanced opens (never a loop back) -->
+  <section class="sec" id="adapters" aria-labelledby="bk-ad"><h2 id="bk-ad" class="h4">Interfaces and adapters <span class="more">{ifaces?.length ?? 0}</span></h2>
+    <p class="more">An interface (level 3) is the fields a team fills; an adapter (level 4) is how this platform builds it.</p>
+    <ul class="rows">{#each ifaces ?? [] as i (i.key)}<li data-bk-iface={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">{i.adapters.length ? `built by ${i.adapters.map((a) => a.slice(a.lastIndexOf('/') + 1)).join(', ')}` : 'no adapter builds it yet'}{i.offerings.length ? ` · used by ${i.offerings.join(', ')}` : ' · used by no offering yet'}</span><span class="r"><CanonEdit kind="interface" name={i.n} /></span></li>{:else}<li class="more">{ifaces ? 'No interface yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul></section>
 {/if}
 <MapReview {map} />

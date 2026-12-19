@@ -1,6 +1,6 @@
 // The cause of a finding (#600 M15o): its words, its family and the evidence a dependency family draws with versions.
 import { describe, it, expect } from 'vitest';
-import { causeOf, refName, sentenceOf, worstFirst, distinctFindings, FAMILY } from './cause.ts';
+import { causeOf, fixHref, refName, sentenceOf, worstFirst, distinctFindings, FAMILY } from './cause.ts';
 
 const ent = { key: 'service:billing', kind: 'service', label: 'billing', href: '' } as never;
 const succ = { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'billing uses postgresql', summary: "Its range excludes the provider's successor", reason: 'billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: 'Widen the range', nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'billing', entity: ent, source: 'pacto' } as never;
@@ -21,6 +21,16 @@ describe('causeOf', () => {
     expect(c.sentence).not.toMatch(/2026-/);
     expect(c.next).toMatch(/^Deliver /);
     expect(c.fixTo).toBe('#/services/pay?edit=1');
+  });
+
+  // cold test 11 B2: an invalid contract's Why names the field in the validator's words, and Fix opens that block's field
+  it('opens the block and field an invalid contract\'s first error is about', () => {
+    const it0 = { severity: 'error', category: 'invalid', code: 'INVALID_CONTRACT', service: 'pay', label: 'pay 1.10.0', summary: 'Revision contract is invalid',
+      reason: 'the contract pay 1.10.0 is not valid at environments[0].file: environment prod: http-route-gw-api.host is contract-tier', field: 'http-route-gw-api.host', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
+    const c = causeOf(it0, []);
+    expect(c.sentence).toContain('http-route-gw-api.host');
+    expect(c.fixTo).toBe('#/services/pay?edit=1&focus=http-route-gw-api&field=host');
+    expect(fixHref('pay', 'db')).toBe('#/services/pay?edit=1&focus=db');
   });
 
   it('says the cause in words and keeps the code as secondary text', () => {

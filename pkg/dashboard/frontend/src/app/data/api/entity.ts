@@ -363,7 +363,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key, revisions: s.revisions?.total,
     routedBy: (s.routesBehind ?? []).map((r) => ({ service: r.service, route: r.route })),
-    undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.key !== s.currentRevision.key ? s.publishedRevision.version ?? '' : '',
+    // a version that runs is delivered, whatever revision key it carries (cold test 11 C14: one rule, from where versions run)
+    undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.version !== s.currentRevision.version ? s.publishedRevision.version ?? '' : '',
     summary: ref?.summary ?? '', status: withFindings(statusOf(d.entityStatus), problems.list), state: complianceTone(d.entity.status), meta: metaOf(d.meta),
     // each caller with the range it accepts and whether a contract declares the call, a source observed it or both
     consumers: (s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return { name: refName(c), state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }; }), hiddenConsumers: s.hiddenDependents ?? 0, deps,

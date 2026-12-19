@@ -42,7 +42,8 @@ export type CNode = {
 // route: a service's interface sent through a gateway service; dep: a service calls another; claim: a service takes an
 // offering; attach: an attachable offering onto a target (an offering node, a service or the room's environment)
 // env: on a claim, the names the app reads each output key of the offering's Secret under, where they differ from the default
-export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; from: string; to: string; port?: string; env?: Record<string, string>; pub?: boolean; hosts?: Record<string, string> };
+// cfg: the configuration a published route connection is, by name (cold test 11 C13)
+export type CEdge = { id: string; kind: 'route' | 'dep' | 'claim' | 'attach'; from: string; to: string; port?: string; env?: Record<string, string>; pub?: boolean; hosts?: Record<string, string>; cfg?: string };
 // scope: the service the builder edits (its name; empty while a new one is being started)
 // gone: published connections removed here, by kind, the service they leave and the name they carried (a configuration
 // or the service it called), each written as a remove_* edit of that service
@@ -88,7 +89,7 @@ export function removeEdge(c: Canvas, eid: string) {
   // assigned, then read back: on a reactive canvas the array assigned is wrapped, and a push on the original is lost
   if (!c.gone) c.gone = [];
   // an offering the service only depends on (drawn from its dependencies, id use:) leaves as a dependency
-  if (leaves && t) c.gone.push({ kind: e.id.startsWith('use:') ? 'dep' : e.kind, from: leaves, name: e.kind === 'route' ? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${t.name}-${e.port}` : t.name });
+  if (leaves && t) c.gone.push({ kind: e.id.startsWith('use:') ? 'dep' : e.kind, from: leaves, name: e.kind === 'route' ? e.cfg ?? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${t.name}-${e.port}` : t.name });
 }
 
 // the service that claims an offering node, if any
@@ -119,6 +120,11 @@ export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPai
   const out = c.nodes.filter((t) => t.id !== except && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
   return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
 }
+// cold test 11 C4 (moldable attachments): each attachable the kernel's attach pairs let go on block n (a service takes
+// the service target) that offered keeps and that is not on n yet, for the block's own actions
+export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[], offered: (a: string) => boolean) =>
+  [...new Set(pairs.filter((p) => p.target === (n.kind === 'service' ? 'service' : n.offering)).map((p) => p.attachable))]
+    .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
 export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
 
@@ -218,8 +224,8 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   const push = (k: string, v: unknown) => ((out[k] ??= []) as unknown[]).push(v);
   // r5 B4: a block that names a gateway answers at its public address in each environment: written once, and in the
   // values file of each environment where it differs (declaring the service's environments the contract lacks)
-  const address = (cfg: string, gw: string, own: Record<string, string> = {}): string => {
-    const hs = addressesOf(s.name, where?.gws[gw], where?.envs ?? [], own), top = hs[0]?.host ?? '';
+  const address = (cfg: string, gw: string, own: Record<string, string> = {}, perEnv = false): string => {
+    const hs = addressesOf(s.name, where?.gws[gw], where?.envs ?? [], own, perEnv), top = hs[0]?.host ?? '';
     const apart = hs.slice(1).filter((h) => h.host && h.host !== top);
     for (const h of apart) push('set_environment_values', { environment: h.env, configuration: cfg, values: { host: h.host } });
     if (apart.length) for (const e of (where?.envs ?? []).filter((x) => !where?.declared.includes(x) && !((out.add_environments ?? []) as unknown[]).some((a) => (a as { name: string }).name === x))) push('add_environments', { name: e, file: `environments/${e}.yaml` });
@@ -229,7 +235,7 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   const withAddress = (t: CNode) => {
     const g = String(t.values?.gateway ?? ''), typed = t.values?.host ?? '';
     if (!g) return t.values ?? {};
-    const top = address(t.name, g, { ...Object.fromEntries((where?.envs ?? []).map((e) => [e, typed])), ...t.hosts });
+    const top = address(t.name, g, { ...Object.fromEntries((where?.envs ?? []).map((e) => [e, typed])), ...t.hosts }, tunable(offs.find((x) => x.n === t.offering), 'host'));
     return top ? { ...t.values, host: top } : t.values ?? {};
   };
   const owned = new Set(c.edges.filter((e) => e.kind === 'claim' && e.from === s.id).map((e) => e.to));
@@ -249,7 +255,7 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       const p = s.ports?.find((x) => x.name === e.port);
       const route = p?.protocol === 'grpc' ? 'grpc-route' : 'http-route';
       const o = offs.find((x) => x.n === route);
-      const name = `${route}-${t.name}-${e.port}`, host = address(name, t.name, e.hosts);
+      const name = `${route}-${t.name}-${e.port}`, host = address(name, t.name, e.hosts, tunable(o, 'host'));
       const values = { ...(host ? { host } : {}), visibility: 'public', gateway: t.name, interface: e.port };
       // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
       const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
@@ -385,6 +391,13 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
 }
+// cold test 11 C2: what the person changes in the workload, said with the change in Review (never a change of its own):
+// each attachment drawn here that names a host (a certificate, whatever its offering is called; the rule What the app
+// receives reads) on a block the app connects to asks the app to trust its CA file and connect to that host
+export const workloadSteps = (c: Canvas): string[] => c.edges.filter((e) => e.kind === 'attach' && !e.pub).flatMap((e) => {
+  const a = node(c, e.from), host = a?.values?.host, t = node(c, e.to), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name : '';
+  return a && host && t && app ? [`You change ${app}'s workload: mount ca.crt of the Secret ${a.name}-tls and connect to ${t.name} at ${host}, checking its certificate.`] : [];
+});
 // an edited published block in words: each field from its published value to its new one; with no field changed, what
 // changed is the names its service reads it under (cold test 3 B5)
 const said = (k: string, v: string) => (!v ? 'not set' : /Millis$/.test(k) && Number.isFinite(Number(v)) ? `${Number(v) / 1000} CPU` : `${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`);
@@ -560,6 +573,10 @@ export function nameRank(name: string, q: string): number {
   const n = name.toLowerCase(), w = q.trim().toLowerCase();
   return !w ? 3 : n === w ? 0 : n.startsWith(w) ? 1 : n.includes(w) ? 2 : 3;
 }
+// where the Other services group sorts among the offering groups while searching (cold test 11 C5): after an offering
+// group whose best match is as good, so the offering of the kind being added comes first ('postgres' finds the
+// postgresql offering above postgresql-ha, a service), and before a worse one. null with no search.
+export const svcGroupOrder = (names: readonly string[], q: string) => (q.trim() && names.length ? Math.min(...names.map((n) => nameRank(n, q))) + 0.5 : null);
 export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
@@ -827,6 +844,10 @@ type Seed = { name: string; offering: string; uses: readonly string[]; values?: 
 export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps: readonly { name: string; offering?: string }[], known: (offering: string) => boolean) {
   const owned = (f: (n: CNode) => boolean) => c.nodes.find((n) => n.kind === 'offering' && ownerOf(c, n.id) === svc.id && f(n));
   for (const cfg of cfgs) {
+    // cold test 11 C13: a configuration that sends one of the service's interfaces through a shared gateway is the route
+    // connection it was drawn as, one line to the gateway, never a block of its own beside it
+    const g = String(cfg.values?.gateway ?? ''), port = String(cfg.values?.interface ?? '');
+    if (g && port) { seedRoute(c, svc, cfg.name, g, port); continue; }
     const id = `box:${svc.name}:${cfg.name}`, n = c.nodes.find((x) => x.id === id) ?? owned((x) => x.name === cfg.name);
     if (n && n.id !== id) { for (const e of c.edges) { if (e.from === n.id) e.from = id; if (e.to === n.id) e.to = id; } n.id = id; }
     // a published box shows the values it was published with (cold test 4, C10): a route keeps its gateway and host, so
@@ -850,6 +871,19 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
   }
 }
 
+// the published route connection cfg names: svc's port through the gateway service g, drawn once (a box an older draft
+// drew for it leaves, with its lines)
+function seedRoute(c: Canvas, svc: CNode, cfg: string, g: string, port: string) {
+  const box = `box:${svc.name}:${cfg}`;
+  c.nodes = c.nodes.filter((x) => x.id !== box);
+  c.edges = c.edges.filter((x) => x.from !== box && x.to !== box);
+  let gw = c.nodes.find((x) => x.kind === 'service' && x.name === g);
+  if (!gw) { gw = { id: `stage:${g}`, kind: 'service', name: g, start: { k: 'existing' }, pub: true, gateway: true }; c.nodes.push(gw); }
+  const e = c.edges.find((x) => x.kind === 'route' && x.from === svc.id && x.to === gw.id && x.port === port);
+  if (e) { if (e.pub) e.cfg = cfg; return; }
+  c.edges.push({ id: `route:${svc.name}:${cfg}`, kind: 'route', from: svc.id, to: gw.id, port, pub: true, cfg });
+}
+
 // What a route through a gateway service reaches, said from the facts (cold test 2, C8): who owns the gateway, and that its
 // owner does not accept the route (the kernel pins the gateway's published version and asks no second person; see
 // pkg/block/gateway.go), and, when Pacto reads where both run, that they share no environment.
@@ -857,13 +891,23 @@ export function seedRevision(c: Canvas, svc: CNode, cfgs: readonly Seed[], deps:
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
 // What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
 export type GwFacts = { owner: string; envs: readonly string[]; domains?: Readonly<Record<string, string>> };
-// The one host rule (cold test 10 C16): <service>.<env>.<base>, so no two environments share a host; a base domain that
-// already names the environment (test.apps.example.io) is not named twice. '' with no base domain.
-export const hostFor = (label: string, env: string, base: string) => (!base ? '' : base.split('.').includes(env) ? `${label}.${base}` : `${label}.${env}.${base}`);
+// The one rule of what an environment may set (cold test 11 B2): only a field its offering's schema marks tunable
+// (x-pacto-tier, pkg/validation TierNotTunable, the check the fleet runs on every published revision); a field set
+// once in the contract keeps one value in every environment. Read from catalog data, the same for every block kind.
+export const tunable = (o: { tune: readonly { k: string; p?: { tier?: string } }[] } | undefined, k: string) => o?.tune.find((t) => t.k === k)?.p?.tier === 'tunable';
+// The host rule: <service>.<env>.<base> where the host may differ per environment, so no two environments share one; a
+// base domain that already names the environment (test.apps.example.io) is not named twice. A host set once in the
+// contract is <service>.<base>, the same in every environment. '' with no base domain.
+export const hostFor = (label: string, env: string, base: string, perEnv = true) => (!base ? '' : !perEnv || base.split('.').includes(env) ? `${label}.${base}` : `${label}.${env}.${base}`);
 // r5 B4: the public address of a block named label in each environment the service runs in: the one set apart for it,
-// else the host rule under the gateway's base domain there ('' when the gateway has none or it is unread)
-export const addressesOf = (label: string, gw: GwFacts | undefined, envs: readonly string[], own: Readonly<Record<string, string>> = {}) =>
-  envs.map((env) => ({ env, host: own[env] || hostFor(label, env, gw?.domains?.[env] ?? '') }));
+// else the host rule under the gateway's base domain there ('' when the gateway has none or it is unread). perEnv false
+// (the host is set once in the contract): every environment lists the one address, the first one set or built.
+export function addressesOf(label: string, gw: GwFacts | undefined, envs: readonly string[], own: Readonly<Record<string, string>> = {}, perEnv = true) {
+  const lines = envs.map((env) => ({ env, host: own[env] || hostFor(label, env, gw?.domains?.[env] ?? '', perEnv) }));
+  if (perEnv) return lines;
+  const one = envs.map((e) => own[e]).find(Boolean) || lines.find((l) => l.host)?.host || '';
+  return envs.map((env) => ({ env, host: one }));
+}
 // and the finding of a gateway with no base domain where the route would serve: there is no address to publish
 export function domainCheck(route: string, gw: { name: string } & GwFacts, svc: { name: string; envs: readonly string[] }) {
   const miss = gw.domains ? svc.envs.filter((e) => (!gw.envs.length || gw.envs.includes(e)) && !gw.domains![e]) : [];

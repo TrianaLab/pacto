@@ -10854,6 +10854,8 @@ export interface components {
             count?: number;
             /** @description Where the reason comes from: the revision, target or service to open */
             drill?: components["schemas"]["Fleet.EntityRef"];
+            /** @description Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration */
+            field?: string;
             /** @enum {string} */
             name: "contract" | "runtime" | "dependencies" | "health" | "readiness";
             /** @description Why the part is in its state, in words */
@@ -12425,6 +12427,8 @@ export interface components {
             check?: string;
             code: string;
             entity: components["schemas"]["ProductRef"];
+            /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
+            field?: string;
             label: string;
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];

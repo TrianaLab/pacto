@@ -202,11 +202,11 @@ test.describe('cold-test regressions', () => {
       await expect(view(page).locator('#cf-why')).toBeVisible();
     }
     await publish(page);
-    // what was published keeps the gateway: never "Not set" after the publish
+    // what was published keeps the gateway: it reloads as the one connection to edge-gateway it was drawn as, never a
+    // route block with its gateway Not set (cold test 11 C13)
     await go(page, BUILD()); await ready(page);
-    await named(page, 'http-route').click();
-    const side = view(page).locator('.cb-side');
-    await expect(side.locator('select[name="p.gateway"]'), 'the published route names its gateway, never Not set').toHaveValue('edge-gateway');
+    await expect(view(page).locator(`[data-cb-conn="${SVC} is reached through edge-gateway"]`), 'the published route names its gateway').toHaveCount(1, { timeout: 15_000 });
+    await expect(view(page).locator('.cb-room .iso-n[data-name^="http-route"]'), 'no route block of its own').toHaveCount(0);
     // and every field the form marks required has a value: nothing required was published empty
     await expect(view(page).locator('[data-cb-missing]').filter({ visible: true }), 'no required field published empty').toHaveCount(0);
   });

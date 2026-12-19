@@ -1801,6 +1801,7 @@ api:
     "entity.unknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.version": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "field": {today: "parent: DrillCause", home: {page: my-work, section: attention}}
     "label": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "nextAction": {container: its fields have their own entries}
     "nextAction.args": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -2244,6 +2245,7 @@ api:
     "parts[].checks": {today: "none", home: {page: service, section: status}}
     "parts[].code": {today: "none", home: {page: service, section: status}}
     "parts[].count": {today: "none", home: {page: owner, section: status}}
+    "parts[].field": {today: "parent: DrillCause", home: {page: service, section: status}}
     "parts[].drill": {today: "none", home: {page: service, section: status}}
     "parts[].name": {today: "none", home: {page: service, section: status}}
     "parts[].reason": {today: "none", home: {page: service, section: status}}

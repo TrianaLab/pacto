@@ -128,7 +128,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
     // cold test 3, C8: searching the shared gateway offers the route through it, in its own group, never a service to call
     const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
-    await expect(gw).toContainText(`Route ${SVC} through edge-gateway`);
+    await expect(gw).toContainText(`routes ${SVC} through it`);
     await expect(view(page).locator('details.cb-grp', { hasText: 'Other services' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
     await gw.click();
     await expect(named(page, 'edge-gateway')).toBeVisible();
@@ -167,8 +167,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
     await side.locator('select[name="p.visibility"]').selectOption('public', { force: true });
-    // a route through a shared gateway takes its address in each environment under Public address (r5 B4)
-    for (const env of ['test', 'prod']) { const a = side.locator(`[data-cb-addr="${env}"] input`); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
+    // a route through a shared gateway takes its address under Public address (r5 B4): one line, the host is set once in the contract
+    { const a = side.locator('[data-cb-addr] input'); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
@@ -504,13 +504,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables:$/);
-    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^\$[A-Za-z_]+$/);
-    await view(page).locator('[data-cb-rename] > summary').click();
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables, named exactly as the container sees them/);
+    // cold test 11 C3: NAME=example as the container sees it, prefixed by its block from the start
+    await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^POSTGRESQL_[A-Z_]+=.+$/);
     await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
     await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);
-    await expect(view(page).locator('[data-cb-envsuggest]')).toHaveText('Use POSTGRESQL_* names');
-    expect((await view(page).locator('[data-cb-envsuggest]').boundingBox())!.height, 'one line').toBeLessThan(40);
+    await expect(view(page).locator('[data-cb-envsuggest-done]')).toBeVisible();
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('the variable names stay the same');
     await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
     // cold test 11 C17: the block and the connection that adds it are one item, one person action

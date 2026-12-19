@@ -121,3 +121,12 @@ describe('nextSteps', () => {
     expect(nextSteps(c, [], { ver: '', envs: [], svc: 'pw' })).toEqual([]);
   });
 });
+
+describe('nextSteps (cold test 11 C2)', () => {
+  it('names the blocks the service uses after the delivery, never one that goes on another block', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql' }, { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate' }],
+      edges: [{ id: 'e1', kind: 'claim', from: 's', to: 'db' }, { id: 'e2', kind: 'claim', from: 's', to: 'crt' }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
+    const [n] = nextSteps(c, [], { ver: '1.2.0', envs: ['test'], svc: 'svc', me: 's' });
+    expect(n.text).toBe('After publishing, deliver 1.2.0 to test; then svc uses postgresql.');
+  });
+});

@@ -72,7 +72,7 @@ test.describe('cold test round 8', () => {
     const kl = room(page).locator('.iso-n[data-name="postgresql"] .pl text.k').last();
     if (await kl.count()) expect(await kl.textContent()).not.toMatch(/^postgresql\b/);
     await view(page).locator(`[data-cb-conn="${SVC} uses postgresql"]`).click();
-    await expect(view(page).locator('[data-cb-conn-vars] li').first()).toContainText(/^\$\S+such as.+from the Secret key \S+$/, { timeout: 20_000 });
+    await expect(view(page).locator('[data-cb-conn-vars] li').first()).toContainText(/^\S+=.+from the Secret key \S+$/, { timeout: 20_000 });
     await view(page).locator('[data-cb-rename] > summary').click();
     const inView = () => view(page).locator('[data-cb-rename]').evaluate((d) => { const a = d.closest('.cb-side')!.getBoundingClientRect(), b = d.getBoundingClientRect(); return b.top >= a.top - 1 && Math.min(b.bottom, b.top + 120) <= Math.min(a.bottom, innerHeight) + 1; });
     await expect.poll(inView, { message: 'the opened section shows' }).toBe(true);

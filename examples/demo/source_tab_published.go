@@ -9,9 +9,11 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 	"gopkg.in/yaml.v3"
 )
 
@@ -66,6 +68,7 @@ type tabPublished struct {
 // run.
 func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
 	folder.staged = d.hasStages
+	d.invalid = func(ref string) []delivery.FindingView { return invalidAt(folder.cur.Load(), ref) }
 	d.onDelivered = func(env, service, ref string) { // the workloads run what the promoter moved the Stage to
 		if err := folder.delivered(env, service, ref); err != nil {
 			report(err)
@@ -214,4 +217,25 @@ func (t *tabPublished) runsOf(_ context.Context, repo string) []string {
 		return nil
 	}
 	return t.runs(path.Base(repo))
+}
+
+// invalidAt is each error the fleet's validator recorded on the revision
+// whose contract digest ref names, as the Pacto evaluation reports it.
+func invalidAt(q *fleet.Query, ref string) []delivery.FindingView {
+	want := delivery.ContractDigest(ref)
+	if q == nil || want == "" {
+		return nil
+	}
+	var out []delivery.FindingView
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		if r.Valid || delivery.ContractDigest(r.ResolvedRef) != want {
+			continue
+		}
+		for _, f := range r.Validation {
+			if f.Severity == finding.SeverityError {
+				out = append(out, delivery.FindingView{Code: string(f.Code), Severity: string(f.Severity), Message: validation.InvalidAt(r.Contract.Service.Name, f.ContractPath, f.Message)})
+			}
+		}
+	}
+	return out
 }

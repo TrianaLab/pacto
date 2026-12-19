@@ -12,7 +12,8 @@ export const fmt = (x: number) => x.toLocaleString('en-US');
 // (the Data section, the data box page and search all open it, cold test 5 C1)
 export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc)}?edit=1&find=database`;
 // domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
-export const domainName = (d?: string | null) => d || 'no domain';
+// a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
+export const domainName = (d?: string | null) => d || 'no domain group';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);

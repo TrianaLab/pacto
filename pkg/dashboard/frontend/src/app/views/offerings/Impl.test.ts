@@ -71,7 +71,7 @@ it('answers an adapter\'s old address with the offerings that bind it, and an un
   expect([...t.querySelectorAll('[data-choose="adapter"] a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql?tab=built']);
   expect(t.querySelectorAll('button')).toHaveLength(0);
   const none = at(ViewChooser as never, { canon: { ...canon, facts: { offerings: [] } }, name: 'x', kind: 'interface' });
-  expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/catalog?open=unused');
+  expect(none.querySelector('[data-choose-none] a')?.getAttribute('href')).toBe('#/build/catalog?open=adapters');
   const nf = at(ViewChooser as never, { canon: null, name: 'nope', kind: 'interface' });
   expect(nf.querySelector('h1')?.textContent).toBe('Interface not found');
   expect(nf.querySelectorAll('button')).toHaveLength(0);

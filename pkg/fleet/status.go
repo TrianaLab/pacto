@@ -1,9 +1,13 @@
 package fleet
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
+
+	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // The five parts of an entity's status strip, in strip order.
@@ -39,6 +43,22 @@ type StatusPart struct {
 	Drill  *EntityRef `json:"drill,omitempty" doc:"Where the reason comes from: the revision, target or service to open"`
 	Checks []string   `json:"checks,omitempty" doc:"Readiness: the ids of the checks that earn no full credit"`
 	Count  int        `json:"count,omitempty" doc:"Owner, domain and offering: how many of their services are in this part's state"`
+	Field  string     `json:"field,omitempty" doc:"Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration"`
+}
+
+// invalidReason is the reason an invalid revision's contract part and
+// attention item give: its first error, at its contract path, in the words
+// the plan refuses it with (validation.InvalidAt), and the block and field
+// it is about (validation.FieldOf). A revision whose errors were not kept
+// says only that it is invalid.
+func invalidReason(r *ContractRevision, label string) (reason, field string) {
+	for _, f := range r.Validation {
+		if f.Severity == finding.SeverityError {
+			at := cmp.Or(f.ContractPath, "pacto.yaml")
+			return validation.InvalidAt(label, at, f.Message), validation.FieldOf(r.Contract, f.ContractPath, f.Message)
+		}
+	}
+	return "the contract " + label + " is not valid", ""
 }
 
 // EntityStatus is the one status of an entity: five parts and the reason of
@@ -205,8 +225,8 @@ func (q *Query) contractPart(sc statusScope) StatusPart {
 	for _, r := range sc.revs {
 		if r.validated && !r.Valid {
 			ref := revisionEntityRef(r)
-			return StatusPart{Name: PartContract, State: PartErr, Code: "INVALID_CONTRACT", Drill: &ref,
-				Reason: "the contract " + ref.Label + " is structurally invalid"}
+			reason, field := invalidReason(r, ref.Label)
+			return StatusPart{Name: PartContract, State: PartErr, Code: "INVALID_CONTRACT", Drill: &ref, Reason: reason, Field: field}
 		}
 	}
 	if p, unread := unreadPart(PartContract, sc); unread {

@@ -1817,6 +1817,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .bk-job { display: flex; flex-direction: column; gap: var(--sp-1); block-size: 100%; text-decoration: none; color: inherit; }
 .bk-job:hover, .bk-job:focus-visible { border-color: var(--c-accent); }
 .bk-job .tag { align-self: flex-start; }
+.bk-job .bk-go { align-self: flex-start; margin-block-start: var(--sp-2); }
 .bk-offs { list-style: none; margin: 0; padding: 0; } .bk-off { display: flex; flex-direction: column; gap: var(--sp-1); }
 .bk-n { margin-block-start: var(--sp-2); font-weight: var(--weight-semibold); }
 .bk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }

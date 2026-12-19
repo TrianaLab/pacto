@@ -146,7 +146,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-back]').click();
     await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await expect(view(page).locator('.cb-side h2')).not.toContainText(/Connection (uses|calls)/);
-    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('such as', { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('=', { timeout: 15_000 });
   });
   // ── phase 3: public addresses, where a route serves and where the other end runs ──
   test('[UC-SERVICE-BUILD] edge: r5 B4: a route through a gateway shows its public address in each environment, under the gateway\'s base domain', async ({ page }) => {
@@ -154,9 +154,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
     await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
     await expect(view(page).locator('[data-cb-pubaddr]')).toBeVisible({ timeout: 15_000 });
-    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-cb-addr="${env}"] input`), `an editable address in ${env}, its own by the one host rule (cold test 10 C16)`).toHaveValue(`${SVC}.${env}.apps.example.io`, { timeout: 15_000 });
+    // http-route sets its host once in the contract, so one address serves test and prod (cold test 11 B2)
+    await expect(view(page).locator('[data-cb-addr] input'), 'one editable address, the same in every environment').toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-addr]')).toHaveCount(1);
+    await expect(view(page).locator('[data-cb-addr]')).toContainText('In test and prod');
     const d = await review(page);
-    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' })).toContainText(`https://${SVC}.test.apps.example.io/`);
+    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' })).toContainText(`https://${SVC}.apps.example.io/`);
     await d.locator('summary', { hasText: 'Show the change' }).click();
     await expect(d, 'never a host with no domain').not.toContainText(`${SVC}.edge-gateway`);
     // and the gateway's own page says its base domain
@@ -164,12 +167,30 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-svc-basedomain]')).toHaveText('base domain apps.example.io', { timeout: 20_000 });
   });
 
+  // cold test 11 B2: one validator for the review and the status: the route the review plans publishes a valid contract,
+  // and its reload draws it as the one connection it was drawn as, never a raw http-route block beside it (C13)
+  test('[UC-SERVICE-BUILD] edge: r11 B2 C13: a route through a shared gateway publishes a contract the status calls valid', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
+    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    await expect(view(page).locator('[data-cb-addr] input')).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    const d = await review(page);
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('.strip4')).toContainText('Contract valid', { timeout: 20_000 });
+    await expect(view(page), 'what the review planned is valid after the publish').not.toContainText(/not valid at|structurally invalid|Contract valid\s*Problem/i);
+    await go(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await expect(room(page).locator('.iso-n[data-name^="http-route-edge-gateway"]'), 'no raw route block').toHaveCount(0);
+  });
+
   test('[UC-SERVICE-BUILD] edge: r5 phase 1: a route says its gateway\'s sign-off once, under Who publishes', async ({ page }) => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'http-route');
     await named(page, 'http-route').click();
     await view(page).locator('.cb-side select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
-    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
     await view(page).locator('.cb-side select[name="p.visibility"]').selectOption('public', { force: true });
     const d = await review(page);
     await expect(d.locator('[data-cf-who]')).toContainText('who do not need to sign');

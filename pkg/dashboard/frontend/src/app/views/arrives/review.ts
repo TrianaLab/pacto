@@ -101,5 +101,7 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
   // a backup is the catalog's backup family (data, never a block name)
   const isBackup = (n: { offering?: string }) => offs.find((x) => x.n === n.offering)?.fam === 'backup';
   const backup = added.some(isBackup);
-  return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n)).map((n) => n.name), backup }) }];
+  // what goes on another block (a certificate on the database) is no block the service uses (cold test 11 C2)
+  const onBlock = (n: { id: string }) => c.edges.some((e) => e.kind === 'attach' && e.from === n.id);
+  return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup }) }];
 }
