@@ -22,7 +22,7 @@
   import { checkCount } from '../../data/verdict.ts';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { LEXICON } from '../../kit/vocab.ts';
+  import { LEXICON, doorOf, BUILD_GOALS } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -87,12 +87,13 @@
 {#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
-<Crumb parts={[['Build', '#/build?home=1'], ['Path to production']]} />
+<Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <PageHeader title="Path to production">
-  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
+  {#snippet actions()}<a class="btn" data-bk-service="1" href={withQ('#/build/service', { env: F?.env ? (M?.rungs.find((r) => r.id === F.env)?.name ?? '') : '' })}>Build a service</a>{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
+<p class="more bk-plane" data-bk-plane="1">Also on the platform: <a href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</a> · <a href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</a></p>
 
 {#if !map || !M}<div class="empty"><b>Pacto could not read the environments</b>The map is unknown, not empty.</div>
 {:else if !M.rungs.length}<div class="empty"><b>No environment yet</b>Add the first one with New environment.</div>
@@ -103,15 +104,15 @@
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />
     {:else if f.a === 'new:env'}<EnvCreate {map} draft={d} {onedit} />
-    {:else if gseg}{#if gseg.r}<GateDialog place="card" X={X!} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {gseg.b}</h3>{/if}
+    {:else if gseg}{#if gseg.r}<GateDialog place="card" X={X!} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No step into {gseg.b} on the platform map</h3><p class="more">Pacto reads no ladder that moves a version into {gseg.b}. <a href={mFHref('')}>Back to the map</a></p>{/if}
     {:else if gb}<GateDialog place="card" draft={d} {onedit} X={X!} g={{ type: gb.type, label: gb.label, rule: gb.rule, state: '', stages: 0 }} /><AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
     {:else if f.env === 'temporary'}<EnvPanel id="temporary" card {map} draft={d} {onedit} first="definition" />
     {:else if r}<EnvPanel id={r.id} card {map} draft={d} {onedit} first="definition" more={avail} />
     {:else if l}<LadderPanel id={l.id} place="card" {map} draft={d} {onedit} first="definition" />
-    {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Nothing called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
+    {:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No environment or ladder called {f.a.replace(/^[a-z]+:/, '')}</h3><p class="more">It is not on the platform map Pacto read. <a href={mFHref('')}>Back to the map</a></p>{/if}</section>{/snippet}
   <h2 class="visually-hidden">Environments and ladders</h2>
-  <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} legendMeta={(l) => plural(l.services, 'service')} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />
   <p class="more bk-leg">'+' inserts an environment there. ◆ N is the number of gates on that step. Open a ladder to reorder its steps.</p>
+  <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} legendMeta={(l) => plural(l.services, 'service')} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />
   {#if M.ladders.length}<details class="card lm-card" data-bk-lg="1" ontoggle={(e) => (lgOpen = e.currentTarget.open)}><summary class="h4">Every ladder as one graph <span class="more">{plural(M.ladders.length, 'ladder')} · {plural(M.rungs.length, 'environment')}</span></summary>{#if lgOpen}<div class="lm"><LgMap X={X!} lad={null} ladder="" ongate={lgGate} ontok={() => {}} onenv={lgEnv} /></div>{/if}</details>{/if}
 {/if}
 <MapReview {map} draft={d} {onedit} />

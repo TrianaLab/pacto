@@ -4,14 +4,16 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS, svcCommands, asksRestore, restoreTarget } from '../../palette.ts';
+import { canChange, actor } from '../../../lib/session.svelte.ts';
+import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
-import { fmt, plural, complianceTone, detailHref } from '../../kit/kit.ts';
+import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
@@ -94,10 +96,10 @@ export async function readBlocks(): Promise<Blocks> {
 }
 
 // The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
-// the action a person takes, so the button reads the per-type verb: a promote asks to confirm its placement.
+// the action a person takes, so the button reads the per-type verb in plain words: a promote asks to promote.
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
-export const decisionAction = (type: string) => (type === PROMOTE ? 'Confirm placement' : 'Approve');
+export const decisionAction = (type: string) => (type === PROMOTE ? 'Promote' : 'Approve');
 // winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
 // count that opens its own list; a total the host does not answer is left out, never shown as zero.
 export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
@@ -297,24 +299,29 @@ const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'ifac
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => {
   const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  // a published service nothing runs yet says so (cold test 2, B3): it is found the moment it is published
+  const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
+  return { k, t: e.label, s: [e.owner, e.domain, undelivered ? 'not delivered yet' : ''].filter(Boolean).join(' · '), h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
 // each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
-  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote' }));
+  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote deliver' }));
   palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
 }
 // The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
-// delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter.
+// delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter. The read pages
+// its services, so each typed word (but a start of "Stage") asks for the services whose name holds it: a fleet of more
+// services than one page still finds its Stage.
 export async function stageItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const env = await readEnvironments({}).catch(() => null);
+  const qs = [...new Set(words.filter((w) => !'stage'.startsWith(w)))].slice(0, 3);
+  const reads = await Promise.all((qs.length ? qs : ['']).map((q) => readEnvironments(q ? { q } : {}).catch(() => null)));
   const seen = new Set<string>();
-  return (env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
-    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: [r.version, r.cluster].filter(Boolean).join(' · '), h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
+  return reads.flatMap((env) => env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
+    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: `${r.service} as it runs in ${r.environment}${r.version || r.cluster ? `: ${[r.version, r.cluster].filter(Boolean).join(' on ')}` : ''}`, h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }
 // The advisories whose id or package matches what was typed, each opening its page (#600 M15l): the open ones the
@@ -347,11 +354,46 @@ export function installPalette(wait = 200) {
     clearTimeout(palT);
     const s = text.trim().replace(/@.*$/, '');
     const seq = ++palSeq;
+    // the palette says it is loading until this search answers, and that it failed when the fleet search did not answer
+    // (cold test 5 M9). ponytail: Stages, advisories and places add to the fleet search and fail quietly
+    palette.pending = s.length >= 2; palette.failed = false;
     palT = setTimeout(async () => {
-      const [ents, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([api.fleetEntities({ text: s, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => (r.entities ?? []).map(paletteItem)).catch(() => []), stageItems(s), advisoryItems(s), placeItems(s)]);
-      const hits = [...ents, ...stages, ...advs, ...places];
-      if (seq !== palSeq) return;
-      palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
+      let failed = false;
+      try {
+        // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
+        const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
+        const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
+        const ents = raw.map(paletteItem);
+        // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
+        // (only while that service exists: a removed one's old page brings no Change or Deliver, cold test 4 C14)
+        const at = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
+        const here = at && (await resolve('service', decodeURIComponent(at)).catch(() => null)) ? at : undefined;
+        // (a named service only when the search names exactly one, so its commands never crowd out the other results)
+        const svcHits = ents.filter((e) => e.k === 'Service').map((e) => e.t), exact = svcHits.filter((t) => t === ft);
+        const named = [...new Set([...(here ? [decodeURIComponent(here)] : []), ...(exact.length ? exact : svcHits.length === 1 ? svcHits : [])])];
+        // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
+        const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
+        const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
+        const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
+        // service named lists the boxes a backup covers (cold test 2, B4)
+        // databox.ts loads with the first search that needs it, outside the first load
+        const { storesOf, backedServices, boxCommands, boxHref } = await import('./databox.ts');
+        // a restore that names no service exactly lists the backed-up boxes, even when its word finds one service by its
+        // summary (the backup service says restore)
+        const wide = restore && !exact.length && !here;
+        const boxed = wide ? await backedServices() : named;
+        const stores = await Promise.all(boxed.map(async (n) => [n, (await storesOf(n).catch(() => null)) ?? []] as const));
+        const boxCmds = stores.flatMap(([n, st]) => boxCommands(n, st, wide));
+        // a restore of a service with nothing to restore says why and offers what fixes it (cold test 5 C1): restore lives
+        // on a data box's page, so it needs a database that is published and delivered; Add data when the person may add one
+        const noData = restore && !wide ? stores.filter(([, st]) => !st.some((b) => b.backed)).map(([n, st]): PaletteItem => (st.length
+          ? { k: 'Action', t: `Restore ${n}: add a backup to its data first`, h: boxHref(n, st[0].name), s: 'restore backup' }
+          : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        if (seq !== palSeq) return;
+        palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
+      } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
     }, wait);
   };
 }
@@ -362,29 +404,34 @@ export function installPalette(wait = 200) {
 // command and MCP tool that do it instead; nothing is accepted client-side.
 const refusalText = (r: { message?: string; code?: string; cli?: string; command?: string; mcp?: string }) =>
   `${r.message || 'Pacto refused'}${r.code ? ` (${r.code})` : ''}.${r.cli || r.command ? ` Run ${r.cli || r.command}` : ''}${r.mcp ? ` or ${r.mcp}` : ''}${r.cli || r.command ? '.' : ''}`;
-const digests = new Map<string, string>();
+const digests = new Map<string, { intentDigest: string; signTicket?: string }>();
 export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
   let a: Awaited<ReturnType<typeof api.fleetAccept>>;
-  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { const r = e as ApiError; return { title: `Accept range on ${svc}`, plan: [refusalText(r)], impact: '', why: '', signed: false, done: 'Not accepted' }; }
-  if (a.refusal || !a.plan) return { title: `Accept range on ${svc}`, plan: [a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.'], impact: '', why: '', signed: false, done: 'Not accepted' };
-  digests.set(svc, a.plan.intentDigest);
+  // a plan Pacto cannot make offers no Accept button: the dialog says why and what to do instead
+  const cannot = (why: string): ActionPlan => ({ title: `Accept range on ${svc}`, plan: ['Nothing is accepted: Pacto could not plan it.'], impact: '', why: '', signed: false, done: 'Not accepted', refused: why });
+  try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { return cannot(refusalText(e as ApiError)); }
+  if (a.refusal || !a.plan) return cannot(a.refusal ? refusalText(a.refusal) : 'Pacto proposes no range to accept.');
+  digests.set(svc, { intentDigest: a.plan.intentDigest, signTicket: a.execute?.signTicket });
   return {
     title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, signed: true, done: 'Range accepted',
     plan: (a.plan.ranges ?? []).map((r) => `${r.field}: ${r.value}${r.proposed ? ` → ${r.proposed}` : ''}`).concat(a.plan.notes ?? []),
     impact: a.command ? `The same with the CLI: ${a.command}` : '', why: a.plan.whoMayAccept,
   };
 }
-export async function acceptConfirm(id: string): Promise<{ receipt?: string } | null> {
+export async function acceptConfirm(id: string): Promise<{ receipt?: string; said?: string } | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
-  const intentDigest = digests.get(svc);
-  if (!intentDigest) throw new Error('plan the acceptance first');
+  const p = digests.get(svc), intentDigest = p?.intentDigest;
+  if (!intentDigest) throw new Error('Pacto has no plan of this acceptance yet: close this and open Accept range again');
+  // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+  const m = await import('../freshSignIn.ts');
+  if (!(await m.freshSignIn([p], 'this acceptance'))) return { said: m.NOT_SIGNED };
   let a: Awaited<ReturnType<typeof api.fleetAcceptExecute>>;
   try { a = await api.fleetAcceptExecute({ serviceKey: `service:${svc}`, intentDigest, mode: 'sign' }); } catch (e) { throw new Error(refusalText(e as ApiError)); }
   if (a.refusal) throw new Error(refusalText(a.refusal as never));
-  return { receipt: a.record ? `Signed record ${a.record}` : a.state };
+  return { receipt: a.record ? signedSaid(actor().name) : a.state };
 }
 // installAccept chains Accept range in front of whatever plans the other actions (delivery decisions and so on)
 // A decision's id (approve:<namespace>/<name>) is planned by Delivery's data layer; on a page that has not loaded it yet

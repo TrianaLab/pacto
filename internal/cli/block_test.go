@@ -627,6 +627,10 @@ func TestBlockGet(t *testing.T) {
 	if out, _, err = w.run(t, "get", ref, "-o", "json"); err != nil || !strings.Contains(out, `"setup": [`) || !strings.Contains(out, `"inputSchema": {`) {
 		t.Fatalf("%v %s", err, out)
 	}
+	// --detail input_schema answers the JSON Schema pacto_block_get detail input_schema does (cold test 5, M17)
+	if out, _, err = w.run(t, "get", ref, "--detail", "input_schema"); err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"properties"`) {
+		t.Fatalf("input_schema: %v %s", err, out)
+	}
 	if _, _, err = w.run(t, "get", "oci://r/acme/offerings/pg:1.0.0"); !isCode(err, refusal.BlockRefNotPinned) {
 		t.Fatal(err)
 	}
@@ -948,6 +952,19 @@ func TestBlockLanguageGoesWithAGoldenPathStart(t *testing.T) {
 	}
 	a.start = "revision:sha256:v"
 	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--language picks a golden path's skeleton") {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockWithoutGoesWithAGoldenPathStart: --without leaves offerings out
+// of a golden-path start, and is refused with any other start.
+func TestBlockWithoutGoesWithAGoldenPathStart(t *testing.T) {
+	a := blockArgs{start: "golden-path:oci://r/p:1.0.0@sha256:p", without: []string{"postgresql"}}
+	if c, err := a.change("golden-path/x"); err != nil || !slices.Equal(c.Start.Without, []string{"postgresql"}) {
+		t.Fatal(err, c.Start)
+	}
+	a.start = "revision:sha256:v"
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--without leaves out what a golden path requests") {
 		t.Fatal(err)
 	}
 }

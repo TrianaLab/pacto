@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // PlanAnswer is a plan as the CLI and the MCP tools return it: the plan and,
@@ -33,7 +35,28 @@ func (a PlanAnswer) MarshalJSON() ([]byte, error) {
 
 // AnswerPlan is p with what it means for a caller of class on stage.
 func AnswerPlan(p Plan, class ActorClass, stage StageSpec) PlanAnswer {
+	wordCodes(p.Verdicts)
 	return PlanAnswer{Plan: p, Next: PlanNext(p, class, stage)}
+}
+
+// wordCodes sets on every verdict that cites codes the refusal catalog's
+// plain sentence for each (citation.meaning): the catalog is the one place
+// a code is worded, and every surface (CLI, MCP, dashboard) answers a plan
+// through AnswerPlan, so each shows the same words beside the verdict's own
+// fix (citation.next) and none keeps a second map.
+func wordCodes(vs []Verdict) {
+	for i, v := range vs {
+		var words []string
+		for c := range strings.SplitSeq(v.Citation["code"], ",") {
+			if code, ok := refusal.Parse(c); ok {
+				e, _ := refusal.Lookup(code)
+				words = append(words, e.Meaning)
+			}
+		}
+		if len(words) > 0 {
+			vs[i].Citation["meaning"] = strings.Join(words, "; ")
+		}
+	}
 }
 
 // PlanNext says in plain words what proposing p leads to: who must decide,

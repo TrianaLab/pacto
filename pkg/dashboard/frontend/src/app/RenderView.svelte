@@ -7,10 +7,12 @@
   import { live } from '../lib/live.svelte.ts';
   import type { Component } from 'svelte';
   import type { Resolved } from './router.ts';
-  import NotYet from './NotYet.svelte';
+  // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
+  const NotYet = () => import('./NotYet.svelte');
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
+  import { pageError, chunkOk, UPDATED } from './kit/chunkLoad.ts';
   import { scopeReady } from './data/frame.svelte.ts';
 
   let { res }: { res: Resolved } = $props();
@@ -42,14 +44,19 @@
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
       const p = pg?.load ? await pg.load(r.route) : {};
+      const v = pg?.view ?? (await NotYet()).default;
       if (my !== seq) return;
-      view = pg?.view ?? NotYet;
+      view = v;
       pageProps = p;
       error = '';
       shown = r.key;
+      chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      error = (e as Error).message || 'Pacto did not answer';
+      const said = await pageError(e);
+      if (my !== seq) return;
+      error = said;
+      if (!error) return; // the page reloads
       shown = r.key;
     } finally {
       if (my === seq) {
@@ -71,24 +78,31 @@
     } else { seq++; running = null; queued = null; }
   });
 
-  // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
+  // a new page takes the focus the top bar or nothing held (search, a link in the bar): the page region, so the search box
+  // keeps no focus ring after a search opened a page and the keyboard starts on the page (cold test 2, M9)
+  const toPage = () => { const a = document.activeElement; if (!a || a === document.body || a.closest('.topbar')) document.getElementById('main')?.focus({ preventScroll: true }); };
+  // a new page starts at the top, titled by its heading, and so does the same page in a new mode (its edit mode or another
+  // tab: cold test 3 C1); the same page under a new filter keeps the reader's place
   let top = '';
+  const mode = (q: URLSearchParams) => ['edit', 'tab'].map((k) => q.get(k) ?? '').join('|');
   $effect(() => {
-    const k = res.kind === 'area' ? shown ?? '' : res.kind === 'missing' ? res.route.path : '';
+    const k = res.kind === 'area' ? (shown === null ? '' : `${shown}#${mode(res.route.query)}`) : res.kind === 'missing' ? res.route.path : '';
     if (!k) return;
-    if (k !== top) scrollTo(0, 0);
+    if (k !== top) { scrollTo(0, 0); queueMicrotask(toPage); }
     top = k;
     queueMicrotask(() => (document.title = (document.querySelector('#app h1')?.textContent || 'Pacto') + ' - Pacto'));
   });
 </script>
 
 {#if res.kind === 'missing'}
-  <NotYet />
+  {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
   <HomeSkel />
+{:else if res.kind === 'area' && shown !== res.key}
+  <div class="page-loading" data-page-loading><p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> Loading this page…</p></div>
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
-    <div class="empty" role="alert"><b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button></div>
+    <div class="empty" role="alert">{#if error === UPDATED}<b>Pacto was updated.</b><button type="button" class="btn sm" onclick={() => location.reload()}>Reload</button>{:else}<b>This page could not load: {error}</b><button type="button" class="btn sm" onclick={() => res.kind === 'area' && read(res)}>Try again</button>{/if}</div>
   {:else if view}
     {@const View = view}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}

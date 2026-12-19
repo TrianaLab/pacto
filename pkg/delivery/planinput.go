@@ -102,7 +102,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	if spec.Type == TypeProvision {
 		return assembleProvision(ctx, src, in, stage, now)
 	}
-	if spec.Type == TypeRestore {
+	if HandsOffIntent(spec.Type) { // a restore or a backup: a provision returned above
 		return assembleRestore(ctx, src, in, stage), nil
 	}
 	if spec.Type == TypeAutonomy {

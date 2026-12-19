@@ -366,37 +366,27 @@ func TestDeliveryWriteToolCalls(t *testing.T) {
 }
 
 // TestDeliveryProposeKeepsBuiltRefusal: a refusal Pacto built itself (an
-// agent naming no person) keeps its code and path beside the fresh plan.
+// agent naming no person) keeps its code beside the fresh plan, at the
+// argument the agent names (cold test 10, C28).
 func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	api.err = refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person")
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || !strings.Contains(lastText(t, res), "sha256:i") {
+	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "on_behalf_of" || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a principal refusal after planning: %+v", r)
 	}
 }
 
 // TestDeliveryProposeFailedAfterPlanning: a propose that fails after
-// planning for a reason no refusal names is CallFailed, with the plan.
+// planning for a reason no refusal names is CallFailed, an error that says
+// why, with the fresh plan.
 func TestDeliveryProposeFailedAfterPlanning(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}, err: errors.New("the apiserver did not answer")}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); r.Code != refusal.CallFailed || !strings.Contains(lastText(t, res), "sha256:i") {
-		t.Fatalf("a failed propose after planning is CallFailed with the plan: %+v", r)
-	}
-}
-
-// TestDeliveryProposeFailsAfterPlanning: a propose that fails with a plain
-// error after planning still hands back the fresh plan, as an error.
-func TestDeliveryProposeFailsAfterPlanning(t *testing.T) {
-	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
-	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
-	api.err = errors.New("connection reset")
-	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); !res.IsError || r == nil || !strings.Contains(resultText(t, res), "connection reset") || !strings.Contains(lastText(t, res), "sha256:i") {
-		t.Fatalf("a failed propose after planning returns the fresh plan as an error: %s", resultText(t, res))
+	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.CallFailed || !strings.Contains(resultText(t, res), "the apiserver did not answer") || !strings.Contains(lastText(t, res), "sha256:i") {
+		t.Fatalf("a failed propose after planning is CallFailed with the plan: %+v %s", r, resultText(t, res))
 	}
 }
 

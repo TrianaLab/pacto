@@ -249,7 +249,7 @@ func liveInventory(kind string, u *unstructured.Unstructured) ([]delivery.Manife
 // declaration sentence), so the switches of o are matched by it.
 func (d *Delivery) adoptStage(ctx context.Context, o delivery.DeclaredObject, u *unstructured.Unstructured, in *delivery.AdoptionInput) (*delivery.OperationObject, *delivery.StageObject, error) {
 	stages, err := d.Stages(ctx, o.Namespace)
-	if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+	if deliveryOff(err) {
 		in.CandidateUnread = "delivery is off, so no Stage carries the switch"
 		return nil, nil, nil
 	}

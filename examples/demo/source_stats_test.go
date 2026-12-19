@@ -136,6 +136,12 @@ func TestStatsTopologyMatchesDemoStages(t *testing.T) {
 			upstream = "stage:" + env + "/" + svc
 		}
 	}
+	// Nor do team bookings' Stages, which the canvas's rooms draw (source_canvas_stacks.go).
+	for _, room := range stackEnvironments() {
+		for _, svc := range room.names {
+			want = append(want, room.env+"/"+svc+" artifact")
+		}
+	}
 	sort.Strings(got)
 	sort.Strings(want)
 	if !reflect.DeepEqual(got, want) {

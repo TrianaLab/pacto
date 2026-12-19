@@ -29,7 +29,8 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // refused: the server's plan predicts a refusal, in words; the confirm button is disabled and the refusal shows instead
 // checks: the release checks the action rests on (kit/Checklist), the same list the page it was opened from draws.
 // deltas: what the change sets, before and after (an agent's draft), drawn first.
-export type ActionPlan = { title: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[] };
+// go: the confirm button's word when the title is a question ('Withdraw this restore request?' confirms with Withdraw)
+export type ActionPlan = { title: string; go?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[] };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 
@@ -221,3 +222,12 @@ export const agentTools: Record<string, AgentTool[]> = {
   settings: [['pacto_block_get', 'every installation setting, its value, provenance and drift (detail live)', 'read-only'], ['pacto_block_plan', 'a settings change as a diff with its impact (kind settings)', 'authoring'], ['pacto_block_publish', 'publish the signed settings declaration; sensitive settings wait for a person', 'authoring']],
 };
 export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', teams: 'owners', people: 'owners' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];
+// cold test 8 C2: the line a person ticks to accept a gate Pacto cannot tell or that fails, which never reads as if the
+// threshold were known to hold: "Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk."
+export function acceptLine(c: Check): string {
+  // a measured gate says its value against its threshold, the record's one wording (cold test 9 B1)
+  if (c.said) return `${c.tri === 'Problem' ? 'Problem' : 'Unknown'}: ${c.said}. Tick to accept the risk.`;
+  const why = c.why?.replace(/\.$/, '');
+  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
+  return `${said}. Tick to accept the risk.`;
+}

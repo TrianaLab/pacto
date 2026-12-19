@@ -20,7 +20,7 @@ import (
 // empty list allows nothing; a nil *AllowedLists is a list nobody read,
 // which checks nothing and passes nothing.
 type AllowedLists struct {
-	Domains, Issuers, IdentityProviders, Models []string
+	Domains, Issuers, IdentityProviders, Models, StorageLocations []string
 }
 
 // Named is the list l holds under name, one of schemax.AllowedListNames;
@@ -35,6 +35,8 @@ func (l *AllowedLists) Named(name string) []string {
 		return l.IdentityProviders
 	case schemax.AllowedModels:
 		return l.Models
+	case schemax.AllowedStorageLocations:
+		return l.StorageLocations
 	}
 	return nil
 }
@@ -115,7 +117,8 @@ var allowedRules = map[string]allowedRule{
 	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "platform.allowed.identityProviders", "use one of "},
 	// A model the environment's installation does not allow is a class not
 	// offered there: the code table already holds it.
-	schemax.AllowedModels: {refusal.ClassNotOffered, "models", "platform.allowed.models", "use one of "},
+	schemax.AllowedModels:           {refusal.ClassNotOffered, "models", "platform.allowed.models", "use one of "},
+	schemax.AllowedStorageLocations: {refusal.StorageLocationNotAllowed, "storage locations", "platform.allowed.storageLocations", "use one of "},
 }
 
 // allowedFindings judges v, the value at path at of a field closed against
@@ -153,6 +156,12 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 	return []RuleFinding{{Code: rule.code, Path: at, Message: what + " is outside the installation's allowed " + rule.label + " (" + named + ")", Next: next}}
 }
 
+// AllowedHostsSentence says which domains a host may sit under, as an
+// input schema and the form read it.
+func AllowedHostsSentence(domains []string) string {
+	return "The installation allows hosts under " + strings.Join(domains, ", ") + "."
+}
+
 // hostAllowed reports whether host is one of domains or under one,
 // case-insensitive and with a trailing dot removed; a wildcard is never
 // allowed.
@@ -182,7 +191,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	r, found := refs[name]
 	switch {
-	case found && r.Err == nil && r.Offering != nil && r.Offering.Service.Offering == slug:
+	case found && r.Err == nil && Provides(r, slug):
 		return nil
 	case refs == nil || found && r.Err != nil:
 		return []RuleFinding{{Code: refusal.DependencyOfferingUnchecked, Path: at,
@@ -191,7 +200,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	var candidates []string
 	for _, n := range slices.Sorted(maps.Keys(refs)) {
-		if o := refs[n].Offering; o != nil && o.Service.Offering == slug && !environmentKey(n) {
+		if Provides(refs[n], slug) && !environmentKey(n) {
 			candidates = append(candidates, n)
 		}
 	}
@@ -201,6 +210,16 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	return []RuleFinding{{Code: refusal.ParameterOutOfRange, Path: at,
 		Message: name + " is no configuration of this service providing " + slug, Next: next}}
+}
+
+// Provides reports whether r, a resolved configuration, provides what a
+// dependency slot names (x-pacto-dependency): its offering's name, or the
+// name of the canonical interface that offering implements.
+func Provides(r ResolvedConfigRef, slug string) bool {
+	if r.Offering == nil {
+		return false
+	}
+	return r.Offering.Service.Offering == slug || r.Interface != nil && r.Interface.Contract != nil && r.Interface.Contract.Service.Name == slug
 }
 
 // belowFindings refuses each parameter of the offering schema doc that
@@ -352,3 +371,38 @@ func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract
 			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next)
 	}
 }
+
+// AllowedRefusals are the inline values of c's configurations, resolved in
+// refs, that lists, the installation's allowed lists, refuse: each with
+// its code (HostNotAllowed, IssuerNotAllowed and the rest of
+// allowedRules) at configurations.<name>.values.<path> and the next step
+// naming what the list allows. A plan refuses with them before anything
+// publishes (cold test r2 C4); nil lists, an unread offering and an
+// allowed value refuse nothing.
+func AllowedRefusals(c *contract.Contract, refs ConfigRefs, lists *AllowedLists) []refusal.Refusal {
+	if lists == nil {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, cfg := range c.Configurations {
+		doc, offering, _ := offeringDoc(refs[cfg.Name])
+		if !offering || len(cfg.Values) == 0 {
+			continue
+		}
+		for _, f := range checkOfferingRules(doc, EffectiveValues(cfg.Values, nil), refs, lists) {
+			if _, closed := allowedCodes[f.Code]; closed {
+				out = append(out, *refusal.New(f.Code, "configurations."+cfg.Name+".values."+strings.Join(f.Path, "."), f.Message+": "+f.Next))
+			}
+		}
+	}
+	return out
+}
+
+// allowedCodes are the codes an installation list refuses with.
+var allowedCodes = func() map[refusal.Code]bool {
+	out := map[refusal.Code]bool{}
+	for _, r := range allowedRules {
+		out[r.code] = true
+	}
+	return out
+}()

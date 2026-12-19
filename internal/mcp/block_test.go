@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // blockParams are an offering's closed parameters: a bounded size, a
@@ -379,14 +380,14 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"workload": "orders"}}); res.IsError {
 		t.Fatal(contentText(res))
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders"})); r == nil || r.Path != "on_behalf_of" {
+	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
 		t.Fatalf("no on_behalf_of: %+v", r)
 	}
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
 	if m["written"] != true || m["ref"] != "oci://reg.io/acme/orders:draft-1" || !seen.Agent || seen.OnBehalfOf != "ana" || len(pl.published) != 1 {
 		t.Fatalf("%v %+v", m, seen)
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other"})); r == nil || r.Code != refusal.IntentRequired {
+	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other", "on_behalf_of": "ana"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
 	}
 }
@@ -762,7 +763,10 @@ func TestBlockListTouchedRefusals(t *testing.T) {
 	}
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	viewed := ViewedBlocks(block.NewKernel(block.Options{Registry: &fakeBlocks{}}), &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
-	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed}))
+	// the delivery tools the refusal names are served beside it (a server
+	// without them drops the MCP step, TestRefusalNamesOnlyServedTools)
+	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed,
+		Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: (&stubReads{}).reads}}))
 	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio ||
 		r.MCP != `pacto_delivery_environments {"environment":"<environment>"}` {
 		t.Errorf("touched over HTTP: %+v", r)
@@ -1179,6 +1183,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 		{map[string]any{"on_behalf_of": "ana"}, "intent_digest"},
 		{map[string]any{"intent_digest": "sha256:web", "intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana"}, "intent_digest"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}}, "on_behalf_of"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": ""}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web", "sha256:none"}, "on_behalf_of": "ana"}, "intent_digests[1]"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resumeFrom"},
 	} {
@@ -1188,6 +1193,96 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 	}
 	if len(pl.published) != 3 {
 		t.Fatalf("a refused call published: %+v", pl.published)
+	}
+}
+
+// TestBlockGetTakesKindName (cold test r2 M15): pacto_block_get reads a
+// block by <kind>/<name> in a registry's organization index, as pacto
+// block get does, so no pacto_block_list round trip pins it first.
+func TestBlockGetTakesKindName(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/postgresql", "registry": "reg.io/acme"})
+	if res.IsError || blockAnswer(t, res)["ref"] != strings.TrimPrefix(pgRef, "oci://") {
+		t.Fatalf("offering/postgresql: %s", contentText(res))
+	}
+	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": "offering/mysql", "registry": "reg.io/acme"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
+		t.Errorf("an unknown name: %s", contentText(res))
+	}
+}
+
+// TestBlockGetInputSchemaReadsTheInstallation (cold test r2 C4): on a
+// server that reads the installation's detection, an offering's
+// input_schema lists the issuers it allows as an enum.
+func TestBlockGetInputSchemaReadsTheInstallation(t *testing.T) {
+	var doc schemax.Doc
+	_ = json.Unmarshal([]byte(`{"type":"object","properties":{"issuer":{"type":"string","x-pacto-allowed":"issuers"}}}`), &doc)
+	cert := block.Block{Ref: block.Ref{Repo: "reg.io/acme/certificate", Version: "1.0.0", Digest: "sha256:c"}, Kind: block.KindOffering, Name: "certificate", Params: doc}
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{cert}}})
+	m := Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{InstallationConfig: func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return &fleet.InstallationDeclared{Allowed: &validation.AllowedLists{Issuers: []string{"internal-ca"}}}, fleet.SourceState{Status: fleet.SourceAvailable}
+	}}}, Blocks: &BlockMode{Kernel: k}}
+	res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, m)), "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/certificate:1.0.0@sha256:c", "detail": "input_schema"})
+	if !strings.Contains(contentText(res), `"enum":["internal-ca"]`) {
+		t.Errorf("input_schema: %s", contentText(res))
+	}
+	m.Fleet.Opts.InstallationConfig = func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
+		return nil, fleet.SourceState{Status: fleet.SourceUnavailable}
+	}
+	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, m)), "pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/certificate:1.0.0@sha256:c", "detail": "input_schema"}); strings.Contains(contentText(res), "enum") {
+		t.Errorf("an unread detection: %s", contentText(res))
+	}
+}
+
+// TestRefusalNamesOnlyServedTools (cold test 8 B2, flow audit B16): a
+// refusal whose catalog MCP step names a tool this server does not serve
+// (NotPublished's pacto_publish_plan, served by the publish server) keeps the
+// step and says where that tool is served, so the agent is never sent to a
+// tool missing from its tools/list without being told; one the handler set to
+// a served tool keeps it as it is.
+func TestRefusalNamesOnlyServedTools(t *testing.T) {
+	for err, want := range map[error]string{
+		refusal.New(refusal.NotPublished, "name", "none"):                                       "pacto_publish_plan is not served here",
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`): "",
+	} {
+		s := blockServer(t, true, &echoPlanner{err: err})
+		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
+		r := structuredRefusal(t, res)
+		if r == nil || (want == "") == strings.Contains(r.Message, "is not served here") || (want != "" && !strings.Contains(r.Message, want)) {
+			t.Errorf("%v: %+v", err, r)
+		}
+	}
+}
+
+// TestRefusalNamesServedAlternative (agent-infra refusals on kind): a remote
+// server serves no pacto_check, so a refusal whose catalog step is
+// pacto_check names the blocks server's own check instead of no step.
+func TestRefusalNamesServedAlternative(t *testing.T) {
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{err: refusal.New(refusal.ParameterOutOfRange, "size", "99")}}, Registry: &fakeBlocks{}})
+	s := catalogSession(t, mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: k, Writes: true}}))
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
+	if r := structuredRefusal(t, res); r == nil || r.MCP != "pacto_block_check" {
+		t.Errorf("want the pacto_block_check step, got %+v", r)
+	}
+}
+
+// TestCatalogToolsAreServed: every tool a catalog entry's MCP step names is
+// in the tools/list of a Pacto server.
+func TestCatalogToolsAreServed(t *testing.T) {
+	all := map[string]bool{}
+	servers := failingWorld(t)
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{}})
+	servers["blocks"] = mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}})
+	servers["export"] = mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return nil, errDown },
+		Opts: FleetOptions{Export: func(context.Context, ExportArgs) (any, error) { return nil, errDown }}}})
+	for _, s := range servers {
+		for n := range listTools(t, s) {
+			all[n] = true
+		}
+	}
+	for _, e := range refusal.Catalog() {
+		if tool := mcpTool.FindString(e.MCP); tool != "" && !all[tool] {
+			t.Errorf("%s: %s is served by no server", e.Code, tool)
+		}
 	}
 }
 

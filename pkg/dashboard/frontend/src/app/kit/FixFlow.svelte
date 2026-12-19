@@ -1,8 +1,8 @@
 <script lang="ts">
   // Fix (#600 M16 phase 6): a finding's one primary action, on Home and in the Why? drawer. It opens the ChangeFlow on the
   // exact contract line the finding is about (data/fix.ts): the line as it reads now, the range that fixes it, then Review
-  // and publish, signed as you. A finding with no line Pacto changes from here says what to do, asks an agent and opens
-  // the contract.
+  // and publish, signed as you. A finding with no line Pacto changes from here gets no Fix: the dashboard offers only what
+  // it can carry out, and the finding's Why? names the next step and the Agent prompt.
   import AgentPrompt from '../AgentPrompt.svelte';
   import ChangeFlow, { type Sentence } from './ChangeFlow.svelte';
   import { openDialog } from '../ui.svelte.ts';
@@ -31,11 +31,8 @@
 {#snippet dlg()}
   <h2 tabindex="-1">Fix {svc}</h2>
   <p>{it.reason || it.summary || it.label}</p>
-  {#if line}<ChangeFlow {flow} kind="service" name={line.svc} home="#/services/{encodeURIComponent(line.svc)}" {sentences} edit={form} />
-  {:else}<p data-fix-next>{it.nextStep || 'Pacto names no next step for this finding.'}</p>
-    <p class="more">Pacto cannot change this part of the contract from the dashboard yet. An agent can, or you can in the repository.</p>
-    <p class="actions"><a class="btn" href="#/services/{encodeURIComponent(svc)}/changes">Open the contract</a></p>{/if}
+  <ChangeFlow {flow} kind="service" name={line!.svc} home="#/services/{encodeURIComponent(line!.svc)}" {sentences} edit={form} />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} onclick={open}>Fix</button>
+{#if line}<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} onclick={open}>Fix</button>{/if}

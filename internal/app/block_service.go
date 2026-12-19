@@ -216,6 +216,13 @@ func blankContract(c block.Change) (block.Plan, error) {
 	default:
 		fields += ", owner: {team: " + c.Owner + "}"
 	}
+	switch d := c.Start.Scratch.Domain; {
+	case d == "":
+	case !contract.ValidSlug(d):
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.domain", "the domain is a business area's name: lower-case letters, digits and dashes, such as payments")
+	default:
+		fields += ", domain: " + d
+	}
 	entries, files := inlineInterfaces(c.Name, c.Start.Scratch.Interfaces)
 	files[DefaultContractPath] = []byte("pactoVersion: \"" + contract.Current() + "\"\nservice: {" + fields + "}\n" + entries)
 	return block.Plan{Name: c.Name, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil

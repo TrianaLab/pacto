@@ -11,6 +11,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -31,7 +32,8 @@ func editTool() *mcpsdk.Tool {
 			"The result lists the changes and warnings, such as an owner that is not a bare team name. " +
 			"Dry run or not, it also carries impact (who the edit affects, from the fleet snapshot, absent when this session has none), " +
 			"chain (the steps that carry the edit to running: publish, then a promote on each Stage, naming a tool only when this session serves it) and executor (who acts on the published revision). " +
-			"Run pacto_impact before publishing.",
+			block.RuleImpact + " " + block.RuleBackup + " " +
+			"Read an offering's parameters with pacto_block_get detail input_schema. A published service with no folder changes with pacto_block_plan kind service.",
 		InputSchema: inputSchema(map[string]property{
 			"path":                         {Type: "string", Description: "Path to directory containing pacto.yaml (defaults to '.')"},
 			"name":                         {Type: "string", Description: "New service name"},
@@ -40,10 +42,10 @@ func editTool() *mcpsdk.Tool {
 			"domain":                       {Type: "string", Description: "The business domain the service belongs to, as a lowercase slug such as 'payments'. Sets service.domain; needs pactoVersion 2.4"},
 			"offering":                     {Type: "string", Description: "The kind of platform offering the service provides to other teams, as a lowercase slug such as 'postgresql' or 'shared-config'. Sets service.offering, which makes this service a provider of that offering; needs pactoVersion 2.4. To use an offering, add it with add_configuration_refs"},
 			"summary":                      {Type: "string", Description: "One line that says what the service is for. Sets service.summary; needs pactoVersion 2.4"},
-			"add_interfaces":               {Type: "string", Description: "JSON array of interfaces to add: [{name, type, visibility?}]"},
+			"add_interfaces":               {Type: "string", Description: "JSON array of interfaces to add: [{name, type, visibility?, port?}]"},
 			"remove_interfaces":            {Type: "string", Description: "JSON array of interface names to remove: [\"name1\", \"name2\"]"},
 			"add_dependencies":             {Type: "string", Description: "JSON array of dependencies to add: [{name, ref, required?, compatibility?}] (name is derived from ref when omitted). For a service your company runs with Pacto whose contract is not published yet, give ref as the OCI repository its contract will be published at and compatibility as the versions you accept: Pacto reports it as unresolved until it is published. A dependency this Pacto system does not deliver adds external: true; with no contract to point at, give {name, external: true, version} instead of ref, and its compatibility stays Unknown. Add identity (for example stripe or host/corp-legacy.example) to name the external system it is when its name is not an alias the external catalog knows; it needs pactoVersion 2.5. Leave compatibility out when the versions it accepts are not known: it is written as unknown, impact cannot tell whether a change to that dependency breaks this service, and a BREAKING change to it stays unverified."},
-			"add_configuration_refs":       {Type: "string", Description: "JSON array of configuration references to add: [{name?, ref, required?, configuration?, values?}], each pointing at a published contract whose configuration this service takes, such as a platform offering's. configuration names which of the referenced contract's configurations it takes (needed when it declares more than one) and values are this service's values for it. Before anything is written the edited bundle gets the check pacto_check runs: the referenced contract must resolve when the service depends on it, and every value given inline or in an environment file must match its selected configuration schema. configuration or values need pactoVersion 2.4"},
+			"add_configuration_refs":       {Type: "string", Description: "JSON array of configuration references to add: [{name?, ref, required?, configuration?, values?, env?}], each pointing at a published contract whose configuration this service takes, such as a platform offering's. configuration names which of the referenced contract's configurations it takes (needed when it declares more than one) and values are this service's values for it. env names the environment variable the app reads each connection key of the offering as, such as {uri: DB_URL}; it needs pactoVersion 2.6. Before anything is written the edited bundle gets the check pacto_check runs: the referenced contract must resolve when the service depends on it, and every value given inline or in an environment file must match its selected configuration schema. configuration or values need pactoVersion 2.4"},
 			"remove_configuration_refs":    {Type: "string", Description: "JSON array of configuration references to remove, each by name or ref: [\"db\"]. Their values are removed from every environment file"},
 			"add_environments":             {Type: "string", Description: "JSON array of environments to add: [{name, file?, noFile?, lifetime?, expires?, owner?, offering?}]. file defaults to environments/<name>.yaml unless noFile is true, and is created holding {} when it does not exist; noFile declares the environment with no values file, so each configuration runs on its defaults, and needs pactoVersion 2.6. Values an existing file already holds are checked like set_environment_values before anything is written. lifetime is temporary or persistent; expires is an RFC 3339 time and needs lifetime temporary; owner is {team, dri?, contacts?} when the environment's owner is not the service owner. offering is {ref, compatibility, values?}: the accepted offering that produces the environment's cluster and the values it sets, so Pacto plans the environment (pacto_block_plan kind environment-offering); it needs pactoVersion 2.6. Needs pactoVersion 2.3, or 2.4 with lifetime, expires or owner"},
 			"remove_environments":          {Type: "string", Description: "JSON array of environment names to remove: [\"pr-482\"]. Each file no other environment names is deleted. Checked like every edit before anything is written. For an environment with an offering, Pacto plans its retirement once the revision is published; otherwise nothing in a cluster changes"},
@@ -61,6 +63,7 @@ func editTool() *mcpsdk.Tool {
 			"add_config_properties":        {Type: "string", Description: "JSON array of config properties to add: [{name, type?, required?}]"},
 			"set_metadata":                 {Type: "string", Description: "JSON object of metadata to set"},
 			"remove_metadata":              {Type: "string", Description: "JSON array of metadata keys to remove"},
+			"set_publish":                  {Type: "string", Description: "JSON object of publish fields to set, {bundle?, deploy?, artifacts?, sign?}; null removes one. deploy names the manifests artifact pacto init --delivery plans the cluster pieces from"},
 			"set_bindings":                 {Type: "string", Description: "JSON object that replaces bindings.yaml, where the service runs on Kubernetes: {service?, workload?: {name, kind?}, interfaces?: [{interface, servicePort}], configurations?: [{configuration, kind, name, key?, format?}]}; kind is ConfigMap or Secret. The promoter writes the Pacto resource of a service with no deploy artifact from it. {} removes it"},
 			"dry_run":                      {Type: "boolean", Description: "If true, validate and return result without writing"},
 		}, nil),
@@ -98,6 +101,7 @@ type editArgs struct {
 	AddConfigProperties       string  `json:"add_config_properties"`
 	SetMetadata               string  `json:"set_metadata"`
 	RemoveMetadata            string  `json:"remove_metadata"`
+	SetPublish                string  `json:"set_publish"`
 	SetBindings               string  `json:"set_bindings"`
 	DryRun                    bool    `json:"dry_run"`
 }
@@ -137,6 +141,7 @@ func editHandler(validate Validator, opts EditOptions) mcpsdk.ToolHandlerFor[edi
 			{"add_config_properties", args.AddConfigProperties, &input.AddConfigProperties},
 			{"set_metadata", args.SetMetadata, &input.SetMetadata},
 			{"remove_metadata", args.RemoveMetadata, &input.RemoveMetadata},
+			{"set_publish", args.SetPublish, &input.SetPublish},
 			{"set_bindings", args.SetBindings, &input.SetBindings},
 		}); err != nil {
 			return nil, nil, err

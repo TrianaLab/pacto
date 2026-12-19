@@ -23,3 +23,20 @@ describe('the Showing team list (metrics-17)', () => {
     expect(ownsToday({})).toBe(false);
   });
 });
+
+describe('the person in the top bar (cold test 5 M9)', () => {
+  it('is known as soon as the session answers, before the slower reads', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const { frame, loadFrame } = await import('./frame.svelte.ts');
+    const never = () => new Promise<never>(() => {});
+    vi.spyOn(api, 'health').mockImplementation(never as never);
+    vi.spyOn(api, 'capabilities').mockImplementation(never as never);
+    vi.spyOn(api, 'me').mockImplementation(never as never);
+    vi.spyOn(api, 'session').mockResolvedValue({ signedIn: true, user: 'alice@acme.io', name: 'Alice', mode: 'shared' } as never);
+    expect(frame.user, 'unknown before the session answers').toBeUndefined();
+    void loadFrame();
+    await vi.waitFor(() => expect(frame.user).toEqual({ email: 'alice@acme.io', name: 'Alice' }));
+    vi.restoreAllMocks();
+  });
+});

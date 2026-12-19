@@ -1,4 +1,4 @@
-# The backup offering: the organization's backup, one per service. It
+# The backup offering: the organization's backup, one per data store. It
 # implements the backup interface: its parameter schema is a byte-identical
 # copy of the interface's core, and producers.yaml binds the adapter each
 # environment provisions through (velero by default). A consumer names it in
@@ -6,13 +6,13 @@
 pactoVersion: "2.6"
 service:
   name: backup
-  version: 2.0.0
+  version: 2.1.0
   offering: backup
-  summary: Scheduled backups of a service's namespace by Velero, as CSI snapshots, file copies or database-native backups
+  summary: Backs up a database or a volume on a schedule, so you can restore it later
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.1.0
 workload: service
 state:
   type: stateless

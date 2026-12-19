@@ -1,0 +1,79 @@
+// What the app receives (cold test 3 B5, C4): it leads with the variables the app gets, renaming is a secondary action that
+// really edits (published or not) with no placeholder that reads as a value, the bulk rename is one short line, and a
+// certificate on the claimed block says what changes for the app.
+import { it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import ConnectionEnv from './ConnectionEnv.svelte';
+import { api } from '../../../lib/api.ts';
+import type { Canvas } from './canvas.ts';
+
+let app: ReturnType<typeof mount> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const KEYS = ['uri', 'host', 'port', 'dbname', 'user', 'password'].map((k) => ({ key: k, env: k }));
+const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
+  { id: 's', kind: 'service', name: 'svc', pub: true },
+  { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
+  ...(cert ? [{ id: 'crt', kind: 'offering' as const, name: 'certificate', offering: 'certificate', values: { host: 'postgresql.svc.apps.example.io', issuer: 'internal-ca' } }] : []),
+], edges: [
+  { id: 'e', kind: 'claim', from: 's', to: 'db', pub: true },
+  ...(cert ? [{ id: 'a', kind: 'attach' as const, from: 'crt', to: 'db' }] : []),
+] });
+async function draw(c: Canvas, onchange = vi.fn(), disabled = false) {
+  vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: KEYS, secret: '{name}-app' } as never);
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', fam: 'relational', disabled, onchange } });
+  await tick(); await Promise.resolve(); flushSync();
+  return onchange;
+}
+
+it('B5: leads with what the app gets and renames as a secondary, editable action on a published connection', async () => {
+  const on = await draw(canvas());
+  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app gets 6 environment variables:');
+  const fold = document.querySelector<HTMLDetailsElement>('details[data-cb-rename]')!;
+  expect(fold.open).toBe(false);
+  const ins = [...document.querySelectorAll<HTMLInputElement>('[data-cb-envmap]')];
+  expect(ins.every((i) => !i.disabled && !/POSTGRESQL/.test(i.placeholder))).toBe(true);
+  const bulk = document.querySelector<HTMLButtonElement>('[data-cb-envsuggest]')!;
+  expect(bulk.textContent).toBe('Use POSTGRESQL_* names');
+  bulk.click();
+  expect(on).toHaveBeenCalledWith(expect.objectContaining({ uri: 'POSTGRESQL_URI', password: 'POSTGRESQL_PASSWORD' }));
+});
+
+it('B5: a person who may not change it sees the names disabled with the reason next to them', async () => {
+  await draw(canvas(), vi.fn(), true);
+  expect([...document.querySelectorAll<HTMLInputElement>('[data-cb-envmap]')].every((i) => i.disabled)).toBe(true);
+  expect(document.querySelector('[data-cb-rename-why]')?.textContent).toMatch(/\S/);
+});
+
+it('C4: a certificate on the database says the connection is encrypted, the host to connect to and the issuer to trust', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls]')?.textContent ?? '';
+  expect(t).toMatch(/encrypted/);
+  expect(t).toContain('postgresql.svc.apps.example.io');
+  expect(t).toContain('internal-ca');
+});
+
+it('r4 C4: names each variable in code with one example value', async () => {
+  await draw(canvas());
+  const li = [...document.querySelectorAll('[data-cb-conn-vars] li')].map((x) => x.textContent);
+  // cold test 8 C5: the variable as the process reads it, its full example and the Secret key it comes from
+  expect(li).toEqual(['$urisuch aspostgresql://app:…@postgresql:5432/postgresqlfrom the Secret key uri', '$hostsuch aspostgresqlfrom the Secret key host', '$portsuch as5432from the Secret key port',
+    '$dbnamesuch aspostgresqlfrom the Secret key dbname', '$usersuch asappfrom the Secret key user', '$passwordsuch asa generated passwordfrom the Secret key password']);
+  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('$uri');
+});
+
+it('r4 C4: a certificate lists what changes for the app: the host, the CA file and the client setting', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls]')?.textContent ?? '';
+  expect(t).toContain('ca.crt');
+  expect(t).toContain('certificate-tls');
+  expect(t).toContain('sslmode=verify-full');
+});
+
+it('cold test 8 C6: a certificate splits what Pacto does from what you change in the workload, from this connection\'s values', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls]')!;
+  expect(t.querySelector('[data-cb-tls-pacto]')?.textContent).toBe('Pacto does this');
+  expect(t.querySelector('[data-cb-tls-you]')?.textContent).toBe('You change your workload');
+  expect(t.textContent).toContain('$host still reads postgresql');
+  expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toBe('postgresql://app:…@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
+});

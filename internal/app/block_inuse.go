@@ -141,3 +141,27 @@ func (s *Service) useView(ctx context.Context, repo string) (*fleet.FleetSnapsho
 	dir := path.Dir(repo)
 	return s.Fleet(ctx, FleetOptions{ReadIndex: oci.InstallationRepository(dir, oci.IndexRepository), Discover: []string{dir}})
 }
+
+// blockRuns is the environments the service published at repo runs in,
+// as the caller's fleet view reports its targets, each once and sorted;
+// none when the view cannot be read or reports no environment for it, so
+// the kernel judges no route against it.
+func (s *Service) blockRuns(ctx context.Context, repo string) []string {
+	snap, err := s.useView(ctx, repo)
+	if err != nil {
+		return nil
+	}
+	return runsIn(snap, path.Base(repo))
+}
+
+// runsIn is the environments snap's targets of service run in.
+func runsIn(snap *fleet.FleetSnapshot, service string) []string {
+	var out []string
+	for _, t := range snap.Targets {
+		if t.Service == service && t.Environment != "" && !slices.Contains(out, t.Environment) {
+			out = append(out, t.Environment)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

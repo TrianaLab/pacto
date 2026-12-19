@@ -16,7 +16,7 @@
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import { offeringDelItems } from '../../kit/del.ts';
   import { plural } from '../../kit/kit.ts';
-  import { withFacts, type OfferingPage } from '../../data/api/offerings.ts';
+  import { withFacts, offeringOwner, type OfferingPage } from '../../data/api/offerings.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
@@ -31,9 +31,9 @@
 {#snippet primary()}{#if o && inferred}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/snippet}
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={o.owner} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
-{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string)}<ImplEdit impl={i} {name} bind={route.query.get('bind')} {asks} />{/snippet}
+{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string)}<ImplEdit impl={i} {name} bind={route.query.get('bind')} {asks} owner={o ? offeringOwner(o) : PLATFORM} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{plural(envs.length, 'environment')} now; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
-<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(o.owner || PLATFORM) ? todo : undefined }} />
+<ViewOffering {page} {name} {route} {mine} edit={{ dels, primary, more, drafts, impl, avail, todo: o && canChange(offeringOwner(o)) ? todo : undefined }} />

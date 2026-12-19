@@ -67,8 +67,10 @@ func TestParametersUntieredIsContract(t *testing.T) {
 
 func TestParametersNestedInheritsTier(t *testing.T) {
 	got := byPath(Parameters(decode(t, paramSchema)))
-	if d := got["backup.days"]; d.Tier != TierTunable || !d.Required {
-		t.Errorf("backup.days = %+v, want tunable from its parent, required by it", d)
+	// backup is optional, so days is required only once backup is set: no form marks it required (cold test 3, C8: an
+	// optional login's policy read as a required field)
+	if d := got["backup.days"]; d.Tier != TierTunable || d.Required {
+		t.Errorf("backup.days = %+v, want tunable from its parent, not required under an optional parent", d)
 	}
 	if k := got["backup.keep"]; k.Tier != TierContract || k.Required {
 		t.Errorf("backup.keep = %+v, want its own contract tier", k)
@@ -156,5 +158,50 @@ func TestParametersAllowedList(t *testing.T) {
 	}})
 	if ps[0].Path != "host" || ps[0].Allowed != AllowedDomains || ps[1].Allowed != "" {
 		t.Errorf("parameters = %+v", ps)
+	}
+}
+
+// TestParametersDependency: a field naming another configuration of the
+// consumer carries the offering that configuration provides, so a form can
+// offer the ones that exist; an invalid slug is no dependency.
+func TestParametersDependency(t *testing.T) {
+	ps := Parameters(map[string]any{"type": "object", "properties": map[string]any{
+		"policy": map[string]any{"type": "string", DependencyKeyword: "oidc-auth"},
+		"record": map[string]any{"type": "string", DependencyKeyword: "Not A Slug"},
+	}})
+	if ps[0].Dependency != "oidc-auth" || ps[1].Dependency != "" {
+		t.Errorf("parameters = %+v", ps)
+	}
+}
+
+// TestParametersCarryHelp: a field carries its description, format and first
+// example for a person filling it; a sensitive field shows no example.
+func TestParametersCarryHelp(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{
+		"ttl":    map[string]any{"type": "string", "description": "How long it lives", "format": "duration", "examples": []any{"15m", "1h"}},
+		"secret": map[string]any{"type": "string", "writeOnly": true, "examples": []any{"x"}},
+	}}
+	ps := byPath(Parameters(doc))
+	if p := ps["ttl"]; p.Description != "How long it lives" || p.Format != "duration" || p.Example != "15m" {
+		t.Fatalf("%+v", p)
+	}
+	if ps["secret"].Example != nil {
+		t.Fatal("a sensitive field shows no example")
+	}
+}
+
+// TestParametersMarkDeprecated: a field its schema marks deprecated says so,
+// so every form can leave it out (cold test 2, C10).
+func TestParametersMarkDeprecated(t *testing.T) {
+	got := byPath(Parameters(decode(t, `{"type":"object","properties":{"backup":{"type":"boolean","deprecated":true},"class":{"type":"string"}}}`)))
+	if !got["backup"].Deprecated || got["class"].Deprecated {
+		t.Errorf("deprecated = %v / %v, want true / false", got["backup"].Deprecated, got["class"].Deprecated)
+	}
+}
+
+func TestParametersRequiredUnderARequiredParent(t *testing.T) {
+	got := byPath(Parameters(decode(t, `{"type":"object","required":["tls"],"properties":{"tls":{"type":"object","required":["issuer"],"properties":{"issuer":{"type":"string"}}}}}`)))
+	if !got["tls.issuer"].Required {
+		t.Errorf("tls.issuer = %+v, want required: its parent is required and requires it", got["tls.issuer"])
 	}
 }

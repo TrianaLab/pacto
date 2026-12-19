@@ -5305,6 +5305,15 @@
               },
               "maxItems": 50,
               "type": "array"
+            },
+            "storageLocations": {
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
             }
           },
           "type": "object",

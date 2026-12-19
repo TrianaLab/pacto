@@ -51,14 +51,21 @@
   const what = $derived(subject ? `this ${subject.slice(0, subject.indexOf(':')).replace('-', ' ')}` : 'it');
   const hasMore = $derived(!!more || (dels.length > 0 && mayDel));
   setContext('pacto:ph-owner', () => !!owner);
-  // The browser demo's "Show me how" (#600 M16 phase 12b): on an area's main page, the demo of its user story, offered
-  // only by a host that runs the demos (boot.js: __pactoShowMe) and stood aside while one runs (html[data-story]).
-  const SHOW_ME: Record<string, string> = { '': 'fix', delivery: 'delivery', offerings: 'request', 'build/offer': 'offer', 'build/path': 'environment' };
+  // The browser demo's "Show me how" (#600 M16 phase 12b, cold test minor 8): on an area's main page, help for that page
+  // in place, with the guided demo of its user story one click further for whoever asks for it (leaving the page is the
+  // reader's choice, never the button's). Offered only by a host that runs the demos (boot.js: __pactoShowMe) and stood
+  // aside while one runs (html[data-story]). The help lives in showMe.ts, loaded only where such a host runs, so the
+  // dashboard's first load carries none of it.
+  const showHost = (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe;
+  let SHOW_ME = $state<Record<string, [demo: string, help: string]>>({});
+  if (showHost) void import('./showMe.ts').then((x) => (SHOW_ME = x.SHOW_ME));
   const showMe = $derived.by(() => {
-    const host = (window as unknown as { __pactoShowMe?: (id: string) => void }).__pactoShowMe;
-    const id = SHOW_ME[nav.hash.split('?')[0].replace(/^#\/?/, '')];
-    return host && id ? () => host(id) : null;
+    const hit = SHOW_ME[nav.hash.split('?')[0].replace(/^#\/?/, '')];
+    return showHost && hit ? { help: hit[1], demo: () => showHost(hit[0]) } : null;
   });
+  let helpOpen = $state(false);
+  const uid = $props.id();
+  const helpId = `${uid}-help`;
 </script>
 
-<div class="ph">{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span>{@render mid?.()}{#if actions || code || primary || ask || hasMore || showMe}<span class="ph-actions">{#if showMe}<button type="button" class="btn ph-showme" data-show-me onclick={showMe}>Show me how</button>{/if}{@render actions?.()}{@render primary?.()}{#if ask}<AgentPrompt spec={ask} />{/if}{#if hasMore}<MenuButton label="More" aria="More actions" cls="ph-more">{@render more?.()}{#if mayDel && dels.length}{#await import('./kit/DelMenu.svelte') then M}<M.default items={dels} owner={dOwner} flat />{/await}{/if}</MenuButton>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || lineOwner}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if lineOwner}<OwnerLine owner={lineOwner} {asks} {claims} {what} />{/if}</div>{/if}</div>{#if purpose}<p class="purpose">{purpose}</p>{/if}{#if tabs}<Tabs items={tabs.items} cur={tabs.cur} />{/if}
+<div class="ph">{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<span class="asof">{@render sub?.()}<AsOf {asOf} />{@render tail?.()}</span>{@render mid?.()}{#if actions || code || primary || ask || hasMore || showMe}<span class="ph-actions">{#if showMe}<button type="button" class="btn ph-showme" data-show-me aria-expanded={helpOpen ? 'true' : 'false'} aria-controls={helpId} onclick={() => (helpOpen = !helpOpen)}>Show me how</button>{/if}{@render actions?.()}{@render primary?.()}{#if ask}<AgentPrompt spec={ask} />{/if}{#if hasMore}<MenuButton label="More" aria="More actions" cls="ph-more">{@render more?.()}{#if mayDel && dels.length}{#await import('./kit/DelMenu.svelte') then M}<M.default items={dels} owner={dOwner} flat />{/await}{/if}</MenuButton>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || lineOwner}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if lineOwner}<OwnerLine owner={lineOwner} {asks} {claims} {what} />{/if}</div>{/if}</div>{#if showMe && helpOpen}<div class="callout ph-help" id={helpId} role="region" aria-label="How this page works"><p>{showMe.help}</p><p class="actions"><button type="button" class="btn" data-show-me-demo onclick={showMe.demo}>Walk me through it step by step</button> <button type="button" class="linkb" onclick={() => (helpOpen = false)}>Close</button></p></div>{/if}{#if purpose}<p class="purpose">{purpose}</p>{/if}{#if tabs}<Tabs items={tabs.items} cur={tabs.cur} />{/if}

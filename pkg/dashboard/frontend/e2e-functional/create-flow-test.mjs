@@ -1,5 +1,5 @@
 // create-flow-test on the real build (#600 M15c): the create-flow acceptance checks the real flow carries, read from the
-// page. One menu of seven goals; an offering from what Pacto found completable in at most six decisions through the one Declare
+// page. One Create menu of Build's three doors; an offering from what Pacto found completable in at most six decisions through the one Declare
 // dialog, with one version from the dialog to its plan; Continue resets scroll and
 // focus and says the step; the whole-draft prompt is the same on every step; a step holds at most 12 controls with its
 // first field and the summary rail in view; no jargon outside a fold; four steps on every goal; no refusal before
@@ -20,11 +20,11 @@ const railIn = () => p.evaluate(() => { const r = (h) => [...document.querySelec
 const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form [role=tab]')].find((x) => x.offsetParent !== null); return !!el && el.getBoundingClientRect().top < innerHeight; });
 const prompt = () => p.locator('.cf-rail [data-ap-prev]').first().getAttribute('aria-label').catch(() => '');
 
-// oneMenuOfGoals
-await fresh('#/build?home=1'); await p.click('[data-createm]'); await p.waitForTimeout(200);
+// oneMenuOfDoors: Create on Home names Build's three doors, then Change settings (cold test 8 minor 16)
+await fresh('#/?scope=fleet'); await p.waitForSelector('.view.on [data-createm]', { timeout: 30000 }).catch(() => {}); await p.click('.view.on [data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
-ok(menu.length >= 12 && sep >= 1 && menu.slice(0, 12).every(([l]) => /^(Create|Offer|Add|Control|Start|Let|Connect|Install|Import) /.test(l)) && menu.some(([l]) => l === 'Add an environment') && menu.some(([l]) => l === 'Add a ladder'), `oneMenuOfGoals: the Create menu lists the verb goals, a service, an environment and a ladder among them (#600 M15l) (${menu.map((m) => m[0]).join(', ')})`);
+ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog|Change settings' && sep >= 1 && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors, then Change settings (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person

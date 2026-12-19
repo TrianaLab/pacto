@@ -10,7 +10,7 @@ import { plural } from '../../kit/kit.ts';
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 export { FAMILY, FAMILY_TITLE, type Family };
 type Edge = NonNullable<ProductNeighborhood['edges']>[number];
-export type Cause = { family: Family; title: string; sentence: string; code: string; next: string; cli: string; verb: string; facts: [string, string][]; evidence: FocusSpec | null; provider: string };
+export type Cause = { family: Family; title: string; sentence: string; code: string; next: string; fixTo: string; cli: string; verb: string; facts: [string, string][]; evidence: FocusSpec | null; provider: string };
 
 // the successor a provider's lifecycle names, as a reader says it: oci://…/postgresql:17.0.0 is "postgresql 17.0.0"
 export const refName = (ref: string) => { const last = ref.replace(/^oci:\/\//, '').split('/').pop() || ref; const i = last.search(/[:@]/); if (i < 0) return last; const v = last.slice(i + 1); return `${last.slice(0, i)} ${v.startsWith('sha256:') ? v.slice(0, 19) : v}`; };
@@ -79,9 +79,12 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
     ['In force on the revision', `${plural(a.exceptions, 'exception')} and ${plural(vexSum(a.vex), 'VEX statement')}, none of them for ${a.id}`]);
   facts.push(['Seen by', it.source || 'not stated']);
   const names = [svcOf(it), it.provider?.label, it.entity?.label, it.caller?.label].filter((x): x is string => !!x);
+  // the reason and next step are the finding catalog's sentence and fix (pkg/finding words.go), which the CLI and MCP read too;
+  // a contract edit opens the service builder
+  const svc = svcOf(it);
   return {
     family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
-    next: it.nextStep || '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
+    next: it.nextStep || '', fixTo: it.nextAction?.verb === 'edit-contract' && svc ? `#/services/${encodeURIComponent(svc)}?edit=1` : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
 // a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
@@ -95,3 +98,9 @@ export const sentenceOf = (s: string, names: string[] = []) => {
 // worst first, so the cause the drill opens on is the one that matters most
 const RANK: Record<string, number> = { error: 0, warning: 1, info: 2 };
 export const worstFirst = (a: AttItem[]) => a.slice().sort((x, y) => (RANK[x.severity] ?? 3) - (RANK[y.severity] ?? 3));
+// the same finding on more than one resource (two resources a workload does not read) is one row: its first index and how
+// many it stands for (cold test 3, C9)
+export function distinctFindings<T extends { summary?: string; label?: string }>(items: T[]): { it: T; i: number; n: number }[] {
+  const k = (x: T) => x.summary || x.label || '';
+  return items.flatMap((it, i) => (items.findIndex((y) => k(y) === k(it)) === i ? [{ it, i, n: items.filter((y) => k(y) === k(it)).length }] : []));
+}

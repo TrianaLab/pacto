@@ -74,13 +74,25 @@ func listRefusal(q ListQuery) *refusal.Refusal {
 	return nil
 }
 
-// unknownKind refuses a listing of a kind Pacto does not know, naming the
-// kinds it does and the one kind spelled with dashes for underscores.
-func unknownKind(kind Kind) *refusal.Refusal {
+// KindNames are the kinds Pacto knows, in Kinds order: what a listing's
+// kind takes on the CLI and over MCP alike (cold test 5, M17).
+func KindNames() []string {
 	var names []string
 	for _, s := range Kinds() {
 		names = append(names, string(s.Kind))
 	}
+	return names
+}
+
+// ListPaging is how a listing pages, the one sentence pacto block list and
+// pacto_block_list state (cold test 5, M17).
+var ListPaging = fmt.Sprintf("A page holds at most %d blocks, in the index's order: pass the cursor a page answers, with the same "+
+	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", MaxListPage)
+
+// unknownKind refuses a listing of a kind Pacto does not know, naming the
+// kinds it does and the one kind spelled with dashes for underscores.
+func unknownKind(kind Kind) *refusal.Refusal {
+	names := KindNames()
 	closest := strings.ReplaceAll(string(kind), "_", "-")
 	if !slices.Contains(names, closest) {
 		closest = ""
@@ -236,4 +248,35 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 		}
 	}
 	return out, "", false
+}
+
+// RefOf is the block arg names: <kind>/<name> is looked up in the
+// organization index of registry (the configured one when empty), any
+// other arg is a reference as written. pacto block get and pacto_block_get
+// address a block the same way (cold test r2 M15).
+func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
+	kind, name, ok := strings.Cut(arg, "/")
+	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
+		return ParseRef(arg), nil
+	}
+	q := ListQuery{Kind: Kind(kind), Registry: registry}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return Ref{}, err
+		}
+		for _, b := range page.Blocks {
+			if b.Name == name {
+				return b.Ref, nil
+			}
+		}
+		if page.Next == "" {
+			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
+			if page.Partial != "" {
+				msg += " (read in part: " + page.Partial + ")"
+			}
+			return Ref{}, refusal.New(refusal.NotFound, arg, msg)
+		}
+		q.Cursor = page.Next
+	}
 }

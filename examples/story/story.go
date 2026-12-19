@@ -69,6 +69,10 @@ var (
 	Dana     = Persona{Name: "dana", User: "dana@example.com", Groups: []string{"team-web"}}
 	Alice    = Persona{Name: "alice", User: "alice@example.com", Groups: []string{"team-payments", "team-payments-leads"}}
 	Carol    = Persona{Name: "carol", User: "carol@example.com", Groups: []string{"team-orders"}}
+	// sam is alice's teammate on team payments and lena is on team billing: the person who decides a
+	// destructive operation (a restore) somebody else in their team asked for.
+	Sam      = Persona{Name: "sam", User: "sam@example.com", Groups: []string{"team-payments"}}
+	Lena     = Persona{Name: "lena", User: "lena@example.com", Groups: []string{"team-billing"}}
 	Pat      = Persona{Name: "pat", User: "pat@example.com", Groups: []string{"team-platform"}}
 	Promoter = Persona{Name: "promoter", User: "system:serviceaccount:pacto-delivery:pacto-operator-delivery"}
 )

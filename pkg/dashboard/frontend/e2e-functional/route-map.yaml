@@ -217,7 +217,9 @@ routes:
       - id: around-every-version
         heading: h2:What is around payments-reconciler, and does every version fit?
       - id: uses
-        heading: h2:Uses
+        heading: h2:Uses…
+      - id: data
+        heading: h2:Data…
       - id: called-by
         heading: h2:Is called by
       - id: pacto-did
@@ -259,7 +261,6 @@ routes:
       - Scale
       - Rotate secret
       - Roll back
-      - Restore
   - id: service-declare
     dashboard: '#/services/legacy-billing?declare=1&drafts=1'
     landmarks:
@@ -329,9 +330,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Deprecate service
-      - Remove request postgresql
-      - Remove request objectstore
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -396,8 +394,6 @@ routes:
         aboveFold: false
     actions:
       - 'Agent prompt: …'
-      - Deprecate service
-      - Remove request postgresql
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -588,13 +584,15 @@ routes:
     actions:
       - 'Agent prompt: …'
       - Declare
-      - Copy reference
       - '{ } Code'
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
       - id: title
         heading: h1
+        aboveFold: true
+      - id: which-service
+        heading: h2:Which service?
         aboveFold: true
     actions:
       - Nothing to publish
@@ -663,13 +661,15 @@ routes:
       - '{ } Code'
       - Download zip
   - id: build
-    dashboard: '#/build?home=1'
+    dashboard: '#/build'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
     actions:
-      - Create…
+      - A service…
+      - The platform…
+      - The catalog…
   - id: build-path
     dashboard: '#/build/path'
     landmarks:
@@ -683,29 +683,83 @@ routes:
       - + New environment
       - + New ladder
       - 'Agent prompt: …'
-  - id: build-offer
-    dashboard: '#/build/offer'
+  - id: build-service
+    dashboard: '#/build/service?env=dev'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
+      - id: which-service
+        heading: h2:Which service?
+        aboveFold: true
+    actions:
+      - Nothing to publish
+  - id: build-service-one
+    dashboard: '#/build/service/payments-webhooks?env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: add-to
+        heading: h2:Add to payments-webhooks
+        aboveFold: true
+      - id: your-changes
+        heading: h2:Your changes…
+        aboveFold: true
+    actions:
+      - Done
+  - id: service-edit
+    dashboard: '#/services/payments-service?edit=1&env=test'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: add-to
+        heading: h2:Add to payments-service
+        aboveFold: true
+      - id: your-changes
+        heading: h2:Your changes…
+        aboveFold: true
+    actions:
+      - Done
+  - id: service-data-box
+    dashboard: '#/services/subscriptions/data/database'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: what-it-is
+        heading: h2:What it is
+        aboveFold: true
+      - id: backups
+        heading: h2:Backups…
+        aboveFold: true
+    actions:
+      - Restore…
+  - id: build-catalog
+    dashboard: '#/build/catalog'
+    landmarks:
+      - id: title
+        heading: h1
+        aboveFold: true
+      - id: offerings
+        heading: h2:Offerings…
+        aboveFold: true
+      - id: golden
+        heading: h2:Golden paths…
       - id: bring-in
         heading: h2:Bring in what you already run
+      - id: add-ref
+        heading: h2:Add to the catalog from a reference
       - id: unused
         heading: h2:Not used by any offering yet
     actions:
+      - Offer to teams
+      - Save as a golden path
       - Import a catalog
       - Import an interface
       - Import an adapter
-  - id: build-golden
-    dashboard: '#/build/golden-paths'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: not-offered
-        heading: h2:Not offered yet
-        aboveFold: true
+      - Install a producer
   - id: build-advanced
     dashboard: '#/build/advanced'
     landmarks:
@@ -911,8 +965,8 @@ routes:
       - id: flows-into-production
         heading: h2:What flows into prod, and where does it go?
         aboveFold: true
-      - id: platform-gates
-        heading: h2:Platform gates team platform, view only
+      - id: gates-into
+        heading: h2:Gates on the way into prod…
         optional: true
       - id: audit-log
         heading: h2:Audit log …

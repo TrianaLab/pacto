@@ -1,11 +1,11 @@
 // The isometric scenes draw the recorded drawing for the same input (iso.fixtures.json), the nested delivery ladder keeps its order, and the scenes on
 // real data never invent a model and never call an unknown fine.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
-import { scene, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
-import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
+import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
+import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
 import { canonAll } from '../kit/canon.ts';
@@ -96,6 +96,9 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.map((n) => n.kind).sort()).toEqual(['owner', 'service', 'service', 'service']);
     expect(sc.nodes.find((n) => n.name === 'orders')!.state).toBe('unknown');
     expect(sc.plats.map((p) => p.label)).not.toContain('Providers');
+    // r5 M4: the caption says what is drawn in plain words, never '4 models on 2 platforms'
+    expect(sc.note).not.toMatch(/model|platform/);
+    expect(sc.note).toMatch(/^Each box is a service, team, offering or environment: 4 boxes in \d+ groups?\./);
   });
   it('draws the offerings it consumes and who provides them', () => {
     const sc = neighbourhood(svc({ claims: [{ offering: 'postgresql', provider: 'pg-operator', phase: 'unknown', required: true, compatibility: '' }] }));
@@ -151,6 +154,10 @@ describe('the scenes on real data', () => {
     expect(L.rows.map((r) => [r.env, r.href, r.vers, r.comp, r.gate?.tone ?? null])).toEqual([
       ['dev', '#/stages/checkout/dev', [], 'Unknown', null], ['staging', '#/stages/checkout/staging', ['1.2.0'], 'Warning', 'ok'], ['prod', '#/stages/checkout/prod', ['1.1.0'], 'Compliant', 'warn']]);
     expect(L.rows[0].clusters).toEqual([{ name: 'this cluster', href: '' }]);
+    // cold test 10 C16: where a version runs is read from these same rows
+    const m = svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] });
+    expect([versionRunsIn(m, '1.2.0'), versionRunsIn(m, '1.1.0'), versionRunsIn(m, '9.9.9')]).toEqual([['staging'], ['prod'], []]);
+    expect(versionRunsIn(svc({ dlv: null, targets: [] }), '1.2.0'), 'no delivery read: nowhere known').toEqual([]);
   });
   it('with no Stage read, the rungs are where its targets run: each opens its target, no gate, and the scenes say so', () => {
     const t = (env: string, cluster: string, comp: string) => ({ key: `u/${env}/Deployment/checkout`, name: 'checkout', cluster, ns: env, state: 'ok', comp, env, version: '1.2.0', match: 'exact', findings: 0, first: '' });
@@ -159,7 +166,7 @@ describe('the scenes on real data', () => {
     const d = isoDlv(env as never, 'checkout', targets);
     expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default', gates: {} }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
     expect(d.rows.map((r) => r.env)).toEqual(['staging', 'production']);
-    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no promoter here/);
+    expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no Stage of checkout here/);
     // an approved change on its way is rolling out; one that waits for a person is not
     const mv = (environment: string, state: string, service = 'checkout') => ({ service, environment, state });
     expect(isoDlv({ ...env, moving: [mv('production', 'moving'), mv('staging', 'waiting'), mv('production', 'verifying'), mv('dev', 'moving', 'ledger')] } as never, 'checkout', targets).rolling).toEqual(['production']);
@@ -199,6 +206,11 @@ describe('the scenes on real data', () => {
     expect(sc.more![agg.more!]).toMatchObject({ title: '36 more · services', note: '30 more on the page this drawing is on.' });
     expect(sc.more![agg.more!].items.map((i) => i.name)).toEqual(right.slice(6).map((r) => r.label));
     expect(sc.note).not.toMatch(/table/);
+  });
+  it('draws a folded side worst first, so a problem never hides behind "+N more"', () => {
+    const right = Array.from({ length: 12 }, (_, i) => ({ label: `s-${i}`, ent: `svc:s-${i}`, ...(i === 10 ? { tone: 'err' } : {}) }));
+    const sc = focusScene({ center: { label: 'shop', tone: 'ok' }, rt: 'Services', right }, 'domain');
+    expect(sc.nodes.filter((n) => n.name.startsWith('s-')).map((n) => n.name)).toEqual(['s-10', 's-0', 's-1', 's-2', 's-3', 's-4']);
   });
 });
 
@@ -282,19 +294,38 @@ describe('the neighbourhood scales', () => {
 
 describe('IsoStage', () => {
   const sc = () => build('nested-ladder', fx['nested-ladder']);
-  it('opens the Models list, scrolls it without zooming the scene and closes it with Escape', () => {
+  it('opens the Legend, scrolls it without zooming the scene and closes it with Escape', () => {
     const host = stage(sc);
     const btn = host.querySelector<HTMLButtonElement>('[data-iso-leg]')!;
     btn.click(); flushSync();
     const leg = host.querySelector('.iso-leg')!;
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     expect(leg.querySelectorAll('li[data-kind]').length).toBeGreaterThan(25);
+    // cold test 3 M19: it is the Legend, and each relation draws the line the scene draws for it
+    expect(btn.textContent).toBe('Legend');
+    expect(leg.querySelector('h2')!.textContent).toBe('Legend');
+    expect([...leg.querySelectorAll('.edges .iso-e')].every((e) => e.querySelector('svg path.flw'))).toBe(true);
+    expect(leg.querySelector('.edges .iso-e.draft'), 'not published yet has its own line').not.toBeNull();
     const before = host.querySelector('.vp')!.getAttribute('transform');
     const w = new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }); leg.dispatchEvent(w); flushSync();
     expect(w.defaultPrevented).toBe(false);
     expect(host.querySelector('.vp')!.getAttribute('transform')).toBe(before);
     leg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); flushSync();
     expect(host.querySelector('.iso-leg')).toBeNull();
+  });
+  it('cold test 8 B1: leaves the wheel to the page until the person is in the drawing, and zooming out never climbs', () => {
+    const onUp = vi.fn();
+    const host = stage(sc, { crumb: 'x', up: 'Home', onUp });
+    const vp = () => host.querySelector('.vp')!.getAttribute('transform');
+    const st = host.querySelector<HTMLElement>('.iso-stage')!, before = vp();
+    const w = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync();
+    expect(w.defaultPrevented, 'the page scrolls').toBe(false);
+    expect(vp()).toBe(before);
+    st.focus();
+    for (let i = 0; i < 40; i++) host.querySelector<HTMLButtonElement>('[data-z="0.8"]')!.click();
+    const w2 = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w2); flushSync();
+    expect(w2.defaultPrevented, 'in the drawing the wheel zooms').toBe(true);
+    expect(onUp, 'zooming out stops at the floor').not.toHaveBeenCalled();
   });
   it('zooms with the buttons and opens a model page on Enter', () => {
     const host = stage(sc);
@@ -333,6 +364,56 @@ describe('IsoStage', () => {
     expect(up).toBe(2);
     expect(host.querySelector('[data-iso-lv="3"]')!.getAttribute('aria-current')).toBe('step');
   });
+  it('never leaves the scene on a wheel, and an embedded one leaves the wheel to the page until clicked into (cold test 8 B1)', () => {
+    let up = 0; const host = stage(sc, { crumb: 'checkout', level: 3, onUp: () => up++ });
+    const st = host.querySelector<HTMLElement>('.iso-stage')!;
+    const wheel = () => { const w = new WheelEvent('wheel', { deltaY: 600, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync(); return w; };
+    expect(wheel().defaultPrevented, 'the page scrolls').toBe(false);
+    st.focus();
+    vi.useFakeTimers();
+    for (let i = 0; i < 40; i++) { expect(wheel().defaultPrevented, 'clicked into, it zooms').toBe(true); vi.advanceTimersByTime(50); }
+    vi.useRealTimers();
+    expect(up, 'zooming out stops at the top level').toBe(0);
+  });
+});
+
+// a platform's engraved name never sits where a platform in front of it draws over it (cold test 3, M12: "prod" over
+// "NO DOMAIN" on the service page)
+describe('labels at a minimum size (cold test 3, M12)', () => {
+  const sc = (): Scene => ({ label: 't', plats: [{ x: -1.5, y: -1.5, w: 10, d: 3, label: 'payments' }], edges: [{ a: [0, 0], b: [7, 0], label: 'accepts ^1.0.0', cls: 'calls' }],
+    nodes: [{ kind: 'service', name: 'payments-router', x: 0, y: 0, state: 'ok' }, { kind: 'service', name: 'payments-worker', x: 3.5, y: 0, state: 'ok' }, { kind: 'service', name: 'ledger', x: 7, y: 0, state: 'ok' }] });
+  it('draws every label larger by the factor asked, and lays it out at that size', () => {
+    const one = scene(sc()), big = scene(sc(), 1.5);
+    const pl = big.nodes.find((n) => n.n.name === 'ledger')!.plate!;
+    expect(pl.tf).toMatch(/ scale\(1\.5\)$/);
+    expect(one.nodes.find((n) => n.n.name === 'ledger')!.plate!.tf).not.toMatch(/scale/);
+    expect(big.edges[0].lb!.tf, 'a line label too').toMatch(/^matrix\(1\.5,0,0,1\.5,/);
+    expect(big.plats[0].name?.m ?? '', 'a platform name too').toMatch(/^matrix\(1\.299,/);
+  });
+  it('hides a label that would touch another at the larger size, never overlaps it', () => {
+    const one = scene(sc()), big = scene(sc(), 1.8);
+    const shown = (L: ReturnType<typeof scene>) => L.nodes.filter((n) => n.plate && !n.plate.cls.includes('hide')).length;
+    expect(shown(one)).toBe(3);
+    expect(shown(big)).toBeLessThan(3);
+    const labels = big.occ.filter((o) => !o.id);
+    for (const a of labels) for (const b of big.occ) if (a !== b && sat(a.q, b.q)) throw new Error('a label overlaps');
+  });
+  it('cold test 5 C15: an edit mode drawing (keep) draws every name, moved off what it would touch', () => {
+    const crowd = (): Scene => ({ label: 't', plats: [], edges: [], keep: true, nodes: [0, 1, 2, 3].map((i) => ({ kind: 'service', name: `svc-${i}`, state: 'ok' as const, x: i * 0.6, y: 0 })) });
+    const L = scene(crowd());
+    expect(L.nodes.filter((n) => !n.plate || n.plate.cls.includes('hide')), 'every name drawn').toEqual([]);
+    expect(scene({ ...crowd(), keep: false }).nodes.some((n) => n.plate?.cls.includes('hide')), 'elsewhere a crowded name waits for hover').toBe(true);
+    expect(L.cut.match(/M/g)!.length, 'the hit areas\' clip holds a hole for each model and its ring').toBe(1 + 2 * 4);
+  });
+});
+
+describe('platform names and the platforms in front', () => {
+  it('moves a name off a face the platform in front covers', () => {
+    const L = scene({ label: 't', nodes: [], edges: [], plats: [{ x: 0, y: 0, w: 6, d: 3, label: 'no domain' }, { x: 0, y: 3, w: 6, d: 3, h: 1.5, label: 'prod' }] });
+    const back = L.plats.find((p) => p.name?.text === 'no domain' || p.title === 'no domain')!;
+    expect(back.name, 'its left face is covered, so it goes on the right face').not.toBeNull();
+    expect(back.name!.m, 'on the right face').toMatch(/^matrix\(\.866,-\.5/);
+  });
 });
 
 // a long model name wraps to a two-line plate instead of an ellipsis (#600 M15r)
@@ -345,6 +426,115 @@ describe('plateLines', () => {
     const L = scene({ label: 't', plats: [], edges: [], nodes: [{ kind: 'service', name: 'payments-api-gateway-long-name', state: 'ok', x: 0, y: 0 }] });
     expect(L.nodes[0].plate).toMatchObject({ text: 'payments-api-gateway-', text2: 'long-name', ph: 32 });
     expect(L.nodes[0].aria).not.toMatch(/full name/);
+  });
+});
+
+// #452 Lane M: the canvas of Build is this same scene in its edit mode. A model drags along the ground (whole cells), its
+// port draws a connection onto another model, a key on a model or a connection goes to the page, and no second block
+// renderer exists.
+describe('the edit mode of the shared scene', () => {
+  const two = (): Scene => ({ label: 'Room', plats: [], nodes: [{ key: 'a', kind: 'service', name: 'a', state: 'ok', x: 0, y: 0 }, { key: 'b', kind: 'offering-database', name: 'b', state: 'unknown', x: 3, y: 0 }], edges: [{ key: 'e1', aria: 'Connection: a claims b', cls: 'consumes', ids: '0 1', path: [[0, 0], [3, 0]] }] });
+  it('moves, connects, takes keys and drops, and draws nothing of it without edit', () => {
+    const got: string[] = [];
+    const edit = { move: (n: INode, x: number, y: number, done: boolean) => got.push(`move ${n.key} ${x},${y} ${done}`), connect: (a: INode, b: INode) => got.push(`connect ${a.key} ${b.key}`), key: (e: KeyboardEvent, n: INode) => (got.push(`key ${n.key} ${e.key}`), true), edge: (k: string, e?: KeyboardEvent) => (got.push(`edge ${k} ${e?.key ?? 'click'}`), true), drop: (_e: DragEvent, at: INode | null) => got.push(`drop ${at?.key ?? 'ground'}`) };
+    const host = stage(two, { edit });
+    const [a, b] = [...host.querySelectorAll<SVGGElement>('.iso-n[data-key]')];
+    expect([a.dataset.name, b.dataset.name]).toEqual(['a', 'b']);
+    const ptr = (t: EventTarget, type: string, x: number, y: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    // a body drag: moves while it goes and once more when it lands
+    ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); ptr(window, 'pointerup', 10, 60);
+    expect(got.filter((g) => g.startsWith('move a')).at(-1), 'it lands where it was dragged').toBe('move a 2,2 true');
+    // r4 B5: a body dropped onto another model connects them and goes back where it was
+    const realAll = document.elementsFromPoint; document.elementsFromPoint = () => [a.querySelector('use')!, b.querySelector('use')!];
+    got.length = 0; ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); ptr(window, 'pointerup', 10, 60); document.elementsFromPoint = realAll;
+    expect(got.at(-2), 'back where it was').toMatch(/^move a -?\d+,-?\d+ true$/);
+    expect(got.at(-1)).toBe('connect a b');
+    expect(got.at(-2)).not.toBe('move a 2,2 true');
+    // a port drag onto another model connects them
+    const real = document.elementFromPoint; document.elementFromPoint = () => b.querySelector('use');
+    ptr(a.querySelector('.iso-port')!, 'pointerdown', 10, 10); expect(host.querySelector('.iso-ghost')).toBeNull(); flushSync(); expect(host.querySelector('.iso-ghost')).not.toBeNull();
+    ptr(window, 'pointerup', 50, 10); document.elementFromPoint = real;
+    expect(got).toContain('connect a b');
+    a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const e = host.querySelector<SVGGElement>('.iso-e[data-key="e1"]')!;
+    expect(e.getAttribute('aria-label')).toBe('Connection: a claims b');
+    e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(got).toEqual(expect.arrayContaining(['key a ArrowRight', 'edge e1 Delete']));
+    const d = new Event('drop', { bubbles: true }) as DragEvent; b.dispatchEvent(d);
+    expect(got).toContain('drop b');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const ro = stage(two);
+    expect(ro.querySelector('.iso-port'), 'no port without edit').toBeNull();
+    expect(ro.querySelector('.iso-e[data-key]')?.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('cold test 8: lights the platform a drag would land on, and only while nothing else is under it', () => {
+    const withPlat = (): Scene => ({ ...two(), plats: [{ x: -1, y: -1, w: 6, d: 3, label: 'what it uses' }] });
+    const host = stage(withPlat, { edit: { move: () => {}, connect: () => {}, drop: () => {} } });
+    const plat = host.querySelector<SVGGElement>('[data-pi="0"]')!, [a] = [...host.querySelectorAll<SVGGElement>('.iso-n[data-key]')];
+    const realAll = document.elementsFromPoint; document.elementsFromPoint = () => [plat.querySelector('path, polygon')!];
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop'), 'a palette item over the platform').toBe(true);
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop')).toBe(false);
+    const ptr = (t: EventTarget, type: string, x: number, y: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); flushSync();
+    expect(plat.classList.contains('drop'), 'a box moved over the platform').toBe(true);
+    ptr(window, 'pointerup', 10, 60); flushSync(); document.elementsFromPoint = realAll;
+    expect(plat.classList.contains('drop')).toBe(false);
+  });
+  it('is the only block renderer: the canvas route draws through IsoStage and no other file draws the models', () => {
+    const src = import.meta.glob('../**/*.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+    const canvas = src['../views/arrives/ServiceBuilder.svelte'];
+    expect(canvas, 'the service builder').toBeTruthy();
+    expect(canvas).toMatch(/import IsoStage from '\.\.\/\.\.\/iso\/IsoStage\.svelte'/);
+    expect(canvas, 'no drawing of its own').not.toMatch(/<svg|<rect|<circle|<path/);
+    const drawers = Object.entries(src).filter(([, s]) => /iso-m-|M\[[^\]]+\]\[3\]\(\)/.test(s)).map(([f]) => f).sort();
+    expect(drawers, 'only the shared scene draws a model').toEqual(['./IsoDefs.svelte', './IsoMini.svelte', './IsoStage.svelte']);
+  });
+});
+
+describe('the builder\'s drawing (cold test 2 C6)', () => {
+  it('a hover label shows at a free spot along its line, never over a model or its plate', () => {
+    const nodes: INode[] = [{ kind: 'service', name: 'a', x: 0, y: 0, state: 'ok' }, { kind: 'service', name: 'b', x: 12, y: 0, state: 'ok' }, { kind: 'service', name: 'payments-worker-in-the-middle', x: 6, y: 0, state: 'ok' }];
+    const L = scene({ nodes, plats: [], edges: [{ cls: 'calls', ids: '0 1', a: [0, 0], b: [12, 0], label: 'is attached to', hover: true }], label: 't' });
+    const lb = L.edges[0].lb!, mid = L.nodes.find((n) => n.n.name.startsWith('payments'))!, pl = mid.plate!;
+    const xy = (tf: string) => /translate\(([-\d.]+),([-\d.]+)\)/.exec(tf)!.slice(1).map(Number);
+    const hit = (x: number, y: number, w: number, h: number) => lb.x < x + w && x < lb.x + lb.w && lb.y < y + h && y < lb.y + 17;
+    const [px, py] = xy(pl.tf), [sx, sy] = xy(mid.tf);
+    expect(hit(px, py, +pl.w, pl.ph), 'clear of the plate').toBe(false);
+    expect(hit(sx - 17, sy - 34, 34, 45), 'clear of the model').toBe(false);
+    expect(lb.hide, 'still shown only on hover').toBe(true);
+  });
+  it('a connection takes a wide invisible hit area, so a thin line can be selected', () => {
+    const host = stage(() => ({ nodes: [{ kind: 'service', name: 'a', x: 0, y: 0, state: 'ok' }, { kind: 'service', name: 'b', x: 4, y: 0, state: 'ok' }], plats: [], edges: [{ key: 'e1', aria: 'a calls b', cls: 'calls', ids: '0 1', a: [0, 0], b: [4, 0] }], label: 't' }), { edit: { move: () => {}, edge: () => true } });
+    expect(host.querySelector('.iso-e[data-key="e1"] path.hit')).not.toBeNull();
+  });
+  it('keeps the camera while the new drawing still fits the view', () => {
+    expect(fits([0, 0, 100, 100], [10, 10, 50, 50])).toBe(true);
+    expect(fits([0, 0, 100, 100], [10, 10, 95, 50])).toBe(false);
+  });
+  // cold test 3 C11 and the x1000 stress: the edit mode's camera, for a stage of 400 x 500 px
+  it('an edit that outgrows the camera zooms out no further than the floor, and never zooms in', () => {
+    // framed at 1 px per unit; the scene doubles: the floor holds and the camera moves
+    expect(scaleIn(400, 500, grown(400, 500, [0, 0, 400, 500], [0, 0, 800, 1000])!)).toBeCloseTo(EDIT_MIN);
+    // a scene that still reads above the floor is framed whole
+    expect(grown(400, 500, [0, 0, 400, 500], [0, 0, 420, 520])).toBeNull();
+    // a scope framed whole on entry under the floor keeps its scale on an edit, never jumps in to the floor
+    expect(scaleIn(400, 500, grown(400, 500, [0, 0, 800, 1000], [0, 0, 900, 1100])!)).toBeCloseTo(0.5);
+  });
+  it('a stage that shrinks keeps a scene shown whole in view, and returns to its scale when it grows back', () => {
+    const scene = [0, 0, 800, 600];
+    // framed at 0.5 in 400 x 500, the stage narrows to 200 x 500: everything still shows, at 0.25
+    const narrow = resized(200, 500, [0, -200, 800, 1000], scene, 0.5);
+    expect(fits(narrow, scene)).toBe(true);
+    expect(scaleIn(200, 500, narrow)).toBeCloseTo(0.25);
+    // wide again: back to the scale it was framed at
+    expect(scaleIn(400, 500, resized(400, 500, narrow, scene, 0.5))).toBeCloseTo(0.5);
+    // a status line wraps under a scene with room to spare: the scale holds
+    expect(scaleIn(400, 460, resized(400, 460, [0, -200, 800, 1000], scene, 0.5))).toBeCloseTo(0.5);
+    // a camera that shows part of the scene (an edit past the floor) keeps its scale whatever the stage does
+    expect(scaleIn(200, 500, resized(200, 500, [0, 0, 400, 500], [0, 0, 900, 900], 1))).toBeCloseTo(1);
   });
 });
 
@@ -367,5 +557,19 @@ describe('kindOfOffering (#600 M16 phase 13c)', () => {
     expect(kindOfOffering('pay-agent', 'agent')).toBe('offering-sandbox');
     expect(kindOfOffering('orders-db', 'unknownFamily'), 'an unknown family falls back to the name').toBe('offering-database');
     for (const k of new Set(starter.map((x) => x[2]).concat('offering-gateway', 'golden-path-http', 'golden-path-worker', 'golden-path-agent'))) expect(M[k]?.[3]().length, `${k} is drawn`).toBeGreaterThan(2);
+  });
+});
+
+// the stage's own layout variables never reuse a palette name: --iso-top is the top face's colour, so a length set under
+// that name on the stage turned every top face in it unfilled
+describe('IsoStage layout variables', () => {
+  it('sets none of the iso palette variables', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');
+    const palette = [...css.matchAll(/(--iso-[a-z-]+):\s*#/g)].map((m) => m[1]);
+    const stage = readFileSync(join(__dirname, 'IsoStage.svelte'), 'utf8');
+    expect(palette.length).toBeGreaterThan(0);
+    expect(palette.filter((v) => stage.includes(`${v}:`))).toEqual([]);
   });
 });

@@ -191,18 +191,29 @@ func newCIPlanEnv(t *testing.T) *ciPlanEnv {
 	return e
 }
 
+// ciFixtureDay is the day the fixture is committed: yesterday, so the 30-day
+// expiry an undated break gets from its commit never passes while the test
+// runs (a fixed date turned the accepted break into an expired one on
+// 2026-12-14). stable() writes the day's commit and expiry back as the
+// documented ones, so the docs' summary stays the same on every day.
+func ciFixtureDay() time.Time { return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1) }
+
+// The commit and expiry the docs' summary shows: the fixture committed on
+// 2026-11-14.
+const (
+	ciDocCommit = "de0d229b168a"
+	ciDocExpiry = "2026-12-14"
+)
+
 // commitFixture copies the fixture and commits it once with fixed names and
-// dates, so its commit, and the expiry an undated break gets from it, is the
-// same on every run.
+// ciFixtureDay's date, so its commit is the same all day.
 func commitFixture(t *testing.T) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "ci-plan")
 	if err := os.CopyFS(root, os.DirFS("ci-plan")); err != nil {
 		t.Fatal(err)
 	}
-	// The commit is a day old so its 30-day break acceptance never expires
-	// under the test; stable() masks the date and commit in the golden.
-	date := fixtureDate().Format(time.RFC3339)
+	date := ciFixtureDay().Format(time.RFC3339)
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "commit.gpgsign=false", "commit", "-q", "-m", "ci-plan fixture"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = root
@@ -355,7 +366,7 @@ func checkLedger(t *testing.T, p *ci.Plan, res *impact.Result, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "expires " + fixtureDate().AddDate(0, 0, 30).Format(time.DateOnly) + " (commit " + string(out[:12]) + " + 30d, inferred)"
+	want := "expires " + ciFixtureDay().AddDate(0, 0, 30).Format(time.DateOnly) + " (commit " + string(out[:12]) + " + 30d, inferred)"
 	if notes := strings.Join(row.Notes, "\n"); !strings.Contains(notes, want) || !strings.Contains(notes, "accepted for reports ("+reportsOwner) {
 		t.Fatalf("ledger notes %q, want %q", row.Notes, want)
 	}
@@ -390,14 +401,12 @@ func onlyInvoicesOwnerUnverified(lims []fleet.Limitation) bool {
 
 // stable is the summary with the registry host and root as docs show them,
 // and every digest and time, which change on each run, as placeholders.
-// fixtureDate is yesterday at midnight UTC, the fixture commit's date.
-func fixtureDate() time.Time {
-	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
-}
-
 func stable(s, host, root string) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, host, "ghcr.io"), root, "ci-plan")
-	s = regexp.MustCompile(`expires \d{4}-\d{2}-\d{2} \(commit [0-9a-f]{12} `).ReplaceAllString(s, "expires <date> (commit <commit> ")
+	if out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output(); err == nil && len(out) >= 12 {
+		s = strings.ReplaceAll(s, string(out[:12]), ciDocCommit)
+	}
+	s = strings.ReplaceAll(s, ciFixtureDay().AddDate(0, 0, 30).Format(time.DateOnly), ciDocExpiry)
 	s = regexp.MustCompile(`sha256:[0-9a-f]{64}`).ReplaceAllString(s, "<digest>")
 	return regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`).ReplaceAllString(s, "<time>")
 }

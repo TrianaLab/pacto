@@ -1,11 +1,14 @@
 // The verdict source (#600 M16 phase 1, test b): every finding has one name and one result on every page that names it,
 // a failing check never reads Can't tell, and a decision's checklist is its confirm step's checklist.
 import { describe, it, expect } from 'vitest';
-import { checkTri, stateTri, findingTri, findingOf, sevOf, keepsText, checklistOf, verdict } from './verdict.ts';
+import { checkTri, stateTri, findingTri, findingOf, sevOf, keepsText, checklistOf, verdict, changeGates, gatesTone, checkCount, checkOf, budgetRecord, gatesSaid, stateOf } from './verdict.ts';
+import { acceptLine } from '../kit/prompts.ts';
+import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
-import { decisionOf, decisionPlan, modelOf, setHeld } from './api/delivery.ts';
+import { decisionPlan, decisionChecklist, modelOf, setHeld } from './api/delivery.ts';
+import { decisionOf } from './api/decision.ts';
 import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
 
 type Item = Parameters<typeof findingOf>[0];
@@ -26,7 +29,7 @@ describe('the verdict source', () => {
   it('names a readiness check by this Stage\'s threshold and says why a check cannot tell', () => {
     const [r, u] = checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.health', result: 'Unknown' }]);
     expect(r.text).toBe('Readiness 50 of 80: Problem');
-    expect(u.text).toBe("Health: Can't tell, the check gave no reason");
+    expect(u.text).toBe("Health: Can't tell, the check gave no reason. You accept it in the Approve dialog");
   });
 
   it('marks stale and unknown evidence Can\'t tell, never a problem, and info never a problem', () => {
@@ -88,6 +91,14 @@ describe('the verdict source', () => {
     for (const t of [fix.title, fix.href, p.text, p.pk]) expect(t, 'no percent-encoding reaches a subject').not.toMatch(/%[0-9A-F]{2}/);
   });
 
+  it('r4 C2: a step still ahead of the decision is pending, never a green check', () => {
+    const op = { metadata: { namespace: 'test', name: 'pay-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'pay', actor: { user: 'promoter' } }, status: { phase: 'Held', question: 'Promote?', plan: { toVersion: '1.9.0', verdicts: [] } } };
+    const env = { asOf: '2026-12-11T10:00:00Z', completeness: 'complete', environments: [], moving: [], ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'test', 'prod'], services: 1, provenance: 'declared', source: 'stages', segments: [] }] } as never;
+    const D = decisionOf({ operation: op, actions: ['approve'], environment: 'test' } as never, modelOf(env, null), env, null);
+    expect(D.where.map((x) => [x.name, x.state])).toEqual([['dev', 'ok'], ['test', 'wait'], ['prod', 'pending']]);
+    expect(D.where[2].sub).toBe('next, after its gate');
+  });
+
   it('gives a decision page and its confirm step the same checklist', async () => {
     const op = {
       metadata: { namespace: 'prod', name: 'payments-service-2-2-0' },
@@ -103,6 +114,151 @@ describe('the verdict source', () => {
     expect(sp!.checks).toEqual(D.checks);
     expect(sp!.facts!.some(([k]) => k.endsWith(' gate'))).toBe(false);
     // a digest in a check's words reads as the version it names, on both
-    expect(D.checks![1].text).toBe("Impact: Can't tell, 2.2.0 is new");
+    expect(D.checks![1].text).toBe("Impact: Can't tell, 2.2.0 is new. You accept it in the Approve dialog");
+  });
+});
+
+// r4 C3, r5 C6: the decision listed one gate, the service page counted 7 and the Stage named six. One list of the gates
+// that apply to a change, each with its result, for the decision page, its confirm step, the ladder strip and the Stage.
+describe('the gates that apply to a change', () => {
+  const STEP = [
+    { type: 'check', state: 'clear', rule: 'The contract check passes', stages: 1 }, { type: 'impact', state: 'clear', rule: 'No declared consumer breaks', stages: 1 },
+    { type: 'readiness', state: 'unknown', rule: 'The declared readiness meets its minimum score of 75', stages: 1 }, { type: 'person', state: 'holding', rule: 'A person from team payments approves', stages: 1 },
+    { type: 'soak', state: 'clear', rule: 'Soaks for 10m', stages: 1 },
+  ];
+  it('lists every release check on the step with its result, the change\'s own check where its operation ran one', () => {
+    const cs = changeGates(STEP, [{ gate: 'pacto.impact', result: 'Pass', message: 'every declared consumer accepts 1.9.0' }]);
+    // soak judges a release after it lands: no release check, as the count rule says
+    expect(cs.map((c) => c.gate)).toEqual(['check', 'impact', 'readiness', 'person']);
+    expect(cs.map((c) => c.text)).toEqual(['Contract check: OK, the contract check passes', 'Impact check: OK, every declared consumer accepts 1.9.0',
+      "Readiness minimum: Can't tell, the declared readiness meets its minimum score of 75. You accept it in the Approve dialog", 'Approval: waits for a person, a person from team payments approves']);
+    expect(cs.map((c) => c.tri)).toEqual(['OK', 'OK', "Can't tell", "Can't tell"]);
+    expect(cs[3].wait, 'a person\'s approval waits, never a problem').toBe(true);
+    expect(cs.length).toBe(checkCount(STEP).platform + checkCount(STEP).services);
+    expect(gatesTone(cs)).toBe('wait');
+    expect(gatesTone(changeGates(STEP.slice(0, 2)))).toBe('ok');
+    expect(gatesTone(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }]))).toBe('warn');
+    expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50 of 75: Problem');
+  });
+  it('lists a failing check the step draws no gate for, and only the operation\'s checks where no step is read', () => {
+    const vs = [{ gate: 'pacto.published', result: 'Fail', message: 'not signed' }, { gate: 'pacto.provisionTarget', result: 'Pass' }];
+    expect(changeGates(STEP, vs).map((c) => c.gate)).toEqual(['check', 'impact', 'readiness', 'person', 'pacto.published']);
+    expect(changeGates([], vs)).toEqual(checklistOf(vs));
+  });
+  it('the decision page, its confirm step and the service\'s ladder strip list the same gates for one change', async () => {
+    const seg = { from: 'test', to: 'prod', stages: 1, gates: STEP };
+    const op = { metadata: { namespace: 'prod', name: 'pay-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'pay', actor: { user: 'promoter' } }, status: { phase: 'Held', question: 'Promote?', plan: { toVersion: '1.9.0', verdicts: [{ gate: 'pacto.impact', result: 'Pass', message: 'every declared consumer accepts 1.9.0' }] } } };
+    const env = { asOf: '2026-12-11T10:00:00Z', completeness: 'complete', environments: [], moving: [], ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['test', 'prod'], services: 1, provenance: 'declared', source: 'stages', segments: [seg] }] } as never;
+    const A = { operation: op, actions: ['approve'], environment: 'prod' } as never;
+    const M = modelOf(env, null);
+    const D = decisionOf(A, M, env, null);
+    expect(D.checks!.map((c) => c.label)).toEqual(['Contract check', 'Impact check', 'Readiness minimum', 'Approval']);
+    expect(D.count?.text).toBe(checkCount(STEP).text);
+    // the confirm step reads the gates the decision page read (decisionOf remembers them)
+    const sp = await decisionPlan('approve:prod/pay-1-9-0', async () => A);
+    expect(sp!.checks).toEqual(D.checks);
+    const svc = { name: 'pay', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: M.ladders[0].gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages' as const, why: '' } };
+    expect(ladderRows(svc as never)!.rows[1].gate!.checks.map((c) => c.label)).toEqual(D.checks!.map((c) => c.label));
+  });
+});
+
+describe('cold test 8 C1: a decided change reads its gates from its operation record', () => {
+  const STEP = [{ type: 'person', state: 'holding', rule: 'A person from team payments approves', label: '', stages: 1 }, { type: 'waves', state: 'unknown', rule: 'Waves and an error budget', label: '', stages: 1 }];
+  const op = (status: object) => ({ operation: { metadata: { namespace: 'prod', name: 'pay-1' }, spec: { type: 'promote', stage: 'pay', actor: { user: 'promoter' } }, status: { plan: { toVersion: '1.9.0', floor: { owners: ['payments'] } }, ...status } } }) as never;
+  it('names who approved and when, and who accepted a gate Pacto could not tell, once it moved', () => {
+    const done = decisionChecklist(op({ outcome: 'Succeeded', approvals: [{ by: 'alice@acme.io', decision: 'approve', name: 'a', authTime: '2026-12-17T15:04:00Z' }] }), STEP);
+    expect(done.map((c) => c.tri)).toEqual(['OK', 'OK']);
+    expect(done[0].text).toMatch(/^Approval: approved by .+ at 2026-12-17 \d\d:04$/);
+    expect(done[0].wait).toBeUndefined();
+    expect(done[1].text).toMatch(/^Progressive rollout.*: Pacto could not tell, accepted by .+ at /);
+  });
+  it('still waits before anyone decided', () => {
+    const held = decisionChecklist(op({ phase: 'Held' }), STEP);
+    expect(held[0].text).toBe('Approval: waits for a person from team payments');
+    expect(held[1].tri).toBe("Can't tell");
+  });
+});
+
+describe('a change reads its gates for itself (cold test 6, C1)', () => {
+  it('drops the fleet counts from a step gate rule', async () => {
+    const { ruleForChange } = await import('./verdict.ts');
+    expect(ruleForChange('a person approves: the Stage is at level advise (on 1 of 2 Stages)')).toBe('a person approves: the Stage is at level advise');
+    expect(ruleForChange('of 70; unknown on the 10 whose contract declares no readiness')).toBe('of 70');
+  });
+});
+
+describe('a change\'s gate lines (cold test 6, C1)', () => {
+  it('draws one line per gate name, at the worse result, and every Can\'t tell says it holds the change', () => {
+    const cs = changeGates([{ type: 'waves', state: 'unknown', rule: 'in 3 waves' }, { type: 'budget', state: 'unknown', rule: 'at least 20%' }] as never);
+    const roll = cs.filter((c) => c.label === cs[0].label);
+    expect(roll).toHaveLength(1);
+    for (const c of cs.filter((x) => x.tri === "Can't tell" && !x.wait)) expect(c.text).toContain('You accept it in the Approve dialog');
+  });
+});
+
+describe('cold test 8 C2: the accept line never reads as if the threshold holds', () => {
+  it('says what Pacto cannot tell, a failure as a problem and no reason as none', () => {
+    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Unknown', message: 'at least 25% of the error budget remains' }))).toBe("Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
+    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Unknown' }))).toBe("Unknown: Pacto can't tell, and the check gave no reason. Tick to accept the risk.");
+    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Fail', message: '12% left.' }))).toBe('Problem: 12% left. Tick to accept the risk.');
+    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Fail' }))).toBe('Problem: the check failed. Tick to accept the risk.');
+  });
+});
+
+describe('cold test 8 C2: a step gate accepts on its own rule', () => {
+  it('reads the rule the step draws', () => {
+    const [c] = changeGates([{ type: 'budget', state: 'unknown', rule: 'At least 25% of the error budget remains' }]);
+    expect(acceptLine(c)).toBe("Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
+  });
+});
+
+describe('cold test 9 B1: every gate result is one record', () => {
+  it('words an error budget as its value against its threshold, with a remedy, and never passes an unread one', () => {
+    const low = budgetRecord(12, 25);
+    expect(low).toMatchObject({ tri: 'Problem', state: 'fail', measured: '12%', threshold: 'at least 25%', sentence: 'Only 12% of the error budget remains; this gate needs at least 25%' });
+    expect(low.remedy).toMatch(/passes on its own once at least 25% of the budget remains again/);
+    expect(budgetRecord(40, 25)).toMatchObject({ tri: 'OK', state: 'pass', sentence: '40% of the error budget remains; this gate needs at least 25%' });
+    expect(budgetRecord(null, 25)).toMatchObject({ tri: "Can't tell", state: 'unknown' });
+  });
+  it('reads the promoter\'s error budget verdict through the record, and the accept line says the same', () => {
+    const c = checkOf({ gate: 'pacto.errorbudget', result: 'Fail', message: '12% of the error budget remains, below the 25% the gate needs', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } });
+    expect(c.text).toBe('Error budget: Only 12% of the error budget remains; this gate needs at least 25%');
+    expect(c.state).toBe('fail');
+    expect(acceptLine(c)).toBe('Problem: Only 12% of the error budget remains; this gate needs at least 25%. Tick to accept the risk.');
+  });
+  it('reads the step\'s budget gate by this change\'s own measured value', () => {
+    const [c] = changeGates([{ type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', measured: 12 }]);
+    expect(c.text).toMatch(/: Only 12% of the error budget remains; this gate needs at least 25%$/);
+    expect(c.remedy).toBeTruthy();
+  });
+  it('a decision on a Stage that plans no error budget is never held by another Stage\'s budget on the step', () => {
+    const STEP = [{ type: 'check', state: 'clear', rule: 'The contract check passes', label: '', stages: 2 }, { type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', label: '', stages: 1 }, { type: 'person', state: 'holding', rule: 'A person approves', label: '', stages: 2 }];
+    const seg = { from: 'test', to: 'prod', stages: 2, gates: STEP };
+    const env = { asOf: '2026-12-11T10:00:00Z', completeness: 'complete', environments: [], moving: [], ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['test', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [seg] }] } as never;
+    const op = (verdicts: object[]) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-1' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'hooks', actor: { user: 'promoter' } }, status: { phase: 'Held', plan: { toVersion: '1.9.0', verdicts } } }, actions: ['approve'], environment: 'prod' }) as never;
+    const M = modelOf(env, null);
+    const mine = decisionOf(op([{ gate: 'pacto.contract', result: 'Pass' }]), M, env, null);
+    // the gate stays in the list the service's strip counts, and it passes for this change
+    expect(mine.checks!.map((c) => c.gate)).toEqual(['check', 'budget', 'person']);
+    expect(mine.checks!.find((c) => c.gate === 'budget')).toMatchObject({ tri: 'OK', state: 'pass' });
+    expect(mine.waits).not.toMatch(/does not pass/);
+    // its own Stage planned the budget: the verdict holds it, in the record's words, with its remedy
+    const held = decisionOf(op([{ gate: 'pacto.errorbudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } }]), M, env, null);
+    expect(held.waits).toMatch(/Only 12% of the error budget remains; this gate needs at least 25%\. It passes on its own once/);
+  });
+  it('an accepted gate reads accepted by the person, and no strip counts it as a pass', () => {
+    const op = { operation: { metadata: { namespace: 'prod', name: 'pay-1' }, spec: { type: 'promote', stage: 'pay', actor: { user: 'promoter' } }, status: { outcome: 'Succeeded', approvals: [{ by: 'alice@acme.io', decision: 'approve', name: 'a' }], plan: { toVersion: '1.9.0', verdicts: [{ gate: 'pacto.errorbudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } }] } } } } as never;
+    const cs = decisionChecklist(op, [{ type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', label: '', stages: 1 }, { type: 'person', state: 'holding', rule: 'A person approves', label: '', stages: 1 }]);
+    const b = cs.find((c) => c.gate === 'budget')!;
+    expect(b.state).toBe('accepted');
+    expect(b.text).toMatch(/Only 12% of the error budget remains; this gate needs at least 25%, accepted by /);
+    expect(gatesSaid(cs)).toMatch(/^2 checks: 1 accepted by .+ \(.+\), 1 passes$/);
+    expect(gatesSaid(cs)).not.toMatch(/2 checks pass/);
+  });
+  it('says a failing gate and a person\'s approval apart', () => {
+    const cs = [{ gate: 'budget', label: 'Progressive rollout', tri: 'Problem' as const, text: '' }, { gate: 'person', label: 'Approval', tri: "Can't tell" as const, text: '', wait: true }, { gate: 'check', label: 'Contract check', tri: 'OK' as const, text: '' }];
+    expect(cs.map(stateOf)).toEqual(['fail', 'waiting', 'pass']);
+    expect(gatesSaid(cs)).toBe('3 checks: 1 does not pass (Progressive rollout), one waits for a person, 1 passes');
+    expect(gatesSaid([cs[2]])).toBe('1 check passes');
   });
 });

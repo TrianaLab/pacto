@@ -198,8 +198,7 @@ func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 		}
 		return nil, FromRefusal(http.StatusServiceUnavailable, r)
 	case !installed:
-		return nil, Refuse(http.StatusNotFound, refusal.DeliveryNotInstalled,
-			"this cluster does not serve delivery.pacto.trianalab.io. Install pacto-operator with delivery.enabled=true")
+		return nil, FromRefusal(http.StatusNotFound, refusal.DeliveryAbsent(RequestPath))
 	}
 	api, err := s.opts.Delivery(requestFrom(ctx))
 	if err == nil && refusal.IsRemote(ctx) {

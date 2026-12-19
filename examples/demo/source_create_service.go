@@ -32,7 +32,11 @@ var demoPathConfigurations = map[string]string{"postgresql": "database"}
 // consumable offering's closed schema, nobody signs and Save draft keeps a
 // draft-<n> per service in memory. Nothing reaches a registry.
 type demoCreator struct {
-	who    func(*http.Request) string
+	who func(*http.Request) string
+	// tab folds what a person signs into the fleet the tab reads, as every
+	// other publish does (tabPublished.fold); nil folds nothing (a test's
+	// creator).
+	tab    *tabPublished
 	mu     sync.Mutex
 	drafts map[string][]demoDraft // per created service name, oldest first
 }
@@ -76,7 +80,7 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 	if ans.Refusals = demoCreateRefusals(p, in, providers, partial, initCLI); len(ans.Refusals) > 0 {
 		return ans
 	}
-	ans.Plan = demoCreatePlan(who, p, in, repo, initCLI, from)
+	ans.Plan = demoCreatePlan(who, p, in, repo, initCLI, from, providers)
 	if person(who) {
 		// a person signs with the tab's simulated login (demoSigningFor); the ticket is the intent
 		ans.Plan.Signer, ans.Plan.State = demoPersonSigner(who), contract.DeclarationDeclared
@@ -103,6 +107,9 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 		case ans.Plan.IntentDigest != in.IntentDigest:
 			return &dashboard.CreateServiceAcceptAnswer{Plan: ans, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, ans.Plan.IntentDigest))}, nil
 		}
+		if err := c.fold(in.Name, ans.Plan.Contract.Text, who); err != nil {
+			return nil, err
+		}
 		return &dashboard.CreateServiceAcceptAnswer{Published: ans.Plan.BundleRepo + "@" + digestOf(ans.Plan.Contract.Text), Tag: ans.Plan.Version, Signed: true,
 			InitCLI: ans.Plan.InitCLI, Files: []dashboard.CreateServiceFile{{Path: "pacto.yaml", DeclareText: ans.Plan.Contract}}, FilesTotal: 1}, nil
 	}
@@ -126,6 +133,19 @@ func (c *demoCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in 
 	dr.digest = digestOf(dr.tag + "\n" + ans.Plan.Contract.Text)
 	c.drafts[in.Name] = append(list, dr)
 	return createdDraftAnswer(ans.Plan.BundleRepo, dr), nil
+}
+
+// fold folds the first revision of name, its contract text signed by who,
+// into the fleet the tab reads, so search, Home and its page find it at once.
+func (c *demoCreator) fold(name, text, who string) error {
+	if c.tab == nil {
+		return nil
+	}
+	rev, err := requestRevision(block.Plan{Name: name, Files: map[string][]byte{contractFile: []byte(text)}}, who)
+	if err != nil {
+		return err
+	}
+	return c.tab.fold(rev, who)
 }
 
 func createdDraftAnswer(repo string, dr demoDraft) *dashboard.CreateServiceAcceptAnswer {
@@ -186,6 +206,12 @@ func demoOfferingViews(providers map[string]fleet.ConsumableProvider, requested 
 // schema refuses, at its stable field with both fixes.
 func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServiceInput, providers map[string]fleet.ConsumableProvider, partial bool, initCLI string) []dashboard.CreateServiceRefusal {
 	var out []dashboard.CreateServiceRefusal
+	for _, name := range in.Without {
+		if !slices.Contains(p.Requests, name) {
+			out = append(out, dashboard.CreateRefused(refusal.New(refusal.ArgumentInvalid, "without",
+				"the golden path "+p.Name+" does not request "+name+", so there is nothing to leave out").WithClosest(strings.Join(p.Requests, ", "))))
+		}
+	}
 	for _, pick := range in.Offerings {
 		prov, ok := providers[pick.Offering]
 		switch {
@@ -253,31 +279,57 @@ func demoInitCLI(p dashboard.CreateServicePath, in dashboard.CreateServiceInput)
 	if in.Owner != "" {
 		cmd = append(cmd, "--owner", in.Owner)
 	}
+	if d := p.View.OwnerDomain(in.Owner); d != "" {
+		cmd = append(cmd, "--domain", d)
+	}
 	cmd = append(cmd, "--registry", demoDeclareRegistry)
+	for _, o := range slices.Sorted(slices.Values(in.Without)) {
+		cmd = append(cmd, "--without", o)
+	}
 	for i, tok := range cmd {
 		cmd[i] = shellquote.Quote(tok)
 	}
 	return strings.Join(cmd, " ")
 }
 
+// demoPicks are the offerings the created service consumes: the values set
+// on each, and every offering the golden path requests that the person did
+// not leave out, with none.
+func demoPicks(p dashboard.CreateServicePath, in dashboard.CreateServiceInput) []dashboard.CreateServiceOffering {
+	picks := slices.Clone(in.Offerings)
+	for _, name := range p.Requests {
+		if !slices.Contains(in.Without, name) && !slices.ContainsFunc(picks, func(o dashboard.CreateServiceOffering) bool { return o.Offering == name }) {
+			picks = append(picks, dashboard.CreateServiceOffering{Offering: name, Values: map[string]any{}})
+		}
+	}
+	return picks
+}
+
 // demoCreatePlan is what creating in's service from p would publish, as a
-// draft for who: version 0.1.0 with no deploy artifact, the path's origin and
-// the values set on each offering, and from's digest folded into the intent
-// when a draft is being accepted.
-func demoCreatePlan(who string, p dashboard.CreateServicePath, in dashboard.CreateServiceInput, repo, initCLI string, from *demoDraft) *dashboard.CreateServicePlan {
+// draft for who: version 0.1.0 with no deploy artifact, the path's origin
+// pinned by digest and the values set on each offering, required and pinned
+// to the provider's revision, and from's digest folded into the intent when
+// a draft is being accepted.
+func demoCreatePlan(who string, p dashboard.CreateServicePath, in dashboard.CreateServiceInput, repo, initCLI string, from *demoDraft, providers map[string]fleet.ConsumableProvider) *dashboard.CreateServicePlan {
 	revision := cmp.Or(in.Revision, "pacto-create:"+who+":"+demoNow().UTC().Format(time.RFC3339))
 	var b strings.Builder
 	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 0.1.0\n", in.Name)
 	if in.Owner != "" {
 		fmt.Fprintf(&b, "  owner:\n    team: %s\n", in.Owner)
 	}
-	fmt.Fprintf(&b, "  origin:\n    ref: %s\n", p.Ref)
-	if len(in.Offerings) > 0 {
+	if d := p.View.OwnerDomain(in.Owner); d != "" { // as the real create does: the team's one domain
+		fmt.Fprintf(&b, "  domain: %s\n", d)
+	}
+	ref, digest, _ := strings.Cut(p.Ref, "@")
+	fmt.Fprintf(&b, "  origin:\n    ref: %s\n    digest: %s\n", ref, digest)
+	picks := demoPicks(p, in)
+	if len(picks) > 0 {
 		b.WriteString("configurations:\n")
 	}
-	for _, pick := range in.Offerings {
+	for _, pick := range picks {
 		values, _ := json.Marshal(pick.Values) // ponytail: decoded values always marshal
-		fmt.Fprintf(&b, "- name: %s\n  values: %s\n", cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering), values)
+		rev := p.View.SnapshotForSerialization().Revisions[fleet.RevisionKey(providers[pick.Offering].Revision.Key)]
+		fmt.Fprintf(&b, "- name: %s\n  ref: %s\n  required: true\n  values: %s\n", cmp.Or(demoPathConfigurations[pick.Offering], pick.Offering), rev.ResolvedRef, values)
 	}
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"}, Fields: []contract.Inferred{},
 		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDraft, Asker: unsignedAsker, OnBehalfOf: who}}

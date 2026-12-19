@@ -26,6 +26,8 @@ import (
 type Scratch struct {
 	Dir        string
 	Interfaces []InlineInterface
+	// Domain is the business domain a new service starts in, "" for none.
+	Domain string
 }
 
 // InlineInterface is one interface a new service or an external system
@@ -85,6 +87,9 @@ type Start struct {
 	// Variables are the values of the golden path's template variables a
 	// golden-path start renders, checked against its variables schema.
 	Variables map[string]any
+	// Without are the offerings the golden path requests that a
+	// golden-path start leaves out of the service it creates.
+	Without []string
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),
@@ -292,6 +297,10 @@ type Options struct {
 	Registry Resolver
 	Facts    func(context.Context) Facts
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
+	// Runs reads the environments the service published at repo runs in
+	// (its Stages, or its targets); nil, or none read, judges no route
+	// against where its gateway runs.
+	Runs func(ctx context.Context, repo string) []string
 	// Availability reads the platform map: the offerings each environment
 	// of each ladder offers.
 	Availability func(context.Context) (Availability, error)
@@ -476,9 +485,8 @@ type Kernel struct {
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
 
 // planner is kind's planner and row; a kind with no row or no planner is
-// ArgumentInvalid, naming the kinds that have both. A pending row counts as
-// one with no planner, even one registered for it (tests/architecture's
-// block guard keeps every row filled).
+// ArgumentInvalid, naming the kinds that have both. A pending row has no
+// planner: none plans it, even one registered for it.
 func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	var names []string
 	for _, s := range Kinds() {
@@ -581,8 +589,10 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	if !removes(c) {
 		gw := k.gateways(ctx, planned)
 		planned.Impact = append(planned.Impact, gw.impact...)
+		planned.Notes = append(planned.Notes, gw.notes...)
 		planned.Refusals = append(planned.Refusals, gw.refusals...)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
+		planned.Refusals = append(planned.Refusals, contractRefusals(spec, planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
 		planned.Render, refused = k.renderOf(ctx, planned)

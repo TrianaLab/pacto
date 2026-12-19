@@ -16,7 +16,7 @@ import (
 func TestDay2Facts(t *testing.T) {
 	d := day2Delivery()
 	r, err := d.Day2Facts(t.Context(), "prod", "payments-prod")
-	if err != nil || r.Replicas == nil || *r.Replicas != 3 || r.Quota != "tight" || *r.Pods != 40 || *r.PodsUsed != 36 || r.Why != "" || len(r.Snapshots) != 2 || r.Snapshots[0].Name != "new" {
+	if err != nil || r.Replicas == nil || *r.Replicas != 3 || r.Quota != "tight" || *r.Pods != 40 || *r.PodsUsed != 36 || r.Why != "" || len(r.Snapshots) != 2 || r.Snapshots[0].Name != "new" || len(r.Runs) != 2 {
 		t.Fatalf("Day2Facts = %+v, %v", r, err)
 	}
 	if r.PointInTimeDays == nil || *r.PointInTimeDays != 28 || r.PointInTimeVia != "Cluster.postgresql.cnpg.io payments-db retentionPolicy 4w" {

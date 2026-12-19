@@ -97,8 +97,9 @@ enums:
       docs: [docs/cli-reference.md]
   operation-type:
     model: kinds.operation.types
-    values: [restart, scale-override, rotate-secret, pause, resume, restore, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release, unplanned-change]
+    values: [restart, scale-override, rotate-secret, pause, resume, restore, backup, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release, unplanned-change]
     surface_only:
+      backup: "back up now on a data box, the restore's companion; the model's restore operation and its backup offering own it"
       promote: "the promote journey's operation; the model's operation kind lists the day-2 verbs"
       override: "a person overriding a holding gate, part of the promote journey"
       unfreeze: "a Stage's freeze window, part of the promote journey"
@@ -193,6 +194,9 @@ enums:
 # distinct: surface enums that share values with a model enum but name
 # another concept, each with why.
 distinct:
+  "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
+  "api Fleet.PendingOperation.type": "which of a data box's own operations waits (restore, backup): the two operation types a data box lists as pending on its page, never the whole operation type list"
+  "api Delivery.ProvisionChange.action": "what one resource change does (create, update, replace, delete, restore, backup); a restore or a backup operation carries one change of its own name"
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
   "api Delivery.Offer.action": "the actions a Stage offers its caller (promote, unfreeze, freeze, undo); each plans an operation of that type, and undo plans the one that reverses the last"
@@ -295,7 +299,7 @@ fields:
 crud:
   service:
     block: service
-    editor: views/offerings/ViewRequest.svelte
+    editor: views/arrives/ServiceBuilder.svelte
     create:
       api: fleet-create-service
       mcp: pacto_block_plan
@@ -312,8 +316,8 @@ crud:
       api: block-check
       mcp: pacto_block_check
       cli: block check
-      dashboard: {route: "#/offerings/<offering>/request?for=<name>", file: views/offerings/ViewRequest.svelte, marker: requestEdit(off}
-      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every screen of a request leads to the next"
+      dashboard: {route: "#/services/<name>?edit=1", file: views/arrives/ServiceBuilder.svelte, marker: "const flow = createBlockFlow(changes"}
+      journey: "e2e-functional/journeys/service-builder.spec.ts: [UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -365,7 +369,7 @@ crud:
       mcp: pacto_fleet_entity
       cli: fleet get
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "data-gp-start={name}"}
-      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > Golden paths lists paths"
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > The catalog lists golden paths"
     update:
       api: block-plan
       mcp: pacto_block_plan

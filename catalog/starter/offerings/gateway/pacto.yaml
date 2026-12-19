@@ -9,7 +9,7 @@ service:
   name: gateway
   version: 1.0.0
   offering: gateway
-  summary: One shared gateway the routes of many services attach to, through the Gateway API
+  summary: One shared entry point for outside traffic, which the routes of many services use
   owner:
     team: platform
   implements:

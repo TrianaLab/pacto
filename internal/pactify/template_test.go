@@ -624,3 +624,37 @@ func TestTemplateValidationRefusalCode(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// TestTemplateWithout: a service created without an offering the golden path
+// requests holds none of its dependency, configurations or environment
+// values, and no longer bundles it; an offering the path does not request is
+// refused at without with the ones it does.
+func TestTemplateWithout(t *testing.T) {
+	text := pathContract + "dependencies:\n  - name: postgresql\n    ref: oci://ghcr.io/platform/postgresql\n    compatibility: ^17.0.0\n    required: true\n" +
+		"environments:\n  - name: prod\n    file: environments/prod.yaml\n"
+	text = strings.Replace(text, "configurations:\n", "configurations:\n  - name: database\n    ref: oci://ghcr.io/platform/postgresql:17.0.0\n    required: true\n", 1)
+	fsys := goldenPath(text)
+	fsys["environments/prod.yaml"] = &fstest.MapFile{Data: []byte("database:\n  storageGi: 50\ndefault:\n  size: 2\n")}
+	r, c := mustFromPath(t, fsys, Options{Template: &Template{}}, override.Overrides{})
+	if !slices.Equal(r.Bundles, []string{"postgresql"}) || len(c.Configurations) != 2 {
+		t.Fatalf("with it: %v %+v", r.Bundles, c.Configurations)
+	}
+	r, c = mustFromPath(t, fsys, Options{Template: &Template{Without: []string{"postgresql"}}}, override.Overrides{})
+	if len(r.Bundles) != 0 || len(c.Dependencies) != 0 || len(c.Configurations) != 1 || c.Configurations[0].Name != "default" {
+		t.Fatalf("without it: %v %+v %+v", r.Bundles, c.Dependencies, c.Configurations)
+	}
+	if prod := file(t, r, "environments/prod.yaml").Content; strings.Contains(prod, "database") || !strings.Contains(prod, "size: 2") {
+		t.Fatalf("prod values: %s", prod)
+	}
+	_, _, err := fromPath(t, fsys, Options{Template: &Template{Without: []string{"redis"}}}, override.Overrides{})
+	if rf, ok := refusal.As(err); !ok || rf.Code != refusal.ArgumentInvalid || rf.Path != "without" || rf.Closest != "postgresql" {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestWithoutLeftOutKeepsAFileThatIsNoMapping(t *testing.T) {
+	p := &planner{leftOut: []string{"database"}}
+	if got := string(p.withoutLeftOut([]byte("- a\n"))); got != "- a\n" {
+		t.Fatalf("%q", got)
+	}
+}

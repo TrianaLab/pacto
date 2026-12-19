@@ -18,9 +18,35 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
+// blockFlowGuide is the plain guidance pacto block plan --help and pacto
+// block preview --help share (cold test C11): the three ways to get a
+// temporary environment and which fits, the name and registry a plan takes,
+// and the chain from a plan to a running change.
+var blockFlowGuide = `Temporary environments: there are three ways to get one.
+  - pacto block preview --plan (pacto_block_publish with preview over MCP)
+    runs planned changes in an environment that ends at --ttl. Use it to
+    see a change work before you publish it.
+  - An environment the contract declares with lifetime temporary on an
+    environment offering (pacto_edit add_environments), planned with
+    pacto block plan environment-offering/<name>. Use it when the
+    environment belongs to the service, such as one per pull request.
+  - pacto block test --sandbox starts a test instance of one offering that
+    expires on its own. Use it to try an offering, not a service change.
+
+` + wrapHelp(block.RulePreview+" "+block.RulePreviewValues+" pacto block get <offering> --detail input_schema lists its parameters.") + `
+
+Name and registry: for kind service the name is the service's bundle
+repository (service/oci://host/path), its name under --registry
+(service/<name>) or its checkout (service/./dir); with a start it is the
+name of the new block. --registry is the registry the block is published
+to, as host/path.
+
+` + block.ChangeChain
+
 // previewArgs are pacto block preview's own flags.
 type previewArgs struct {
 	plans, discard       []string
+	extend               []string
 	offering, compatible string
 	values, changeSet    string
 	ttl                  time.Duration
@@ -42,27 +68,37 @@ the end of --ttl. The reviewed plans stay as they were: pacto block publish
 --plan publishes them unchanged afterwards.
 
 --discard ends a preview early: each revision it published is published
-again without the environment, and a person approves the retire.`,
+again without the environment.
+
+--extend moves a preview's end to --ttl from now: each revision it published
+is published again with the later expires as <version>-preview.<id>.<n>,
+which supersedes it, and the environment stays. A later end needs no person.
+
+` + blockFlowGuide,
 		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
-  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
+  pacto block preview --plan payments.json --plan orders.json --registry ghcr.io/acme --ttl 2h --values '{"class":"vcluster-small"}'
 
   # Read the preview's environment
-  pacto fleet entity environment preview-1a2b3c4d
+  pacto fleet get --environment preview-1a2b3c4d
+
+  # Give it two more hours from now
+  pacto block preview --extend oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:... --ttl 2h
 
   # Discard it
-  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d@sha256:...`,
+  pacto block preview --discard oci://ghcr.io/acme/payments:1.4.0-preview.1a2b3c4d.1@sha256:...`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return p.run(cmd, svc, v, d, &a)
 		},
 	}
 	f := cmd.Flags()
-	f.StringArrayVar(&p.plans, "plan", nil, "a reviewed plan pacto block plan -o json printed; repeat it for more")
+	f.StringArrayVar(&p.plans, "plan", nil, planFileUsage+"; repeat it for more")
 	f.StringArrayVar(&p.discard, "discard", nil, "end a preview: a revision it published, oci://repo:version@digest; repeat it for more")
+	f.StringArrayVar(&p.extend, "extend", nil, "extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more")
 	f.StringVar(&p.offering, "offering", "", "the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset")
 	f.StringVar(&p.compatible, "compatibility", "", "with an oci:// --offering, the semver range of its versions the environment accepts")
-	f.StringVar(&p.values, "values", "", "the values the environment sets on the offering's parameters, as one JSON object")
-	f.DurationVar(&p.ttl, "ttl", block.PreviewDefaultTTL, "how long the preview lives, 15m to 72h")
+	f.StringVar(&p.values, "values", "", "the values the environment sets on the offering's parameters, as one JSON object, such as {\"class\":\"vcluster-small\"} for the default vcluster")
+	f.DurationVar(&p.ttl, "ttl", block.PreviewDefaultTTL, "how long the preview lives, 15m to 72h; with --extend, from now")
 	f.StringVar(&p.changeSet, "change-set", "", "the change set every publish names; a fresh one when unset")
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the services are published to, as host/path")
 	f.StringVarP(&a.output, "output", "o", "text", "output: text or json")
@@ -73,8 +109,8 @@ again without the environment, and a person approves the retire.`,
 // run starts a preview of the --plan files, or discards the --discard
 // revisions, through the kernel, one publish per step.
 func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs) error {
-	if (len(p.plans) == 0) == (len(p.discard) == 0) {
-		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass the reviewed plans to preview (--plan) or the revisions of a preview to discard (--discard)")
+	if n := min(len(p.plans), 1) + min(len(p.discard), 1) + min(len(p.extend), 1); n != 1 {
+		return refusal.New(refusal.ArgumentInvalid, "--plan", "pass one of the reviewed plans to preview (--plan), the revisions of a preview to discard (--discard) or to extend (--extend)")
 	}
 	set := cmp.Or(p.changeSet, block.NewChangeSet())
 	k := d.blockKernel(svc)
@@ -101,7 +137,14 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 		if err != nil {
 			return err
 		}
-		return printPublishSet(cmd, v, a.output, set, steps)
+		return printPublishSet(cmd, v, a.output, set, "", steps)
+	}
+	if len(p.extend) > 0 {
+		x, err := block.ExtendPreview(p.extend, p.ttl, time.Now(), plan, publish)
+		if err != nil {
+			return err
+		}
+		return printPublishSet(cmd, v, a.output, set, x.Expires, x.Steps)
 	}
 	reviewed := make([]block.Plan, len(p.plans))
 	for i, f := range p.plans {
@@ -163,6 +206,29 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	for i, s := range pv.Steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}
-	_, _ = fmt.Fprintf(w, "read it with: pacto fleet entity environment %s\n", pv.Environment)
+	_, _ = fmt.Fprintf(w, "read it with: pacto fleet get --environment %s\n", pv.Environment)
 	return err
+}
+
+// wrapHelp is text wrapped at 76 columns, as the help's own paragraphs
+// are, so a rule shared with the MCP tools (block.Rule*) reads as one.
+// ponytail: a word longer than a line stays whole.
+func wrapHelp(text string) string {
+	var lines, words []string
+	for _, w := range strings.Fields(text) {
+		// A quoted value, such as a cron schedule, stays on one line.
+		if n := len(words); n > 0 && strings.Count(words[n-1], `"`)%2 == 1 {
+			words[n-1] += " " + w
+			continue
+		}
+		words = append(words, w)
+	}
+	line := ""
+	for _, w := range words {
+		if line != "" && len(line)+1+len(w) > 76 {
+			lines, line = append(lines, line), ""
+		}
+		line = strings.TrimSpace(line + " " + w)
+	}
+	return strings.Join(append(lines, line), "\n")
 }

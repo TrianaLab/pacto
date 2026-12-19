@@ -220,6 +220,9 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   };
   const shown = a1 > 0.5 ? s.nodes.filter((p) => p.vis && inView(p.x, p.y)) : [];
   const rpx = dotRadius(k);
+  // A group's caption claims its room before cards, dots and names (r4 M15): a domain is never left unnamed
+  const order = s.groups.filter((gr) => inView(gr.x, gr.y, gr.r)).sort((a, b) => b.services - a.services);
+  if (a1 > 0) for (const gr of order) groupCaption(ctx, s, gr, a1, occ, halo);
   // Cards first: each needs room around its own service only.
   const carded = new Set<PlacedNode>();
   if (a3 > 0 && shown.length) {
@@ -245,10 +248,8 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
       if (labelNode(ctx, s, p, a2, rpx, occ, halo)) n++;
     }
   }
-  const order = s.groups.filter((gr) => inView(gr.x, gr.y, gr.r)).sort((a, b) => b.services - a.services);
   for (const gr of order) {
     if (a1 < 1) groupLabel(ctx, s, gr, 1 - a1, occ, halo, s.groups.length > 40);
-    if (a1 > 0) groupCaption(ctx, s, gr, a1, occ, halo);
     if (a1 > 0.5) subLabels(ctx, s, gr, a1, occ, halo);
   }
   ctx.globalAlpha = 1;
@@ -738,9 +739,10 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const txt = `${gr.label} · ${formatCount(groupCount(gr, s.lens))}`;
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
-  const y = sy - R - 12;
-  const box: Rect = [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
-  if (onDisc(s, box, gr) || !occ.tryAdd(box)) return;
+  // over its rim, else (the HUD or a neighbour holds that room) under it
+  const at = (y: number): Rect => [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
+  const y = [sy - R - 12, sy + R + 12].find((v) => !onDisc(s, at(v), gr) && occ.tryAdd(at(v)));
+  if (y === undefined) return;
   let x = sx - (w + we) / 2;
   halo(txt, x, y, MIN_FONT, tf, P.text2, a1, 'left');
   x += w + 10;

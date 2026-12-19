@@ -18,7 +18,7 @@ test.describe('UC-DECLARE', () => {
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
     await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
-    await view(page).locator('.ph-more > summary').click();
+    await view(page).locator('.ph-more > button').click();
     await expect(menuItem(page, 'Withdraw draft'), 'saved drafts can be withdrawn, under More').toBeVisible();
     await page.keyboard.press('Escape');
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
@@ -63,36 +63,28 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
 });
 
-test.describe('UC-SERVICE-LIFECYCLE contract header', () => {
-  // delMenu: fewer than three lifecycle actions sit beside the header as buttons, more fold under More actions
-  test('[UC-SERVICE-LIFECYCLE] edge: a contract with two lifecycle actions shows both, and retiring a version asks first', async ({ page }) => {
-    // another team's service reads its owner line instead (#600 M16 phase 4): shipping-rates is logistics-team's
-    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await expect(view(page).locator('.ph-actions .owner-line')).toHaveText('Owned by team logistics-team, view only.');
-    await expect(view(page).locator('.ph-actions button.ph-del')).toHaveCount(0);
+test.describe('UC-SERVICE-LIFECYCLE one path', () => {
+  // one path per action (cold test 5 f): retire, deprecate and remove live in the service page's More, never on its contract page
+  test('[UC-SERVICE-LIFECYCLE] edge: the contract page offers no retire or deprecate, the service page holds them', async ({ page }) => {
     await open(page, '#/services/stripe-api/contract?compare=2024.01.02..2024.01.03');
-    const acts = view(page).locator('.ph-actions');
-    await expect(acts.locator('button.ph-del', { hasText: 'Deprecate service' })).toBeVisible();
-    await acts.locator('button.ph-del', { hasText: /^Retire version / }).click();
-    await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page), 'the retire names its consumers or that nothing uses it').toContainText(/Consumers|Nothing uses it/);
-    await expect(dialog(page).getByRole('button', { name: /^Agent prompt/ }), 'the retire hands over to an agent with the same plan').toBeVisible();
-    await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
-    await dialog(page).getByRole('button', { name: 'Close' }).click();
-    await expect(acts.locator('button[aria-label^="Agent prompt: Retire version"][aria-label*="Deprecate service"]'), 'the row of lifecycle actions carries one Agent prompt').toBeVisible();
+    await expect(view(page).locator('[data-del], button.ph-del'), 'no second path on the contract page').toHaveCount(0);
+    await open(page, '#/services/stripe-api');
+    await view(page).locator('.ph-more > button').click();
+    await expect(page.locator('[data-del^="retire:"]').filter({ visible: true }), 'the service page holds the retire').toHaveCount(1);
   });
-  test('[UC-SERVICE-LIFECYCLE] happy: a contract with three or more lifecycle actions folds them under More actions', async ({ page }) => {
-    await open(page, `#/services/${SVC}/contract`);
-    const more = view(page).locator('.ph-actions summary[aria-label="More actions"]');
-    await expect(more).toBeVisible();
-    await more.click();
-    await expect(menuItem(page, 'Deprecate service')).toBeVisible();
-    // each folded action opens its dialog with its confirm, its Agent prompt, its declaration as Code and Close
-    for (const [act, confirm] of [['Deprecate service', /^Deprecate service$/], [/^Remove request /, /^Remove request /], [/^Retire version /, /^Agent prompt: Prepare this deletion: retire/]] as const) {
-      if (!(await menuItem(page, act).isVisible())) await more.click();
-      await menuItem(page, act).click();
-      await expect(dialog(page).getByRole('button', { name: confirm }).first(), `${act} can confirm`).toBeVisible();
-      await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${act} hands over to an agent`).toBeVisible();
+  test('[UC-SERVICE-LIFECYCLE] happy: each lifecycle action of the service page asks first, hands over to an agent and shows its Code', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    for (const sel of ['[data-del^="deprecate:"]', '[data-del^="claim:"]', '[data-del^="retire:"]']) {
+      await view(page).locator('.ph-more > button').click();
+      await page.locator(sel).filter({ visible: true }).first().click();
+      const act = dialog(page).locator('[data-act-del]');
+      await expect(act.or(dialog(page).locator('[role=alert]')).first(), `${sel} plans, then offers its action or says why not`).toBeVisible({ timeout: 15_000 });
+      if (await act.isEnabled().catch(() => false)) {
+        await act.click();
+        await expect(dialog(page).locator('[data-del-confirm]'), `${sel} asks to confirm before anything is published`).toBeVisible();
+        await dialog(page).locator('[data-del-back]').click();
+      }
+      await expect(dialog(page).getByRole('button', { name: /^Agent prompt: Prepare this deletion/ }), `${sel} hands over to an agent`).toBeVisible();
       await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
       await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
     }
@@ -148,7 +140,7 @@ test.describe('UC-SERVICE', () => {
     expect(shown).toBeGreaterThan(0);
     for (const pk of inRail) expect(inAll, `All findings never repeats ${pk}, a Fix of the rail`).not.toContain(pk);
   });
-  test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Models list', async ({ page }) => {
+  test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/services/orders-service');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the neighbourhood stands in isometric').toBeVisible();
@@ -158,8 +150,8 @@ test.describe('UC-SERVICE', () => {
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the scene' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole scene back' }).toBe(t0);
-    await st.getByRole('button', { name: 'Models' }).click();
-    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    await st.getByRole('button', { name: 'Legend' }).click();
+    await expect(st.getByRole('region', { name: 'Legend of the isometric view' })).toBeVisible();
   });
   // #600 M15n2: a fan-in service draws every caller it has, declared or observed: on the drawing or one "+N more" away in
   // the drawing's side panel, never in a table; one more hop draws the callers of its callers on request
@@ -190,7 +182,7 @@ test.describe('UC-SERVICE', () => {
     await st.locator('[data-iso-far]').click();
     await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
   });
-  test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Models list', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] edge: a ladder zoomed on Build stands in isometric, named as the platform map, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/build/path?focus=ladder:test%3Eprod');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the ladder stands in isometric').toBeVisible();
@@ -201,8 +193,8 @@ test.describe('UC-SERVICE', () => {
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the ladder' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole ladder back' }).toBe(t0);
-    await st.getByRole('button', { name: 'Models' }).click();
-    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    await st.getByRole('button', { name: 'Legend' }).click();
+    await expect(st.getByRole('region', { name: 'Legend of the isometric view' })).toBeVisible();
   });
   test('[UC-SERVICE] happy: a service shows what it uses and what calls it, its History and its Cost', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
@@ -241,7 +233,7 @@ test.describe('UC-SERVICE', () => {
   });
   test('[UC-SERVICE] happy: Change the owner in 3 clicks or fewer', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    await view(page).locator('.ph-actions summary[aria-label="More actions"]').click();
+    await view(page).locator('.ph-actions button[aria-label="More actions"]').click();
     await menuItem(page, 'Change owner').click();
     await expect(dialog(page)).toContainText(`Change owner ${SVC}`);
   });
@@ -326,8 +318,8 @@ test.describe('UC-CONTRACT', () => {
 
 test.describe('UC-CONTRACT isometric', () => {
   // a contract with a dependency's details open stands in isometric as the contract page does (#600 M15e, the 3D copy):
-  // its zoom, Fit and Models list; the completeness list's sections stay the folds under it
-  test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Models list', async ({ page }) => {
+  // its zoom, Fit and Legend; the completeness list's sections stay the folds under it
+  test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/services/payments-reconciler/contract?dep=payments-ledger');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the contract stands in isometric').toBeVisible();
@@ -337,8 +329,8 @@ test.describe('UC-CONTRACT isometric', () => {
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Zoom in scales the contract' }).not.toBe(t0);
     await st.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(() => svg.getAttribute('transform'), { message: 'Fit brings the whole contract back' }).toBe(t0);
-    await st.getByRole('button', { name: 'Models' }).click();
-    await expect(st.getByRole('region', { name: 'Models in the isometric view' })).toBeVisible();
+    await st.getByRole('button', { name: 'Legend' }).click();
+    await expect(st.getByRole('region', { name: 'Legend of the isometric view' })).toBeVisible();
     for (const id of ['c-deps', 'c-config', 'c-fields']) await expect(view(page).locator(`details.fold#${id}, #${id}`).first(), `the ${id} section is a fold under the drawing`).toBeAttached();
   });
   // the second service, drawn flat on the baseline, stands in isometric too: its Table view stays (an audit link's
@@ -413,6 +405,8 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
     await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
     await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
+    // its latest changes: a published version or an operation record, newest first (operations leave a record too)
+    await expect(view(page).getByRole('button', { name: /^[a-z0-9-]+@/ }).first(), 'the domain lists its latest changes').toBeVisible();
   });
   test('[UC-OWNERS] edge: unknown team, person and domain are said so; the owned services page', async ({ page }) => {
     await unknownEntity(page, '#/owners/no-such-team-e2e');

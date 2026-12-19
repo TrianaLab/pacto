@@ -22,6 +22,9 @@ interface:
   conditions: [Ready]
   creates:
     - {group: externaldns.k8s.io}
+  attaches:
+    to: [gateway, http-route, grpc-route, service]
+    hint: gateway
 state:
   type: stateless
   persistence:

@@ -695,3 +695,10 @@ describe('delivery endpoints', () => {
     await expect(api.signOut()).rejects.toMatchObject({ status: 403, message: 'Forbidden' });
   });
 });
+
+describe('a request the schema refused (cold test 6, B4)', () => {
+  it('names the field it failed on, never a bare "validation failed"', async () => {
+    mockFetch.mockImplementation(async (r: Request) => (new URL(r.url).pathname === '/api/me' ? jsonResponse({}) : jsonResponse({ title: 'Unprocessable Entity', detail: 'validation failed', errors: [{ location: 'body.refs', message: 'expected array length >= 1' }] }, 422)));
+    await expect(api.blockPreviewDiscard([])).rejects.toThrow('Pacto refused the request at refs: expected array length >= 1');
+  });
+});

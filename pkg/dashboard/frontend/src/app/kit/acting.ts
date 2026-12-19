@@ -22,13 +22,42 @@ export async function openAct(id: string) {
   try { openDialog({ kind: 'act', id, plan: await actionSpec(id) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
 }
 
-// windowed: a write the undo window holds back. It runs once the window ends; Undo inside it writes nothing, and Undo after
-// it asks undoWritten to take it back. Every decision of the app is written this way, whichever page proposes it.
+// windowed: a write the undo window holds back. It runs once the window ends; Undo inside it writes nothing (undoHeld puts
+// back what the page showed early), and Undo after it asks undoWritten to take it back. Every action of the app with an
+// Undo is written this way, whichever page proposes it (Approve, Restore, a rollback, a raise, the ladder's confirm).
+// cold test 9 B5: the commit store owns each held write, never the page or its toast. It lives as long as the tab, so
+// moving to another page keeps the clock running; leaving the tab (a reload, a new address, closing it) commits every held
+// write at once and the browser asks first while they are on their way (commitOnLeave, installed by Frame).
 export const WINDOW = 10000;
-export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
+const held = new Map<number, () => void>();
+let seq = 0, inFlight = 0;
+// whether a submitted action is still held or on its way: leaving the tab now would lose it unless it commits
+export const unsettled = () => held.size + inFlight;
+// commitHeld writes every held action now, as if its window ended (a person leaves the tab)
+export const commitHeld = () => { for (const fire of [...held.values()]) fire(); };
+export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; undoHeld?: () => void; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
   let undone = false, written: Promise<R> | null = null;
-  const t = setTimeout(() => { if (undone) return; written = write(); written.then((r) => o.done?.(r), (e: Error) => o.fail?.(e)); }, WINDOW);
-  return { undo: async () => { undone = true; clearTimeout(t); if (written && o.undoWritten) await o.undoWritten(await written); } };
+  const id = ++seq;
+  const fire = () => {
+    if (!held.delete(id) || undone) return;
+    clearTimeout(t); inFlight++;
+    written = write();
+    written.then((r) => { inFlight--; o.done?.(r); }, (e: Error) => { inFlight--; o.fail?.(e); });
+  };
+  held.set(id, fire);
+  const t = setTimeout(fire, WINDOW);
+  return { undo: async () => {
+    undone = true; clearTimeout(t); held.delete(id);
+    if (!written) { o.undoHeld?.(); return; }
+    if (o.undoWritten) await o.undoWritten(await written);
+  } };
+}
+// commitOnLeave is the browser's beforeunload: every held action is written now, and while any is unsettled the browser
+// asks before the tab goes, so a submitted action is never dropped in silence
+export function commitOnLeave(e: Pick<Event, 'preventDefault'>): boolean {
+  if (!unsettled()) return false;
+  commitHeld(); e.preventDefault();
+  return true;
 }
 
 let undoFn: Done['undo'];
@@ -38,8 +67,8 @@ export async function confirmAct(id: string, sp: ActionPlan) {
   let d: Done;
   try { d = await actions.confirm(id); } catch (e) { toast(`Not done: ${(e as Error).message}`, 6000); return; }
   const done = d.said ?? sp.done;
-  // a decision that says when it starts ('Approved by Alice, starting in 10 s') needs no second clock
-  if (d.undo) toastAct(/ in 10 s$/.test(done) ? done : `${done}. Signing in 10 s.`, id, d);
+  // the toast adds the window sentence itself (ToastAct)
+  if (d.undo) toastAct(done, id, d);
   else toast(d.receipt ? `${done}. ${d.receipt}` : done, 4000);
 }
 // The toast of an action just done, with Undo for 10 seconds; then the receipt the server gave, if any.

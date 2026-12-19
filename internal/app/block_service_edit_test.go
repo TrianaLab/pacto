@@ -111,6 +111,36 @@ func TestRevisionEditPlansAndPublishes(t *testing.T) {
 	}
 }
 
+// TestRevisionEditTwiceFromOneBase (B3): two edits planned from the same
+// newest version never take one version. The first publishes 0.3.1; the
+// second, planned before it, is PlanStale, and planned again it starts from
+// 0.3.1 and takes 0.3.2.
+func TestRevisionEditTwiceFromOneBase(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	plan := func(summary string) block.Plan {
+		t.Helper()
+		c := summarize(summary)
+		p, err := pl.Plan(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Change = c
+		return p
+	}
+	first, second := plan("first"), plan("second")
+	if ref, err := pl.Publish(ctx, first, block.Approval{}); err != nil || ref.Version != "0.3.1" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	if _, err := pl.Publish(ctx, second, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("a plan from before 0.3.1: %v", err)
+	}
+	if ref, err := pl.Publish(ctx, plan("second"), block.Approval{}); err != nil || ref.Version != "0.3.2" {
+		t.Fatalf("planned again: %+v %v", ref, err)
+	}
+}
+
 // TestRevisionEditShrinkNeedsPerson: an edit that shrinks the storage a
 // stateful offering gives a configuration (10 by its default, then 5) is
 // destructive in its plan, by the provision gate's own rule, and needs a
@@ -297,6 +327,14 @@ func TestRevisionEditRefusals(t *testing.T) {
 		if _, err := pl.Plan(e.ctx(t, tc.edit), tc.c); !isRefusal(err, tc.code) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// cold test 8 B2: an edit of a name no registry holds checks the registry
+	// and the name in every next step, never starts a new service of it
+	_, err := pl.Plan(e.ctx(t, nil), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "x"}}})
+	r, _ := refusal.As(err)
+	if r == nil || !strings.Contains(r.Message, "check the registry and the name with the person") || strings.Contains(r.Message, "scratch") ||
+		r.CLI != "pacto block list --registry "+e.registry+" --q orders" || r.MCP != `pacto_block_list {"registry":"`+e.registry+`","q":"orders"}` {
+		t.Fatalf("%+v", r)
 	}
 	// An oci:// name is its own repository, whatever the registry.
 	byRef := summarize("x")

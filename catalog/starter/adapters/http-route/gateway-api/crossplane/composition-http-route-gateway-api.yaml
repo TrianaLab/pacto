@@ -24,6 +24,13 @@
 # False with the reason, and the XR reads Ready False. With auth.policy the
 # HTTPRoute waits until that OIDCAuth resource exists and targets this
 # route, so the route is never served without its login.
+#
+# With dns.record it publishes the host through that DNSRecord resource
+# instead of the annotation: once the DNSRecord reads Composed True with
+# the route's host as its name and the route's gateway (its own or the
+# shared one) reports an address, it composes an external-dns DNSEndpoint
+# that points the host at that address. Until the DNSRecord does, the route
+# reads Composed False with reason DNSRecordMissing.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -57,6 +64,9 @@ spec:
               allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
               {{- with $spec.auth }}
               policy: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchName: {{ .policy }}, namespace: {{ $ns }}}
+              {{- end }}
+              {{- with $spec.dns }}
+              record: {apiVersion: catalog.pacto.trianalab.io/v1, kind: DNSRecord, matchName: {{ .record }}, namespace: {{ $xr.metadata.namespace }}}
               {{- end }}
               {{- with $spec.gateway }}
               shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ . }}, pacto.trianalab.io/environment: {{ $env | quote }}}}
@@ -123,6 +133,12 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- /* the address the host points at: the route's own Gateway's, or the shared gateway's */}}
+            {{- $address := "" }}
+            {{- with index $observed "gateway" }}{{ with dig "resource" "status" "addresses" (list) . }}{{ $address = (index . 0).value }}{{ end }}{{ end }}
+            {{- if $shared }}{{ $address = dig "status" "address" "" $shared }}{{ end }}
+            {{- $record := dict }}
+            {{- with $spec.dns }}{{ with getExtraResources $ "record" }}{{ if and (eq (getResourceCondition "Composed" (index . 0)).Status "True") (eq (lower (trimSuffix "." (index . 0).resource.spec.name)) $host) }}{{ $record = (index . 0).resource }}{{ end }}{{ end }}{{ end }}
             {{- if not $shared }}
             ---
             apiVersion: gateway.networking.k8s.io/v1
@@ -163,7 +179,9 @@ spec:
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: route
                 gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
+                {{- if not $spec.dns }}
                 external-dns.alpha.kubernetes.io/hostname: {{ $host }}
+                {{- end }}
             spec:
               {{- if $shared }}
               parentRefs: [{name: {{ $shared.metadata.name }}, namespace: {{ $shared.metadata.namespace }}}]
@@ -181,12 +199,29 @@ spec:
                   backendRefs: [{name: {{ $service }}, port: {{ default 8080 $spec.port }}}]
                   timeouts: {request: {{ printf "%vs" (default 30 $spec.timeoutSeconds) }}}
             {{- end }}
+            {{- if and $record $address }}
+            ---
+            apiVersion: externaldns.k8s.io/v1alpha1
+            kind: DNSEndpoint
+            metadata:
+              name: {{ $name }}-dns
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: dns
+            spec:
+              endpoints:
+                - dnsName: {{ $host }}
+                  recordType: {{ $record.spec.type }}
+                  targets: [{{ $address | quote }}]
+            {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ClaimConditions
             conditions:
               {{- if $held }}
               - {type: Composed, status: "False", reason: AuthPolicyMissing, message: {{ $held | quote }}}
+              {{- else if and $spec.dns (not $record) }}
+              - {type: Composed, status: "False", reason: DNSRecordMissing, message: {{ printf "the route waits for dns-record resource %s, composed with the route's host %s as its name" $spec.dns.record $host | quote }}}
               {{- else }}
               - {type: Composed, status: "True", reason: Composed}
               {{- end }}
@@ -195,7 +230,7 @@ spec:
             kind: Route
             metadata:
               annotations:
-                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (not (empty $held)) | quote }}
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not (empty $held)) (and (not (empty $spec.dns)) (not $record))) | quote }}
             status:
               url: {{ printf "%s://%s%s" $scheme $host (default "/" $spec.path) }}
             {{- end }}

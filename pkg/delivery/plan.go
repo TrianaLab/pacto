@@ -238,6 +238,10 @@ type PlanInput struct {
 	// RestoreTarget is a restore's target namespace as the reader sees it
 	// (PlanSources.Namespace); nil when it was not read.
 	RestoreTarget *NamespaceView
+	// Backups is the backup inventory of the namespace a restore reads
+	// from (BackupSource), nil when it was not read: the restore gate then
+	// does not judge whether a backup exists.
+	Backups *BackupInventory
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
@@ -379,7 +383,7 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		planProvisionOp(in, p)
 		routeToServiceTeam(in, p)
-	case TypeRestore:
+	case TypeRestore, TypeBackup:
 		planRestoreOp(in, p)
 		routeToServiceTeam(in, p)
 	case TypeAdopt, TypeRelease:

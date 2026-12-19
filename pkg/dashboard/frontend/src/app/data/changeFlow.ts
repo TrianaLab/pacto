@@ -2,6 +2,7 @@
 // as before and after, and what the result says, so every page that changes something says it the same way.
 import { api, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
 import { parseYaml } from '../yaml.ts';
+import { publishedSaid } from '../kit/vocab.ts';
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
 export type Delta = { key: string; from: string; to: string };
@@ -30,12 +31,17 @@ export function verbOf(o: { request?: boolean; review?: boolean; agent?: boolean
   return o.agent && (o.plan?.needsPerson?.length || o.plan?.personKeys?.length) ? 'Send for approval' : 'Publish';
 }
 // Who publishes, in words: the plan's keys only a person changes are named; its codes (SettingNeedsPerson) never are.
-export function whoPublishes(o: { agent?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null }): string {
+// gateways: another team's shared gateways the change routes through: the kernel pins the gateway's published version and
+// asks its owner nothing (pkg/block/gateway.go), so the words say why that team does not sign (cold test 5, C4)
+export function whoPublishes(o: { agent?: boolean; plan?: Pick<BlockPlan, 'needsPerson' | 'personKeys'> | null; gateways?: readonly { name: string; owner: string }[] }): string {
   const keys = [...new Set((o.plan?.personKeys ?? []).filter((k) => !/^[A-Z][A-Za-z]+$/.test(k)))];
-  if (!o.agent) return 'You. No second person needed.';
-  if (!keys.length && !o.plan?.needsPerson?.length) return 'You. No second person needed.';
-  return keys.length ? `A person publishes it: only a person changes ${keys.join(', ')}.` : 'A person publishes it: only a person makes this change.';
+  const gw = (o.gateways ?? []).filter((g) => g.owner).map((g) => ` ${routeSign(g)}.`).join('');
+  if (!o.agent || (!keys.length && !o.plan?.needsPerson?.length)) return `You. No second person needed.${gw}`;
+  return (keys.length ? `A person publishes it: only a person changes ${keys.join(', ')}.` : 'A person publishes it: only a person makes this change.') + gw;
 }
+// why the owner of a shared gateway does not sign a route through it, the one wording the review and the route's notes use
+export const teamWords = (owner: string) => (/^team\b/i.test(owner) ? owner.replace(/^team-/i, 'team ') : `team ${owner}`);
+export const routeSign = (g: { name: string; owner: string }) => `${g.name} belongs to ${teamWords(g.owner)}, who do not need to sign: routes are owned by the service that calls the gateway`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to
@@ -45,7 +51,7 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
   const digest = p.ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
   return p.draft
     ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest }
-    : { state: 'Published', text: `Published ${rev}.`, ref: rev, digest };
+    : { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
 }
 
 // publishedOf reads the declarations the block publishes now: '' for a block not published yet or a read that failed.

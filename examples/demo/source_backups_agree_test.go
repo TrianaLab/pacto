@@ -1,0 +1,125 @@
+package main
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+)
+
+// TestDemoRestoreDialogAndGateReadOneInventory (cold test 10 B2): the
+// restore dialog lists a box's succeeded runs from the Backups answer, and
+// the restore gate judges the same inventory: a box with none is refused
+// "no backup to restore from", one with a backup is not, and a Back up now
+// that concluded adds a backup both see.
+func TestDemoRestoreDialogAndGateReadOneInventory(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	snap, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.dataStages(src, byRef)
+	d.persona = story.Dana.Name
+	q, read := fleet.NewQuery(snap), delivery.BackupReader(d.Day2Facts)
+	for _, c := range []struct{ ns, svc, env string }{{backupsNamespace, backupsService, "production"}, {"dev", "bookings-api", "dev"}} {
+		v, err := q.Backups(t.Context(), fleet.BackupsQuery{Service: c.svc, Configuration: "database", Environment: c.env}, read, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := succeededRuns(v.Runs)
+		p, err := d.Plan(t.Context(), delivery.Request{Namespace: c.ns, Stage: c.svc, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused := noBackupRefused(p.Verdicts)
+		t.Logf("%s: %d listed, refused %v", c.svc, listed, refused)
+		if refused != (listed == 0) {
+			t.Errorf("%s: the dialog lists %d backups and the gate refuses %v: %+v", c.svc, listed, refused, p.Verdicts)
+		}
+	}
+	// a concluded Back up now in bookings-api's dev is a backup the gate sees
+	d.mu.Lock()
+	st := d.stage("dev", "bookings-api")
+	plan := d.promoterPlan(delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}, st, story.Dana)
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "dev", Name: "bookings-api-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api"}}
+	o.Status.Plan, o.Status.Outcome, o.Status.Times.Finished = &plan, delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
+	d.ops = append(d.ops, o)
+	d.mu.Unlock()
+	if bs, _ := d.Backups(t.Context(), "dev"); len(bs) == 0 || !strings.HasPrefix(bs[0].Name, "bookings-api-database-dev") {
+		t.Fatalf("backups after Back up now: %+v", bs)
+	}
+	p, _ := d.Plan(t.Context(), delivery.Request{Namespace: "dev", Stage: "bookings-api", Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database"}})
+	for _, g := range p.Verdicts {
+		if g.Gate == delivery.GateRestore && g.Result == delivery.Fail {
+			t.Errorf("restore after a backup: %+v", g)
+		}
+	}
+}
+
+// succeededRuns is how many of runs the restore dialog lists as backups.
+func succeededRuns(runs []fleet.BackupRun) int {
+	n := 0
+	for _, r := range runs {
+		if r.Status == fleet.BackupSucceeded {
+			n++
+		}
+	}
+	return n
+}
+
+// noBackupRefused says the restore gate refused for want of a backup.
+func noBackupRefused(vs []delivery.Verdict) bool {
+	for _, g := range vs {
+		if g.Gate == delivery.GateRestore && strings.Contains(g.Message, "no backup to restore from") {
+			return true
+		}
+	}
+	return false
+}
+
+// TestDemoEveryStarterOfferingResolves (cold test 10 B4): every starter
+// catalog offering, by the pinned ref its consume snippet gives the
+// builder, resolves through the resolver the demo's gates read revisions
+// with, so no gate says it cannot read an offering the catalog offers.
+func TestDemoEveryStarterOfferingResolves(t *testing.T) {
+	revs, byRef, err := demoStarterRevisions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := refResolver{src: bundlesFS(t), byRef: byRef}
+	n := 0
+	for _, rev := range revs {
+		c := rev.Bundle.Contract
+		if c.Service.Offering == "" {
+			continue
+		}
+		n++
+		repo, _, _ := contract.SplitOCIRef(rev.ResolvedRef)
+		for _, ref := range []string{repo + ":" + c.Service.Version + "@" + rev.Digest, repo + ":" + c.Service.Version, rev.ResolvedRef} {
+			cfg := &contract.Contract{PactoVersion: contract.Current(), Service: contract.Service{Name: "svc", Version: "1.0.0"},
+				Configurations: []contract.Configuration{{Name: c.Service.Name, Ref: ref}}}
+			refs, _ := validation.ResolveConfigRefs(context.Background(), cfg, nil, validation.ConfigRefOptions{Resolver: r})
+			if e := refs[c.Service.Name].Err; e != nil {
+				t.Errorf("%s: %v", ref, e)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no starter offering")
+	}
+}

@@ -564,6 +564,12 @@ type planSources struct {
 	stage *delivery.StageObject
 }
 
+// Backups lists the backups in ns, so the restore gate reads the inventory
+// the restore dialog lists (delivery.BackupSource).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return p.d.Backups(ctx, ns)
+}
+
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
 	if err != nil {
@@ -886,7 +892,7 @@ func (p planSources) Upstream(ctx context.Context, stage delivery.StageObject) (
 	ns := cmp.Or(up.Namespace, stage.Metadata.Namespace)
 	s, err := d.Stage(ctx, ns, up.Name)
 	switch {
-	case apierrors.IsNotFound(err) || apierrors.IsForbidden(err):
+	case deliveryOff(err) || apierrors.IsForbidden(err):
 		return nil, "the upstream Stage " + ns + "/" + up.Name + " cannot be read: " + err.Error(), nil
 	case err != nil:
 		return nil, "", err

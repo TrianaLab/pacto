@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -15,49 +14,44 @@ import (
 
 // Connection is one connection a claim gives its workload: the Secret its
 // offering's outputs declare (producer.Outputs), in the Stage's namespace,
-// and the keys the workload reads from it when outputs.keyMap renames any.
-// Nil Keys reads the Secret whole.
+// and the keys the workload reads from it when outputs.keyMap or the
+// configuration's env renames any. Nil Keys reads the Secret whole.
 type Connection struct {
 	Secret string          `json:"secret" doc:"The Secret, in the Stage's namespace, the offering's outputs declare"`
-	Keys   []ConnectionKey `json:"keys,omitempty" doc:"Each key the workload reads and the Secret key it is read from, when outputs.keyMap renames any; empty reads the Secret whole"`
+	Keys   []ConnectionKey `json:"keys,omitempty" doc:"Each key the workload reads and the Secret key it is read from, when outputs.keyMap or the configuration's env renames any; empty reads the Secret whole"`
 }
 
-// ConnectionKey is one key the workload reads, named as the offering's
-// outputs.keys names it, and the key of the Secret it is read from.
+// ConnectionKey is one key the workload reads, named as the configuration's
+// env names it, else as the offering's outputs.keys does, and the key of
+// the Secret it is read from.
 type ConnectionKey struct {
-	Name string `json:"name" doc:"The key the workload reads, as outputs.keys names it"`
+	Name string `json:"name" doc:"The name the workload reads the key as: the configuration's env for it, else the key as outputs.keys names it"`
 	Key  string `json:"key" doc:"The key of the Secret it is read from"`
 }
 
 // connectionOf is the connection a claim of resource gives its workload
-// through the producers file b: nil when its outputs declare no Secret for
-// the workload (producer.Binding.WorkloadSecret).
-func connectionOf(b *producer.Binding, resource string) *Connection {
+// through the producers file b, each key named as env (the configuration's
+// env) maps it: nil when its outputs declare no Secret for the workload
+// (producer.Binding.WorkloadSecret).
+func connectionOf(b *producer.Binding, resource string, env map[string]string) *Connection {
 	secret, ok := b.WorkloadSecret(resource)
 	if !ok {
 		return nil
 	}
 	c := &Connection{Secret: secret}
-	if len(b.Outputs.KeyMap) == 0 {
+	if len(b.Outputs.KeyMap) == 0 && len(env) == 0 {
 		return c
 	}
-	// An adapter's keyMap may rename a key of its interface its own
-	// outputs.keys leaves out: the keys, then those, sorted.
-	names := slices.Clone(b.Outputs.Keys)
-	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
-		if !slices.Contains(names, k) {
-			names = append(names, k)
-		}
-	}
-	for _, k := range names {
-		c.Keys = append(c.Keys, ConnectionKey{Name: k, Key: cmp.Or(b.Outputs.KeyMap[k], k)})
+	for _, k := range b.WorkloadKeys() {
+		c.Keys = append(c.Keys, ConnectionKey{Name: cmp.Or(env[k], k), Key: cmp.Or(b.Outputs.KeyMap[k], k)})
 	}
 	return c
 }
 
 // Connections are the connections, sorted by Secret, that the claims of rev
 // give its workload in env: one per configuration whose offering's outputs
-// declare keys and the Secret they land in. An offering that declares none
+// declare keys and the Secret they land in, each key named as the
+// configuration's env maps it. An offering that declares none
 // (producer.Binding.UndeclaredOutputs, ConnectionOutputsUndeclared) gives
 // no connection, and neither does one whose outputs are an identity or a
 // secrets-store. unread says why Pacto cannot tell them all, "" when it read
@@ -69,7 +63,7 @@ func Connections(svc ServiceRef, rev Revision, env string) (conns []Connection, 
 		if r == nil {
 			continue
 		}
-		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env)); c != nil {
+		if c := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, name, env), r.env); c != nil {
 			conns = append(conns, *c)
 		}
 	}
@@ -94,8 +88,8 @@ var podTemplates = map[string]struct {
 // in platform mode on the Kustomization it created for a managed Stage, and
 // the only patch mediation accepts there: a strategic-merge patch giving one
 // container of workload, at the pod template of its kind, each connection: an
-// envFrom secretRef entry for one read whole; for one whose keyMap renames
-// keys, an env entry per key (valueFrom.secretKeyRef of the Secret's key)
+// envFrom secretRef entry for one read whole; for one whose keyMap or
+// configuration env renames keys, an env entry per key (valueFrom.secretKeyRef of the Secret's key)
 // and a pod volume named like the Secret whose items project each Secret key
 // at the key's own name, for a workload that mounts it. Nil when there
 // is no connection. The patch is JSON,

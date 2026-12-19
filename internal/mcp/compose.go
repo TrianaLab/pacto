@@ -12,6 +12,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -147,7 +148,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
 	}
 	if m.Blocks != nil {
-		registerBlockTools(server, m.Blocks, state.blocks)
+		registerBlockTools(server, m.Blocks.withInstallation(m.Fleet), state.blocks)
 	}
 	registerAgentFlows(server, src, m)
 	if m.Delivery != nil {
@@ -163,25 +164,23 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
+	server.AddReceivingMiddleware(unservedHints)
 	return server, nil
 }
 
 // agentContextSentence points every server's agent at its agent context
-// and the flow prompts, at pacto_impact before a contract change is
-// published (or where it is served) and at pacto_feedback.
-func agentContextSentence(m Modes) string {
+// and the flow prompts, at when to call pacto_impact (block.RuleImpact;
+// unservedHints says where it runs when this server does not serve it)
+// and at pacto_feedback.
+func agentContextSentence() string {
 	prompts := make([]string, len(flowPrompts))
 	for i, p := range flowPrompts {
 		prompts[i] = p.prompt.Name + " (" + strings.ToLower(p.prompt.Title[:1]) + p.prompt.Title[1:] + ")"
 	}
-	impact := "Run pacto_impact on a contract change before you publish it"
-	if m.Fleet == nil || m.Fleet.Opts.Impact == nil {
-		impact += ": start pacto mcp --fleet to serve it"
-	}
 	return "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
 		"Before a change of more than one step, read the prompt that matches it and follow its steps in order: " +
 		strings.Join(prompts[:len(prompts)-1], ", ") + " and " + prompts[len(prompts)-1] + ". " +
-		impact + ". When a tool's answer did not help you, report it with pacto_feedback."
+		block.RuleImpact + " When a tool's answer did not help you, report it with pacto_feedback."
 }
 
 // registerAgentFlows adds what leads an agent through the common flows: the
@@ -206,9 +205,9 @@ func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
 // flow prompts, pacto_impact and pacto_feedback, then joins the texts of the
 // contract tools and of every active mode, in registration order.
 func instructionsFor(a Authoring, m Modes) string {
-	parts := []string{agentContextSentence(m), baseFor(a)}
+	parts := []string{agentContextSentence(), baseFor(a)}
 	if m.Blocks != nil {
-		parts = append(parts, blockSentence(m.Blocks))
+		parts = append(parts, blockSentence(m.Blocks), block.TaskIndexMCP())
 	}
 	if m.Fleet != nil {
 		parts = append(parts, fleetInstructions)

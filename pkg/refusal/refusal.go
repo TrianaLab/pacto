@@ -166,6 +166,17 @@ func New(code Code, path, message string) *Refusal {
 	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
 }
 
+// DeliveryAbsentMessage is the one sentence every surface (the dashboard,
+// the CLI, every delivery tool and pacto_capabilities) gives for a cluster
+// that does not serve delivery (cold test 10, C27).
+const DeliveryAbsentMessage = "this cluster does not serve delivery.pacto.trianalab.io: install pacto-operator with delivery.enabled=true"
+
+// DeliveryAbsent is the refusal of a delivery call to a cluster that does
+// not serve delivery, at path.
+func DeliveryAbsent(path string) *Refusal {
+	return New(DeliveryNotInstalled, path, DeliveryAbsentMessage)
+}
+
 // genericOf is the entry whose next step an uncatalogued code of a family
 // takes; a family not listed takes its first entry's. A provision record of a
 // newer writer reads its operation's explanation, never the offerings list,
@@ -290,6 +301,18 @@ func (r *Refusal) Text() string {
 		lines = append(lines, "  valid: "+r.Closest)
 	}
 	return strings.Join(append(lines, "  Next: "+r.CLI), "\n")
+}
+
+// MCPText is r as an MCP tool answers it (cold test 9, M17): Text with the
+// next step an agent takes, the tool call, first, and the command a
+// person runs after it, so an agent never reads a CLI flag as its own step.
+// A refusal with no tool call, or one the same as its command, is Text.
+func (r *Refusal) MCPText() string {
+	if r.MCP == "" || r.MCP == r.CLI {
+		return r.Text()
+	}
+	text := strings.TrimSuffix(r.Text(), "  Next: "+r.CLI)
+	return text + "  Next: " + r.MCP + "\n  On the CLI: " + r.CLI
 }
 
 // transportCodes are the codes whose message carries the error of a

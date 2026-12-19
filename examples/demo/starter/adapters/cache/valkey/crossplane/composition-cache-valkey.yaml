@@ -9,8 +9,11 @@
 # composes no RBAC). It composes a generated password in the Secret
 # <name>-valkey-auth (key password) that the chart reads for the ACL user
 # default, and the chart's NetworkPolicy, which admits only pods of the same
-# namespace. The chart and the image are pinned by digest; the comments name
-# the release each digest was read from.
+# namespace. With tls.certificate the cache serves TLS with the key pair in
+# the Secret <tls.certificate>-tls (keys tls.crt, tls.key and ca.crt), which
+# the certificate configuration of that name writes. The chart and the image
+# are pinned by digest; the comments name the release each digest was read
+# from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -38,6 +41,7 @@ spec:
             {{- $installer := "pacto-composition-installer" }}
             {{- $auth := printf "%s-valkey-auth" $name }}
             {{- $key := "password" }}
+            {{- $tls := dig "extensions" "valkey" "tls" "certificate" "" $spec }}
             {{- /* Valkey 9.1.3, the appVersion of chart 1.0.0. */}}
             {{- $image := "docker.io/valkey/valkey:9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7" }}
             {{- $repo := regexFind "^[^:]+" $image }}
@@ -132,6 +136,15 @@ spec:
                   {{- if $spec.persistence }}
                   size: {{ printf "%dMi" (mul (int $spec.memoryMiB) 2) | quote }}
                   {{- end }}
+                {{- with $tls }}
+                # The key pair the certificate configuration of that name writes.
+                tls:
+                  enabled: true
+                  existingSecret: {{ . }}-tls
+                  serverPublicKey: tls.crt
+                  serverKey: tls.key
+                  caPublicKey: ca.crt
+                {{- end }}
                 networkPolicy:
                   enabled: true
                   allowExternal: false

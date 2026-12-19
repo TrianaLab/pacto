@@ -157,32 +157,33 @@ describe('acting safely', () => {
     actions.confirm = async (id) => { done.push(id); return { undo: async () => { done.push('undo:' + id); }, receipt: 'Signed · record op-1' }; };
     document.body.insertAdjacentHTML('beforeend', '<button data-act="approve:x" id="b">Approve</button>');
     $('#b').click();
-    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    // the confirm dialog is its own chunk: it shows once that import resolves
+    await vi.waitFor(() => { flushSync(); expect($('#dlg-root h2')).not.toBeNull(); });
     expect($('#dlg-root h2').textContent).toBe('Approve: approve:x');
     expect($('#dlg-root .rows').textContent).toBe('Step <one>');
     $<HTMLButtonElement>('[data-confirm="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x']);
     expect($('#toast').hidden).toBe(false);
-    expect($('#toast').textContent).toContain('Approved. Signing in 10 s.');
+    expect($('#toast').textContent).toContain('Approved. Sends in 10 s, or as soon as you leave.');
     $<HTMLButtonElement>('[data-undo="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x', 'undo:approve:x']);
     expect($('#toast').textContent).toBe('Undone: nothing was signed');
     off(); unmount(app);
   });
-  it('a decision toast counts down to its start, never a number the window has passed', async () => {
+  it('cold test 10 C14: every held action says when it sends, counting down, and that leaving sends it', async () => {
     vi.useFakeTimers();
     try {
       const t = document.createElement('div');
       document.body.appendChild(t);
-      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice, starting in 10 s', id: 'x' } });
+      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice', id: 'x' } });
       flushSync();
-      expect(t.textContent).toContain('starting in 10 s');
+      expect(t.textContent).toContain('Approved by Alice. Sends in 10 s, or as soon as you leave.');
       await vi.advanceTimersByTimeAsync(3000); flushSync();
-      expect(t.textContent).toContain('starting in 7 s');
+      expect(t.textContent).toContain('Sends in 7 s, or as soon as you leave.');
       await vi.advanceTimersByTimeAsync(8000); flushSync();
-      expect(t.textContent).toContain('starting now');
+      expect(t.textContent).toContain('Approved by Alice. Sending now.');
       unmount(c); t.remove();
     } finally { vi.useRealTimers(); }
   });

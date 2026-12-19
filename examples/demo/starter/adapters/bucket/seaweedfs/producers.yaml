@@ -2,7 +2,7 @@
 # that installs its Composition, the interface's composite kind it writes,
 # the Composition every provision picks (the interface has no class, so
 # default) and what it composes. Core fields land at spec.<field>.
-producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/bucket-seaweedfs:1.0.0
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/bucket-seaweedfs:1.1.0
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
 classes:
   default: bucket-seaweedfs

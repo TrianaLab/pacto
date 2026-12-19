@@ -117,7 +117,22 @@ func runEditCases(t *testing.T, tests []editCase) {
 }
 
 func TestEdit_ConfigurationRefOps(t *testing.T) {
+	offering := map[string]string{"../pgo/pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: pgo, version: 1.0.0, offering: postgresql, owner: {team: platform}}\n" +
+		"configurations:\n  - {name: provisioning, schema: provisioning.json, required: false}\n",
+		"../pgo/provisioning.json": `{"type":"object"}`, "../pgo/producers.yaml": "outputs: {keys: [uri], secret: '{name}-app'}\n"}
 	runEditCases(t, []editCase{
+		{
+			name:    "env raises to 2.6",
+			pacto:   orders23,
+			files:   offering,
+			input:   EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Name: "db", Ref: "../pgo", Env: map[string]string{"uri": "DB_URL"}}}},
+			changes: []string{`set pactoVersion to "2.6" (was "2.3")`, `added configuration reference "db"`},
+			check: func(t *testing.T, dir string) {
+				if c := readContract(t, dir); c.PactoVersion != "2.6" || !reflect.DeepEqual(c.Configurations[0].Env, map[string]string{"uri": "DB_URL"}) {
+					t.Errorf("contract %+v", c)
+				}
+			},
+		},
 		{
 			name:    "values raise to 2.4",
 			pacto:   orders23,

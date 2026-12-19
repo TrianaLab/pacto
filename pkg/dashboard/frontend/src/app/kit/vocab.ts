@@ -33,6 +33,8 @@ export const agentSaid = (tools: unknown, envs: string[] = []): string => {
 // A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
 // unsaved changes. Every "saved as a draft" names where it is recorded.
 export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;
+// A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3 M7).
+export const publishedSaid = (ref: string) => `${ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ')} is published.`;
 export const DRAFT_HREF = '#/audit';
 // what a roll back says when the Stage no longer runs the change it would undo
 export const NOTHING_TO_UNDO = 'There is nothing to undo: the Stage no longer runs this change.';
@@ -61,6 +63,34 @@ export const gateName = (t: string) => GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? t;
 // New ladder, the one action every page offers (#600 M15l): Path to production adds a ladder to the shared draft and
 // opens its panel there, so the Create menu and the palette link here
 export const NEW_LADDER = '#/build/path?new=ladder';
+// Build has three doors into one builder (maintainer, 2026-12-17): a service, the platform and the catalog. Building is
+// choosing how deep to go (BUILD_LEVELS): a service is level 1, the catalog opens at level 2 and drills down to 5, and the
+// platform is where and under which rules every level runs, apart from the levels.
+export type Door = 'service' | 'platform' | 'catalog';
+export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv: string }[] = [
+  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: '#/build/service', lv: 'Level 1: service' },
+  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, ladders (the orders a version moves through them), gates, data sources and agent permissions.', h: '#/build/path', lv: 'Where every level runs' },
+  { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference.', h: '#/build/catalog', lv: 'Levels 2 to 5: offering down to producer' },
+];
+// Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
+// goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
+export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
+  service: ['service', '#/build/service'],
+  environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path'],
+  source: ['platform', '#/sources/connect?step=1'], agent: ['platform', '#/build/new?goal=agent&step=1'],
+  offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
+  interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
+  producer: ['catalog', '#/build/catalog?import=producer'], catalog: ['catalog', '#/build/catalog?import=catalog'],
+};
+export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
+// The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
+export const BUILD_LEVELS: [name: string, changes: string][] = [
+  ['service', 'the offerings it uses and its values'],
+  ['offering', 'what teams can request and how it is built'],
+  ['interface', 'the fields a team fills, the same on every platform'],
+  ['adapter', 'how this platform turns a request into resources'],
+  ['producer and scope', 'what creates the resources and where it may act'],
+];
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
 

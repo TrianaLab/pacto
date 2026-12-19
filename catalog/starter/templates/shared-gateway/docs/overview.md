@@ -37,7 +37,7 @@ configurations:
       tls: {certificate: edge-tls}
       dns: {record: edge-dns}
   - name: edge-tls
-    ref: oci://<registry>/certificate:2.0.0@sha256:<digest>
+    ref: oci://<registry>/certificate:2.1.0@sha256:<digest>
     configuration: provisioning
     values: {host: edge.apps.example.io, issuer: letsencrypt}
   - name: edge-dns

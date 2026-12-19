@@ -43,6 +43,10 @@ const (
 	// snapshot or a point in time, into the namespace the backup came from
 	// or a new one a person names. It moves no pointer.
 	TypeRestore = "delivery.pacto.trianalab.io/restore"
+	// TypeBackup asks the adapter of the offering that keeps a
+	// configuration's backup to take one now, beside its schedule. It
+	// replaces no data and moves no pointer.
+	TypeBackup = "delivery.pacto.trianalab.io/backup"
 	// TypeAdopt switches a declared applier's source from Git to the signed
 	// OCI bundle of the version it runs. Only the promoter raises it, and
 	// always for a person to approve.
@@ -119,6 +123,9 @@ const (
 	// configuration, through an offering that offers the restore asked,
 	// into the namespace the backup came from or a new one a person names.
 	GateRestore = "pacto.restore"
+	// GateBackup admits a backup only of the running revision's
+	// configuration, through an offering that keeps a backup.
+	GateBackup = "pacto.backup"
 )
 
 // OperationType is a type descriptor: what an operation of this type changes,
@@ -318,6 +325,18 @@ var tier0 = []OperationType{
 		PreGates:          []string{GateRestore, GateDestructive},
 		VerifyGates:       []string{},
 		ApprovalFloor:     "a person decides every restore that replaces data (DestructiveNeedsPerson: the plan lists every object in the target namespace it replaces) and any restore whose target Pacto cannot read; no autonomy level lifts either. A restore into another existing namespace, of a revision that is not the running one or asking a restore the offering does not offer is rejected and nobody can accept it",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeBackup, Version: "1.0.0", Facet: FacetRestore,
+		Description:       "Hand the adapter of the offering that keeps a configuration's backup a backup to take now, beside its schedule. It replaces no data and moves no pointer, and Succeeded means the signed intent was recorded for the adapter. There is nothing to undo: the backup expires with the offering's retention.",
+		Params:            []string{"to", "restore", "planDigest"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassController},
+		PreGates:          []string{GateBackup},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "none of its own: a backup replaces no data, so the Stage's policy decides who may run it; a person decides when Pacto cannot tell the revision running or the configuration's offering. A backup of a revision that is not the running one, or of a configuration whose offering keeps no backup, is rejected and nobody can accept it",
 		Cancellable:       "until approved",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,

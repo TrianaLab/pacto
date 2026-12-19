@@ -13,7 +13,7 @@ import { forget } from '../../data/core.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); });
 // a proposal waits out the acting kit's undo window (M15l services P4, P5): nothing is written before it ends
-const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/proposing in 10 s/); vi.advanceTimersByTime(10000); await settle(); };
+const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls, 'nothing is proposed inside the undo window').toEqual([]); expect(ui.act?.msg).toMatch(/ in \S+$/); vi.advanceTimersByTime(10000); await settle(); };
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
@@ -43,6 +43,45 @@ describe('the day-2 operations dialog', () => {
     await settle();
     expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
     location.hash = '';
+  });
+
+  it('clears ?op= once it opened its dialog, so the address is a one-time target (cold test 2, B4)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    location.hash = '#/services/payments?op=restart&tab=x';
+    frame();
+    await settle();
+    expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Restart payments in prod');
+    expect(location.hash).toBe('#/services/payments?tab=x');
+    location.hash = '';
+  });
+
+  it('on a data box restores that box from the backups its page lists, with no Operations section (cold test 2, B4)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs: [
+      { name: 'db-0300', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-05T03:00:00Z', status: 'failed' },
+      { name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }] } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
+    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
+    flushSync(); await settle();
+    expect(g.querySelector('.ops'), 'a data box page shows only its own two operations').toBeNull();
+    (app as unknown as { openOp: (id: string) => void }).openOp('restore');
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!;
+    const opts = [...dlg.querySelectorAll<HTMLOptionElement>('select[data-opf=snap] option')];
+    expect(opts.map((o) => o.value), 'the succeeded backups, newest first').toEqual(['db-0200']);
+    expect(dlg.querySelector('[data-opf=snap]')!.closest('label')!.textContent).toContain('Backup');
+    dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(plan.mock.calls[0][0]).toMatchObject({ restore: { configuration: 'database', snapshot: 'db-0200' } });
+    ui.dialog = null; flushSync();
+    (app as unknown as { openOp: (id: string) => void }).openOp('backup');
+    await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+    await settle();
+    expect(plan.mock.calls[1][0], 'Back up now runs the policy attached to the box').toMatchObject({ restore: { configuration: 'nightly' } });
   });
 
   it('picks the prod-tier Stage among several and offers the rest only when none fits', async () => {
@@ -111,7 +150,7 @@ describe('the day-2 operations dialog', () => {
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     expect(propose).not.toHaveBeenCalled();
-    expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy gate');
+    expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy check');
   });
 
   it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
@@ -129,7 +168,7 @@ describe('the day-2 operations dialog', () => {
     await settle();
     expect(document.querySelector('[role=dialog] input[data-opf=claim], [role=dialog] input[data-opf=key]')).toBeNull();
     ui.dialog = null; flushSync();
-    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore'); // a data box's page opens it (?op=restore)
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('input[data-opf=config]')).toBeNull();
@@ -147,12 +186,34 @@ describe('the day-2 operations dialog', () => {
     vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: 'restoring into payments replaces Deployment payments', citation: { code: 'DestructiveNeedsPerson' } }] } as never);
     const g = frame();
     await settle();
-    g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+    (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore'); // a data box's page opens it (?op=restore)
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
-    expect(ui.act?.msg).toMatch(/proposing in 10 s; a person approves it \(DestructiveNeedsPerson\)/);
+    expect(ui.act?.msg).toMatch(/, then someone else approves it$/);
+    expect(ui.act?.msg, 'never the code (cold test 7 m1)').not.toContain('DestructiveNeedsPerson');
   });
+  // cold test 7 B1: the record is written first, the toast links to it; no record, no success toast
+  for (const [row, op] of [['links the toast to the written record', { metadata: { name: 'restore-7', namespace: 'payments' }, status: { phase: 'Held', question: 'Restore? Asked of: billing' } }], ['says it was not proposed when no record came back', {}]] as const) {
+    it(row, async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+        vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+        vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', phase: 'pre', result: 'Unknown', message: 'm', citation: { code: 'DestructiveNeedsPerson' } }] } as never);
+        vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: op } as never);
+        frame();
+        await settle();
+        (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore');
+        await settle();
+        document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
+        await settle();
+        await vi.advanceTimersByTimeAsync(10_001);
+        if ('metadata' in op) { expect(ui.toast).toMatch(/waits until someone in team billing other than you approves\./); expect(ui.tx.href).toBe('#/delivery/decisions/payments/restore-7'); }
+        else { expect(ui.toast).toMatch(/^Not proposed/); expect(ui.tx.href).toBeUndefined(); }
+      } finally { vi.useRealTimers(); }
+    });
+  }
   for (const [row, code, tns, predicted] of [['restore over a non-empty namespace', 'DestructiveNeedsPerson', '', 'Held'], ['restore into another namespace', 'RestoreNotAllowed', 'team-b', 'Rejected']] as const) {
     it(`shows the plan's ${code} on a ${row}`, async () => {
       envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
@@ -162,7 +223,7 @@ describe('the day-2 operations dialog', () => {
       const propose = vi.spyOn(api, 'deliveryPropose');
       const g = frame();
       await settle();
-      g.querySelector<HTMLButtonElement>('[data-op^="restore|"]')!.click();
+      (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore'); // a data box's page opens it (?op=restore)
       await settle();
       const dlg = document.querySelector('[role=dialog]')!;
       const ns = dlg.querySelector<HTMLInputElement>('input[data-opf=tns]')!;
@@ -174,6 +235,27 @@ describe('the day-2 operations dialog', () => {
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });
   }
+  it('offers a point in time on a data box whose offering restores one, though the service lists no postgresql claim', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
+    const backups = vi.spyOn(api, 'fleetBackups').mockResolvedValueOnce({ restore: ['snapshot', 'pointInTime'] } as never).mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error('down'));
+    location.hash = '#/stages/payments/production?configuration=database';
+    try {
+      frame();
+      await settle();
+      const restore = () => (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore');
+      const pitr = () => document.querySelector<HTMLInputElement>('[role=dialog] input[value=pitr]')!;
+      restore(); await settle();
+      expect(backups).toHaveBeenCalledWith('payments', 'database', 'production');
+      expect(pitr().disabled).toBe(false);
+      ui.dialog = null; flushSync();
+      restore(); await settle(); // an offering that says nothing about a point in time
+      expect(pitr().disabled).toBe(true);
+      ui.dialog = null; flushSync();
+      restore(); await settle(); // an unread box falls back to the service's claims
+      expect(pitr().disabled).toBe(true);
+    } finally { location.hash = ''; }
+  });
 });
 
 describe('backupLabel', () => {
@@ -183,5 +265,106 @@ describe('backupLabel', () => {
     expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');
     expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (CNPG backup p-base)');
     expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(Other x)');
+  });
+});
+
+// Cold test 3 (B3, C3, C6, M9, M10): a data box's Restore and Back up now speak plain words, list only the box's own
+// backups, name the button by what happens, clear a prediction whose inputs changed and say a refusal in full with its fix.
+describe('a data box\'s restore and backup dialogs', () => {
+  const box = async (runs: unknown[] = [], plan: unknown = { predicted: 'Rejected', conflicts: ['x'] }) => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', pointInTimeDays: 7, pointInTimeVia: 'Cluster.postgresql.cnpg.io prod-db retentionPolicy 7d',
+      snapshots: [{ name: 'payments-data-0600', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs } as never);
+    const p = vi.spyOn(api, 'deliveryPlan').mockResolvedValue(plan as never);
+    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
+    flushSync(); await settle();
+    return { open: async (id: string) => { (app as unknown as { openOp: (id: string) => void }).openOp(id); await settle(); return document.querySelector('[role=dialog]')!; }, plan: p };
+  };
+
+  it('r5 M5: shows the Backup list for A backup and the Point in time field for A point in time, never both', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    expect(d.querySelector('select[data-opf=snap]')).not.toBeNull();
+    expect(d.querySelector('input[data-opf=pitr]'), 'A backup hides the point in time').toBeNull();
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    expect(d.querySelector('input[data-opf=pitr]')).not.toBeNull();
+    expect(d.querySelector('select[data-opf=snap]'), 'A point in time hides the backup list').toBeNull();
+  });
+  it('r5 M5: a backup list Pacto could not read says why, never reading forever', async () => {
+    const { open } = await box([]);
+    vi.spyOn(api, 'fleetBackups').mockRejectedValue(new Error('the backups source did not answer'));
+    const d = await open('restore');
+    const opt = d.querySelector('select[data-opf=snap] option')!.textContent!;
+    expect(opt).not.toMatch(/reading/);
+    expect(opt).toContain('the backups source did not answer');
+  });
+  it('lists only the box\'s own backups, never the namespace\'s others (C3); with none, A backup is off and a point in time is the default (cold test 10 B2)', async () => {
+    const { open, plan } = await box([{ name: 'db-0100', kind: 'Backup.postgresql.cnpg.io', status: 'failed' }]);
+    const d = await open('restore');
+    const backup = d.querySelector<HTMLInputElement>('input[value=snapshot]')!;
+    expect(backup.disabled, 'a database with no run yet offers no other database\'s backup').toBe(true);
+    expect(backup.closest('label')!.textContent).toContain('no backup of database yet');
+    expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.checked).toBe(true);
+    expect(d.querySelector('select[data-opf=snap]')).toBeNull();
+    d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
+    expect(plan, 'the point in time still needs a moment').not.toHaveBeenCalled();
+    expect(d.querySelector('.ferr')!.getAttribute('data-code'), 'the code stays out of the words').toBe('ParameterOutOfRange');
+    expect(d.querySelector('.ferr')!.textContent).not.toContain('Parameter');
+  });
+  it('disables Restore with the reason in words when the box has no backup and cannot return to a moment (cold test 10 B2)', async () => {
+    const { open } = await box([]);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot'], runs: [] } as never);
+    const d = await open('restore');
+    expect(d.querySelector<HTMLInputElement>('input[value=snapshot]')!.disabled).toBe(true);
+    expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.disabled).toBe(true);
+    expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled).toBe(true);
+    expect(d.querySelector('[data-why-disabled]')!.textContent).toMatch(/no backup to restore from/);
+  });
+
+  it('speaks plain words: no installation level, operation type, gate or cluster object, and the time with its timezone (C6)', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    const t = [...d.querySelectorAll(':scope > *:not(details)')].map((e) => e.textContent).join(' '); // the Code block keeps the command
+    for (const jargon of ['govern', 'delivery.pacto.trianalab.io', 'restore gate', 'Cluster.postgresql.cnpg.io', 'retentionPolicy']) expect(t, jargon).not.toContain(jargon);
+    expect(t).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(t).toMatch(/any moment in the last 7 days/i);
+  });
+
+  it('names the button by what happens, and says when a person approves it as it is proposed (C6)', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }],
+      { intentDigest: 'sha256:r', predicted: 'Held', verdicts: [{ gate: 'pacto.destructive', result: 'Unknown', message: 'replaces Deployment payments', citation: { code: 'DestructiveNeedsPerson' } }] });
+    const d = await open('restore');
+    expect(d.querySelector('.actions .btn.primary')!.textContent).toBe('Restore');
+    d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(ui.act?.msg).toMatch(/someone else approves it/);
+  });
+
+  it('clears the prediction once the restore\'s inputs change (M9)', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    expect(d.textContent).toContain('predicted');
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    expect(d.textContent, 'a verdict about the backup no longer stands for a point in time').not.toContain('predicted');
+  });
+
+  it('says a refusal in full with its plain sentence and its fix, in the dialog and the toast (B3)', async () => {
+    const { open } = await box([], { predicted: 'Rejected', verdicts: [{ gate: 'pacto.backup', result: 'Fail', message: 'configuration database is not in payments 1.7.0, the version running in prod',
+      citation: { code: 'BackupNotAllowed', meaning: 'Pacto checked the backup against the version running in the environment and that version has no such database', next: 'deliver the version that adds database to prod first, then back it up' } }] });
+    const d = await open('backup');
+    expect(d.querySelector('.kv')!.textContent, 'Back up now names its impact, in the word database (M10)').toMatch(/impact\s*A backup of database is taken now in prod/);
+    expect(d.textContent).not.toContain('data box');
+    expect(d.querySelector('.actions .btn.primary')!.textContent).toBe('Back up now');
+    d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
+    await settle();
+    const t = d.textContent!;
+    expect(t).toContain('that version has no such database');
+    expect(t).toContain('To fix: deliver the version that adds database to prod first, then back it up');
+    expect(ui.toast).toBe('Not possible: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up');
   });
 });

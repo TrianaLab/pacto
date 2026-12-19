@@ -7,11 +7,12 @@
   // happens after Approve and the machine strings under Details. Approve, Reject and Withdraw go through the kit's
   // confirm and undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it.
   import Crumb from '../../kit/Crumb.svelte';
-  import { localStamp, withQ } from '../../kit/kit.ts';
+  import { localStamp, withQ, decisionHref } from '../../kit/kit.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
   import Checklist from '../../kit/Checklist.svelte';
+  import Approvers from '../../kit/Approvers.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
@@ -40,11 +41,12 @@
   {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} />{/snippet}
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="ovm-i" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
 </PageHeader>
-{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdraw request: done · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
+{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again} <a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
+{#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} what={D.title} href={decisionHref(D.ns, D.name)} /></section>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
-{#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more">the same list appears in the confirm step</span></h2><Checklist checks={D.checks} /></section>{/if}
+{#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more">the same list appears in the confirm step</span></h2><Checklist checks={D.checks} count={D.count} /></section>{/if}
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
-<Fig question="Where is it now?" answer={D.why} key={false}><div class="flow">{#each D.where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a></p>{/if}</Fig>
-{#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approved by you, starting in 10 s with Undo until then; then {D.impact.replace(/\.$/, '').toLowerCase()}. <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}
+{#if D.where.length}<Fig question="Where is it now?" answer={D.next?.text ?? D.why} key={false}><div class="flow">{#each D.where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.next}<p class="actions"><a class="btn primary" href={D.next.href} data-dec-next="1">Open the next decision</a></p>{/if}{#if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a></p>{/if}</Fig>{:else if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a></p>{/if}
+{#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approve sends in 10 s, or as soon as you leave, with Undo until then.{D.impact ? ` ${D.impact}` : ''} <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}
 <details class="md dec-det"><summary>Details</summary>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>{#if D.refusal}<p class="more"><b class="mono">{D.refusal}</b> {D.whyYou}</p>{:else}<p class="more">{D.whyYou}</p>{/if}{#if D.breaks}<p><a href={D.breaks}>Who breaks</a></p>{/if}<Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} /></details>
 {/if}

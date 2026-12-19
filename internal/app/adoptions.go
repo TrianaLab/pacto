@@ -164,7 +164,7 @@ func (d *Delivery) readAdoptionNamespace(ctx context.Context, ns string, n *adop
 	}
 	n.read = true
 	stages, err := d.Stages(ctx, ns)
-	if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+	if deliveryOff(err) {
 		return nil
 	}
 	if err != nil {

@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/graph"
 	"github.com/trianalab/pacto/v5/pkg/ignore"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -55,6 +56,9 @@ type InterfaceInput struct {
 	Name       string `json:"name"`
 	Type       string `json:"type"`
 	Visibility string `json:"visibility,omitempty"`
+	// Port is the port the interface listens on; setting it needs
+	// pactoVersion 2.5.
+	Port int `json:"port,omitempty"`
 }
 
 // DependencyInput describes a dependency to add.
@@ -88,6 +92,9 @@ type ConfigurationRefInput struct {
 	Required      bool           `json:"required,omitempty"`
 	Configuration string         `json:"configuration,omitempty"`
 	Values        map[string]any `json:"values,omitempty"`
+	// Env names the environment variable the app reads each connection key
+	// of the offering as (pactoVersion 2.6).
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // EnvironmentInput describes an environment to add. File defaults to
@@ -201,6 +208,10 @@ type EditInput struct {
 	AddConfigProperties []ConfigProperty `json:"add_config_properties"`
 	SetMetadata         map[string]any   `json:"set_metadata"`
 	RemoveMetadata      []string         `json:"remove_metadata"`
+	// SetPublish sets fields of the publish section (bundle, deploy,
+	// artifacts, sign); a null field removes it (cold test 9, B7: nothing
+	// set publish.deploy, which pacto init --delivery needs).
+	SetPublish map[string]any `json:"set_publish"`
 
 	// SetBindings replaces bindings.yaml (contract.BindingsFile), where the
 	// running service's pieces are on a Kubernetes platform; empty removes
@@ -433,28 +444,47 @@ func hasIdentity(deps []DependencyInput) bool {
 	return slices.ContainsFunc(deps, func(d DependencyInput) bool { return d.Identity != "" })
 }
 
+// setsPublish reports whether input sets a publish field, which
+// pactoVersion 2.1 added.
+func setsPublish(input EditInput) bool {
+	return slices.ContainsFunc(slices.Collect(maps.Values(input.SetPublish)), func(v any) bool { return v != nil })
+}
+
+// unbuiltArtifact reports whether input sets a publish artifact with no
+// build, which pactoVersion 2.5 allows (publish detects it).
+func unbuiltArtifact(input EditInput) bool {
+	arts, _ := input.SetPublish["artifacts"].([]any)
+	return slices.ContainsFunc(arts, func(a any) bool {
+		m, _ := a.(map[string]any)
+		return m["build"] == nil
+	})
+}
+
 // editMinVersion is the oldest pactoVersion that has every field input sets,
 // or "" when any version has them. Removing a field needs no newer version.
 func editMinVersion(input EditInput) string {
 	switch {
 	case needs26(input):
 		return "2.6"
-	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies):
+	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies),
+		slices.ContainsFunc(input.AddInterfaces, func(i InterfaceInput) bool { return i.Port > 0 }), unbuiltArtifact(input):
 		return "2.5"
 	case needs24(input):
 		return "2.4"
 	case len(input.AddEnvironments) > 0:
 		return "2.3"
-	case hasExternal(input.AddDependencies):
+	case hasExternal(input.AddDependencies), setsPublish(input):
 		return "2.1"
 	}
 	return ""
 }
 
 // needs26 reports whether input adds an environment with no values file or
-// with an offering, which pactoVersion 2.6 allows.
+// with an offering, or a configuration reference with env, which
+// pactoVersion 2.6 allows.
 func needs26(input EditInput) bool {
-	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil })
+	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil }) ||
+		slices.ContainsFunc(input.AddConfigurationRefs, func(in ConfigurationRefInput) bool { return len(in.Env) > 0 })
 }
 
 // needs24 reports whether input sets a field pactoVersion 2.4 added.
@@ -793,6 +823,9 @@ func applyEdits(m map[string]any, input EditInput) ([]string, error) {
 	if len(input.SetMetadata) > 0 || len(input.RemoveMetadata) > 0 {
 		changes = append(changes, applyMetadataEdits(m, input.SetMetadata, input.RemoveMetadata)...)
 	}
+	if len(input.SetPublish) > 0 {
+		changes = append(changes, applyPublishEdits(m, input.SetPublish)...)
+	}
 
 	return changes, nil
 }
@@ -944,6 +977,9 @@ func addInterfaces(m map[string]any, inputs []InterfaceInput) []string {
 		if iface.Visibility != "" {
 			entry["visibility"] = iface.Visibility
 		}
+		if iface.Port > 0 {
+			entry["port"] = iface.Port
+		}
 		ifaces = append(ifaces, entry)
 		changes = append(changes, fmt.Sprintf("added interface %q (%s)", iface.Name, iface.Type))
 	}
@@ -1020,6 +1056,9 @@ func addConfigurationRefs(m map[string]any, inputs []ConfigurationRefInput) []st
 		}
 		if len(in.Values) > 0 {
 			entry["values"] = in.Values
+		}
+		if len(in.Env) > 0 {
+			entry["env"] = in.Env
 		}
 		configs = append(configs, entry)
 		changes = append(changes, fmt.Sprintf("added configuration reference %q", name))
@@ -1389,6 +1428,32 @@ func ensureConfigSection(m map[string]any) {
 	}
 }
 
+// applyPublishEdits sets each field of set in the publish section, a nil
+// value removing it, and removes the section once it holds nothing; the
+// contract check after the edit judges the result.
+func applyPublishEdits(m map[string]any, set map[string]any) []string {
+	pub, _ := m["publish"].(map[string]any)
+	if pub == nil {
+		pub = map[string]any{}
+	}
+	var changes []string
+	for _, k := range slices.Sorted(maps.Keys(set)) {
+		if set[k] == nil {
+			delete(pub, k)
+			changes = append(changes, "removed publish."+k)
+			continue
+		}
+		pub[k] = set[k]
+		changes = append(changes, "set publish."+k)
+	}
+	if len(pub) > 0 {
+		m["publish"] = pub
+	} else {
+		delete(m, "publish")
+	}
+	return changes
+}
+
 func applyMetadataEdits(m map[string]any, set map[string]any, remove []string) []string {
 	var changes []string
 	meta, ok := m["metadata"].(map[string]any)
@@ -1501,6 +1566,7 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 		})
 	}
 
+	cr.Warnings = append(cr.Warnings, publishRefWarnings(c)...)
 	cr.Suggestions = buildSuggestions(c, o.dirFS(dir), vr.IsValid(), bundle.Inferred, vr.Warnings)
 
 	rows, err := validation.EnvironmentDifferences(c, o.dirFS(dir), envs)
@@ -1514,6 +1580,20 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 	}
 
 	return cr, nil
+}
+
+// publishRefWarnings are the local references pacto publish refuses, by
+// the one rule publish reads (graph.LocalRefs), so a contract pacto_check
+// calls valid never fails publish on a ref it did not name (cold test 9,
+// C25). A local reference is valid for working in a folder, so each is a
+// warning, never an error.
+func publishRefWarnings(c *contract.Contract) []ValidationItem {
+	var out []ValidationItem
+	for _, l := range graph.LocalRefs(c) {
+		out = append(out, ValidationItem{Path: l.Path, Code: string(refusal.LocalReference),
+			Message: l.Ref + " is a local reference, which pacto publish refuses: publish what it names and point it at the oci:// reference it is published under"})
+	}
+	return out
 }
 
 // --- YAML marshaling with ordered keys ---

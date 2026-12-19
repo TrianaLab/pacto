@@ -43,7 +43,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns})
 }
 
 // producerReader reads producer packages and schemas with the CLI's
@@ -155,7 +155,7 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
 		f.Read, f.Trust = true, d.Trust
 	}
@@ -459,7 +459,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // newest declaration (listPlacements).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
-// the caller may consume in the fleet the registry publishes.
+// the caller may consume in the fleet the registry publishes. With no
+// registry named it is NoRegistry, and an index that could not be read at
+// all is RegistryUnreadable: never an empty page (cold test 5, C21).
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
@@ -482,15 +484,11 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
-	// push of host/path/<name> keeps its entry in the index of a repository
-	// under it: read the candidates such a push writes to.
-	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
-	switch {
-	case rd.status == impact.IndexUnavailable:
-		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index under "+q.Registry+" could not be read: "+
-			cmp.Or(rd.note, "the registry did not answer")).WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
-	case rd.status != impact.IndexRead:
+	rd, err := g.index(ctx, q.Registry)
+	if err != nil {
+		return block.ListPage{}, err
+	}
+	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
 	}
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
@@ -503,6 +501,20 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
+}
+
+// index reads the organization index of registry: q.Registry is a prefix
+// (host/path) the blocks are pushed under, and a push of host/path/<name>
+// keeps its entry in the index of a repository under it, so it reads the
+// candidates such a push writes to. An index that could not be read at all
+// is RegistryUnreadable (cold test 5, C21); List refuses no registry first.
+func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
+	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
+			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+	}
+	return rd, nil
 }
 
 // blockListNext is the listing a refused registry read is retried with

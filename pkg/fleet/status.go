@@ -264,7 +264,7 @@ func (q *Query) noTargets(name string, s *ServiceRecord) StatusPart {
 	if q.snap.targetsHidden[s.Key] {
 		return StatusPart{Name: name, State: PartUnknown, Reason: "every operational target of this service is hidden from you"}
 	}
-	return StatusPart{Name: name, State: PartUnknown, Reason: "no operational target reports this service"}
+	return StatusPart{Name: name, State: PartUnknown, Reason: "published, not running yet: no operational target reports this service"}
 }
 
 // hiddenTargets turns an ok part unknown when some targets of s are hidden

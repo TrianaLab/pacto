@@ -20,7 +20,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('#off-impl [data-bind-edit], #off-impl [data-canon]'), 'teams read how it is built; Build changes it').toHaveCount(0);
     await view(page).locator('[data-edit-build="postgresql"]').click();
     await expect(page).toHaveURL(/#\/build\/offer\/postgresql/);
-    await open(page, '#/build/offer/postgresql?tab=built');
+    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' }); // team platform changes how it is built
     const impl = view(page).locator('#off-impl');
     await expect(impl).toContainText('How it is built');
     const b = impl.locator('[data-impl-adapters]');
@@ -73,6 +73,25 @@ test.describe('UC-AGENT-DRAFTS', () => {
 });
 
 test.describe('UC-SERVICE error budgets', () => {
+  test('[UC-SERVICE] edge: the service page reads in plain words and each status sits by its own row (cold test 2, M7, M14)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '#/services/payments-webhooks');
+    const lad = view(page).locator('.svc-lad');
+    await expect(lad.locator('#s-lad')).toContainText('in the order a new version moves through them', { timeout: 20_000 });
+    await expect(lad, 'no ladder name or check split on the page').not.toContainText(/ladder main|platform checks \+/);
+    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks?\b/);
+    const row = view(page).locator('#svc-infra .rows li').first();
+    await expect(row).toBeVisible();
+    const status = (await row.locator('.r > *').first().boundingBox())!, data = (await view(page).locator('[data-svc-data], section[aria-labelledby="s-data-h"]').first().boundingBox())!;
+    expect(data.x - (status.x + status.width), 'a Uses status sits by its name, well clear of the Data column').toBeGreaterThan(48);
+    // the sidebar marks Home as the section the page sits in, apart from Home itself (M8)
+    await expect(page.locator('#side a[data-route="home"]')).toHaveAttribute('aria-current', 'true');
+    // every item of More reads the same: none underlined, links and buttons alike (M8)
+    await view(page).locator('.ph-more > button').click();
+    const items = page.locator('body > .ovm-l .ovm-i, main .view.on .ovm-l .ovm-i').filter({ visible: true });
+    await expect(items.first()).toBeVisible();
+    expect(await items.evaluateAll((xs) => [...new Set(xs.map((x) => getComputedStyle(x).textDecorationLine))])).toEqual(['none']);
+  });
   test('[UC-SERVICE] happy: a service page shows each Stage\'s error budget, and a Stage no source answered reads Unknown', async ({ page }) => {
     await open(page, '#/services/carrier-gateway');
     await expect(view(page).locator('.svc-budget'), 'the budget the promoter read').toContainText(/% left|overspent/);

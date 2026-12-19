@@ -21,6 +21,9 @@ type previewPlanner struct{ published []block.Plan }
 
 func (p *previewPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	pl := block.Plan{IntentDigest: "sha256:" + c.Name + c.Preview}
+	if c.Name == "orders" {
+		pl.Declarations = []byte(routeContract)
+	}
 	if c.Name == "held" && c.Preview != "" {
 		pl.NeedsPerson = []refusal.Code{refusal.DestructiveNeedsPerson}
 	}
@@ -30,6 +33,19 @@ func (p *previewPlanner) Plan(_ context.Context, c block.Change) (block.Plan, er
 func (p *previewPlanner) Publish(_ context.Context, pl block.Plan, _ block.Approval) (block.Ref, error) {
 	p.published = append(p.published, pl)
 	return block.Ref{Repo: "reg.io/acme/" + pl.Name, Version: "0.3.1-preview." + pl.Change.Preview, Digest: "sha256:9"}, nil
+}
+
+// routeContract is a service whose route serves orders.example.com.
+const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: web, ref: oci://r/http-route:1.0.0, values: {host: orders.example.com}, required: true}\n"
+
+// TestAppURL: the first route of a plan's contract gives the address; a
+// contract with none, or none that parses, gives none.
+func TestAppURL(t *testing.T) {
+	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
+		if got := appURL(block.Plan{Declarations: []byte(decl)}); got != want {
+			t.Errorf("%q: %q", decl, got)
+		}
+	}
 }
 
 // previewView is a view holding vcluster 2.0.0.
@@ -80,6 +96,10 @@ func TestBlockPublishPreview(t *testing.T) {
 	if m = blockAnswer(t, publish(map[string]any{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "on_behalf_of": "ana"})); !strings.HasPrefix(m["changeSet"].(string), "cs-") {
 		t.Fatalf("%v", m)
 	}
+	m = blockAnswer(t, publish(map[string]any{"extend_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "extend_minutes": 120, "on_behalf_of": "ana"}))
+	if m["expires"] == nil || len(pl.published) != 5 || !block.PreviewExtends(pl.published[4].Change) {
+		t.Fatalf("extend: %v %+v", m, pl.published)
+	}
 	previewRefuses(t, publish, pl, mode, &failCaller)
 }
 
@@ -94,7 +114,8 @@ func previewPublishesDrafts(t *testing.T, publish func(map[string]any) *mcpsdk.C
 	got := pl.published[0].Change
 	entry, _ := got.Edit.Set["add_environments"].([]any)
 	if pv["changeSet"] != "canvas-1" || pv["environment"] != "preview-"+got.Preview || len(entry) != 1 ||
-		entry[0].(map[string]any)["offering"].(map[string]any)["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" || m["draft"] != true {
+		entry[0].(map[string]any)["offering"].(map[string]any)["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" || m["draft"] != true ||
+		m["environment"] != pv["environment"] || m["url"] != "http://orders.example.com/" {
 		t.Fatalf("%v %+v", m, got)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana",
@@ -116,12 +137,13 @@ func previewRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolR
 		{"intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana", "preview": map[string]any{}},
 		{"intent_digests": []any{"sha256:held"}, "on_behalf_of": "ana", "preview": map[string]any{}},
 		{"discard_preview": []any{"oci://reg.io/acme/orders:0.3.1@sha256:9"}, "on_behalf_of": "ana"},
+		{"extend_preview": []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "extend_minutes": 5, "on_behalf_of": "ana"},
 	} {
 		if r := structuredRefusal(t, publish(args)); r == nil {
 			t.Errorf("%v: no refusal", args)
 		}
 	}
-	if r := structuredRefusal(t, publish(map[string]any{"discard_preview": []any{"oci://x:1.0.0-preview.ab@sha256:9"}})); r == nil || r.Path != "on_behalf_of" {
+	if r := structuredRefusal(t, publish(map[string]any{"discard_preview": []any{"oci://x:1.0.0-preview.ab@sha256:9"}, "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
 		t.Errorf("no on_behalf_of: %+v", r)
 	}
 	*failCaller = true

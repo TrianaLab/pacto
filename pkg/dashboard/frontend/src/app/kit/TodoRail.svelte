@@ -28,6 +28,7 @@
   import { live } from '../../lib/live.svelte.ts';
   import { attention, att, refreshAttention, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
+  import { findingKey } from '../data/api/findings.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
   // it; picked: that node's name and the way back to the whole fleet
@@ -53,7 +54,7 @@
   const decV = $derived(all.decide ? dec : dec.slice(0, SHOWN));
   const fixV = $derived(all.fix ? fix : fix.slice(0, SHOWN));
   const probOf = (x: AttItem) => (x.finding ? P.find((p) => p.pk === x.finding!.pk) : undefined);
-  const why = (x: AttItem) => (x.finding ? withQ(pathOf(), { drill: x.finding.pk, dp: '', df: '' }) : x.href);
+  const why = (x: AttItem) => (x.finding ? withQ(pathOf(), { drill: x.finding.pk, dp: '', df: '', dk: x.raw ? findingKey(x.raw) : '' }) : x.href);
   let cur = $state(-1);
   const rows = $derived(decV.length + fixV.length + rev.length);
   const hiAt = (e: Event, said: boolean) => {
@@ -90,7 +91,7 @@
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !of || M}
   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more">{dec.length}</span>{/if}</h3>
-    {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}</a><div class="mq-acts"><WhyLink href={d.href} />{#if d.acts[0]}<Acts acts={decide ? d.acts : d.acts.slice(0, 1)} primary={!decide || i === 0} sm />{/if}</div></li>{/each}</ol>
+    {#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={!!decide && i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.newer}<span class="mq-why" data-newer>Replaced by {d.newer}, a newer version</span>{/if}</a><div class="mq-acts"><WhyLink href={d.href} />{#if d.acts[0]}<Acts acts={decide ? d.acts : d.acts.slice(0, 1)} primary={!decide || i === 0} sm />{/if}</div></li>{/each}</ol>
       {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {dec.length - SHOWN} more" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}<Calm>Nothing to decide.</Calm>{/if}</section>
   {#if !decide}

@@ -1,68 +1,139 @@
 <script lang="ts">
-  import { refusalOf } from '../../data/errors.ts';
+  import { publishSigned } from '../../data/freshSignIn.ts';
+  import { refusalOf, personLine } from '../../data/errors.ts';
   import Impl from '../offerings/Impl.svelte';
   // Build's How it is built of one offering (#600 M16 phase 13b-2): the read-only drawing (offerings/Impl) with its editors.
   // Change adapter plans the binding of one environment through POST /api/block/plan with the offering edit paths
   // (adapters.<env>.ref, or adapter for the default), the same call pacto block plan --set and pacto_block_plan make, and
   // publishes it signed by the person. The interface and each adapter carry their own actions here (CanonEdit).
+  // Builder round 10 B6: the form is drawn from the picked adapter's input schema (its platform-owned fields, every
+  // required one at once, a list as a list editor), the values it starts with are the binding's own, and a value the
+  // new adapter does not take is removed by the plan (block.DropUndeclared), which lists each one. B7: Allowed cloud
+  // accounts is the offering's allowedAccounts, planned the same way beside Change adapter.
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog, toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural } from '../../kit/kit.ts';
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
+  import { changeBlocked, PLATFORM } from '../../../lib/session.svelte.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import { adapterChoices, bindingEdit, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
+  import { adapterChoices, bindingEdit, bindingValues, platformFields, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
+  import { publishedSaid } from '../../kit/vocab.ts';
+  import PlanFields from '../../kit/PlanFields.svelte';
+  import SchemaForm, { flat, valuesOf, plainRefusal, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import { planFields, filled, unfielded, refusalsOf } from '../../kit/planFields.ts';
+  import type { Refusal } from '../../data/errors.ts';
 
   // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
-  // environment (#600 M15l D6): the one binding editor, whichever page the row is on
-  let { impl, name, bind = '', asks = '' }: { impl: Implementation; name: string; bind?: string | null; asks?: string } = $props();
+  // environment (#600 M15l D6): the one binding editor, whichever page the row is on. owner: the offering's owner, read
+  // through the one ownership rule (changeBlocked): who may not change it sees each control disabled with the reason
+  let { impl, name, bind = '', asks = '', owner = PLATFORM }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string } = $props();
+  const blocked = $derived(changeBlocked(owner || PLATFORM, 'how this offering is built'));
   // the interface's adapters to pick from, read when the editor opens; a reference can still be typed
   let choices = $state<AdapterChoice[]>([]);
 
+  // mode: Change adapter, or the cloud accounts the offering's claims may reach
+  let mode = $state<'adapter' | 'accounts'>('adapter');
   let env = $state(''), ref = $state('');
   let plan = $state<BlockPlan | null>(null);
-  let refused = $state<{ code: string; message: string } | null>(null);
+  let refusals = $state<Refusal[]>([]);
+  let extra = $state<Record<string, string>>({});
+  // the picked adapter's form: its platform fields, read from its input schema; null while none is picked or read
+  let schema = $state<JsonSchema | null>(null);
+  let schemaWhy = $state('');
+  let vals = $state<Record<string, string>>({});
+  const cur = $derived(impl.adapters.find((b) => (b.environment ?? '') === env && !b.class));
+  const def = $derived(impl.adapters.find((b) => !b.environment && !b.class));
+  const at = $derived(env ? `adapters.${env}.values.` : 'adapterValues.');
+  const ACCOUNTS: JsonSchema = { type: 'object', properties: { allowedAccounts: { type: 'array', maxItems: 32, items: { type: 'string', pattern: '^[a-z0-9][-a-z0-9]{4,61}[a-z0-9]$' }, description: 'An AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID. Empty allows every account its producers\' identities name.' } } };
+  const form = $derived(mode === 'accounts' ? ACCOUNTS : schema);
+  const drawn = $derived(mode === 'accounts' ? ['allowedAccounts'] : [env ? `adapters.${env}.ref` : 'adapter', ...Object.keys(schema?.properties ?? {}).map((k) => at + k)]);
+  const fields = $derived(planFields(refusals, drawn, extra));
+  // a refusal at one of the form's fields shows there (SchemaForm given, an item's index read as its list); the rest above,
+  // in words through the one refusal renderer (plainRefusal), the code kept in data-code
+  const fpaths = $derived(Object.keys(form?.properties ?? {}).map((k) => (mode === 'accounts' ? '' : at) + k));
+  const strip = (p?: string) => (p ?? '').replace(/\[\d+\]$/, '');
+  const given = $derived(refusals.filter((r) => fpaths.includes(strip(r.path))).map((r) => ({ code: r.code, path: strip(r.path), message: r.message })));
+  const loose = $derived(unfielded(refusals, fields).filter((r) => !fpaths.includes(strip(r.path))));
+  const removed = $derived((plan?.notes ?? []).filter((n) => n.code === 'ParameterNotDeclared' && n.path));
   let busy = $state(false);
   let done = $state<{ ref: string; draft: boolean } | null>(null);
-  const edit = $derived(bindingEdit(env, ref));
+  const edit = $derived.by((): Record<string, unknown> => {
+    if (mode === 'accounts') { const l = (valuesOf(ACCOUNTS, vals).allowedAccounts as string[] | undefined) ?? []; return { allowedAccounts: l.length ? l : null }; }
+    return { ...bindingEdit(env, ref), ...(ref.trim() && schema ? bindingValues(env, valuesOf(schema, vals)) : {}), ...filled(extra) };
+  });
   const cli = $derived(`pacto block plan offering/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
+  const reset = () => { plan = null; refusals = []; done = null; };
   function open(e: string, b?: Binding) {
-    env = e; ref = b?.ref ?? ''; plan = null; refused = null; done = null;
+    mode = 'adapter'; env = e; ref = b?.ref ?? ''; extra = {}; reset();
     void adapterChoices(impl.interface.name).then((c) => (choices = c));
     openDialog({ kind: 'custom', label: `Change the adapter of ${name} in ${e || 'every environment'}`, body: dlg });
   }
+  function openAccounts() {
+    mode = 'accounts'; env = ''; ref = ''; extra = {}; schema = null; reset();
+    vals = flat({ allowedAccounts: impl.allowedAccounts ?? [] });
+    openDialog({ kind: 'custom', label: `Allowed cloud accounts of ${name}`, body: dlg });
+  }
+  // the picked adapter's schema, read again whenever the pick changes; the values start from the binding's own, each one
+  // the new adapter declares (the plan removes the rest and says so)
+  let seq = 0;
+  $effect(() => {
+    if (mode !== 'adapter') return;
+    const r = ref.trim(), my = ++seq;
+    if (!r) { schema = null; schemaWhy = ''; vals = {}; return; }
+    void api.blockGet({ ref: r, detail: 'input_schema' }).then((d) => {
+      if (my !== seq) return;
+      const s = platformFields(d.inputSchema as never) as JsonSchema, keys = Object.keys(s.properties ?? {});
+      const from = untrack(() => flat(Object.fromEntries(Object.entries(cur?.values ?? {}).filter(([k]) => keys.includes(k)))));
+      schema = s; schemaWhy = ''; vals = from;
+    }, (e: unknown) => { if (my === seq) { schema = null; schemaWhy = refusalOf(e).message; } });
+  });
   $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
   async function preview() {
-    busy = true; plan = null; refused = null;
-    try { const p = await api.blockPlan({ kind: 'offering', name, edit: $state.snapshot(edit) }); const r = p.refusals?.[0]; if (r) refused = { code: r.code, message: r.message }; else plan = p; }
-    catch (e) { refused = refusalOf(e); } finally { busy = false; }
+    busy = true; reset();
+    try { const p = await api.blockPlan({ kind: 'offering', name, edit: $state.snapshot(edit) }); refusals = refusalsOf(p, null); if (!refusals.length) plan = p; }
+    catch (e) { refusals = refusalsOf(null, refusalOf(e)); } finally { busy = false; }
   }
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { done = await api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: plan.intentDigest }); forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : `Published ${done.ref}.`); }
-    catch (e) { refused = refusalOf(e); plan = null; } finally { busy = false; }
+    try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)); }
+    catch (e) { refusals = refusalsOf(null, refusalOf(e)); plan = null; } finally { busy = false; }
   }
-  const spec = $derived(promptOf({ kind: 'adapter binding', name, goal: `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the adapter binding of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the binding with pacto_block_plan and the offering edit paths.', 'Check each adapter conforms and the portability lines it reports.', 'Stop before publishing: a person signs the binding.'] }));
+  const what = $derived(mode === 'accounts' ? 'cloud accounts' : 'adapter binding');
+  const spec = $derived(promptOf({ kind: what, name, goal: mode === 'accounts' ? `Change the cloud accounts ${name}'s claims may reach` : `Change the adapter ${name} binds in ${env || 'every environment'}`, person: true, personAct: `publish the ${what} of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan it with pacto_block_plan and the offering edit paths.', 'Read its refusals and the values it removes.', 'Stop before publishing: a person signs it.'] }));
+  // an option's words: the adapter and its version, marked current where this environment binds it now
+  const optLabel = (c: AdapterChoice) => `${c.label}${c.ref === cur?.ref ? ' (current)' : ''}`;
+  const defLabel = $derived(`The default adapter${def ? `, ${choices.find((c) => c.ref === def.ref)?.label ?? def.adapter ?? 'unknown'}` : ''}${env && !cur ? ' (current)' : ''}`);
 </script>
 
 {#snippet dlg()}
-  <h2 tabindex="-1">Change the adapter <span class="more">{name} · {env || 'every environment'}</span></h2>
-  <div class="form">{#if choices.length}<label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} onchange={(e) => { ref = e.currentTarget.value; plan = null; refused = null; }}><option value="">{env ? 'the default adapter' : 'pick an adapter'}</option>{#each choices as c (c.ref)}<option value={c.ref}>{c.label}</option>{/each}</select></label>{/if}<label class="fld"><span>{choices.length ? 'Or a reference' : 'Adapter reference'}</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={() => { plan = null; refused = null; }} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></div>
-  {#if env}<p class="more">Leave it empty to drop this environment's override: it then uses the default adapter.</p>{/if}
-  {#if refused}<div class="callout err" role="alert"><b class="mono">{refused.code}</b> {refused.message}</div>
-  {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : `Published ${done.ref}.`}</p>
-  {:else if plan}<p class="more" role="status">Pacto planned it with no refusal{plan.needsPerson?.length ? `; a person clears ${plan.needsPerson.join(', ')}` : ''}.{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} Publishing signs it as you.</p>
+  {#if mode === 'accounts'}<h2 tabindex="-1">Allowed cloud accounts <span class="more">{name}</span></h2>
+    <p class="more">The producers make what teams request in these accounts only: each producer's generated cloud policy leaves {name} out where its identity is in another account.</p>
+  {:else}<h2 tabindex="-1">Change the adapter <span class="more">{name} · {env || 'every environment'}</span></h2>
+    <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
+    <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
+    {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
+    {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}
+  {#if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
+  {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
+  <PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />
+  {#each loose as r, i (i)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
+  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}</p>
+  {:else if plan}<p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} Publishing signs it as you.</p>
+    {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
-    <details class="md"><summary>The adapter binding</summary><pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre></details>{/if}
-  <p class="more mono">{cli}</p>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the adapter binding</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (!env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+    <details class="md"><summary>The producers file</summary><pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre></details>{/if}
+  <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the {what}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  {#if mode === 'adapter' && !env && !ref.trim()}<p class="more" data-why-disabled>Pick an adapter to plan the change.</p>{/if}
 {/snippet}
 
 <Impl {impl} {name} {asks}>
-  {#snippet act(a)}{#each a.envs as e (e)}<button type="button" class="linkb" data-bind-edit={e || 'default'} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e))}>Change adapter{a.envs.length > 1 ? ` (${e || 'every environment'})` : ''}</button>{' '}{/each}{#if a.adapter}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
-  {#snippet none()}<button type="button" class="linkb" data-bind-edit="default" onclick={() => open('')}>Change adapter</button>{/snippet}
-  {#snippet foot()}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
+  {#snippet act(a)}{#each a.envs as e (e)}<button type="button" class="btn sm" data-bind-edit={e || 'default'} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>Change adapter{a.envs.length > 1 ? ` (${e || 'every environment'})` : ''}</button>{' '}{/each}{#if a.adapter}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
+  {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>Change adapter</button>{/snippet}
+  {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}
+  {#snippet foot()}{#if blocked}<span class="more" data-blocked>{blocked}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
 </Impl>

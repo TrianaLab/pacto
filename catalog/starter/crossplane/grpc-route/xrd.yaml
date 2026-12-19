@@ -51,6 +51,16 @@ spec:
                       description: The certificate resource whose Secret holds the route's certificate.
                       pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
                       maxLength: 63
+                dns:
+                  type: object
+                  description: The DNS name that points at the route.
+                  required: [record]
+                  properties:
+                    record:
+                      type: string
+                      description: The dns-record resource, named the route's host and with no target, that the adapter points at the address of the route's gateway.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
                 gateway:
                   type: string
                   description: The gateway service the route attaches to; unset, the route runs a Gateway of its own.

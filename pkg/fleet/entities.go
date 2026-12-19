@@ -586,6 +586,20 @@ func (q *Query) domainsOwned(pred func(contract.Owner) bool) map[string]bool {
 	return out
 }
 
+// OwnerDomain is the business domain a service team creates lands in: the
+// one domain the listed services team owns declare, and "" when they declare
+// none or more than one (a person picks it then).
+func (q *Query) OwnerDomain(team string) string {
+	key := contract.Owner{Team: team}.KeyString()
+	domains := q.domainsOwned(func(o contract.Owner) bool { return o.IsKey(key) })
+	for d := range domains {
+		if len(domains) == 1 {
+			return d
+		}
+	}
+	return ""
+}
+
 // ownersInBusinessDomain are the owners claiming a listed service of domain.
 func (q *Query) ownersInBusinessDomain(domain string) map[string]bool {
 	owners := map[string]bool{}
@@ -882,11 +896,7 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = q.serviceCandidates(inferredOfferings)
 	}
 	if want[KindRevision] {
-		for _, r := range q.snap.Revisions {
-			if s := q.snap.Services[r.ServiceKey]; s == nil || s.listed() {
-				refs = append(refs, revisionEntityRef(r))
-			}
-		}
+		refs = q.revisionRefs(refs)
 	}
 	if want[KindTarget] {
 		for _, t := range q.snap.Targets {
@@ -911,6 +921,17 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = append(refs, rows...)
 	}
 	return append(refs, q.askedOnlyRefs(want)...), offerings
+}
+
+// revisionRefs is refs with a row for each revision of a listed service, a
+// preview's left out: a try in its own environment is no version.
+func (q *Query) revisionRefs(refs []EntityRef) []EntityRef {
+	for _, r := range q.snap.Revisions {
+		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !isPreview(r) {
+			refs = append(refs, revisionEntityRef(r))
+		}
+	}
+	return refs
 }
 
 // askedOnlyRefs are the rows of the kinds listed only when asked for:
@@ -1035,7 +1056,9 @@ type offeringListMemo struct {
 func (q *Query) buildOfferingList() offeringListMemo {
 	by := map[string]*EntityRef{}
 	facts := q.offeringFactsByName()
-	for _, s := range q.snap.Services {
+	// in key order: the summary is the first declaring provider's on every read (cold test 3, C5)
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		s := q.snap.Services[k]
 		if s.Offering == "" || s.Inferred() {
 			continue
 		}
@@ -1046,6 +1069,7 @@ func (q *Query) buildOfferingList() offeringListMemo {
 		}
 		if s.OfferingProvenance == ProvenanceDeclared {
 			ref.OfferingProvenance = ProvenanceDeclared
+			ref.Summary = cmp.Or(ref.Summary, s.Summary) // the first declaring provider's one-line purpose
 		}
 		ref.Services++
 		ref.Targets += len(s.Targets)

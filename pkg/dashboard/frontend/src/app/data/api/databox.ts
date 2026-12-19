@@ -1,0 +1,207 @@
+// A data box (#452 Lane M, backup and restore): one configuration of a service that claims an offering holding state
+// (PostgreSQL, a bucket, a volume), read from the service's newest published revision, with its backups as the fleet reads them
+// (GET /api/fleet/backups: the policy attached to it, what its offering can restore, its runs and the range you can
+// return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
+import { api } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
+import { readEnvironments } from './fleet.ts';
+import { pageRevision, loadIso, type Revs } from './entity.ts';
+import { withQ, localStamp } from '../../kit/kit.ts';
+import { A } from '../../palette.ts';
+import type { PaletteItem } from '../../ui.svelte.ts';
+import type { RequestStatus } from './offerings.ts';
+
+export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
+// env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
+// Back up now and Restore cannot act, with why (r4 C13: only those are closed); attached: what attaches to it (its
+// values name another configuration: a backup, a certificate), shown on it and never as a use of its own (r4 C12)
+export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null };
+// the offering a configuration ref names: the last path segment of its repository
+export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
+
+// The configurations of a service's published revision (pageRevision), each with the offering it claims; null when Pacto could not read it
+// uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)
+type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null }; environments?: { items?: { name: string }[] | null } };
+// the published revision of a service (pageRevision) as the fleet details it; null when Pacto could not read it
+const serviceOf = async (service: string) => {
+  const l = await api.fleetEntities({ kinds: ['service'], name: service, limit: 5 });
+  const key = l.entities?.find((e) => e.label === service)?.key;
+  // the detail reads entity.ts detail() keeps (det:<kind>:<key>): the service page that shows both reads each once
+  return key ? cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key)) : null;
+};
+const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
+  const d = await serviceOf(service);
+  if (!d) return null;
+  const rev = d.entity.kind === 'service' ? pageRevision((d as { service: Revs }).service)?.key : undefined;
+  const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
+  return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
+}).catch(() => null);
+// gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
+export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[]; gateway: string; values: Record<string, string> }[] | null> {
+  const r = await revisionOf(service);
+  if (!r) return null;
+  const items = r.configurations?.items ?? [];
+  const names = new Set(items.map((c) => c.name ?? ''));
+  return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '', values: Object.fromEntries((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? ''])) }));
+}
+// A gateway's base domain in each environment it runs in (r5 B4): the part under "*." of a wildcard host its published
+// configurations serve, as each environment's values set it (the service's environment differences), else as set once;
+// '' where none is. owner and envs: its team and the environments its Stages deliver. null when Pacto could not read it.
+// Any service reads this way, so where the other end of a connection runs is read by one call.
+export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string> };
+const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
+type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
+export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
+  const [m, cfgs, d] = await Promise.all([loadIso(name), boxesOf(name), serviceOf(name).catch(() => null)]);
+  if (!m) return null;
+  const envs = m.stages ?? [];
+  // a revision Pacto could not read has unknown domains, never none
+  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined };
+}
+// the base domain of each environment from a service's configuration values and its environments' differences: a
+// configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
+export function domainsFrom(cfgs: readonly { name: string; values: Record<string, string> }[], diffs: readonly Diff[], envs: readonly string[]): Record<string, string> {
+  const once = Object.fromEntries(cfgs.map((x) => [x.name, Object.entries(x.values).find(([k, v]) => /host(name)?$/i.test(k) && v.startsWith('*.'))?.[1].slice(2) ?? '']));
+  const ds = diffs.filter((x) => x.configuration in once && /host/i.test(x.path + JSON.stringify(x.values ?? {})));
+  const wild = (v: unknown) => (typeof v === 'string' ? (v.startsWith('*.') ? v.slice(2) : '') : WILD.exec(JSON.stringify(v ?? null))?.[1] ?? '');
+  const domainIn = (env: string) => Object.keys(once).map((cfg) => { const own = ds.filter((x) => x.configuration === cfg); return own.length ? own.map((x) => wild(x.values?.[env])).find(Boolean) ?? '' : once[cfg]; }).find(Boolean) ?? '';
+  return Object.fromEntries(envs.map((e) => [e, domainIn(e)]));
+}
+// The routes of a service's published revision through a gateway (cold test 10 C16): each with the interface it routes
+// and its declared host in each environment, the environment's own value where its values file sets one, else the one set
+// once. null when Pacto could not read the revision.
+export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
+export async function routesOf(service: string): Promise<RouteFacts[] | null> {
+  const [cfgs, d] = await Promise.all([boxesOf(service), serviceOf(service).catch(() => null)]);
+  if (!cfgs) return null;
+  const diffs = (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
+  const hostOf = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'object' && v && 'host' in v ? String((v as { host: unknown }).host ?? '') : '');
+  return cfgs.filter((x) => x.gateway).map((x) => {
+    const own = diffs.filter((f) => f.configuration === x.name && /host/i.test(f.path + JSON.stringify(f.values ?? {})));
+    const byEnv = Object.fromEntries(own.flatMap((f) => Object.entries(f.values ?? {}).map(([e, v]) => [e, hostOf(v)] as const)).filter(([, h]) => h));
+    return { gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv };
+  });
+}
+// the environments a service's published revision declares (its values files), null unread
+export const declaredOf = async (service: string): Promise<string[] | null> => { const r = await revisionOf(service); return r ? (r.environments?.items ?? []).map((e) => e.name) : null; };
+// What attaches to what among a service's configurations (r4 C12; a target's values name what attaches to it, as the
+// builder writes it): to, each target offering with the names attached to it; on, the offerings that attach to another
+export function attachmentsOf(cfgs: readonly { name: string; offering: string; uses: string[] }[]): { to: Map<string, string[]>; on: Set<string> } {
+  const to = new Map<string, string[]>(), on = new Set<string>();
+  for (const t of cfgs) for (const u of t.uses) { to.set(t.offering, [...(to.get(t.offering) ?? []), u]); const o = cfgs.find((x) => x.name === u)?.offering; if (o) on.add(o); }
+  return { to, on };
+}
+// the interfaces of a service's published revision a gateway can route (HTTP and gRPC ones; an event interface is not
+// routed), each with its port, 0 when the contract names none; null unread
+export async function portsOf(service: string): Promise<{ name: string; port: number; protocol: 'http' | 'grpc' }[] | null> {
+  const r = await revisionOf(service);
+  return r ? (r.interfaces?.items ?? []).filter((i) => i.name && i.type !== 'asyncapi').map((i) => ({ name: i.name!, port: i.port ?? 0, protocol: i.type === 'grpc' ? 'grpc' : 'http' })) : null;
+}
+
+// One data box with its backups, read for its page
+export async function readDataBox(service: string, name: string, env = ''): Promise<DataBox | null> {
+  const [cfgs, dlv] = await Promise.all([boxesOf(service), readEnvironments({ service }).catch(() => null)]);
+  const c = cfgs?.find((x) => x.name === name);
+  if (!c) return null;
+  const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];
+  const read = (e: string) => api.fleetBackups(service, name, e).catch((x: unknown) => { void x; return null; });
+  const { requestStatus } = await import('./offerings.ts');
+  const [per, status] = await Promise.all([Promise.all((envs.length ? envs : ['']).map(async (e) => [e, await read(e)] as const)), requestStatus(c.offering, service).catch(() => null)]);
+  const blocked = Object.fromEntries(per.filter(([e, b]) => e && b?.notDelivered).map(([e, b]) => [e, `${service} ${b!.notDelivered!.version} does not run in ${e} yet`]));
+  const at = env || envs.find((e) => !blocked[e]) || envs[0] || '';
+  const backups = per.find(([e]) => e === at)?.[1] ?? (at ? await read(at) : per[0][1]);
+  const attached = (cfgs ?? []).filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering }));
+  return { service, ...c, envs, backups, env: at, blocked, attached, status };
+}
+// What a restore of a box can start from (cold test 10 B2), from the one backup inventory the restore gate also reads
+// (fleet.BoxRuns): a backup only when one succeeded, a point in time when its offering restores one; from: the default
+// choice, '' when neither is possible (why says so). runs null: not read yet, so nothing is offered.
+export function restoreChoices(box: string, runs: readonly { status?: string }[] | null, restore: readonly string[] | null): { backup: boolean; pit: boolean; from: 'snapshot' | 'pitr' | ''; why: string } {
+  if (!runs || !restore) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
+  const backup = runs.some((r) => r.status === 'succeeded'), pit = restore.includes('pointInTime');
+  return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : `There is no backup to restore from: ${box} has no backup yet and cannot return to a moment. Back it up first.` };
+}
+// Where a box runs (cold test 10 C9, C16): the environments its service's Stages deliver where the version that has the
+// box actually runs, never one that still runs an older version (blocked). Every environment list of the box reads this.
+export const runsIn = (b: Pick<DataBox, 'envs' | 'blocked'>) => b.envs.filter((e) => !b.blocked?.[e]);
+// One row per environment (cold test 10 C9): the first report of each environment, so two reports of one box in one
+// environment never draw it twice.
+export const perEnvironment = <T extends { environment?: string | null }>(rows: readonly T[]): T[] => [...new Map(rows.map((r) => [r.environment ?? '', r] as const).reverse()).values()].reverse();
+// a box shows its Backups section only when a policy is attached and its offering says what it can restore
+export const showsBackups = (b: Backups | null) => !!b?.policy && !!b.restore?.length;
+
+// The addresses of a data box's page (#452 Lane M item 9): the page; its Restore… (?op=restore opens the restore there
+// once); its quiet Add a backup, which opens the service's builder on the box
+export const boxHref = (service: string, name: string) => `#/services/${encodeURIComponent(service)}/data/${encodeURIComponent(name)}`;
+export const restoreHref = (service: string, name: string) => `${boxHref(service, name)}?op=restore`;
+export const addBackupHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name });
+
+// The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
+// restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers
+// Add a backup. A service with no data store offers none. backedOnly: only the boxes with a backup (no service named).
+const RESTORE_KW = 'restore a database recover point in time snapshot backup rollback earlier';
+export function boxCommands(svc: string, stores: readonly Store[], backedOnly = false): PaletteItem[] {
+  return stores.flatMap((b) => {
+    const what = `the ${b.offering} ${b.name} of ${svc}`;
+    if (b.backed) return [A(`Restore ${what}`, restoreHref(svc, b.name), RESTORE_KW), A(`Backups of ${what}`, boxHref(svc, b.name), 'backup backups last backup runs database snapshot')];
+    return backedOnly ? [] : [A(`Add a backup to ${what}`, addBackupHref(svc, b.name), 'add a backup protect database snapshot restore')];
+  });
+}
+// A service's data stores (cold test 2, B4): each configuration of its current revision that claims an offering holding
+// state, with its backup status; backed: a policy is attached and the offering says what it restores, so the box offers
+// Restore…. The service page's Data section and the palette's backup commands read this one list. null: unread.
+const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
+// backup: the backup configuration attached to it and its offering, listed with it (null: none)
+// attached: what attaches to it (its values name another configuration), listed on it; live: where it stands as its provider
+// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12)
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string };
+export async function storesOf(service: string): Promise<Store[] | null> {
+  const cfgs = await boxesOf(service);
+  if (!cfgs) return null;
+  // offerings.ts loads with the first read that needs it: the page and palette that import this file stay in the first load
+  const { familyOf, requestStatus } = await import('./offerings.ts');
+  // each offering looked up by its name, never off the catalog's first page
+  const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
+  return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
+    // ponytail: one offering-detail read per store for its provider's report; a per-service provisioning read if stores grow many
+    const [b, st] = await Promise.all([api.fleetBackups(service, c.name).catch(() => null), requestStatus(c.offering, service).catch(() => null)]);
+    const live = liveWord((st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name).map((p) => p.phase));
+    const bs = storeStatus(b);
+    return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · '), tone: live === 'Problem' ? 'err' : bs.tone };
+  }));
+}
+// The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
+// each store with where it stands and its backup, worst tone first; null while unread or with no store.
+export function dataSummary(stores: readonly Store[] | null): { text: string; tone: Store['tone'] } | null {
+  if (!stores?.length) return null;
+  const rank = { err: 0, wait: 1, ok: 2 } as const, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
+  const shown = worst.slice(0, 3).map((s) => `${s.name} ${s.status}`), more = stores.length - shown.length;
+  return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
+}
+// The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
+export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
+// Where a box stands across its environments, worst first: Problem, Creating, Ready; '' when no report names it
+export function liveWord(phases: readonly string[]): string {
+  if (phases.includes('Failed')) return 'Problem';
+  if (phases.some((p) => p === 'Provisioning' || p === 'Requested')) return 'Creating';
+  return phases.includes('Ready') ? 'Ready' : '';
+}
+// Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
+// backup policy and newest run
+export function storeStatus(b: Backups | null): Pick<Store, 'status' | 'tone'> {
+  const r = b?.runs?.[0];
+  if (b?.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
+  if (!b?.policy) return { status: 'no backup', tone: 'wait' };
+  if (!r) return { status: 'backup policy, no run yet', tone: 'wait' };
+  return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
+}
+// The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's
+// Restore when no service is named. ponytail: one offering-detail read per backup offering, capped; a server query
+// for backed-up boxes if catalogs grow many backup offerings.
+export async function backedServices(max = 10): Promise<string[]> {
+  const { usersOf } = await import('./offerings.ts');
+  const l = await cached('databox:backup-offerings', () => api.fleetEntities({ kinds: ['offering'], family: 'backup', limit: 20 })).catch(() => null);
+  const users = await Promise.all((l?.entities ?? []).map((o) => usersOf(o.key).catch(() => undefined)));
+  return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].slice(0, max);
+}

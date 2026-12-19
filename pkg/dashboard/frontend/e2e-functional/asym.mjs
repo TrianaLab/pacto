@@ -50,7 +50,7 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
 //   environment and ladder names, in the ladder controls ("Gate into edge: waves", "Move dev later", "Open the web
 //                     ladder", a bare "staging" chip), become <env>: the baseline's ladders are not the demo's
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
-const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
+const LADDER = /^(Gate into|Move|Take|Why|Remove|Open the|Open [a-z0-9-]+ on the Delivery map|Open \* on the Delivery map|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
 // a ladder named by its stations ("test → prod") or a ladder's way into an environment ("web: from dev") is <env> too
 const CHAIN = /^[a-z0-9*-]+( → [a-z0-9*/-]+)*(: from [a-z0-9*/-]+)?$/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || (k === 'link' && CHAIN.test(l) && / → |: from /.test(l)) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
@@ -112,9 +112,10 @@ const fold = (key0) => {
   if (k === 'button' && /^Remove (?!this )[a-z0-9*<>#-]+ from [a-z0-9*<>#/-]+$/.test(l)) return 'button:Remove <offering> from <block>';
   if (k === 'button' && !key.includes(' > ') && GATE_RULE.test(l)) return 'button:<gate rules>';
   // a block's published version row names its version, its date, signer and
-  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them)
+  // digest: the fleet's data, one class per route (a settings document's rows stay named: UC-SETTINGS lists them); a block
+  // the page links nowhere keeps its name unmasked, so the name may be any block's
   // (the date reads in the reader's zone: GMT+1 where the baseline was recorded, UTC on CI, so the zone is never the key)
-  if (k === 'button' && !key.includes(' > ') && /^\*@(?!settings-)[a-z*.-]*#published · /.test(l)) return 'button:<published versions>';
+  if (k === 'button' && !key.includes(' > ') && /^(\*|[a-z][a-z0-9-]*)@(?!settings-)[a-z*.-]*#published · /.test(l)) return 'button:<published versions>';
   if (k === 'button' && !key.includes(' > ') && catTile(l)) return 'button:<catalog tiles>';
   // a chip linking an offering by its catalog name is a row of the fleet's offerings
   if (k === 'link' && !key.includes(' > ') && STARTERS.has(l)) return 'link:<data rows>';

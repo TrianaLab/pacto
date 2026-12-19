@@ -52,4 +52,5 @@ export function countOf(n: number, one: string, many: string = `${one}s`): strin
 
 /** actorWord: who acted, as a person reads it. Each Kubernetes service account (system:serviceaccount:<ns>:<name>) in
  * the text reads as the agent named <name>; the full identity stays for Details and tooltips. */
-export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, '$1 (agent)');
+// Pacto's own controllers (pacto-operator-delivery and its siblings) read as Pacto (r4 M12).
+export const actorWord = (who: string): string => who.replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`));

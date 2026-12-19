@@ -9,7 +9,7 @@ service:
   name: dns-record
   version: 2.1.0
   offering: dns-record
-  summary: DNS records published by external-dns for a name under the allowed domains
+  summary: A DNS name under the allowed domains that points at the service
   owner:
     team: platform
   implements:
