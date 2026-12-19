@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf } from '../../data/api/decision.ts';
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
@@ -260,6 +260,22 @@ describe('the Delivery data layer', () => {
       confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo, read });
       vi.advanceTimersByTime(11000);
       expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-1');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says where an approved change went once it leaves the board, never dropping it without a word (cold test 11 C8)', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      const M0 = modelOf(ENV, INBOX);
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
+      const say = vi.fn();
+      leftBoard(M0, [], say);
+      expect(say, 'still on the board').not.toHaveBeenCalled();
+      leftBoard({ toks: [], needs: [] }, [{ service: 'payments-service', environment: 'prod', version: '1.5.0' }], say);
+      expect(say).toHaveBeenCalledWith('payments-service 1.5.0 runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
+      leftBoard({ toks: [], needs: [] }, [], say);
+      expect(say, 'said once').toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
 

@@ -473,6 +473,7 @@ export const readModel = async (scoped = false) => {
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
   last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)] });
+  leftBoard(last, all);
   return { model: last, inbox, env };
 };
 
@@ -494,10 +495,23 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   focusKey = key; markActed(key);
+  if (p.verb === 'approve' || p.verb === 'accept') watched.set(key, { what, svc: h?.service ?? '', ver: h?.toVersion ?? '', env: to, ns: p.ns, name: p.name });
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
 }
-function undecide(key: string) { decided.delete(key); unmarkActed(key); lmRefresh(); }
+function undecide(key: string) { decided.delete(key); watched.delete(key); unmarkActed(key); lmRefresh(); }
+// cold test 11 C8: a change the person approved leaves the board once it finished; the board says where it went instead of
+// dropping it without a word: 'payments-webhooks 1.9.0 runs in prod', linking its record
+type Watched = { what: string; svc: string; ver: string; env: string; ns: string; name: string };
+const watched = new Map<string, Watched>();
+export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?: string; environment: string; version?: string }[], say = toast) {
+  for (const [k, w] of watched) {
+    if (M.toks.some((t) => t.key === k) || M.needs.some((n) => n.key === k)) continue;
+    watched.delete(k);
+    const runs = rows.some((r) => r.service === w.svc && r.environment === w.env && (!w.ver || r.version === w.ver));
+    say(runs ? `${w.what} runs in ${w.env}.` : `${w.what} left the board: open its record to see how it ended.`, { href: decisionHref(w.ns, w.name), ms: 8000 });
+  }
+}
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
 function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
 // what a decision inside the undo window says, everywhere it shows: on its way, nothing signed yet
