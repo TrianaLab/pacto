@@ -751,8 +751,8 @@ routes:
         heading: h2:Bring in what you already run
       - id: add-ref
         heading: h2:Add to the catalog from a reference
-      - id: unused
-        heading: h2:Not used by any offering yet
+      - id: adapters
+        heading: h2:Interfaces and adapters…
     actions:
       - Offer to teams
       - Save as a golden path
