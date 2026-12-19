@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const state = vi.fn(), discard = vi.fn();
 vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string) => discard(r, c) }, ApiError: class extends Error {} }));
-const { keepPreview, keptPreview, dropPreview, previewsOf, discardPreview, previewStatus } = await import('./previews.ts');
+const { keepPreview, keptPreview, dropPreview, previewsOf, discardPreview, previewStatus, previewPhase } = await import('./previews.ts');
 
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
 const NOW = +new Date('2026-12-14T16:00:00Z');
@@ -95,5 +95,20 @@ describe('previewPublished', () => {
     expect(previewPublished(st, 'svc', '1.8.0'), 'not published yet').toBe('');
     expect(previewPublished(st, 'other', '1.9.0')).toBe('');
     expect(previewPublished(null, 'svc', '1.9.0')).toBe('');
+  });
+});
+
+// cold test 11 C19: the drawing, the footer and the header read one phase, so a published preview never says try it
+describe('previewPhase', () => {
+  const st = (state: 'ready' | 'starting' | 'failed') => ({ state, line: state === 'failed' ? 'cache failed' : state === 'ready' ? 'ready' : 'starting: 1 of 2 resources ready', resources: [], open: { kind: 'status', label: '' }, logs: [] }) as never;
+  it('says published over ready once its changes are published', () => {
+    expect(previewPhase('pv-a', st('ready'), '1.9.0')).toMatchObject({ state: 'published', word: 'published as 1.9.0' });
+    expect(previewPhase('pv-a', st('ready'), '1.9.0').hint).not.toMatch(/try it/);
+  });
+  it('says requested, starting, ready or did not start from the status', () => {
+    expect(previewPhase('pv-a', null, '').state).toBe('requested');
+    expect(previewPhase('pv-a', st('starting'), '').hint).toBe('The temporary environment pv-a is starting: 1 of 2 resources ready.');
+    expect(previewPhase('pv-a', st('ready'), '').hint).toMatch(/is ready: try it, then publish or discard it\.$/);
+    expect(previewPhase('pv-a', st('failed'), '')).toMatchObject({ state: 'failed', word: 'did not start', hint: 'The temporary environment pv-a did not start: cache failed.' });
   });
 });

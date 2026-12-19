@@ -192,6 +192,13 @@ describe('ChangeFlow', () => {
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(false);
   });
 
+  it('minor 6 (cold test 11): every review has a Next step, the next step once published when no check names one', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], after: { text: 'Next: deliver 1.9.0.', href: '#/services/pay', act: 'Follow 1.9.0 to production' } });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-nextstep="after"]')!.textContent).toContain('Next: deliver 1.9.0. Follow 1.9.0 to production');
+  });
+
   it('r5 C4: Who publishes says why the owner of a shared gateway does not sign', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const { q } = put({ sentences: [{ text: 'x' }], gateways: [{ name: 'edge-gateway', owner: 'team-bookings' }] });

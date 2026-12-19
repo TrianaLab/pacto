@@ -32,11 +32,11 @@
   import { plural, withQ, q, andList, localStamp, offWhy } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask } from '../../data/core.ts';
-  import { keepPreview, keptPreview, dropPreview, discardPreview, previewStatus, previewPublished, resourceWord } from '../../data/previews.ts';
+  import { keepPreview, keptPreview, dropPreview, discardPreview, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
-  import { attention, nextOf } from '../../data/attention.svelte.ts';
+  import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
   import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn } from './review.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
@@ -135,7 +135,7 @@
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
   // each person opens their own: a switch of person opens theirs (cold test 8 C3)
-  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
+  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); const nw = c.nodes.find(isNewN); if (nw) { sel = nw.id; tab = 'settings'; } } else if (c.env !== e) c.env = e; }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -299,7 +299,8 @@
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
-  const deliverNote = $derived(`Publishing does not deliver it: it then waits for an approval into ${runsIn.length ? andList(runsIn) : 'each environment'}.`);
+  // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
+  const deliverNote = $derived(deliverWords(model || c.nodes.some(isNewN) ? runsIn : null));
   const sentences = $derived(items.map((x) => ({ text: x.text })));
   // leaving with changes that are not published asks first, through the app's one leave guard (cold test 5 M14; a reload
   // or closing the tab asks the same guard, cold test 5 B1); a move inside this builder (its environment, its own address)
@@ -309,7 +310,7 @@
   const blocked = $derived(blockedOf(c, offs));
   // the publish button names what it adds when the change is one offering for the service (a new one is two items: Add
   // it, then the service uses it)
-  const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); const t = cl.length === 1 ? node(c, cl[0].to) : undefined; return t && items.length === (t.pub ? 1 : 2) ? `${t.offering} for ${scope}` : ''; });
+  const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); const t = cl.length === 1 ? node(c, cl[0].to) : undefined; return t && items.length === 1 ? `${t.offering} for ${scope}` : ''; });
   const left = $derived(changesOf(c, offs, refs, where).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
@@ -461,7 +462,9 @@
   // a model's kind line in plain words: what it is, whether it is new, not published yet or a published one changed here
   // (never "not published" for one that runs, cold test 5 C17), and its backup mark
   // cold test 8 M20: the kind only where it differs from the name, never "redis / redis"
-  const klOf = (n: CNode) => [kindOf(n) === n.name ? '' : kindOf(n), n.kind === 'service' && isNewN(n) ? 'new' : !n.pub ? 'not published' : n.changed ? 'changed' : '', n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
+  // in the temporary environment a block says where it stands there (cold test 11 C19), never "not published" beside a ready box
+  const pvWord = (n: CNode) => { const b = mode === 'preview' ? boxOf(n) : undefined; return b ? `${resourceWord((b.state ?? 'unknown') as Parameters<typeof resourceWord>[0])} in the temporary environment` : ''; };
+  const klOf = (n: CNode) => [kindOf(n) === n.name ? '' : kindOf(n), pvWord(n) || (n.kind === 'service' && isNewN(n) ? 'new' : !n.pub ? 'not published' : n.changed ? 'changed' : ''), n.kind === 'offering' && !ownerOf(c, n.id) ? 'not used yet' : '', marks[n.id]?.text ?? ''].filter(Boolean).join(' · ');
   const build = (): Scene => {
     const ids = [...laid.keys()], ix = new Map(ids.map((id, i) => [id, i]));
     const nodes: INode[] = ids.map((id) => {
@@ -841,7 +844,9 @@
   // M6: the bottom bar's hint follows the state it speaks of (no change yet, a change ready to try, starting, ready),
   // shown on the Try door and while a preview runs; a message of an action said since comes first
   let tryDoor = $state(false);
-  const tryHint = $derived(pv ? (pvState === 'ready' ? `The temporary environment ${pv.environment} is ready: try it, then publish or discard it.` : pvStatus?.state === 'failed' ? `The temporary environment ${pv.environment} did not start: ${pvStatus.line}.` : `The temporary environment ${pv.environment} is ${pvStatus?.line ?? 'starting'}.`)
+  // cold test 11 C19: the footer, the header badge and the drawing read the one preview phase
+  const phase = $derived(pv ? previewPhase(pv.environment, pst ? pvStatus : null, pvPublished) : null);
+  const tryHint = $derived(phase ? phase.hint
     : !tryDoor || !scope ? '' : sentences.length ? 'Your change is ready: select Try in a temporary environment to run it there before you publish.'
     : 'Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.');
   const boxOf = (n: CNode) => pst?.boxes?.find((b) => (n.kind === 'service' ? b.kind === 'service' && b.service === n.name : b.configuration === n.name && b.service === node(c, ownerOf(c, n.id) ?? '')?.name));
@@ -1001,7 +1006,7 @@
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b class="visually-hidden">{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
         <Act class="btn sm" data-cb-undo="1" why={undo.length ? '' : sentences.length ? 'Nothing to undo.' : 'Add or change something first.'} whyId={!sentences.length && !actor().agent ? 'cf-why' : ''} whyShared={!sentences.length && !actor().agent} onclick={back}>Undo</Act>
-        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={pvState || 'requested'}>Temporary environment {pvState || 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title="Pacto runs the change in a temporary environment you can open and try, before you publish it" onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
+        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {phase?.word ?? 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title="Pacto runs the change in a temporary environment you can open and try, before you publish it" onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} {after} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
@@ -1100,7 +1105,7 @@
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
-      {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if 'parts' in s && s.parts}<details class="cb-parts"><summary class="t1">{s.text} <span class="more">{s.parts.length} parts</span></summary><ul>{#each s.parts as p (p)}<li class="more">{p}</li>{/each}</ul></details>{:else}<span class="t1">{s.text}</span>{/if}</li>{/each}</ol>{#if can}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
+      {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li><span class="t1">{s.text}</span></li>{/each}</ol>{#if can}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if me}{@const cs = connectionsOf(c, me.id)}{#if cs.length}<h3 class="h4">Connections <span class="more">{cs.length}</span></h3>
         <ul class="rows" data-cb-conns>{#each cs as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if blocked}<p class="callout warn" role="alert" data-cb-blocked>{blocked.message}</p>{/if}

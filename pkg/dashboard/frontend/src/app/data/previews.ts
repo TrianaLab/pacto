@@ -105,3 +105,16 @@ export function previewPublished(st: PState | null, service: string, newest: str
   const base = v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : '';
   return base && base === newest ? base : '';
 }
+
+// The one preview phase (cold test 11 C19): what the drawing, the footer and the header say about a temporary
+// environment, read from its status (previewStatus) and the version its changes were published as (previewPublished),
+// so after a publish and a reload no surface says "try it, then publish" beside "Published as". requested: asked for,
+// no state read yet.
+export type PreviewPhase = { state: 'requested' | 'starting' | 'ready' | 'failed' | 'published'; word: string; hint: string };
+export function previewPhase(environment: string, status: PreviewStatus | null, published: string): PreviewPhase {
+  if (published) return { state: 'published', word: `published as ${published}`, hint: `Published as ${published}. The temporary environment ${environment} is no longer needed: discard it when you are done.` };
+  if (!status) return { state: 'requested', word: 'requested', hint: `The temporary environment ${environment} is requested.` };
+  if (status.state === 'ready') return { state: 'ready', word: 'ready', hint: `The temporary environment ${environment} is ready: try it, then publish or discard it.` };
+  if (status.state === 'failed') return { state: 'failed', word: 'did not start', hint: `The temporary environment ${environment} did not start: ${status.line}.` };
+  return { state: 'starting', word: 'starting', hint: `The temporary environment ${environment} is ${status.line}.` };
+}

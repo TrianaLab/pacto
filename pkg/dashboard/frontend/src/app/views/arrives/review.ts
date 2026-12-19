@@ -89,12 +89,15 @@ export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
 // ── the next step after publishing (r5 C2): delivering the version is what makes the service use its new blocks ──
 export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean }): string {
   const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start and restore becomes available' : ''].filter(Boolean).join(', ');
-  return `After publishing, deliver ${o.ver} ${o.envs.length ? `to ${andList([...o.envs])}` : `where ${o.svc} runs`}${then ? `; then ${then}` : ''}.`;
+  // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
+  if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
+  return `After publishing, deliver ${o.ver} to ${andList([...o.envs])}${then ? `; then ${then}` : ''}.`;
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
 export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string }): Check[] {
   const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.me).map((e) => node(c, e.to)).filter((n) => !!n);
-  if (!o.ver || !added.length) return [];
+  // every change that moves the version has the step, whatever it adds (minor 6, cold test 11: the route review had none)
+  if (!o.ver) return [];
   // a backup is the catalog's backup family (data, never a block name)
   const isBackup = (n: { offering?: string }) => offs.find((x) => x.n === n.offering)?.fam === 'backup';
   const backup = added.some(isBackup);
