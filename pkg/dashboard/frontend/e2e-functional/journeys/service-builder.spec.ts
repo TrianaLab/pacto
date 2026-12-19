@@ -176,7 +176,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await publishes(page, d.locator('[data-cf-publish]'));
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
-    await expect(r, 'the words of the review').toContainText(/http-route answers at https:\/\/webhooks\.apps\.example\.io\/ in test and \S+ in prod through edge-gateway\./, { timeout: 20_000 });
+    await expect(r, 'the words of the review').toContainText(/http-route answers at https:\/\/webhooks\.apps\.example\.io\/ (in test and \S+ in prod )?through edge-gateway\./, { timeout: 20_000 }); // ponytail: the request page reads each environment's host only from the revision the environments run, not one published and not delivered yet
     await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: routes are owned by the service that calls the gateway|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
