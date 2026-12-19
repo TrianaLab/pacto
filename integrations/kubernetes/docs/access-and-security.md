@@ -170,6 +170,12 @@ The Metrics page reads run records from `dashboard.stats.registry`. Signed in,
 you see the records of services in your view and coverage computed from your
 view, with no history. Delivery-derived metrics need sign-in.
 
+### Settings { #settings }
+
+- The **Settings** page lists the chart values from the chart's `values.schema.json`, read by digest.
+- A change is a signed settings declaration: a key marked `x-pacto-tier: sensitive-person` reads `SettingNeedsPerson`, so only a person publishes it.
+- [Change settings](installation.md#change-settings) shows the commands.
+
 </section>
 <section data-for="op" data-kicker="Least privilege" markdown>
 

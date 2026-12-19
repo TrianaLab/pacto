@@ -328,7 +328,7 @@ by adding an offering to the contract, with the parameters the offering lets
 it tune, and never writes cloud resources itself. A preview environment comes
 the same way: `pacto_edit` with `add_environments` names the offering that
 produces its cluster, and `pacto_block_plan` with kind `environment-offering`
-plans it. See [Create infrastructure](provision-infrastructure.md).
+plans it ([use what your platform offers](developers.md#service)).
 
 When Pacto refuses, the answer carries a code, the input it is about, the
 next step and the tool to call next. Your agent acts on that step and never

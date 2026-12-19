@@ -55,7 +55,7 @@ Work through the **Unknown** list of each service.
 - **Dependencies.** Replace each `compatibility: unknown` with the versions your service accepts, such as `^2.0.0` for any 2.x. With the other service's contract in `--fleet`, init proposes a range in a comment. Until you declare one, impact cannot tell whether a change to that dependency breaks your service, and a `BREAKING` change stays unverified. Then run `pacto lock .` ([Lockfile](contract-reference/index.md#lockfile)).
 - **Interfaces.** Pacto sees API changes only in an interface the contract declares. The `openapi-infer` plugin writes `interfaces/openapi.yaml` from FastAPI or Huma code; run it from the service folder with the project's dependencies installed.
 - **Configuration.** If your configuration already ships a JSON Schema, such as a Helm chart's `values.schema.json`, vendor that file into the folder and point `configurations[].schema` at it. Otherwise the `schema-infer` plugin writes one from a config file, resolved relative to the folder.
-- **Infrastructure.** Find what your platform team offers with `pacto fleet search --offering <slug>` and pick a version with `pacto fleet versions <slug>`. `pacto validate` checks the values you write against the provider's schema ([Create infrastructure](provision-infrastructure.md)).
+- **Infrastructure.** Find what your platform team offers with `pacto fleet search --offering <slug>` and pick a version with `pacto fleet versions <slug>`. `pacto validate` checks the values you write against the provider's schema ([use what your platform offers](#service)).
 
 ```bash
 cd services/payments
@@ -79,6 +79,40 @@ interfaces:
     the schema exists, or list it in [`.pactoignore`](contract-reference/index.md#pactoignore).
 
 Both plugins ship as separate binaries. The installer script fetches them; `go install` and `make build` build only `pacto` ([Official plugins](contract-reference/index.md#official-plugins)).
+
+### Level 1: use what your platform offers { #service }
+
+A service uses the offerings your platform team publishes and sets their
+values, the first of the [levels of building](how-pacto-works.md#levels).
+The contract references an offering twice: a dependency carries the version
+range and a configuration reference carries the request:
+
+```yaml
+pactoVersion: "2.4"
+dependencies:
+  - name: postgresql
+    ref: oci://ghcr.io/trianalab/pacto/postgresql
+    required: true
+    compatibility: ^16.0.0
+configurations:
+  - name: database
+    ref: oci://ghcr.io/trianalab/pacto/postgresql:16.1.0
+    configuration: provisioning
+    required: true
+    values:
+      size: medium
+      storageGi: 50
+```
+
+- An environment file may change only the fields the offering marks `tunable` ([offering parameters](contract-reference/index.md#offering-parameters)).
+- `pacto validate` (`pacto_check` for an agent) checks the values and fails with `CONFIG_REF_UNRESOLVED` when it cannot fetch the offering; `pacto lock` pins it.
+- The published revision is the request. An agent follows the MCP prompt `pacto_create_infrastructure` and never approves.
+- The service page's **Resources** section, `pacto fleet entity service <key>` and `pacto_fleet_entity` show each [resource it consumes](operational-graph-reference.md#resources-a-service-consumes) per environment.
+- The workload reads the [connection Secret](contract-reference/index.md#connection-secrets) the adapter writes.
+- `set_environment_values` changes a request and `remove_configuration_refs` retires it; a retire keeps a stateful resource's data ([delete it](integrations/kubernetes/delivery-setup.md#delete-kept-data)).
+
+In the dashboard
+:   **Build** > **A service**
 
 </section>
 <section data-for="validate" data-kicker="Step 3 of 6" markdown>
@@ -179,36 +213,9 @@ flowchart LR
 ## Publish a golden path { #golden-paths }
 
 A golden path holds the contract and files every new service of its kind
-starts with. `service.template` marks it, and each entry of `plugins` names a
-[plugin](contract-reference/index.md#plugins) the path offers to run:
-
-```yaml
-pactoVersion: "2.4"
-service:
-  name: http-service
-  version: 1.0.0
-  owner:
-    team: platform
-  summary: An HTTP API on the platform runtime with a PostgreSQL database
-  template:
-    plugins:
-      - name: dockerfile
-        description: A Dockerfile for a Go HTTP service
-dependencies:
-  - name: postgresql
-    ref: oci://ghcr.io/trianalab/pacto/postgresql
-    required: true
-    compatibility: ^16.0.0
-```
-
-Its dependencies and configuration references point at the
-[offerings](provision-infrastructure.md) every new service requires; the fleet
-lists them as the path's requirements. Publish each version with
-`pacto publish`, signed with the key under `publish.sign`
-([reference](contract-reference/index.md#golden-paths-reference)). The
-[variables and upgrades](contract-reference/index.md#golden-path-templates)
-reference covers the values a new service chooses and how services follow a
-new revision.
+starts with, marked by `service.template`. Your platform team publishes it,
+as [Save it as a golden path](offer-to-teams.md#golden-path) shows, and the
+fleet lists the offerings it requires as its requirements.
 
 </section>
 <section data-for="find" data-kicker="Developer" markdown>

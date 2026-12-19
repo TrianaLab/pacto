@@ -20,7 +20,7 @@ Every page below is one job. An agent that works with Pacto reads the agent cont
 - [Check a change in CI](ci/): Add Pacto to your pipeline as one step: it names the consumers each pull request breaks and publishes each changed service on merge.
 - [See who a change affects](impact-what-if/): Ask who owns a service, who calls it and who breaks if it changes, goes down or is removed, and get the same answer from the dashboard, the CLI or an agent.
 - [Deliver a change](integrations/kubernetes/delivery-operations/): Move a cleared version through your Stages, answer the one question Pacto asks when it holds a change, and roll back by digest when you need to.
-- [Create infrastructure](provision-infrastructure/): Write the database your service needs into its contract: Pacto checks the request before anything is provisioned and shows what was provisioned.
+- [Offer a building block to teams](offer-to-teams/): Offer teams a database, a bucket, a route or a whole service they request in their contract, made the way your platform makes it.
 - [Investigate a problem](investigate-a-problem/): Go from a misbehaving service to the change behind it and the teams to call, with records you can check yourself.
 - [Connect your tools](any-platform/): Keep your platform, your portal and your Backstage, and add version ranges, impact and conformance to the services they already list.
 

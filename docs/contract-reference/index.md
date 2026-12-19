@@ -5304,7 +5304,7 @@ configurations:
       storageGi: 50
 ```
 
-`pacto validate` checks those values against the provider's schema. The adapter that provisions the resource maps the offering slug to its implementation and reads the published consumer contract, so the infrastructure contract carries no provider hints and adding a new infrastructure type takes one new contract. See [Provision infrastructure through contracts](../provision-infrastructure.md).
+`pacto validate` checks those values against the provider's schema. The adapter that provisions the resource maps the offering slug to its implementation and reads the published consumer contract, so the infrastructure contract carries no provider hints and adding a new infrastructure type takes one new contract. See [Offer a building block to teams](../offer-to-teams.md).
 
 **Versioning the contract is versioning the platform interface.** A bump from `postgres:17.0.0` to `postgres:18.0.0` lets services migrate at their own pace by ref-pinning, and the policy can tighten with each major version (see [Progressive policy versioning](#progressive-policy-versioning)).
 
@@ -5576,7 +5576,7 @@ provider's name, ignoring case. Suggestions are never counted as consumption.
 A use of a provider that declares no offering joins `consumedOfferings`, with
 `offering` empty, once a provider reports on it. The service's
 `hiddenProviders` is a lower bound on the resources from providers you may not
-see. See [Resources a service consumes](../provision-infrastructure.md#resources-a-service-consumes).
+see. See [Resources a service consumes](../operational-graph-reference.md#resources-a-service-consumes).
 
 A [golden path](../developers.md#golden-paths) never consumes: the offerings its contract
 reaches are the requirements of the services created from it. Its detail lists
@@ -6385,7 +6385,7 @@ A plugin turns a contract into files: Helm charts, Terraform, Kubernetes manifes
 A plugin is also one seam for infrastructure adapters: it can turn a consumer
 contract that references an infrastructure contract into the files your
 provisioning tool applies. See
-[Provision infrastructure through contracts](../provision-infrastructure.md).
+[Offer a building block to teams](../offer-to-teams.md).
 
 A golden path names the plugins it offers under `service.template.plugins`.
 `pacto init --from` runs only the ones you name with `--run-plugins`, over a
@@ -6845,7 +6845,7 @@ with the same code at every step; the
 [refusal reference](../refusal-reference.md) lists the codes. A plan's starts
 are `inferred`, `catalog` and `wrap` for an offering, `golden-path` for a new
 service and `workload` or `external` to declare what already runs; see
-[Create infrastructure](../provision-infrastructure.md) for the offering
+[Offer a building block to teams](../offer-to-teams.md#offering) for the offering
 starts.
 
 ### What every kind declares

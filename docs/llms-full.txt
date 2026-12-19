@@ -497,7 +497,7 @@ You turn on three rungs, one at a time:
   `delivery.enabled=false` leaves it and changes nothing that runs.
 
 Teams then get databases and other infrastructure only through the offerings
-you publish ([Create infrastructure](provision-infrastructure.md)).
+you publish ([Offer a building block to teams](offer-to-teams.md)).
 
 For an evaluation cluster, the operator chart's quickstart values set
 `profile: platform` and install an in-cluster registry, sign-in through Dex
@@ -844,7 +844,7 @@ by adding an offering to the contract, with the parameters the offering lets
 it tune, and never writes cloud resources itself. A preview environment comes
 the same way: `pacto_edit` with `add_environments` names the offering that
 produces its cluster, and `pacto_block_plan` with kind `environment-offering`
-plans it. See [Create infrastructure](provision-infrastructure.md).
+plans it ([use what your platform offers](developers.md#service)).
 
 When Pacto refuses, the answer carries a code, the input it is about, the
 next step and the tool to call next. Your agent acts on that step and never
@@ -917,216 +917,147 @@ Look up every tool, input and answer: [MCP reference](mcp-reference.md).
 
 ---
 
-Source: provision-infrastructure/
+Source: offer-to-teams/
 
-# Create infrastructure
+# Offer a building block to teams
 
-Write the database your service needs into its contract: Pacto checks the
-request before anything is provisioned and shows what was provisioned.
+Offer teams a database, a bucket, a route or a whole service they request in
+their contract, made the way your platform makes it.
 
-This page follows the [demo's](examples/dashboard-demo.md) PostgreSQL
-offering from the platform team to the developer. Every change is planned
-and checked before it applies.
+Building is choosing how deep to go. A team that only uses what you offer
+stays at level 1, a [service](developers.md#service). This page goes down from
+level 2, the offering, to level 5, the producer and its scope, in the order
+the dashboard's **Build** > **The catalog** opens them. Stop at the highest
+level that does the job; often that is a copy of the starter catalog with
+your own offerings. [The levels of building](how-pacto-works.md#levels)
+explains the whole model once.
 
-An offering has four starts. Select a box for each:
+Select a level for what you change there:
 
 ```mermaid
-flowchart LR
-    %% caption: Four starts, one plan and one signed publish.
-    accTitle: Where an offering comes from
-    accDescr: An offering starts from what Pacto found, from the starter catalog, from scratch or from a workload that already runs. Every start goes through the same plan, which a person reviews and publishes to the registry.
-    subgraph starts["Four starts"]
-        found("What Pacto found"):::core
-        catalog[("Starter catalog")]:::registry
-        scratch("From scratch"):::actor
-        wrap("Running workload"):::service
-    end
-    starts --> plan{{"Plan"}}:::gate
-    plan --> publish[("Publish")]:::registry
+flowchart TB
+    %% caption: Each level opens the one below it. Stop at the highest level that does the job.
+    accTitle: The pieces of an offering
+    accDescr: A golden path bundles a service with the offerings it uses. An offering answers one interface and binds an adapter per environment. An adapter turns a request into resources through a producer, which acts only inside its scope.
+    golden("Golden path"):::service --> offering("2 Offering"):::core
+    offering --> iface("3 Interface"):::registry
+    offering --> adapter("4 Adapter"):::external
+    adapter --> producer("5 Producer and scope"):::cluster
 ```
 
-- Start from the Crossplane APIs Pacto found, a signed catalog, your own files or a workload that runs today.
-- Every start writes nothing until a person reviews its plan.
-- The same plan answers in the CLI and over MCP, so an agent can prepare it.
-- A published offering is a signed bundle in your registry; Pacto needs no Git access.
+- An offering is what teams request: it answers one interface and binds an adapter per environment.
+- The interface holds the fields a team fills, the same on every platform.
+- The adapter and its producer decide how and where your platform makes the resources.
+- A golden path bundles a ready service with the offerings it uses.
+- Every level is a signed building block: a plan writes nothing until a person publishes it.
 
-## From what Pacto found
+## Level 2: offering { #offering }
 
-When a cluster runs Crossplane, the operator publishes each XRD it reads as an
-[inferred offering](contract-reference/index.md#inferred-offerings). An
-inferred offering is offered to nobody until a person accepts it:
-
-```bash
-pacto block plan offering/xbucket \
-  --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
-  --detected k8s:pacto-system/pacto-operator-detected \
-  --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
-```
-
-Agents call `pacto_block_plan` with start `inferred`.
-
-## From the starter catalog
-
-Each Pacto release publishes a signed
-[starter catalog](contract-reference/index.md#starter-catalog) of offerings,
-such as `postgresql`, `http-route`, `certificate` and `oidc-auth`, and golden
-paths. Copy it into your registry:
-
-```bash
-pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json > catalog.plan.json
-pacto block publish --plan catalog.plan.json
-```
-
-Pacto checks its signature first and never overwrites a tagged repository.
-
-## From scratch
-
-Write the contract next to your own XRD and Compositions:
+An offering is what teams can request. You change which interface it
+answers, which adapter each environment binds, its defaults, where it is
+available and its lifecycle. The starter `postgresql` offering answers the
+`postgresql` interface and binds the CloudNativePG adapter in every
+environment, unless an environment binds Amazon RDS:
 
 ```yaml
-pactoVersion: "2.4"
-service:
-  name: postgresql
-  version: 16.1.0
-  offering: postgresql
-  summary: Primary relational database for transactional data
-  owner:
-    team: infra-data
-  lifecycle:
-    deprecated: "2026-11-01"
-    sunset: "2027-06-30"
-    successor: oci://ghcr.io/trianalab/pacto/postgresql:17.0.0
-workload: service
-configurations:
-  - name: provisioning
-    schema: configuration/provisioning.schema.json
-    required: true
-policies:
-  - name: database-standards
-    schema: policy/schema.json
+# producers.yaml: the starter postgresql offering, with production on Amazon RDS
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql/cloudnativepg:1.1.0
+adapters:
+  production:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql/aws-rds:1.1.0
+    values: {region: eu-west-1, subnetGroup: <db-subnet-group>, securityGroups: [<sg-id>]}
 ```
 
-- `configurations[]` holds the provisioning schema: the fields a consumer
-  controls, with their types, ranges and defaults, closed as the
-  [offering parameter rules](contract-reference/index.md#offering-schema) require.
-- `service.lifecycle` warns consumers of a deprecation, a sunset and a
-  successor.
-- `service.offering` lists it on the dashboard's Offerings page.
+An offering has four starts, each planned the same way:
 
-Publish each version with `pacto block publish`.
+- **The starter catalog.** Each Pacto release publishes a signed
+  [starter catalog](contract-reference/index.md#starter-catalog). Pacto
+  checks its signature and never overwrites a tagged repository:
+  `pacto block plan offering --start catalog --registry ghcr.io/acme/pacto`.
+- **What Pacto found.** The operator publishes each Crossplane XRD it reads
+  as an [inferred offering](contract-reference/index.md#inferred-offerings),
+  offered to nobody until a person accepts it with `--start inferred:<ref>`.
+- **A running workload.** See [Adopt a wrapped workload](#adopt-a-wrapped-workload).
+- **Your own files.** `--start scratch` next to your XRD and Compositions.
 
-## Adopt a wrapped workload
+In the dashboard
+:   **Build** > **The catalog** > **Offer to teams**
+
+In the CLI
+:   `pacto block plan offering/<name>`, then `pacto block publish`
+
+For agents
+:   `pacto_block_plan` with kind `offering`; `pacto_block_publish` writes a draft a person signs
+
+An offering can also be made of another one: every route that names the
+same `gateway` service attaches to that one shared Gateway
+([Share a gateway](contract-reference/index.md#share-a-gateway)). Its
+availability, deprecation and successor are in
+[Offering availability and lifecycle](contract-reference/index.md#offering-availability).
+
+### Adopt a wrapped workload { #adopt-a-wrapped-workload }
 
 A Helm release or a group of plain objects that ran before Pacto becomes an
-offering that renders what runs today. Read it into a file and choose the
-values consumers may set:
+offering that renders what runs today, with today's values as defaults.
+`pacto block plan offering/cache --start wrap:cache.yaml` drafts the
+contract, schema, XRD and Composition. The resources start observed only, so
+adopting changes nothing; once the render matches three reads in a row,
+switching to managed is a planned `provision` update. A Helm release
+reports no values, so a person confirms the switch (`WrapValuesUnobservable`).
+
+## Level 3: interface { #interface }
+
+An interface holds the fields a team fills and their versions, the same on
+every platform. Consumers set its core and read the same connection keys
+whichever adapter serves them. The starter `postgresql` interface gives the
+keys `uri`, `host`, `port`, `dbname`, `user` and `password`, and its guarantees
+bind every adapter. Add a field with a new revision:
+
+```bash
+pacto block plan interface/postgresql --registry <registry> \
+  --set 'core.properties.maxConnections={"type":"integer","minimum":1}'
+```
+
+In the dashboard
+:   **Build** > **The catalog** > **Add to the catalog from a reference**
+
+For agents
+:   `pacto_block_plan` with kind `interface`
+
+The plan grades the edit against the revision it edits and raises the
+version the grade needs. [Interfaces and adapters](contract-reference/index.md#interfaces-and-adapters)
+lists every field.
+
+## Level 4: adapter { #adapter }
+
+An adapter is how your platform turns a request into resources, and it names
+the producer it needs. It can be a Crossplane Composition per class, as in the
+starter catalog, a wrapped Helm release or plain objects, or any program you
+run, such as a CI job that applies Terraform, which reports what it made. The
+starter CloudNativePG adapter maps each class to a Composition:
 
 ```yaml
-kind: helm
-name: cache
-namespace: team-a
-chart: redis
-chartVersion: 20.1.0
-repository: oci://registry-1.docker.io/bitnamicharts
-values:
-  replica:
-    replicaCount: 2
-choices:
-  - path: replica.replicaCount
-    tier: tunable
-    minimum: 1
-    maximum: 5
+# producers.yaml of the starter cloudnativepg adapter
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-cloudnativepg:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+classes:
+  small: postgresql-cloudnativepg-small
+outputs:
+  keys: [uri, host, port, dbname, user, password]
+  secret: "{name}-app"
 ```
 
-`pacto block plan offering/cache --start wrap:cache.yaml -o json` drafts the
-contract, schema, XRD and Composition, with today's values as defaults.
-Publish them with `pacto block publish`. The resources start with
-`managementPolicies: ["Observe"]`, so adopting changes nothing. A difference
-is [refused](refusal-reference.md#provision); once the render matches three reads in a
-row, switching to managed is a planned `provision` update, and the workload
-outlives its offering (`deletionPolicy: Orphan`). A Helm release reports no
-values, so a person confirms the switch (`WrapValuesUnobservable`).
+`pacto block test <adapter ref> --live --binding <offering>@<environment> --attach`
+provisions each class with your own kube credentials and attaches a signed
+conformance proof. The offering gate refuses an adapter with no current proof
+(`AdapterNotConformant`). To map an XRD you already run, see
+[Map your XRD to an interface](any-platform.md#map-your-xrd-to-an-interface).
 
-## Plan and check
+### Write an adapter { #write-an-adapter }
 
-`pacto block plan` prints the exact declarations a start would publish and
-the codes that need a person, and writes nothing. `-o yaml` prints the
-declarations alone, to read the code. `pacto block check` checks a block's
-document and `pacto block test` runs its conformance suite. Agents call the tools of the same names, such as `pacto_block_plan`. See [Building blocks](contract-reference/index.md#building-blocks).
-
-## Publish
-
-`pacto block publish` publishes the plan you reviewed, bound to its intent
-digest, and [refuses](refusal-reference.md#registry-writes) a plan that moved since. Only a
-person's Sigstore login signs a published version. `pacto_block_publish`
-writes a draft a person accepts.
-
-A developer then consumes the offering. Select a box for each step:
-
-```mermaid
-flowchart LR
-    %% caption: The consumer contract is the request; an adapter provisions and reports back.
-    accTitle: Provisioning through contracts
-    accDescr: A service consumes an offering in its contract, which is the request. An adapter provisions the resource and reports its status. The service uses the resource, which can be updated or retired.
-    consume("Consume it"):::service --> request{{"Request"}}:::gate
-    request --> adapter("Adapter"):::external
-    adapter --> status("Status"):::service
-    status --> resources("What a service uses"):::service
-    status --> use("Use the resource"):::service
-    use --> retire[["Update or retire"]]:::stage
-```
-
-- A consumer contract references the offering and writes its values; `pacto validate` checks them against the schema.
-- An adapter you choose provisions the resource and reports its status as signed evidence.
-- Unknown means Pacto cannot say, and is never read as success.
-- A new provider version lists every consumer whose values it would reject.
-
-## Consume it
-
-Find the offering on the Offerings page. The service's contract references it twice: a dependency carries the version
-range and puts the service in impact answers, and a configuration reference
-carries the request. Set the values once in `values`; an environment file may
-change only the fields the offering marks `tunable`, within their bounds
-([offering parameters](contract-reference/index.md#offering-parameters)).
-
-```yaml
-pactoVersion: "2.4"
-dependencies:
-  - name: postgresql
-    ref: oci://ghcr.io/trianalab/pacto/postgresql
-    required: true
-    compatibility: ^16.0.0
-configurations:
-  - name: database
-    ref: oci://ghcr.io/trianalab/pacto/postgresql:16.1.0
-    configuration: provisioning
-    required: true
-    values:
-      size: medium
-      storageGi: 50
-```
-
-`pacto validate` (`pacto_check` for an agent) checks the values against the
-offering's parameters, and fails with `CONFIG_REF_UNRESOLVED` when it cannot
-fetch the offering. `pacto lock` pins the reference to a digest in `pacto.lock`.
-
-## Request provisioning
-
-The published consumer revision is the request: it names the offering
-version, the configuration and the values for each environment. An agent
-follows the MCP prompt `pacto_create_infrastructure`: it finds the offering
-with `pacto_fleet_entities`, adds it with `pacto_edit`, checks the contract
-with `pacto_check`, plans the provision, proposes it for a person and follows
-the outcome on `pacto://changes/delivery`. The agent never approves.
-
-## Write an adapter
-
-An adapter is any program that turns a published consumer contract into a
-resource: a CI job, a controller or a script. An offering binds an adapter per
-environment ([interfaces and adapters](contract-reference/index.md#interfaces-and-adapters)). It maps the offering slug to
-your implementation, reads each environment's values from
-`pacto explain <consumer> --output-format json` (`environmentValues` in each
-entry of `configurations`), provisions the resource and reports the result:
+An adapter of your own reads each environment's values from
+`pacto explain <consumer> --output-format json`, provisions the resource and
+reports the result with its own key:
 
 ```bash
 pacto evidence provisioned \
@@ -1140,10 +1071,9 @@ pacto evidence send envelope.json \
   --url https://evidence.example.com/api/evidence/v1/envelopes
 ```
 
-`--phase` is one of `Requested`, `Provisioning`, `Ready`, `Failed` or
-`Deleting`. Give the adapter its own key: a key may report
-`ResourceProvisioned` only when its trust entry lists it, and
-`allowedProviderRepos` keeps it to the offerings it serves:
+Give the adapter its own key: a key may report `ResourceProvisioned` only
+when its trust entry lists it, and `allowedProviderRepos` keeps it to the
+offerings it serves:
 
 ```yaml
 apiVersion: pacto.dev/evidence-trust/v1
@@ -1156,58 +1086,89 @@ keys:
     allowedProviderRepos: [ghcr.io/acme/platform/postgresql]
 ```
 
-On Kubernetes, put that trust config in the operator's trust Secret and set
-`evidence.trust.configKey`; see
-[Provisioning reports](integrations/kubernetes/delivery-setup.md#provisioning-reports).
+See [Provisioning reports](integrations/kubernetes/delivery-setup.md#provisioning-reports).
 
-## Follow provisioning status
+## Level 5: producer and scope { #producer-and-scope }
 
-The Offerings page, `pacto fleet entity offering postgresql` and
-`pacto_fleet_entity` show each consumer's provisioning status per environment,
-with its producer, source and report time. The status is Unknown when:
+A producer is the package or provider that creates the real resources, such
+as a Crossplane provider. Its scope is where it may act: the clusters it is
+installed on and the cloud principal it acts as on each one. A producer
+never holds a cloud credential:
 
-- no provider has reported for that use;
-- the newest report is older than 24 hours or about an older revision;
-- its adapter has been [silent](operational-graph-reference.md#adapter-liveness) for three hours;
-- two producers with current reports disagree (`PROVISIONING_CONFLICT`).
+```yaml
+kind: Producer
+name: provider-aws
+version: 1.14.0
+spec:
+  type: provider            # provider, function, configuration, chart or hosted
+  package: xpkg.upbound.io/upbound/provider-aws@sha256:4b2a...
+  install:
+    - member: eu-prod
+  identity:
+    - member: eu-prod
+      cloud: aws
+      source: IRSA
+      principal: arn:aws:iam::210987654321:role/pacto-provider-aws-eu-prod
+```
 
-## Resources a service consumes
+Each environment target maps to one ProviderConfig. Under profile platform
+a ProviderConfig that holds static keys is refused
+(`StaticCredentialsRefused`), and a value outside an offering's targets is
+`TargetNotAllowed`.
 
-The service page's **Resources** section, `pacto fleet entity service <key>`
-and `pacto_fleet_entity` list every resource a service consumes:
+In the dashboard
+:   **Build** > **The catalog** > **Add to the catalog from a reference** > **A producer**
 
-| Field | Shows |
-|---|---|
-| `provider`, `offering` | The linked provider and its offering |
-| `requested` | The configuration, provider revision and values the service asks for |
-| `provisioning` | The phase per environment, with the adapter and whether it is signed |
-| `consumption` | Usage and cost: `reported`, `unknown` or `not-reported` ([usage reports](operational-graph-reference.md#usage-reports)) |
+In the CLI
+:   `pacto block plan producer/provider-aws --registry ghcr.io/acme`
 
-A Failed resource leaves the service's compliance unchanged and raises
-`PROVISIONING_FAILED` in the `provisioning` attention category;
-`PROVISIONING_STALE` means the last report is older than the freshness window,
-`PROVISIONING_EXPIRING` that the resource expires within 14 days and
-`PROVISIONING_NOT_READY` that the provider says why it is not ready yet.
+[Producers](contract-reference/index.md#producers) lists every field.
 
-## Use the resource
+## Save it as a golden path { #golden-path }
 
-Each status shows the provider's external reference, such as
-`databases/orders-production`. The adapter delivers connection details as a
-ConfigMap or Secret, and on Kubernetes `set_bindings` on the consumer's
-service block binds it; the operator checks that the object exists, never its
-values. An offering that gives no keys needs no binding: its report
-decides ([connection secrets](contract-reference/index.md#connection-secrets)).
+A golden path is a ready service with the offerings it uses, which every new
+service of its kind starts from. `service.template` marks it, each entry of
+`plugins` names a [plugin](contract-reference/index.md#plugins) the path
+offers to run, and its dependencies and configuration references name the
+offerings every new service requires:
 
-## Update or retire
+```yaml
+pactoVersion: "2.4"
+service:
+  name: http-service
+  version: 1.0.0
+  owner:
+    team: platform
+  summary: An HTTP API on the platform runtime with a PostgreSQL database
+  template:
+    plugins:
+      - name: dockerfile
+        description: A Dockerfile for a Go HTTP service
+dependencies:
+  - name: postgresql
+    ref: oci://ghcr.io/trianalab/pacto/postgresql
+    required: true
+    compatibility: ^16.0.0
+```
 
-Change a request with `set_environment_values` and publish again; retire it
-with `remove_configuration_refs`. `pacto_edit` refuses values the offering's
-schema rejects. When the platform team ships a new offering version,
-`pacto impact` lists every consumer whose values the new schema rejects, so
-the change blocks where they run.
+The starter catalog's `http-postgres` path adds a skeleton per language.
+Publish each version with `pacto publish`, signed with the key under
+`publish.sign`. Teams create services from it as
+[Describe a service](developers.md#create-a-service) shows.
 
-With `profile: platform`, Pacto's own Crossplane adapter takes the adapter box,
-and every change it applies is a planned and gated `provision` operation:
+In the dashboard
+:   **Build** > **The catalog** > **Save as a golden path**
+
+For agents
+:   `pacto_block_plan` with kind `golden-path`
+
+[Golden paths reference](contract-reference/index.md#golden-paths-reference)
+and [variables and upgrades](contract-reference/index.md#golden-path-templates)
+list every field.
+
+With `profile: platform`, Pacto's own Crossplane adapter applies what teams
+request, and every change it applies is a planned and gated `provision`
+operation:
 
 ```mermaid
 flowchart LR
@@ -1271,9 +1232,10 @@ Pacto manages, a claim written by hand is refused.
 An approved operation plans again, then hands the adapter a signed intent.
 The adapter creates only objects that do not exist yet and updates or deletes
 only objects it labelled for this use. A stateful resource keeps its data:
-its delete orphans the composed resources. Set
-`crossplane.adapter.enabled=false` to remove the adapter; every resource stays,
-and another adapter can take over from the same signed intents.
+its delete orphans the composed resources
+([delete the data a retire kept](integrations/kubernetes/delivery-setup.md#delete-kept-data)).
+Set `crossplane.adapter.enabled=false` to remove the adapter; every resource
+stays, and another adapter can take over from the same signed intents.
 
 ## Check conformance
 
@@ -1300,48 +1262,22 @@ and [refuses](refusal-reference.md#provision) any other. A restore that
 replaces objects, or whose target Pacto cannot read, waits for a person. Once
 approved, the Composition runs it. To undo a restore, restore an earlier backup.
 
-- To delete the data a retire kept on purpose, see
-  [Delete the data a retire kept](integrations/kubernetes/delivery-setup.md#delete-kept-data).
-
-## Build an environment
-
-An environment offering produces a whole cluster for a preview environment
-(`pactoVersion: "2.6"`):
-
-```yaml
-environments:
-  - name: pr-482
-    lifetime: temporary
-    expires: "2026-11-30T18:00:00Z"
-    offering:
-      ref: oci://ghcr.io/acme/environment-vcluster@sha256:<digest>
-      compatibility: ^1.0.0
-      values: {target: in-cluster}
-```
-
-Once the platform accepts it, plan and publish it:
-
-```sh
-pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
-pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
-```
-
-Each environment gets its own
-[namespace](integrations/kubernetes/access-and-security.md#environment-namespaces).
-Once Ready, the cluster joins as a [member](multi-cluster.md#member-clusters).
-See [Environment compositions](integrations/kubernetes/delivery-setup.md#environment-compositions).
+An environment offering, such as the starter `vcluster`, makes a whole
+cluster for a preview environment; see
+[Environment compositions](integrations/kubernetes/delivery-setup.md#environment-compositions).
 
 ## Try it
 
-List the versions of the demo's PostgreSQL offering that satisfy a range:
+From a clone of the repository, list the offerings of the demo fleet with
+their owners and consumers:
 
 ```bash
-pacto fleet versions postgresql --range '^16.0.0'
+pacto fleet entities --kind offering --local examples/demo/bundles
 ```
 
 ## Next
 
-When something looks wrong, [investigate a problem](investigate-a-problem.md).
+Move what teams request through your environments: [Deliver a change](integrations/kubernetes/delivery-operations.md).
 
 ---
 
@@ -1491,6 +1427,12 @@ that reads several clusters reviews each person in each cluster
 The Metrics page reads run records from `dashboard.stats.registry`. Signed in,
 you see the records of services in your view and coverage computed from your
 view, with no history. Delivery-derived metrics need sign-in.
+
+### Settings { #settings }
+
+- The **Settings** page lists the chart values from the chart's `values.schema.json`, read by digest.
+- A change is a signed settings declaration: a key marked `x-pacto-tier: sensitive-person` reads `SettingNeedsPerson`, so only a person publishes it.
+- [Change settings](installation.md#change-settings) shows the commands.
 
 ## The operator's own rights
 
@@ -1938,7 +1880,9 @@ Source: how-pacto-works/
 
 Pacto compares what each contract declares with what runs, follows every change to the services it reaches and moves versions through your Stages only when you opt in.
 
-The first diagram shows where Pacto's facts come from and who reads them. The second follows one change from a new revision to production. Every answer says what Pacto could not see, so `Unknown` never reads as fine.
+The first diagram shows where Pacto's facts come from and who reads them, the second follows one change to production and the third shows the levels of building. Every answer says what Pacto could not see, so `Unknown` never reads as fine.
+
+## See your platform { #see-your-platform }
 
 Contracts and evidence meet in one comparison, and its findings feed one graph:
 
@@ -1980,13 +1924,14 @@ A **Contract** is what a service's authors say it is, written in `pacto.yaml`. I
 
 ## Clusters
 
-In Kubernetes the Pacto operator watches each `Pacto` resource, which points at a contract and a workload, and writes the verdict on its status. On your workloads it only reads (`get`, `list` and `watch`). It exports five Prometheus gauges, described in [Scraping the metrics](integrations/kubernetes/installation.md#scraping-the-metrics).
+In Kubernetes the Pacto operator watches each `Pacto` resource, which points at a contract and a workload, and writes the verdict on its status. On your workloads it only reads (`get`, `list` and `watch`).
 
 ```bash
 kubectl get pactos -A
 ```
 
 - [Install the Kubernetes operator](integrations/kubernetes/installation.md)
+- [Scraping the metrics](integrations/kubernetes/installation.md#scraping-the-metrics): the five Prometheus gauges it exports
 
 ## What runs
 
@@ -1996,7 +1941,7 @@ The operator reads the workloads from the Kubernetes API. With the optional node
 
 **Evidence** is what a tool saw, such as "a pod listens on port 8080". A **collector** observes a real system and produces a valid `EvidenceSet`, the stable boundary for anything that reports to Pacto. A collector and a plugin extend Pacto in opposite directions: a plugin reads a contract to generate an artifact, and a collector observes a system to produce evidence.
 
-Pacto ships a runtime watcher for Linux: `pacto run` wraps one command, `pacto agent` watches a host and the operator can run the agent on every node. See [runtime conformance](runtime-conformance.md).
+- The runtime watcher for Linux: `pacto run` wraps one command, `pacto agent` watches a host and the operator can run the agent on every node ([runtime conformance](runtime-conformance.md)).
 
 ### Evidence from places you cannot watch { #registry-conformance }
 
@@ -2025,6 +1970,12 @@ One line per problem, each with a code. A confirmed contradiction is an error, a
 ## Operational graph { #three-identities }
 
 One read-only view of services, owners, calls and the places each revision runs. It keeps three identities apart: the **logical service** (`payments-api`, owned by payments), the **contract revision** it publishes and the **operational target** where a revision runs, such as `production-eu/customer-a`.
+
+### Environments { #environments }
+
+- An environment is a place a revision runs, such as `staging` or `production`; each place inside one is an operational target.
+- `pacto fleet entities --kind environment` lists them and `--kind target` lists the targets, with what each runs.
+- With delivery on, each service in each environment is a [Stage](integrations/kubernetes/delivery-operations.md#stages).
 
 ### Relationships: declared, observed, inferred { #relationships-declared-observed-inferred }
 
@@ -2077,6 +2028,18 @@ The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` say ho
 ![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-dark.png#only-dark)
 
 - [Operational graph tallies](operational-graph-reference.md#operational-graph-tallies)
+
+### Owners and teams { #owners }
+
+- Each contract names its owner team in `service.owner.team` and may name one accountable person, the [DRI](glossary.md#dri).
+- The dashboard's **Teams** and **People** pages and `pacto fleet entities --kind owner` list what each owner runs.
+- Each service says where its owner comes from: `declared`, `declared-via-target`, `attested` or `inferred`.
+
+### Domains { #domains }
+
+- A contract names its business domain in `service.domain`, such as `payments`.
+- `pacto fleet map --group-by domain` and the dashboard group the fleet by it; a service with none is listed under No domain.
+- [Business domains](operational-graph-reference.md#business-domains) lists the rules.
 
 The second diagram follows one change through that graph, from a new revision to the Stages that run it:
 
@@ -2202,6 +2165,12 @@ A new Stage starts on observe and changes nothing.
 
 After 10 good versions by default, Pacto proposes the next level, and a different person approves each step up. [Ladder reference](integrations/kubernetes/delivery-setup.md#autonomy-reference) has the rules and [Leaving observe](integrations/kubernetes/delivery-setup.md#leaving-observe) the steps.
 
+### The audit log { #audit-log }
+
+- The dashboard's **Audit log** answers who changed what, where and when, from every artifact and referrer Pacto stored in your registries.
+- A registry Pacto cannot read is Unknown: its events are left out of the counts, never read as none.
+- [Where records live](investigate-a-problem.md#where-records-live) shows how to read the same history without Pacto.
+
 ## Checks after { #what-happens-to-a-change }
 
 After Flux or Argo CD applies a version, Pacto checks that it does what its contract says, plus any health checks you add. A failure rolls the version back once, even an hour later. With nothing safe to go back to, the Stage freezes and waits for a person.
@@ -2209,6 +2178,67 @@ After Flux or Argo CD applies a version, Pacto checks that it does what its cont
 ### Step-down: one failure costs one level
 
 When a version Pacto shipped with no person fails, the Stage also drops one level and earns it back from zero. An Unknown never causes a step-down.
+
+Building something new is choosing how deep to go, through five levels of
+the same building blocks.
+
+## Levels of building { #levels }
+
+Each level opens the one below it:
+
+```mermaid
+flowchart TB
+    %% caption: Building is choosing how deep to go. Stop at the highest level that does the job.
+    accTitle: The levels of building
+    accDescr: Level 1 is a service and the offerings it uses. Level 2 is an offering, which answers a level 3 interface and binds a level 4 adapter. The adapter needs a level 5 producer, which acts inside its scope. The platform, with its environments, ladders and gates, is where and under which rules every level runs.
+    lservice("1 Service"):::service --> loffering("2 Offering"):::core
+    loffering --> linterface("3 Interface"):::registry
+    loffering --> ladapter("4 Adapter"):::external
+    ladapter --> lproducer("5 Producer and scope"):::cluster
+    lplatform[["The platform"]]:::stage -.-> lservice
+```
+
+- A newcomer can stay at level 1 for good: connect a service to what the platform offers.
+- Going deeper is always the same step: open the box to see how it is made.
+- Every level is a signed building block, planned the same way in the CLI, over MCP and in the dashboard.
+- The platform is no level: it says where and under which rules every level runs.
+
+## Level 1: service
+
+The offerings a service uses and the values it sets.
+
+- [Use what your platform offers](developers.md#service)
+- A golden path is a ready service with its offerings: [Save it as a golden path](offer-to-teams.md#golden-path)
+
+## Level 2: offering
+
+What teams can request and how it is built.
+
+- [Offering](offer-to-teams.md#offering)
+
+## Level 3: interface
+
+The fields a team fills, the same on every platform.
+
+- [Interface](offer-to-teams.md#interface)
+
+## Level 4: adapter
+
+How this platform turns a request into resources.
+
+- [Adapter](offer-to-teams.md#adapter)
+
+## Level 5: producer and scope
+
+What creates the resources and where it may act.
+
+- [Producer and scope](offer-to-teams.md#producer-and-scope)
+
+## The platform
+
+Where services run and under which rules: environments, ladders, gates, data sources and agent permissions.
+
+- [Ladders and gates](integrations/kubernetes/delivery-operations.md#ladders)
 
 ## Try it
 
@@ -2236,7 +2266,7 @@ column gives the dashboard label where it differs.
 |---|---|---|
 | <a id="acceptance-record"></a>Acceptance record | A signed statement, attached to a service's published version, that its owner accepts [proposed ranges](#proposed-range) or a break a provider announces in `breaks`. Written with `pacto block publish service/<ref>`; only one signed by the service's declared owner counts, and `pacto ci --publish` carries it into the next version. See [Accept proposed ranges](ci.md#accept-proposed-ranges) | — |
 | <a id="accept-the-unknown"></a>Accept the unknown | A person lets a change with an [Unknown](#unknown) check go ahead. It is recorded as accepted, never as a pass. See [What Unknown means](how-pacto-works.md#what-unknown-means) | Accept the unknown |
-| <a id="adapter"></a>Adapter | One implementation of a [canonical interface](#canonical-interface), such as `awsRds` for `postgresql`: the composite kind it writes, the Composition each class picks, where each [core](#core) field lands and its own [extensions](#extension). The conformance kit checks that it honours every core field. See [Interfaces and adapters](contract-reference/index.md#interfaces-and-adapters) | — |
+| <a id="adapter"></a>Adapter | Level 4 of the [levels of building](how-pacto-works.md#levels): how your platform turns a request into resources. One implementation of a [canonical interface](#canonical-interface), such as `awsRds` for `postgresql`: the composite kind it writes, the Composition each class picks, where each [core](#core) field lands and its own [extensions](#extension). The conformance kit checks that it honours every core field. See [Adapter](offer-to-teams.md#adapter) | Adapter |
 | <a id="admission-policies"></a>Admission policies | Rules the Kubernetes cluster runs on every request before it accepts it. Pacto's check who may ask for and approve a change, and records say whether they were on (`guarded`). See [Install](integrations/kubernetes/delivery-setup.md#install) | — |
 | <a id="adoption-gap"></a>Adoption gap | A repository a declared service names as its source, from its `pacto.inferred.yaml`, with no verified CI publish from it. It is an attention item, `REPOSITORY_NO_CI`, with `pacto ci init` as its next step, and it never clears a gate. A repository Pacto cannot check reads `unknown`, never a gap. See [Find repositories and add a badge](ci.md#add-a-badge) | Repositories without CI |
 | <a id="adoption-declaration"></a>Adoption declaration | An annotation you commit next to an Argo CD Application, a Flux Kustomization or a Flux HelmRelease: `pacto.trianalab.io/gate: impact` turns on the impact gate and `pacto.trianalab.io/delivery: oci` moves the object to its signed bundle. The operator reconciles it, and removing it reverts. Preview one with `pacto block plan adoption/<name>`. See [From GitOps to OCIOps](integrations/kubernetes/delivery-setup.md#from-gitops-to-ociops) | Adoption |
@@ -2251,7 +2281,7 @@ column gives the dashboard label where it differs.
 | <a id="breaking-change"></a>Breaking change | A change that removes or changes something [consumers](#consumer) may use. Pacto classifies every change as breaking, possibly breaking or non-breaking. See [Change classification](contract-reference/index.md#diff) | — |
 | <a id="bundle"></a>Bundle | A contract together with the files it points to (OpenAPI documents, schemas), as one folder or one published artifact. See [Bundle structure](contract-reference/index.md#bundle-structure) | — |
 | <a id="candidate-cluster"></a>Candidate cluster | A cluster the hub's Argo CD, Flux, Cluster API, OCM or Rancher knows, listed once a person grants the reads. It never joins on its own and matches a [member](#member) only by a cluster UID its object states. See [Install members](multi-cluster.md#install-members) | Candidate clusters |
-| <a id="canonical-interface"></a>Canonical interface | A published, versioned [core](#core) that every [adapter](#adapter) of it honours, such as `postgresql`: the inputs a consumer sets, the outputs it reads, the conditions and the guarantees. Consumers reference an offering that implements it, never the interface itself. See [Interfaces and adapters](contract-reference/index.md#interfaces-and-adapters) | — |
+| <a id="canonical-interface"></a>Canonical interface | Level 3 of the [levels of building](how-pacto-works.md#levels), called interface in the dashboard. A published, versioned [core](#core) that every [adapter](#adapter) of it honours, such as `postgresql`: the inputs a consumer sets, the outputs it reads, the conditions and the guarantees. Consumers reference an offering that implements it, never the interface itself. See [Interface](offer-to-teams.md#interface) | Interface |
 | <a id="catalog-pack"></a>Catalog pack | One signed OCI artifact that lists offerings, golden paths and Crossplane packages pinned by digest. `pacto block plan offering --start catalog:<ref>` copies its entries into your registry, never over a repository that holds a tag. Each Pacto release publishes the starter catalog as one. See [Starter catalog](contract-reference/index.md#starter-catalog) | — |
 | <a id="change"></a>Change | One requested move of a Stage to another version, from request to outcome. In Kubernetes it is an object of kind `Operation`. See [What happens to a change](how-pacto-works.md#what-happens-to-a-change) | Change |
 | <a id="change-notice"></a>Change notice | An MCP notification that something an [agent](#agent) subscribed to changed: a version published, an environment running another version, a cluster turning unreachable, an attention item opening or closing or the outcome of an operation it proposed. It names identities and `asOf` only, for what the caller may read. See [Get told when something changes](mcp-reference.md#get-told-when-something-changes) | — |
@@ -2263,7 +2293,7 @@ column gives the dashboard label where it differs.
 | <a id="compliant"></a>Compliant | The [compliance state](how-pacto-works.md#compliance-model) of a contract whose evidence covers it and raises no error or warning. | Compliant |
 | <a id="consumer"></a>Consumer | A service that calls another one. Checkout is a consumer of payments. See [Impact analysis](how-pacto-works.md#check-a-change-before-it-ships) | Consumers |
 | <a id="consumer-range"></a>Consumer range | Which versions of another service a contract accepts, such as `^2.0.0` (any 2.x), set in `compatibility`. Pacto judges each change per consumer by these ranges, never per field or endpoint. Also called version range. See [Who is asked and why](how-pacto-works.md#who-is-asked-and-why) | — |
-| <a id="consumption"></a>Consumption | What a [consumed resource](#resource-consumed) uses and costs. Pacto shows it only when a provider reports it; until then it reads `not-reported`, and live utilization comes from [Mira](investigate-a-problem.md). The word never names Pacto's own metrics. See [Resources a service consumes](provision-infrastructure.md#resources-a-service-consumes) | Usage |
+| <a id="consumption"></a>Consumption | What a [consumed resource](#resource-consumed) uses and costs. Pacto shows it only when a provider reports it; until then it reads `not-reported`, and live utilization comes from [Mira](investigate-a-problem.md). The word never names Pacto's own metrics. See [Resources a service consumes](operational-graph-reference.md#resources-a-service-consumes) | Usage |
 | <a id="contract"></a>Contract | One file, `pacto.yaml`, that says what a service offers, who owns it and which other services it calls. See the [contract reference](contract-reference/index.md) | Contract |
 | <a id="contract-graph"></a>Contract graph | All your contracts together: who calls whom and which versions each accepts. See [Operational graph](how-pacto-works.md#three-identities) | Graph |
 | <a id="core"></a>Core | The closed `provisioning` configuration of a [canonical interface](#canonical-interface): every field holds the same meaning in every adapter, and the one reserved property `extensions` holds what each adapter adds. See [Offering parameter rules](contract-reference/index.md#offering-schema) | — |
@@ -2286,7 +2316,7 @@ column gives the dashboard label where it differs.
 | <a id="freeze"></a>Freeze | Stop automation moving a Stage until a person unfreezes it. See [When a Stage is frozen](integrations/kubernetes/delivery-operations.md#when-a-stage-is-frozen) | Frozen |
 | <a id="gitlessops"></a>GitlessOps | The earlier name of [OCIOps](why-pacto.md#ociops-the-registry-is-the-source-of-truth) | — |
 | <a id="gitops"></a>GitOps | Keeping a cluster in line with files in git, with a tool such as Flux or Argo CD. Pacto works with it | — |
-| <a id="golden-path"></a>Golden path | A contract your platform team publishes as a starting point for new services, marked by `service.template`. `pacto init --from` copies it into a new service that records it as its `service.origin`. See [Create a service from a golden path](developers.md#golden-paths) | Golden paths |
+| <a id="golden-path"></a>Golden path | A contract your platform team publishes as a starting point for new services, marked by `service.template`. `pacto init --from` copies it into a new service that records it as its `service.origin`. A ready service with the offerings it uses, at level 1 of the [levels of building](how-pacto-works.md#levels). See [Save it as a golden path](offer-to-teams.md#golden-path) and [create a service from one](developers.md#create-a-service) | Golden paths |
 | <a id="group-mapping"></a>Group mapping | A person's signed rule set for one [member](#member) and one OIDC issuer: which member groups a hub reader's groups stand for when the member's apiserver does not accept that issuer's tokens. It answers reads only, never approvals. See [Identity models](multi-cluster.md#identity-models) | group mapping |
 | <a id="held"></a>Held change | A change waiting for a person to decide. See [Why you were asked](integrations/kubernetes/delivery-operations.md#why-you-were-asked) | Delivery, Needs you |
 | <a id="hub"></a>Hub | The cluster that approves [members](#member). Its dashboard, `pacto mcp` or `pacto cluster` reads the shared registry, and its operator lists approver signers in `delivery.identities.signers`. See [Member clusters](multi-cluster.md#member-clusters) | — |
@@ -2294,9 +2324,9 @@ column gives the dashboard label where it differs.
 | <a id="inferred-contract"></a>Inferred contract | A contract the operator publishes for an external system nobody declares, at `<registry>/pacto-inferred/<identity>`: the hosts, ports and client majors Pacto sees, signed with the installation key. A range against it is always `unknown` and never clears a gate. See [Inferred contracts](operational-graph-reference.md#inferred-contracts) | Inferred contract |
 | <a id="installation-ladder"></a>Installation ladder | The chain of environments every service delivered in an installation goes through, such as `staging` then `production`: the chart value `delivery.environments.ladder`, plus the rungs a person confirmed from what Pacto proposes. Pacto creates and retires each service's Stages along it. It is distinct from the [levels](#level) of earned autonomy. See [Environments and the installation ladder](integrations/kubernetes/delivery-setup.md#delivery-environments) | Installation ladder |
 | <a id="invalid"></a>Invalid | The [compliance state](how-pacto-works.md#compliance-model) of a contract that fails validation. It ranks worse than [NonCompliant](#noncompliant). | Invalid |
-| <a id="interface"></a>Interface | One way a service is called, such as an HTTP API described by an OpenAPI file. A [canonical interface](#canonical-interface) is something else. See [`interfaces`](contract-reference/index.md#interfaces) | Interfaces |
+| <a id="interface"></a>Interface | One way a service is called, such as an HTTP API described by an OpenAPI file. In the [levels of building](how-pacto-works.md#levels), interface means a [canonical interface](#canonical-interface). See [`interfaces`](contract-reference/index.md#interfaces) | Interfaces |
 | <a id="kustomization"></a>Kustomization | The [Flux](#flux) object that applies a set of Kubernetes files, such as the files a version ships, as the ServiceAccount it names. See [Manifests and the levels](integrations/kubernetes/delivery-setup.md#manifests-and-the-levels) | — |
-| <a id="level"></a>Level | How much a Stage lets Pacto do on its own: observe, advise, auto for non-breaking (`auto-nonbreaking`) or autonomous. Also called autonomy level. See [The four levels](how-pacto-works.md#the-four-levels) | Level |
+| <a id="level"></a>Level | How much a Stage lets Pacto do on its own: observe, advise, auto for non-breaking (`auto-nonbreaking`) or autonomous. Also called autonomy level. The [levels of building](how-pacto-works.md#levels) are a separate idea. See [The four levels](how-pacto-works.md#the-four-levels) | Level |
 | <a id="live-channel"></a>Live channel | The outbound WebSocket connection a [member](#member)'s operator keeps to its [hub](#hub) when `hub.url` is set. Over it the hub asks whether a person may list a resource, and the member answers with its own RBAC. See [Member clusters](multi-cluster.md#review-people-through-a-live-channel) | live, no live channel |
 | <a id="mcp"></a>MCP | Model Context Protocol, the standard way an AI agent finds and calls tools. `pacto mcp` is an MCP server, and the operator's managed dashboard serves one at `/mcp` ([connect to an installed Pacto](mcp-integration.md#connect-to-an-installed-pacto)). See [Drive Pacto from an agent](mcp-integration.md) | — |
 | <a id="mediated"></a>Mediated | A Stage condition that says whether only the [pointer](#pointer) decides what runs. See [What the pointer guarantees](integrations/kubernetes/delivery-setup.md#what-the-pointer-guarantees) | — |
@@ -2308,6 +2338,7 @@ column gives the dashboard label where it differs.
 | <a id="oci-artifact"></a>OCI artifact | Files stored in an OCI registry under one [digest](#digest), the way container images are. A published contract bundle, a deploy artifact and a delivery record are each an OCI artifact. See [What gets published](integrations/kubernetes/delivery-setup.md#what-gets-published) | — |
 | <a id="ociops"></a>OCIOps | Your registry is the source of truth: signed [OCI artifacts](#oci-artifact) and evidence decide which version runs where, and Git is optional. See [OCIOps](why-pacto.md#ociops-the-registry-is-the-source-of-truth) | — |
 | <a id="ocirepository"></a>OCIRepository | The [Flux](#flux) object that points at one artifact in a registry, whose files a [Kustomization](#kustomization) applies. Pacto moves a version by writing its digest onto it. See [How a change moves](integrations/kubernetes/delivery-setup.md#how-a-change-moves) | — |
+| <a id="offering"></a>Offering | Level 2 of the [levels of building](how-pacto-works.md#levels): what teams can request, such as `postgresql`. It answers one [canonical interface](#canonical-interface), binds an [adapter](#adapter) per environment and sets defaults, availability and lifecycle. A service uses one through a dependency and a configuration reference. See [Offering](offer-to-teams.md#offering) | Offering |
 | <a id="operator"></a>Operator | The Pacto controller you install in a cluster. It checks that each running service matches its contract. See [Kubernetes overview](how-pacto-works.md#clusters) | — |
 | <a id="oras"></a>oras | A command-line tool that lists and fetches artifacts and [referrers](#referrer) in a registry. See [Check one record without Pacto](investigate-a-problem.md#check-one-record-without-pacto) | — |
 | <a id="organization-index"></a>Organization index | The repository `<registry>/pacto-index`, where `pacto publish` and `pacto push` write one entry per published version naming its bundle and dependencies. `pacto impact` reads it to find every declared consumer with no `--root` list. See [Consumers from the organization index](operational-graph-reference.md#consumers-from-the-organization-index) | — |
@@ -2316,14 +2347,15 @@ column gives the dashboard label where it differs.
 | <a id="pactoversion"></a>pactoVersion | The contract format version in each `pacto.yaml`, `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`, `"2.5"` or `"2.6"`. It is separate from the Pacto core and operator release versions. See [Versions](support-policy.md#versions) | — |
 | <a id="plan"></a>Plan | What Pacto would do with a change, and who must agree, before anyone asks. See [Plan, propose and approve](integrations/kubernetes/delivery-operations.md) | Plan |
 | <a id="platform-mode"></a>Platform mode | Pacto as your platform when you have none: the chart's `profile: platform`, the highest of its three levels (observe, govern and platform), turns on delivery, provisions infrastructure through Crossplane and applies every version with Flux, both of which the release can install for you (`platform.crossplane.install` and `platform.flux.install`). It is stable, at the same level as running on top of a platform you already have. See [Platform mode](integrations/kubernetes/delivery-setup.md#platform-mode) | — |
-| <a id="platform-offering"></a>Platform offering | The kind of offering a service provides to other teams, such as `postgresql`, declared as `service.offering`. Any organization defines its own slugs, such as `security-scanning`. The operational graph lists providers of the same offering together. See [Platform offerings](operational-graph-reference.md#platform-offerings) | Offering |
+| <a id="platform-offering"></a>Platform offering | An [offering](#offering) seen from the services that provide it: the kind of offering a service provides to other teams, such as `postgresql`, declared as `service.offering`. Any organization defines its own slugs, such as `security-scanning`. The operational graph lists providers of the same offering together. See [Platform offerings](operational-graph-reference.md#platform-offerings) | Offering |
 | <a id="pointer"></a>Pointer | The digest a Stage moved its environment to (`status.pointer`). See [What the pointer guarantees](integrations/kubernetes/delivery-setup.md#what-the-pointer-guarantees) | — |
 | <a id="policy"></a>Policy | A rule a contract must follow, such as "every service names an owner", checked with the contract. See [`policies`](contract-reference/index.md#policies) | Policy |
+| <a id="producer"></a>Producer | Level 5 of the [levels of building](how-pacto-works.md#levels): the package or provider that creates the real resources, such as a Crossplane provider, function, configuration package or chart. It is a signed declaration that never holds a cloud credential, and it acts only inside its [scope](#scope). See [Producer and scope](offer-to-teams.md#producer-and-scope) | Producer |
 | <a id="promote"></a>Promote | Move a Stage to a newer version | Promote |
 | <a id="promoter"></a>Promoter | The part of delivery that plans each change, runs its checks and moves the pointer. It holds no signing key. See [How a change moves](integrations/kubernetes/delivery-setup.md#how-a-change-moves) | — |
 | <a id="provider-adapter"></a>Provider adapter | The program that reports what it provisioned for the requests of a [platform offering](#platform-offering), as `ResourceProvisioned` evidence. Its slug is free text it picks; scope its key with `allowedProviderRepos`. The operator ships one, the Crossplane adapter (`crossplane-adapter`). An [adapter](#adapter) is something else: one implementation of a canonical interface. See [Adapters](contract-reference/index.md#adapters) | Adapters reporting |
-| <a id="provision-intent"></a>Provision intent | The signed record (`provision-intent/v1`) the delivery recorder pushes when a provision Operation concludes `Succeeded`: the approved resource changes, their values and the plan digest the approval covered. It is the only input a provider adapter acts on. See [Provision with the first-party adapter](provision-infrastructure.md#read-the-plan) | — |
-| <a id="provisioning-status"></a>Provisioning status | What a provider adapter last reported about a resource a consumer's contract asked for, per environment: `Requested`, `Provisioning`, `Ready`, `Failed` or `Deleting`. It is observed evidence and reads Unknown until a current report arrives. See [Follow provisioning status](provision-infrastructure.md#follow-provisioning-status) | — |
+| <a id="provision-intent"></a>Provision intent | The signed record (`provision-intent/v1`) the delivery recorder pushes when a provision Operation concludes `Succeeded`: the approved resource changes, their values and the plan digest the approval covered. It is the only input a provider adapter acts on. See [Provision with the first-party adapter](offer-to-teams.md#read-the-plan) | — |
+| <a id="provisioning-status"></a>Provisioning status | What a provider adapter last reported about a resource a consumer's contract asked for, per environment: `Requested`, `Provisioning`, `Ready`, `Failed` or `Deleting`. It is observed evidence and reads Unknown until a current report arrives. See [Follow provisioning status](operational-graph-reference.md#follow-provisioning-status) | — |
 | <a id="proposal"></a>Proposal | The next level Pacto suggests for a Stage, with its evidence or what blocks it. See [Earned autonomy](how-pacto-works.md#earned-autonomy-pacto-proposes-a-person-decides) | — |
 | <a id="proposed-range"></a>Proposed range | A dependency range or `ref` `pacto ci` proposes in `pacto.inferred.yaml`, from the provider version the service runs with or from the [organization index](#organization-index). It publishes as `compatibility: unknown` until an [acceptance record](#acceptance-record) accepts it. See [Accept proposed ranges](ci.md#accept-proposed-ranges) | — |
 | <a id="readiness-assessment"></a>Readiness assessment | A dated statement in a contract of which readiness claims are done, with evidence. It counts for nothing once it expires. See [Readiness](contract-reference/index.md#readiness) | Readiness |
@@ -2332,10 +2364,11 @@ column gives the dashboard label where it differs.
 | <a id="recorder"></a>Recorder | The part of delivery that signs records. It is the only part that holds the signing key, and it is off until you turn it on. See [Signed records and history](integrations/kubernetes/delivery-setup.md#delivery-records) | — |
 | <a id="referrer"></a>Referrer | A file a registry stores attached to an artifact, listed by the OCI Referrers API. Evidence and delivery records are stored this way; on a registry without that API, delivery and evidence records are [write-once tags](#write-once-tag). See [What delivery needs](how-pacto-works.md#what-delivery-needs) | — |
 | <a id="registry"></a>Registry | The place your container images are stored. Pacto stores contracts, versions and records there too. The registry path, such as `ghcr.io/acme`, is part of each service's key in the operational graph | Registry |
-| <a id="resource-consumed"></a>Resource (consumed) | Something a service uses from a provider through a dependency or a configuration reference, such as a database. Its request is declared in the consumer's contract and its [provisioning status](#provisioning-status) is observed from provider reports. A resource's phase is never the service's health. See [Resources a service consumes](provision-infrastructure.md#resources-a-service-consumes) | Resources |
+| <a id="resource-consumed"></a>Resource (consumed) | Something a service uses from a provider through a dependency or a configuration reference, such as a database. Its request is declared in the consumer's contract and its [provisioning status](#provisioning-status) is observed from provider reports. A resource's phase is never the service's health. See [Resources a service consumes](operational-graph-reference.md#resources-a-service-consumes) | Resources |
 | <a id="resource-health"></a>Resource health | Whether the resource a consumer asked a platform offering for, such as its database, is ready, read from its [provisioning status](#provisioning-status). One consumer's failed resource leaves the offering's [availability](#availability) unchanged. See [Provisioning status](contract-reference/index.md#provisioning-status) | — |
 | <a id="rollback"></a>Rollback | Put back the version that ran before. See [What happens to a change](how-pacto-works.md#what-happens-to-a-change) and [Roll back by hand](integrations/kubernetes/delivery-operations.md#roll-back-by-hand) | Roll back |
 | <a id="routed"></a>Routed | An [acceptance record](#acceptance-record) signed by a person who is not the service's declared owner. It never counts and names who may accept. See [Announced breaks](operational-graph-reference.md#announced-breaks) | — |
+| <a id="scope"></a>Scope | Where a [producer](#producer) may act, at level 5 of the [levels of building](how-pacto-works.md#levels): the clusters it is installed on and the cloud principal it acts as on each one, such as an IAM role. See [Producer and scope](offer-to-teams.md#producer-and-scope) | Scope |
 | <a id="service"></a>Service | Something you run and other things call, such as `payments` | Service |
 | <a id="session"></a>Session | What a shared dashboard keeps after a person signs in: their token, held on the server behind a cookie until `dashboard.auth.session.idleTimeout` or `maxAge` ends it. See [Sessions](integrations/kubernetes/access-and-security.md#sessions) | Sign out |
 | <a id="shadow-consumer"></a>Shadow consumer | A service seen calling another at runtime that no contract declares. See [Observed dependencies](how-pacto-works.md#observed-dependencies-and-reconciliation) | — |
@@ -2368,7 +2401,7 @@ walkthrough, start with [Drive Pacto from an agent](mcp-integration.md).
 |--------|-------|--------------|-----------------|
 | **Authoring** | `pacto_edit`, `pacto_check`, `pacto_schema` and the `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish` and `pacto_block_test` tools | Edit and validate Pacto *contracts*, and plan and publish every block, a new contract included. | The contract-file tools operate on contract files only; `pacto_edit` writes only after validation. Over HTTP only `pacto_schema` is served from them, and `pacto_block_plan` answers every plan as a draft that waits for a person. |
 | **Generated service** | Derived per operation from a bundle's OpenAPI interfaces (`getUser`, `createRefund`, …) | Invoke the *live service* the contract describes. | Read-only (`GET`/`HEAD`) unless you pass `--allow-writes`; every call has a 30-second timeout and follows no redirect, so a 3xx comes back to the agent as the result. |
-| **Fleet query** | `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, [`pacto_impact`](how-pacto-works.md#the-mcp-tool-and-the-dashboard) | Read-only queries over the *operational system*: services, revisions, targets, owners, business domains, offerings, [external systems](operational-graph-reference.md#external-catalog-reference), relationships and what needs attention. `pacto_fleet_get`, `pacto_fleet_graph` and `pacto_fleet_explain` take `external:<identity>`, and `pacto_fleet_entities` lists them with `kind: external`, or with `outside_contract: true` those with a [managed resource outside contract](operational-graph-reference.md#resources-through-offerings). `pacto_impact` projects a contract diff onto that system to report which consumers a change affects, or asks what happens if a service becomes unavailable, is removed or regresses. `pacto_fleet_get` returns each revision's bundle signature check and OCI referrers as `provenance`, and the service's `ownerProvenance`: where its owner comes from, `declared`, `declared-via-target`, `attested` or `inferred`, with `ownerSource`, the file, commit and CI signer an `attested` owner was read from. `pacto_fleet_revision_document` reads one document a revision's bundle carries, as the dashboard's revision page does. `pacto_fleet_map` answers the whole fleet as groups by `group_by` (`domain`, `team` or `environment`), with the declared ↔ observed `match` and contract completeness per group and for the fleet; `group` pages one group's services and `focus` lists one service's callers and callees, as `pacto fleet map` and the dashboard's [fleet map](impact-what-if.md#the-headline-figures) do. `pacto_fleet_get` and `pacto_fleet_entity` carry a service's `contractCompleteness`, and `pacto_fleet_status` the fleet's ([contract completeness](operational-graph-reference.md#contract-completeness)). `pacto_fleet_overview` answers "how healthy is the organization and how much do we know" in one call, as `pacto fleet overview` does: a target is failing when its own health check reports it is not healthy and unknown when Pacto cannot tell, and a failing check leaves compliance `Unknown`; see [Organizational health and knowledge](how-pacto-works.md#organizational-health-and-knowledge). The fleet tools mark target evidence older than 24 hours as stale unless `--freshness` says otherwise. `pacto_fleet_entities` takes `consumes` to list the services that use an [offering](contract-reference/index.md#consumers), and with `phase` and `environment` only those whose provisioning status in that phase is in that environment. `pacto_fleet_entities` takes `consumable` to list the [offerings you may consume](contract-reference/index.md#offerings-you-may-consume) with their parameters and a snippet. For a service, `pacto_fleet_entity` lists the [resources it consumes](provision-infrastructure.md#resources-a-service-consumes) with `providerOwner`, `providerAvailability`, `requested` (declared) and `consumption`, plus `hiddenProviders`, and its `changes` in version order; `reached: true` on a stdio server adds when each change reached a Stage, from delivery records, and any other server answers `times: not-read`; `pacto_fleet_attention` and `pacto_fleet_status` report `PROVISIONING_FAILED`, `PROVISIONING_STALE`, `PROVISIONING_NONCONFORMANT` (a signed report lists paths where the resource differs from the request) and `PROVISIONING_EXPIRING` (the provider says the resource expires within 14 days, or it expired) in the `provisioning` category. `pacto_fleet_status` also carries `providers`, the [providers Pacto detected](operational-graph-reference.md#operational-graph-providers) with their evidence, what each is used for and their status, and `providersTruncated` when the list was cut. With `--detected`, `pacto mcp --fleet` adds the [rows the operator detected](operational-graph-reference.md#detected-rows), each `provenance: inferred` with its `asOf` and without its `hint`. Each [trace backend](operational-graph-reference.md#trace-backends) is its own row with its own status, and a source marked `cautionOnly`, such as the OTLP receiver, never corroborates a declared dependency. | Always read-only: they write nothing. They still make network calls, and the server that hosts them may also register write tools; see [Fleet query safety](#fleet-query-safety). Catalog mode is the only server with no write tool. |
+| **Fleet query** | `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, [`pacto_impact`](how-pacto-works.md#the-mcp-tool-and-the-dashboard) | Read-only queries over the *operational system*: services, revisions, targets, owners, business domains, offerings, [external systems](operational-graph-reference.md#external-catalog-reference), relationships and what needs attention. `pacto_fleet_get`, `pacto_fleet_graph` and `pacto_fleet_explain` take `external:<identity>`, and `pacto_fleet_entities` lists them with `kind: external`, or with `outside_contract: true` those with a [managed resource outside contract](operational-graph-reference.md#resources-through-offerings). `pacto_impact` projects a contract diff onto that system to report which consumers a change affects, or asks what happens if a service becomes unavailable, is removed or regresses. `pacto_fleet_get` returns each revision's bundle signature check and OCI referrers as `provenance`, and the service's `ownerProvenance`: where its owner comes from, `declared`, `declared-via-target`, `attested` or `inferred`, with `ownerSource`, the file, commit and CI signer an `attested` owner was read from. `pacto_fleet_revision_document` reads one document a revision's bundle carries, as the dashboard's revision page does. `pacto_fleet_map` answers the whole fleet as groups by `group_by` (`domain`, `team` or `environment`), with the declared ↔ observed `match` and contract completeness per group and for the fleet; `group` pages one group's services and `focus` lists one service's callers and callees, as `pacto fleet map` and the dashboard's [fleet map](impact-what-if.md#the-headline-figures) do. `pacto_fleet_get` and `pacto_fleet_entity` carry a service's `contractCompleteness`, and `pacto_fleet_status` the fleet's ([contract completeness](operational-graph-reference.md#contract-completeness)). `pacto_fleet_overview` answers "how healthy is the organization and how much do we know" in one call, as `pacto fleet overview` does: a target is failing when its own health check reports it is not healthy and unknown when Pacto cannot tell, and a failing check leaves compliance `Unknown`; see [Organizational health and knowledge](how-pacto-works.md#organizational-health-and-knowledge). The fleet tools mark target evidence older than 24 hours as stale unless `--freshness` says otherwise. `pacto_fleet_entities` takes `consumes` to list the services that use an [offering](contract-reference/index.md#consumers), and with `phase` and `environment` only those whose provisioning status in that phase is in that environment. `pacto_fleet_entities` takes `consumable` to list the [offerings you may consume](contract-reference/index.md#offerings-you-may-consume) with their parameters and a snippet. For a service, `pacto_fleet_entity` lists the [resources it consumes](operational-graph-reference.md#resources-a-service-consumes) with `providerOwner`, `providerAvailability`, `requested` (declared) and `consumption`, plus `hiddenProviders`, and its `changes` in version order; `reached: true` on a stdio server adds when each change reached a Stage, from delivery records, and any other server answers `times: not-read`; `pacto_fleet_attention` and `pacto_fleet_status` report `PROVISIONING_FAILED`, `PROVISIONING_STALE`, `PROVISIONING_NONCONFORMANT` (a signed report lists paths where the resource differs from the request) and `PROVISIONING_EXPIRING` (the provider says the resource expires within 14 days, or it expired) in the `provisioning` category. `pacto_fleet_status` also carries `providers`, the [providers Pacto detected](operational-graph-reference.md#operational-graph-providers) with their evidence, what each is used for and their status, and `providersTruncated` when the list was cut. With `--detected`, `pacto mcp --fleet` adds the [rows the operator detected](operational-graph-reference.md#detected-rows), each `provenance: inferred` with its `asOf` and without its `hint`. Each [trace backend](operational-graph-reference.md#trace-backends) is its own row with its own status, and a source marked `cautionOnly`, such as the OTLP receiver, never corroborates a declared dependency. | Always read-only: they write nothing. They still make network calls, and the server that hosts them may also register write tools; see [Fleet query safety](#fleet-query-safety). Catalog mode is the only server with no write tool. |
 | **Fleet query**: member clusters | `pacto_fleet_clusters` | Lists the member clusters that joined this hub through the registry: approved, pending with why and removed, and per approved member its `mappings`: the group mapping in force per issuer, with who approved it and when. Its `candidates` are the clusters the hub's Argo CD, Flux, Cluster API, OCM or Rancher know, each matched to a member only by a UID it states. See [Member clusters](multi-cluster.md#member-clusters). | Always read-only; no tool approves or removes a member. It appears with `--fleet --k8s --detected k8s:<namespace>/<name>` when the operator advertises a registry, and on the dashboard's `/mcp` when the dashboard reads the hub's members; there a producer plan (`pacto_block_plan` with kind `producer`) resolves `install[].member` from the same list. A signed-in caller who may not approve `clusterjoins` sees the approved members only, the rest counted in `hidden` and the candidates in `hiddenCandidates`. Only a person writes a group mapping, with `pacto cluster map-groups`. Its old name `pacto_cluster_list` answers as a deprecated alias until the next minor release ([MCP tool review](maintainers/mcp-tool-review.md)). |
 | **Fleet query**: installation export | `pacto_export` | With `format: helm`, renders what Pacto installed and governs on the hub and each member context as one umbrella Helm chart and returns its files, its version (the installation revision), `secretValues` (the Secret keys the installer supplies), `storePaths` (the Secrets read from a secret store), `missing`, `asOf`, `completeness` and the `actor` the hub names. A chart over 256 KiB answers with `fileList`, `truncated` and the `command` that writes the files. See [`pacto export helm`](cli-reference.md#pacto-export-helm). | Always read-only: it writes no file and pushes nothing, and Secret values are never in the answer. It appears over stdio with `--fleet`, read with the process's own kubeconfig, and reads the hub's approved members through the member list the server reads or, when it reads none, the operator detection the hub holds. Refuses `ArgumentInvalid` for a format other than `helm`, `ExportNeedsPerson` when those credentials may not list and get a kind Pacto writes in a namespace where its objects live (the call takes them as a namespace list) or may not list a cluster-scoped kind Pacto writes, and `ExportClusterUnreachable` for a cluster or approved member it cannot read; the cluster-scoped kinds and clusters are listed in `missing` instead with `allow_partial`. |
 | **Fleet query**: statistics | `pacto_stats` | Totals the unsigned run records of a stats repository for a window; with `metric` (and `environment`) it lists the records behind one number, paged by `cursor` and `page_size`. See [the stats answer](integrations/kubernetes/delivery-setup.md#the-stats-answer). | Always read-only. Over HTTP it appears only when the server was started with `--stats-read-registry` and reads only that repository; a signed-in caller sees only records of services in their view. |
@@ -3120,7 +3153,7 @@ resource changes the revision running on the Stage asks of its offerings, and
 `pacto_delivery_refusals` lists refused provisions under `provision`, each
 with its codes and `next`. A `Succeeded` provision means its signed intent was
 recorded and handed to the provider's adapter; Resources shows what the
-adapter reported. See [Provision with the first-party adapter](provision-infrastructure.md#read-the-plan).
+adapter reported. See [Provision with the first-party adapter](offer-to-teams.md#read-the-plan).
 
 ### Plans over a hub's members
 

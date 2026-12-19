@@ -104,6 +104,12 @@ and its last scan, and reads `scanned` or `unknown` with the reason. Evidence
 no trusted publisher signed is counted as untrusted and never used. See
 [vulnerabilities](operational-graph-reference.md#vulnerabilities).
 
+### Vulnerabilities across the fleet { #vulnerabilities }
+
+- **Vulnerabilities** in the dashboard opens Home on the services with open vulnerabilities.
+- [Who a vulnerability affects](impact-what-if.md#who-a-vulnerability-affects) follows one advisory to its consumers and owners.
+- A Stage's vulnerability gate is set in `spec.gates.vulnerabilities`; a scan older than its `maxScanAge` reads Unknown.
+
 ### Declare an inferred service { #declare-an-inferred-service }
 
 A service Pacto only inferred offers **Declare this service**. It plans what
@@ -333,7 +339,7 @@ the two-job CI workflow.
 </section>
 <section data-for="stats" data-kicker="Read" markdown>
 
-## Read the totals
+## Read the totals { #metrics }
 
 ```shell
 pacto stats --registry ghcr.io/acme/pacto-stats --since 30d --by owner

@@ -82,6 +82,7 @@ To build and test the Go engine:
    make e2e-dashboard-kind          # kind: dashboard enabled/disabled lifecycle, no crashloop
    make e2e-evidence-kind           # kind: operator-managed Evidence Server + real in-cluster ingestion
    make e2e-upgrade-kind            # kind: real v4 -> v5 chart + CRD migration
+   make e2e-day-one                 # kind: day-one budget, inferred to delivered, person and MCP-only agent runs
    make e2e-runtime-conformance-kind # kind: eBPF node agent + runtime conformance of every contract field
    make e2e-runtime-docker          # Docker: host agent judging labelled containers with eBPF
    make e2e-runtime-run             # Docker: pacto run, privileged (eBPF) and unprivileged (/proc)

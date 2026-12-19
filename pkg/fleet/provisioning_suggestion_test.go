@@ -96,7 +96,7 @@ func TestProvisioningSuggestionNoProvisionerFound(t *testing.T) {
 	q := idpQuery(t, ordersFleet(), nil, crossplaneRow("uid-1", "staging", SourceAvailable, crossplaneNone),
 		crossplaneRow("uid-2", "prod-eu", SourceAvailable, crossplaneNone))
 	wantSuggestion(t, q, suggestNoProvisioner)
-	if !strings.Contains(suggestNoProvisioner, "https://pacto.run/latest/provision-infrastructure/#write-an-adapter") {
+	if !strings.Contains(suggestNoProvisioner, "https://pacto.run/latest/offer-to-teams/#write-an-adapter") {
 		t.Errorf("no doc link in %q", suggestNoProvisioner)
 	}
 }

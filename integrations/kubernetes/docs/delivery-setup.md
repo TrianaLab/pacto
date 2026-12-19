@@ -1027,7 +1027,7 @@ expiry keeps it. The produced cluster leaves the hub as a member.
 
 Every code above is in the [refusal reference](../../refusal-reference.md#provision).
 For the provision Operation itself, see
-[Create infrastructure](../../provision-infrastructure.md).
+[the first-party adapter](../../offer-to-teams.md#read-the-plan).
 
 ## Platform mode: Stages and Flux objects { #delivery-platform }
 
@@ -5179,7 +5179,7 @@ registry, so an unsigned body costs no registry request.
 | `pacto evidence verify` | either | Verify a signed envelope against a trust store. Checks signature, freshness, producer authorization and trust. Exits non-zero on failure. |
 | `pacto evidence provisioned` | producer | Write an EvidenceSet with one `ResourceProvisioned` observation about a consumer revision (`--contract`), its `--configuration` or `--dependency`, `--environment`, `--provider`, `--phase` and `--external-ref`. `--usage-not-reported` states that the adapter reports no usage for the resource, and each `--mismatch-path` names a path where the resource differs from the request after apply. See [Provisioning reports](../../operational-graph-reference.md#provisioning-reports). |
 | `pacto evidence usage` | producer | Write an EvidenceSet with one `ResourceUsage` observation: the `--metric` figures and `--cost` of the resource a consumer revision asked for. See [Usage reports](../../operational-graph-reference.md#usage-reports). |
-| `pacto evidence serve` | platform | Run the ingestion endpoint. Loads trust store from `--trust`, plus with `--trust-managed` the trust config Pacto writes for the keys it issues, such as the [first-party adapter](../../provision-infrastructure.md#read-the-plan)'s (a key id in both is refused). Resolves every `--subject` and accepts any revision under a `--subject-prefix` (set at least one of the two), verifies and evaluates envelopes and publishes results to the registry: OCI 1.1 referrers where the registry serves them, write-once tags in `<prefix>pacto-evidence` otherwise. Listens on `127.0.0.1:8686` or `--listen-address`. `--cluster-id`, with an optional `--cluster-name` and `--cluster-name-source`, names the cluster that accepts the records. |
+| `pacto evidence serve` | platform | Run the ingestion endpoint. Loads trust store from `--trust`, plus with `--trust-managed` the trust config Pacto writes for the keys it issues, such as the [first-party adapter](../../offer-to-teams.md#read-the-plan)'s (a key id in both is refused). Resolves every `--subject` and accepts any revision under a `--subject-prefix` (set at least one of the two), verifies and evaluates envelopes and publishes results to the registry: OCI 1.1 referrers where the registry serves them, write-once tags in `<prefix>pacto-evidence` otherwise. Listens on `127.0.0.1:8686` or `--listen-address`. `--cluster-id`, with an optional `--cluster-name` and `--cluster-name-source`, names the cluster that accepts the records. |
 
 ### Wire format
 

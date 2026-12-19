@@ -2,7 +2,9 @@
 
 Pacto compares what each contract declares with what runs, follows every change to the services it reaches and moves versions through your Stages only when you opt in.
 
-The first diagram shows where Pacto's facts come from and who reads them. The second follows one change from a new revision to production. Every answer says what Pacto could not see, so `Unknown` never reads as fine.
+The first diagram shows where Pacto's facts come from and who reads them, the second follows one change to production and the third shows the levels of building. Every answer says what Pacto could not see, so `Unknown` never reads as fine.
+
+## See your platform { #see-your-platform }
 
 Contracts and evidence meet in one comparison, and its findings feed one graph:
 
@@ -53,13 +55,14 @@ A **Contract** is what a service's authors say it is, written in `pacto.yaml`. I
 
 ## Clusters
 
-In Kubernetes the Pacto operator watches each `Pacto` resource, which points at a contract and a workload, and writes the verdict on its status. On your workloads it only reads (`get`, `list` and `watch`). It exports five Prometheus gauges, described in [Scraping the metrics](integrations/kubernetes/installation.md#scraping-the-metrics).
+In Kubernetes the Pacto operator watches each `Pacto` resource, which points at a contract and a workload, and writes the verdict on its status. On your workloads it only reads (`get`, `list` and `watch`).
 
 ```bash
 kubectl get pactos -A
 ```
 
 - [Install the Kubernetes operator](integrations/kubernetes/installation.md)
+- [Scraping the metrics](integrations/kubernetes/installation.md#scraping-the-metrics): the five Prometheus gauges it exports
 
 </section>
 <section data-for="clusters-to-evidence" data-kicker="Arrow" markdown>
@@ -75,7 +78,7 @@ The operator reads the workloads from the Kubernetes API. With the optional node
 
 **Evidence** is what a tool saw, such as "a pod listens on port 8080". A **collector** observes a real system and produces a valid `EvidenceSet`, the stable boundary for anything that reports to Pacto. A collector and a plugin extend Pacto in opposite directions: a plugin reads a contract to generate an artifact, and a collector observes a system to produce evidence.
 
-Pacto ships a runtime watcher for Linux: `pacto run` wraps one command, `pacto agent` watches a host and the operator can run the agent on every node. See [runtime conformance](runtime-conformance.md).
+- The runtime watcher for Linux: `pacto run` wraps one command, `pacto agent` watches a host and the operator can run the agent on every node ([runtime conformance](runtime-conformance.md)).
 
 ### Evidence from places you cannot watch { #registry-conformance }
 
@@ -113,6 +116,12 @@ One line per problem, each with a code. A confirmed contradiction is an error, a
 ## Operational graph { #three-identities }
 
 One read-only view of services, owners, calls and the places each revision runs. It keeps three identities apart: the **logical service** (`payments-api`, owned by payments), the **contract revision** it publishes and the **operational target** where a revision runs, such as `production-eu/customer-a`.
+
+### Environments { #environments }
+
+- An environment is a place a revision runs, such as `staging` or `production`; each place inside one is an operational target.
+- `pacto fleet entities --kind environment` lists them and `--kind target` lists the targets, with what each runs.
+- With delivery on, each service in each environment is a [Stage](integrations/kubernetes/delivery-operations.md#stages).
 
 ### Relationships: declared, observed, inferred { #relationships-declared-observed-inferred }
 
@@ -177,6 +186,18 @@ The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` say ho
 ![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-dark.png#only-dark)
 
 - [Operational graph tallies](operational-graph-reference.md#operational-graph-tallies)
+
+### Owners and teams { #owners }
+
+- Each contract names its owner team in `service.owner.team` and may name one accountable person, the [DRI](glossary.md#dri).
+- The dashboard's **Teams** and **People** pages and `pacto fleet entities --kind owner` list what each owner runs.
+- Each service says where its owner comes from: `declared`, `declared-via-target`, `attested` or `inferred`.
+
+### Domains { #domains }
+
+- A contract names its business domain in `service.domain`, such as `payments`.
+- `pacto fleet map --group-by domain` and the dashboard group the fleet by it; a service with none is listed under No domain.
+- [Business domains](operational-graph-reference.md#business-domains) lists the rules.
 
 </section>
 </div>
@@ -332,6 +353,12 @@ A new Stage starts on observe and changes nothing.
 
 After 10 good versions by default, Pacto proposes the next level, and a different person approves each step up. [Ladder reference](integrations/kubernetes/delivery-setup.md#autonomy-reference) has the rules and [Leaving observe](integrations/kubernetes/delivery-setup.md#leaving-observe) the steps.
 
+### The audit log { #audit-log }
+
+- The dashboard's **Audit log** answers who changed what, where and when, from every artifact and referrer Pacto stored in your registries.
+- A registry Pacto cannot read is Unknown: its events are left out of the counts, never read as none.
+- [Where records live](investigate-a-problem.md#where-records-live) shows how to read the same history without Pacto.
+
 </section>
 <section data-for="after" data-kicker="Check" markdown>
 
@@ -342,6 +369,88 @@ After Flux or Argo CD applies a version, Pacto checks that it does what its cont
 ### Step-down: one failure costs one level
 
 When a version Pacto shipped with no person fails, the Stage also drops one level and earns it back from zero. An Unknown never causes a step-down.
+
+</section>
+</div>
+
+Building something new is choosing how deep to go, through five levels of
+the same building blocks.
+
+## Levels of building { #levels }
+
+Each level opens the one below it:
+
+```mermaid
+flowchart TB
+    %% caption: Building is choosing how deep to go. Stop at the highest level that does the job.
+    accTitle: The levels of building
+    accDescr: Level 1 is a service and the offerings it uses. Level 2 is an offering, which answers a level 3 interface and binds a level 4 adapter. The adapter needs a level 5 producer, which acts inside its scope. The platform, with its environments, ladders and gates, is where and under which rules every level runs.
+    lservice("1 Service"):::service --> loffering("2 Offering"):::core
+    loffering --> linterface("3 Interface"):::registry
+    loffering --> ladapter("4 Adapter"):::external
+    ladapter --> lproducer("5 Producer and scope"):::cluster
+    lplatform[["The platform"]]:::stage -.-> lservice
+```
+
+- A newcomer can stay at level 1 for good: connect a service to what the platform offers.
+- Going deeper is always the same step: open the box to see how it is made.
+- Every level is a signed building block, planned the same way in the CLI, over MCP and in the dashboard.
+- The platform is no level: it says where and under which rules every level runs.
+
+<div class="pd-details" markdown>
+<section data-for="lservice" data-kicker="Level 1" markdown>
+
+## Level 1: service
+
+The offerings a service uses and the values it sets.
+
+- [Use what your platform offers](developers.md#service)
+- A golden path is a ready service with its offerings: [Save it as a golden path](offer-to-teams.md#golden-path)
+
+</section>
+<section data-for="loffering" data-kicker="Level 2" markdown>
+
+## Level 2: offering
+
+What teams can request and how it is built.
+
+- [Offering](offer-to-teams.md#offering)
+
+</section>
+<section data-for="linterface" data-kicker="Level 3" markdown>
+
+## Level 3: interface
+
+The fields a team fills, the same on every platform.
+
+- [Interface](offer-to-teams.md#interface)
+
+</section>
+<section data-for="ladapter" data-kicker="Level 4" markdown>
+
+## Level 4: adapter
+
+How this platform turns a request into resources.
+
+- [Adapter](offer-to-teams.md#adapter)
+
+</section>
+<section data-for="lproducer" data-kicker="Level 5" markdown>
+
+## Level 5: producer and scope
+
+What creates the resources and where it may act.
+
+- [Producer and scope](offer-to-teams.md#producer-and-scope)
+
+</section>
+<section data-for="lplatform" data-kicker="Beside the levels" markdown>
+
+## The platform
+
+Where services run and under which rules: environments, ladders, gates, data sources and agent permissions.
+
+- [Ladders and gates](integrations/kubernetes/delivery-operations.md#ladders)
 
 </section>
 </div>

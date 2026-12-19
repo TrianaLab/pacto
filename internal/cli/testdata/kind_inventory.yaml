@@ -63,7 +63,7 @@ kinds:
     mcp: [pacto_block_plan.values, pacto_block_plan.environments, pacto_edit]
     api: ["POST /api/block/plan", "POST /api/fleet/declare"]
     dashboard: ["#/fleet/services/<key>"]
-    docs: [docs/contract-reference/index.md, docs/provision-infrastructure.md]
+    docs: [docs/contract-reference/index.md, docs/developers.md]
     refusals: [OfferingNotAccepted, ParameterNotDeclared, ParameterRequired, ParameterOutOfRange, ClassNotOffered, TierNotTunable]
   service:
     block_kind: service
@@ -79,7 +79,7 @@ kinds:
     mcp: [pacto_fleet_entity, pacto_delivery_environments, pacto_block_plan]
     api: ["GET /api/fleet/entities/{kind}", "GET /api/delivery/environments", "POST /api/block/plan"]
     dashboard: ["#/fleet/environments/<key>", "#/delivery/environments"]
-    docs: [docs/contract-reference/index.md, docs/provision-infrastructure.md]
+    docs: [docs/contract-reference/index.md, integrations/kubernetes/docs/delivery-setup.md]
     refusals: [EnvironmentInUse, EnvironmentNotDeclared, EnvironmentDeleteNeedsPerson]
   environment-offering:
     block_kind: environment-offering
@@ -87,7 +87,7 @@ kinds:
     mcp: [pacto_block_plan, pacto_block_publish, pacto_edit]
     api: ["POST /api/block/plan", "POST /api/block/publish"]
     dashboard: ["#/fleet/environments/<key>"]
-    docs: [docs/provision-infrastructure.md, docs/contract-reference/index.md]
+    docs: [integrations/kubernetes/docs/delivery-setup.md, docs/contract-reference/index.md]
     refusals: [ENVIRONMENT_OFFERING_NOT_CLUSTER, ProviderConfigMissing, EnvironmentInUse, EnvironmentDeleteNeedsPerson]
   placement:
     block_kind: placement

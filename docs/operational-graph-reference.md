@@ -619,6 +619,35 @@ declares an environment it runs nowhere in is `expectedOnly` only when Pacto
 sees every place it could run, else `insufficient`. A dependency counts in an
 environment when both ends run there; its observation stays per service.
 
+### Resources a service consumes { #resources-a-service-consumes }
+
+The service page's **Resources** section, `pacto fleet entity service <key>`
+and `pacto_fleet_entity` list every resource a service consumes:
+
+| Field | Shows |
+|---|---|
+| `provider`, `offering` | The linked provider and its offering |
+| `requested` | The configuration, provider revision and values the service asks for |
+| `provisioning` | The phase per environment, with the adapter and whether it is signed |
+| `consumption` | Usage and cost: `reported`, `unknown` or `not-reported` ([usage reports](#usage-reports)) |
+
+A Failed resource leaves the service's compliance unchanged and raises
+`PROVISIONING_FAILED` in the `provisioning` attention category;
+`PROVISIONING_STALE` means the last report is older than the freshness window,
+`PROVISIONING_EXPIRING` that the resource expires within 14 days and
+`PROVISIONING_NOT_READY` that the provider says why it is not ready yet.
+
+#### Follow provisioning status { #follow-provisioning-status }
+
+The Offerings page, `pacto fleet entity offering postgresql` and
+`pacto_fleet_entity` show each consumer's provisioning status per environment,
+with its producer, source and report time. The status is Unknown when:
+
+- no provider has reported for that use;
+- the newest report is older than 24 hours or about an older revision;
+- its adapter has been [silent](#adapter-liveness) for three hours;
+- two producers with current reports disagree (`PROVISIONING_CONFLICT`).
+
 ### Resources through offerings
 
 Each [managed resource](#managed-resources) of an
@@ -1010,12 +1039,12 @@ A tool that [writes a source](any-platform.md#write-a-source) contributes inferr
 as signed records.
 
 - A contributed service is `declaration: inferred` too, keyed under its
-  producer's repository, such as `ghcr.io/acme/pacto-inferred/my-idp/checkout`.
+  producer's repository, such as `ghcr.io/acme/pacto-inferred/my-platform/checkout`.
   Its record carries `contribution`: the producer, the record's ref and key,
   when the producer made it (`asOf`), when Pacto read it and whether it is
   `stale`.
 
-- `pacto fleet get` prints `Contributed by my-idp from <ref>, recorded 3h ago,
+- `pacto fleet get` prints `Contributed by my-platform from <ref>, recorded 3h ago,
   read 2m ago; inferred, never clears a gate`. The dashboard opens it on the
   service page with one discreet mark beside its name and only the
   `open-graph` action.
@@ -2523,7 +2552,7 @@ any key beyond these:
 | `environment` | Optional. The consumer environment the resource serves, a lowercase slug. |
 | `usageNotReported` | Optional. `true` when this adapter reports no usage for the resource by design. Resources then reads "not reported by" and the producer instead of a gap. |
 | `mismatches` | Optional. At most 20 dot paths where the resource observed after apply differs from the request, such as `spec.storageGi`. Paths only: a value with a colon, an equals sign or a space is rejected. A current signed report with mismatches raises `PROVISIONING_NONCONFORMANT`. |
-| `wrap` | Optional. On a report about a [wrapped workload](provision-infrastructure.md#adopt-a-wrapped-workload) adopted read-only: `observe` while its render differs from what runs (`mismatches` lists the paths and raises `WrapWouldChangeWorkload` instead) or has matched too few times, `ready-to-manage` once it matched, `values-unobservable` for a Helm release whose values its provider does not report (`mismatches` then lists, as evidence only, where the render differs from the values captured at draft and raises `WrapValuesUnobservable`). A `ready-to-manage` report plans the switch to managed; a `values-unobservable` report with no paths offers it as unknown for a person. |
+| `wrap` | Optional. On a report about a [wrapped workload](offer-to-teams.md#adopt-a-wrapped-workload) adopted read-only: `observe` while its render differs from what runs (`mismatches` lists the paths and raises `WrapWouldChangeWorkload` instead) or has matched too few times, `ready-to-manage` once it matched, `values-unobservable` for a Helm release whose values its provider does not report (`mismatches` then lists, as evidence only, where the render differs from the values captured at draft and raises `WrapValuesUnobservable`). A `ready-to-manage` report plans the switch to managed; a `values-unobservable` report with no paths offers it as unknown for a person. |
 | `connectionSecret` | Optional. The name of the Secret, in the consumer's namespace, that holds the resource's connection keys, for an offering that gives its keys to the workload. Resources reads `wired: yes` when a workload of the consumer references it, `no` when the workloads were read and none does (a provisioning attention item) and `unknown` when they could not be read in full. A name, never a value. |
 | `expiresAt` | Optional. When the resource stops being usable unless renewed (RFC 3339), such as a certificate's end of validity. Within 14 days of it the resource raises `PROVISIONING_EXPIRING` as a warning, and as an error once past. |
 | `reason` | Optional. Why the resource is not Ready, in the provider's words: at most 256 printable bytes, and a URL with credentials is rejected. A `Failed` report's reason reaches its attention item, and a current `Requested` or `Provisioning` report with a reason raises `PROVISIONING_NOT_READY` naming it. |

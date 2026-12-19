@@ -158,7 +158,7 @@ helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
 ```
 
 It fails when another Crossplane runs. Turning it off removes the core and
-keeps its CRDs and claims. The [first-party adapter](../../provision-infrastructure.md#read-the-plan)
+keeps its CRDs and claims. The [first-party adapter](../../offer-to-teams.md#read-the-plan)
 writes the claims of installed XRDs and never Secrets.
 
 ### Gateway, certificates and DNS
@@ -253,6 +253,18 @@ The CRDs belong to one release: a second release needs `crds.install=false`,
 or its install fails with `invalid ownership metadata`. Keep the dashboard
 private (`ClusterIP`, reached with `kubectl port-forward`) until
 [sign-in](access-and-security.md#sign-in) protects it.
+
+### What a first install asks of you { #first-install-budget }
+
+| You want | You set |
+|---|---|
+| To see what runs | Nothing: profile observe needs no value |
+| To publish versions and check impact | `registry` |
+| Pacto to deliver | `delivery.enabled=true`, or `profile: platform` with `platform.flux.install=true` where no GitOps tool runs |
+| Each service in it | A `pacto.yaml` of at most 2 lines and the CI caller of at most 15 lines `pacto ci init` writes ([Check a change in CI](../../ci.md)) |
+| A private registry without workload identity | A pull Secret in `registryPullSecret` |
+
+- The day-one kind journey (`make e2e-day-one`) checks this budget and the [pushes below](#turn-on-the-registry-backed-features) on every pull request that changes them.
 
 ### Turn on the registry-backed features
 

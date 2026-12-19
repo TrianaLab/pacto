@@ -232,7 +232,7 @@ plugins:
         examples/compose-demo.md: examples/dashboard-demo.md#docker-compose
         examples/demo-tour.md: examples/dashboard-demo.md
         examples/kubernetes-demo.md: examples/dashboard-demo.md#kubernetes
-        first-party-adapter.md: provision-infrastructure.md#read-the-plan
+        first-party-adapter.md: offer-to-teams.md#read-the-plan
         fleet-map.md: impact-what-if.md#the-headline-figures
         github-actions.md: ci.md#github-actions
         golden-paths.md: developers.md#golden-paths
@@ -277,11 +277,12 @@ plugins:
         golden-path-templates.md: contract-reference/index.md#golden-path-templates
         mcp-agent-flows.md: mcp-reference.md#mcp-agent-flows
         ci-badges.md: ci.md#add-a-badge
-        environment-compositions.md: provision-infrastructure.md#build-an-environment
+        environment-compositions.md: integrations/kubernetes/delivery-setup.md#environment-compositions
         offering-only-check.md: contract-reference/index.md#how-the-offering-only-path-is-checked
         producers.md: contract-reference/index.md#producers
         delete-kept-data.md: integrations/kubernetes/delivery-setup.md#delete-kept-data
-        restore-a-backup.md: provision-infrastructure.md#restore-a-backup
+        provision-infrastructure.md: offer-to-teams.md
+        restore-a-backup.md: offer-to-teams.md#restore-a-backup
         share-building-blocks.md: contract-reference/index.md#share-building-blocks
         block-secrets.md: contract-reference/index.md#block-secrets
         integrations/kubernetes/change-recorder.md: integrations/kubernetes/delivery-setup.md#change-recorder
@@ -352,7 +353,7 @@ nav:
       - Check a change in CI: ci.md
       - See who a change affects: impact-what-if.md
       - Deliver a change: integrations/kubernetes/delivery-operations.md
-      - Create infrastructure: provision-infrastructure.md
+      - Offer a building block to teams: offer-to-teams.md
       - Investigate a problem: investigate-a-problem.md
       - Connect your tools: any-platform.md
   - Run Pacto:

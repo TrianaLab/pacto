@@ -23,7 +23,7 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
         e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context gen-llms docker-build docker-run \
         e2e-operational-graph e2e-operational-graph-core e2e-operational-graph-up e2e-operational-graph-status \
         e2e-operational-graph-logs e2e-operational-graph-down e2e-otel e2e-dashboard-wasm e2e-dashboard-kind \
-        e2e-evidence-kind e2e-reconcile-kind e2e-upgrade-kind \
+        e2e-evidence-kind e2e-reconcile-kind e2e-upgrade-kind e2e-day-one \
         e2e-observation-kind e2e-observation-kind-up e2e-observation-kind-status \
         e2e-observation-kind-logs e2e-observation-kind-down \
         e2e-runtime-conformance-kind e2e-runtime-conformance-kind-up e2e-runtime-conformance-kind-status \
@@ -286,6 +286,7 @@ e2e-dashboard-kind: test-acceptance-kind-dashboard
 e2e-evidence-kind: test-acceptance-kind-evidence
 e2e-reconcile-kind: test-acceptance-kind-reconcile
 e2e-upgrade-kind: test-acceptance-kind-upgrade
+e2e-day-one: test-acceptance-kind-day-one test-acceptance-kind-day-one-agent
 
 # Operator-managed offline observation packaging in a local kind cluster: an
 # externally managed PVC and a ConfigMap each carry a trace export, the operator

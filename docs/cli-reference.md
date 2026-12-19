@@ -3831,7 +3831,7 @@ pacto push <ref> [flags]
   pacto push oci://ghcr.io/acme/my-service-pacto -p my-service --force
 
   # Contribute an inferred record, signed with the producer's evidence key
-  pacto push oci://ghcr.io/acme/pacto-inferred/my-idp/services -p checkout --sign-key ~/.pacto/keys/my-idp.key
+  pacto push oci://ghcr.io/acme/pacto-inferred/my-platform/services -p checkout --sign-key ~/.pacto/keys/my-platform.key
 ```
 
 **Flags:**

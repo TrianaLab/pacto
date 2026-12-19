@@ -33,7 +33,7 @@ flowchart LR
 <div class="pd-details" markdown>
 <section data-for="ctx" data-kicker="Read" markdown>
 
-## Read several clusters
+## Read several clusters { #clusters }
 
 Name each cluster by its kubeconfig context:
 
@@ -133,7 +133,7 @@ The hub checks every approval each time it reads it, so a person who loses
 the grant turns their approvals pending. A rebuilt cluster or a new key shows
 pending again.
 
-A cluster an [environment offering](provision-infrastructure.md#build-an-environment)
+A cluster an [environment offering](integrations/kubernetes/delivery-setup.md#environment-compositions)
 produced joins with no manual step. Its composition installs the Pacto
 operator as a member, the provisioning adapter reports the cluster's UID and
 key id in its signed evidence, and the promoter records a join signed by the

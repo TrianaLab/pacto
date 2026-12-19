@@ -235,7 +235,7 @@ You turn on three rungs, one at a time:
   `delivery.enabled=false` leaves it and changes nothing that runs.
 
 Teams then get databases and other infrastructure only through the offerings
-you publish ([Create infrastructure](provision-infrastructure.md)).
+you publish ([Offer a building block to teams](offer-to-teams.md)).
 
 For an evaluation cluster, the operator chart's quickstart values set
 `profile: platform` and install an in-cluster registry, sign-in through Dex

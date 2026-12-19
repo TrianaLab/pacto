@@ -926,7 +926,7 @@
   duplicates:
   - docs/provision-infrastructure.md
   decision: merge
-  to: docs/provision-infrastructure.md#read-the-plan
+  to: docs/offer-to-teams.md#read-the-plan
   canonical_for: []
   pinned_by: []
   claims_moved_to: 'P5j: rewritten into docs/provision-infrastructure.md#read-the-plan (only what a reader needs; drawers hold the depth).
@@ -937,6 +937,27 @@
   phase: P5j
   done: true
   pending: null
+- path: docs/offer-to-teams.md
+  type: guide
+  audience: platform
+  job: 'Offer a building block to teams, level by level: the offering, its interface, its adapter, the producer and its scope, and a golden path that bundles them; then the first-party adapter that applies what teams request.'
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for:
+  - levels of building (the catalog levels 2 to 5)
+  pinned_by:
+  - pkg/fleet/provisioning.go -> offer-to-teams/#write-an-adapter
+  - pkg/fleet/provisioning_suggestion_test.go -> offer-to-teams/#write-an-adapter
+  claims_moved_to: null
+  reason: 'Release C (maintainer 2026-12-17): the Build door The catalog maps to this reader job, its level sections in the builder''s order, each anchor a dashboard Learn more link names.'
+  anatomy: true
+  max_words: 1200
+  llms_full: true
+  phase: P14b
+  done: true
+  pending: null
+  interactive: true
 - path: docs/provision-infrastructure.md
   type: guide
   audience: platform
@@ -944,8 +965,8 @@
   duplicates:
   - docs/first-party-adapter.md
   - docs/platform-offerings.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/offer-to-teams.md
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/e2e/layoutGate.ts -> provision-infrastructure/#write-an-adapter
@@ -956,7 +977,7 @@
   - pkg/dashboard/frontend/src/views/entity/serviceContext.svelte.test.ts -> provision-infrastructure/
   - pkg/fleet/provisioning.go -> provision-infrastructure/#write-an-adapter
   - pkg/fleet/provisioning_suggestion_test.go -> provision-infrastructure/#write-an-adapter
-  claims_moved_to: 'P8: the build-your-platform content lands here (job-based IA allows no new page): the four offering starts
+  claims_moved_to: 'Release C (#652, levels of building): the offering half and the first-party adapter moved to docs/offer-to-teams.md, organised by level; the consuming half moved to docs/developers.md#service and the Resources and status rules to docs/operational-graph-reference.md#resources-a-service-consumes; the environment section to integrations/kubernetes/docs/delivery-setup.md#environment-compositions. Earlier: P8: the build-your-platform content lands here (job-based IA allows no new page): the four offering starts
     (inferred, catalog, authored, wrapped) as the first diagram, the wrap drawer moved out of the first-party adapter diagram (anchor
     #adopt-a-wrapped-workload kept), the publish drawer split into the authored start, Plan and Publish. The builder flow, Code view,
     pacto export kustomize/helm and sharing (blocks.publishers, import start) are not on the branch. P9: no refusal code is copied
@@ -971,7 +992,6 @@
   phase: P9
   done: true
   pending: 515-S11, 515-S13, '#600 builder and Code view', 515-S14
-  interactive: true
 - path: docs/autonomy-reference.md
   type: reference
   audience: platform
@@ -2812,7 +2832,7 @@
   job: 'Back an environment with an offering that produces a cluster.'
   duplicates: []
   decision: merge
-  to: docs/provision-infrastructure.md#build-an-environment
+  to: integrations/kubernetes/docs/delivery-setup.md#environment-compositions
   canonical_for: []
   pinned_by: []
   claims_moved_to: 'Wave-8 sync (515-S13): the declare-and-plan steps are summarised in docs/provision-infrastructure.md#build-an-environment; the interface, member baseline, keys, vcluster and cloud compositions, credentials and retirement moved whole to integrations/kubernetes/docs/delivery-setup.md#environment-compositions; the agent paragraph went to docs/mcp-integration.md#plan-the-change and the automatic join to docs/multi-cluster.md.'
@@ -2872,7 +2892,7 @@
   job: 'Restore one configuration''s backup through its offering.'
   duplicates: []
   decision: merge
-  to: docs/provision-infrastructure.md#restore-a-backup
+  to: docs/offer-to-teams.md#restore-a-backup
   canonical_for: []
   pinned_by: []
   claims_moved_to: 'Wave-8 sync: the page was a split of the section docs/provision-infrastructure.md#restore-a-backup already holds; nothing new to move.'

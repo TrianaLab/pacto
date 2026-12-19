@@ -53,6 +53,12 @@ Each reason carries its fix, and a fix prints a command only when you may run
 it. `paused` comes first: while the promoter is down (`PromoterNotSeen`) or
 cannot read the registry (`DeliveryPaused`), every other field may be stale.
 
+### Stages { #stages }
+
+- A [Stage](../../glossary.md#stage) is one service in one environment, and it takes only signed versions.
+- `kubectl get stages.delivery.pacto.trianalab.io -A` lists the digest each Stage runs, and the dashboard's **Delivery** page lists the same Stages.
+- Each Stage starts on observe and moves nothing until a person raises its [level](../../how-pacto-works.md#the-four-levels).
+
 | Ready reason | Fix |
 |---|---|
 | `Unguarded` | Install the delivery admission policies (`delivery.enabled` on the pacto-operator chart) |
@@ -104,6 +110,12 @@ readable readiness ends in `READINESS_UNKNOWN`, which holds the promote for a
 person. A failed gate refuses the operation with
 [`GateFailed`](../../refusal-reference.md#delivery).
 
+### Change the platform: ladders and gates { #ladders }
+
+- A ladder is the order of environments a version moves through, such as `staging` then `production`, kept in the signed platform map ([environments and the installation ladder](delivery-setup.md#delivery-environments)).
+- A gate on a step checks every version before it enters that environment.
+- In the dashboard, **Build** > **The platform** edits environments, ladders, gates, data sources and agent permissions, and publishes the platform map as one plan.
+
 </section>
 <section data-for="propose" data-kicker="Step 3 of 4" markdown>
 
@@ -117,7 +129,7 @@ brings back the backup of one configuration through an offering that lists
 it under `x-pacto-restore`. It moves no version, admits only the namespace
 the backup came from or a new one a person names (`RestoreNotAllowed`), and
 waits for a person before it replaces anything. See
-[Restore a backup](../../provision-infrastructure.md#restore-a-backup).
+[Restore a backup](../../offer-to-teams.md#restore-a-backup).
 
 ### Operations Pacto raises { #confirm-a-new-publisher }
 
@@ -125,7 +137,7 @@ The promoter raises its own operations and holds them for a person: a `trust`
 operation when a Stage finds a CI signer nothing covers (see
 [confirm a new signer](access-and-security.md#confirm-a-new-signer)), and a
 `provision` operation when a running revision asks an offering for a change
-(see [Create infrastructure](../../provision-infrastructure.md)). Neither moves
+(see [the first-party adapter](../../offer-to-teams.md#read-the-plan)). Neither moves
 a version. An `adopt` or `release` operation switches a declared application
 between Git and its signed bundle
 ([From GitOps to OCIOps](delivery-setup.md#from-gitops-to-ociops)).
@@ -424,4 +436,4 @@ Check the first step in the tool you run:
 
 ## Next
 
-Ask for infrastructure the same way: [Create infrastructure](../../provision-infrastructure.md).
+Offer teams what they request: [Offer a building block to teams](../../offer-to-teams.md).

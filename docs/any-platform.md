@@ -62,13 +62,25 @@ format follows that project's specification.
 | [The served route](#serve-entities-from-the-dashboard) | `GET /api/backstage/entities`: every service with its provenance, ranges, range status, conformance, offering and producer, as the reader may read it | `backstage.io/v1alpha1` | Upstream |
 | [CDEvents](integrations/kubernetes/delivery-setup.md#retention-and-events) | One event for every delivery record and when a Stage is created or deleted, posted to your sink | `0.5.1` | Upstream |
 
+### Data sources { #data-sources }
+
+- The dashboard's **Data sources** page lists where Pacto reads from, each source with its health, and what it cannot see yet.
+- Connecting a cluster, registry, catalog or trace backend plans a [source block](contract-reference/index.md#data-sources-are-source-blocks) a person publishes.
+- A tool of your own contributes through [Write a source](#write-a-source).
+
+### External systems { #external-systems }
+
+- An external system is something your services call outside your contracts, such as a vendor API; the dashboard lists them under **External systems**.
+- `pacto fleet entities --kind external` lists them with the services that call each ([external systems](operational-graph-reference.md#external-systems)).
+- [An external system changes or goes down](impact-what-if.md#an-external-system-changes-or-goes-down) shows who it reaches.
+
 </section>
 <section data-for="tool-to-reg" data-kicker="Seam" markdown>
 
 ## Write a source
 
 The tool is the *producer*, and its id names it in the fleet, such as
-`my-idp`. This script is a whole producer: it reads `REGISTRY`, `EVIDENCE_URL`
+`my-platform`. This script is a whole producer: it reads `REGISTRY`, `EVIDENCE_URL`
 and `CONTRACT_REF` from the environment and runs as is with
 `bash -euo pipefail`.
 
@@ -76,8 +88,8 @@ and `CONTRACT_REF` from the environment and runs as is with
 # The platform sets REGISTRY (such as ghcr.io/acme), EVIDENCE_URL (https from
 # CI) and CONTRACT_REF, the contract revision the reported workload runs.
 KEYS="$HOME/.pacto/keys" # never inside a bundle directory
-KEY="$KEYS/my-idp-2026.key"
-[ -f "$KEY" ] || pacto evidence keygen --out "$KEYS" --producer my-idp --key-id my-idp-2026
+KEY="$KEYS/my-platform-2026.key"
+[ -f "$KEY" ] || pacto evidence keygen --out "$KEYS" --producer my-platform --key-id my-platform-2026
 
 # Records: one bundle per service, read from your tool's export.
 bundle=$(mktemp -d)
@@ -94,22 +106,22 @@ inputs:
 fields:
   - {field: "dependencies[ledger]", value: ledger, source: "export.json:1", confidence: likely}
 EOF
-pacto push "oci://$REGISTRY/pacto-inferred/my-idp/services" -p "$bundle" --sign-key "$KEY"
+pacto push "oci://$REGISTRY/pacto-inferred/my-platform/services" -p "$bundle" --sign-key "$KEY"
 
 # Targets: one signed EvidenceSet per running workload.
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 subject='{"kind": "service", "name": "ledger-prod"}'
 cat > evidence.json <<EOF
-{"Subject": $subject, "ContractRef": "$CONTRACT_REF", "Source": "my-idp", "ObservedAt": "$now",
+{"Subject": $subject, "ContractRef": "$CONTRACT_REF", "Source": "my-platform", "ObservedAt": "$now",
  "Observations": [{"kind": "WorkloadObserved", "subject": $subject, "outcome": "Observed",
-  "value": {"type": "service"}, "provenance": {"collector": "my-idp", "detectedAt": "$now"}}]}
+  "value": {"type": "service"}, "provenance": {"collector": "my-platform", "detectedAt": "$now"}}]}
 EOF
-pacto evidence sign evidence.json --key "$KEY" --key-id my-idp-2026 --producer my-idp \
+pacto evidence sign evidence.json --key "$KEY" --key-id my-platform-2026 --producer my-platform \
   --sequence "$(date +%s)" > envelope.json
 pacto evidence send envelope.json --url "$EVIDENCE_URL/api/evidence/v1/envelopes"
 ```
 
-The first run creates the key; hand `my-idp__my-idp-2026.pub` to the platform.
+The first run creates the key; hand `my-platform__my-platform-2026.pub` to the platform.
 Each record's `pacto.yaml` holds only `pactoVersion`, `service.name` and
 `service.version`, and every other fact is a field of the
 [inferred record](contract-reference/index.md#inferred-record) with its `source`
@@ -146,12 +158,12 @@ the contract repositories it reports targets about:
 ```yaml
 apiVersion: pacto.dev/evidence-trust/v1
 keys:
-  - keyId: my-idp-2026
-    producerId: my-idp
-    publicKeyFile: my-idp__my-idp-2026.pub
+  - keyId: my-platform-2026
+    producerId: my-platform
+    publicKeyFile: my-platform__my-platform-2026.pub
     allowedContractRepos:
       - ghcr.io/acme/ledger                  # targets it reports
-      - ghcr.io/acme/pacto-inferred/my-idp   # records it contributes
+      - ghcr.io/acme/pacto-inferred/my-platform   # records it contributes
 ```
 
 </section>
@@ -161,14 +173,14 @@ keys:
 
 The Evidence Server accepts a signed report only under a grant in its trust
 config, and your registry stores every accepted report. A target the producer
-reported reads `Reported by: my-idp`, and goes stale when it stops reporting.
+reported reads `Reported by: my-platform`, and goes stale when it stops reporting.
 
 </section>
 <section data-for="pacto" data-kicker="Pacto" markdown>
 
 ## What Pacto does with it
 
-- A contributed service reads `inferred` and `contributed by my-idp`. Its
+- A contributed service reads `inferred` and `contributed by my-platform`. Its
   calls never satisfy a range and never clear a gate until a person runs
   [`pacto block publish service --start workload:<name>`](integrations/kubernetes/delivery-setup.md#declare-a-running-service).
 - A consumer that no producer reports on reads `Unknown`, never ready.
@@ -360,7 +372,7 @@ and you retire any of them on a schedule its consumers see with
 [`service.lifecycle`](contract-reference/index.md#service-lifecycle). Platform
 mode works with no catalog at all.
 
-- [Create infrastructure](provision-infrastructure.md)
+- [Offer a building block to teams](offer-to-teams.md)
 
 ### Map your XRD to an interface { #map-your-xrd-to-an-interface }
 
