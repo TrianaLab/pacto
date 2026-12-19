@@ -751,10 +751,10 @@
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
-      const runs = sentences.map((x) => x.text);
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await api.blockPreview({ changes: pvChanges as never });
-      pvRuns = runs;
+      // cold test 12 C16: what it runs is said in the temporary environment's own name, never the service's environments
+      pvRuns = changeItemsOf(c, [pv.environment], pubVals).map((x) => routeNote(x.text));
       keepPv();
       mode = 'preview';
       void readPreview();
@@ -868,7 +868,7 @@
   const phase = $derived(pv ? previewPhase(pv.environment, pst ? pvStatus : null, pvPublished) : null);
   const tryHint = $derived(phase ? phase.hint
     : !tryDoor || !scope ? '' : sentences.length ? 'Your change is ready: select Try in a temporary environment to run it there before you publish.'
-    : 'Add or change something, then select Try in a temporary environment: Pacto runs it there so you can open it before you publish.');
+    : `Add or change something, then select Try in a temporary environment: Pacto runs it there so you can ${routed ? 'open' : 'check'} it before you publish.`);
   const boxOf = (n: CNode) => pst?.boxes?.find((b) => (n.kind === 'service' ? b.kind === 'service' && b.service === n.name : b.configuration === n.name && b.service === node(c, ownerOf(c, n.id) ?? '')?.name));
   const connOf = (e: CEdge) => pst?.connections?.find((x) => x.from === node(c, e.from)?.name && x.to === (node(c, e.to)?.name ?? ''));
 
@@ -1038,7 +1038,7 @@
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b class="visually-hidden">{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
         <Act class="btn sm" data-cb-undo="1" why={undoable ? '' : sentences.length ? 'Nothing to undo.' : 'Add or change something first.'} whyId={!sentences.length && !actor().agent ? 'cf-why' : ''} whyShared={!sentences.length && !actor().agent} onclick={back}>Undo</Act>
-        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {phase?.word ?? 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title="Pacto runs the change in a temporary environment you can open and try, before you publish it" onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
+        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {phase?.word ?? 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={[...routeNotes, ...workloadSteps(c)]} {after} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>

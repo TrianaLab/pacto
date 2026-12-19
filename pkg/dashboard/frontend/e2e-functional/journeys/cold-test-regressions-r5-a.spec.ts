@@ -121,6 +121,8 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, `${EDIT}&try=1`); await ready(page);
     const msg = view(page).locator('[data-cb-msg]');
     await expect(msg, 'the Try door says what to do first').toContainText('Add or change something');
+    // cold test 12 C16: a service with no route is never promised something to open
+    await expect(msg).toContainText('so you can check it');
     await addCache(page);
     // no route: said before it starts that it will have no address
     await expect(view(page).locator('[data-cb-noaddr]')).toContainText('no address');
@@ -128,6 +130,9 @@ test.describe('cold test round 5, lane A', () => {
     await tryIt(page);
     await expect(msg, 'ready, and the old hint is gone').toContainText('is ready');
     await expect(view(page).locator('[data-cb-pvruns]'), 'what it runs').toContainText('cache');
+    // cold test 12 C16: what it runs is said in the temporary environment's name, never the service's environments
+    await expect(view(page).locator('[data-cb-pvruns]')).toContainText(/ in preview-[a-z0-9]+/);
+    await expect(view(page).locator('[data-cb-pvruns]')).not.toContainText(/ in (test|prod)\b/);
     // r8 M14: the status and logs command shows under its sentence, never folded away
     await expect(view(page).locator('[data-cb-pvcli]')).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
     await expect(view(page).locator('[data-cb-pvstale]'), 'it runs the draft').toHaveCount(0);
