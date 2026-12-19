@@ -215,7 +215,9 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
     };
     await check('target');
     // a text field is typed into, even one that is a combobox (the service picker): a reader types a name, then picks it
-    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('input:not([type=button]):not([type=checkbox]):not([type=radio])') ? 'type' : e.matches('a[href], button, summary, [role=option], [role=combobox], input[type=checkbox]') ? 'click' : 'watch')).catch(() => 'none');
+    // a control still working on the reader's click (disabled, aria-busy: Discarding…) is watched, never clicked again: a
+    // second click would land on whatever the step points at next (the changes bar, under it Review and publish)
+    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches(':disabled, [aria-busy=true]') ? 'watch' : e.matches('input:not([type=button]):not([type=checkbox]):not([type=radio])') ? 'type' : e.matches('a[href], button, summary, [role=option], [role=combobox], input[type=checkbox]') ? 'click' : 'watch')).catch(() => 'none');
     for (let i = 0; i < 6 && !(await next.isVisible()); i++) {
       const tag = await kind();
       if (tag === 'click') await page.locator('[data-story-target]').click();
