@@ -83,7 +83,9 @@
   // what happens next (cold test 5 rule b): the one model the builder's publish result and Delivery read (nextOf), the
   // decision that delivers the published version, else the delivery still ahead of it
   const next = $derived(nextOf(A, m.name, m.undelivered ?? ''));
-  const verdict = $derived([undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
+  // cold test 11 m1: a version published and not delivered is said once, in the header; its next step stands under Where it
+  // runs (NextStep), and the drawing adds no third copy
+  const verdict = $derived(m.undelivered && next ? undelivered : [undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
   // All findings never repeats a finding the to do rail shows
   const rest = $derived.by(() => { const shown = new Set(todo.flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
@@ -179,7 +181,7 @@
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" note={undelivered} />
+<SvcLadder {m} title="Where it runs" />
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">
