@@ -59,12 +59,12 @@ func TestPlanRunsTheFleetsFullValidation(t *testing.T) {
 	const off = "reg.io/acme/route"
 	schema := `{"type":"object","properties":{"host":{"type":"string","x-pacto-tier":"contract"},"path":{"type":"string","x-pacto-tier":"tunable"}}}`
 	offering := Block{Ref: Ref{Repo: off, Version: "1.0.0", Digest: "sha256:" + strings.Repeat("a", 64)}, Files: map[string][]byte{
-		"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: route, version: 1.0.0, offering: route, owner: {team: platform}}\nconfigurations:\n  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}\n"),
+		"pacto.yaml":                             []byte("pactoVersion: \"2.6\"\nservice: {name: route, version: 1.0.0, offering: route, owner: {team: platform}}\nconfigurations:\n  - {name: provisioning, schema: configuration/provisioning.schema.json, required: true}\n"),
 		"configuration/provisioning.schema.json": []byte(schema)}}
 	ref := "oci://" + off + ":1.0.0@" + offering.Ref.Digest
 	svc := func(env string) map[string][]byte {
 		return map[string][]byte{
-			"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: pay, version: 1.1.0, owner: {team: payments}}\nconfigurations:\n  - {name: web, ref: \"" + ref + "\", required: true, values: {host: pay.apps.example.io}}\nenvironments:\n  - {name: prod, file: environments/prod.yaml}\n"),
+			"pacto.yaml":             []byte("pactoVersion: \"2.6\"\nservice: {name: pay, version: 1.1.0, owner: {team: payments}}\nconfigurations:\n  - {name: web, ref: \"" + ref + "\", required: true, values: {host: pay.apps.example.io}}\nenvironments:\n  - {name: prod, file: environments/prod.yaml}\n"),
 			"environments/prod.yaml": []byte(env)}
 	}
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(offering), Planners: map[Kind]Planner{KindService: filesPlanner{svc("web:\n  host: pay.prod.apps.example.io\n")}}})
