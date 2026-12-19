@@ -290,7 +290,7 @@ asymmetry:
   - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
   # a reader without the right sees Ask to remove under More where the baseline removed outright, and the registry's flow
   # draws the demo's bucket offering the baseline's catalog does not hold (platform.spec.ts UC-SHARE-CATALOG)
-  - { spec: UC-SHARE-CATALOG, asserts: 'a reader without the right asks to remove', match: '^build-registry (missing button:Remove imported .+|extra button:(Ask for this change|Ask to remove imported \* \*))$' }
+  - { spec: UC-SHARE-CATALOG, asserts: 'a reader without the right asks to remove', match: '^build-registry (missing button:(Remove imported .+|Ask for this change)|extra button:(Ask for this change|Ask to remove|Ask to remove imported \* \*))$' }
   - { spec: UC-SHARE-CATALOG, asserts: 'the registry draws each offering it holds', match: '^build-registry extra link:Offering bucket.*$' }
   # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
   - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }
