@@ -152,6 +152,20 @@ kc_exchange() {
 # oidc ARGS... — the login helper, trusting the providers' certificate.
 oidc() { "$OIDC_BIN" "$@" -ca "$IDP_DIR/tls.crt"; }
 
+# dash SESSION METHOD PATH [BODY] [CSRF] — a dashboard API call as the browser
+# would make it: the session cookie, the dashboard's own Origin and the CSRF
+# header. Prints the status line's code, then the body.
+dash() {
+  local args=(-s -o "$IDP_DIR/body" -w '%{http_code}' -X "$2" -H "Origin: $DASH_URL" -H 'Content-Type: application/json')
+  [ -n "$1" ] && args+=(-H "Cookie: __Host-pacto-session=$1")
+  [ -n "${5:-}" ] && args+=(-H "X-Pacto-CSRF: $5")
+  [ -n "${4:-}" ] && args+=(-d "$4")
+  local code; code="$(curl "${args[@]}" "$DASH_URL$3")"
+  echo "$code $(cat "$IDP_DIR/body")"
+}
+# login USER [ARGS...] — USER's dashboard session cookie after a Dex sign-in.
+login() { oidc dashboard -dashboard "$DASH_URL" -user "$1@example.com" -password password -jar "$IDP_DIR/jar-$1" "${@:2}"; }
+
 # as_token TOKEN ARGS... — kubectl with TOKEN as the only credential (the
 # admin kubeconfig's client certificate would win over --token).
 as_token() {
