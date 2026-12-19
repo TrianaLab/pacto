@@ -1,0 +1,1 @@
+import{$o as e,Ko as t,Mo as n,Po as r,di as i,do as a,jo as o,ms as s,ps as c}from"./index-BROEGPMu.js";var l=r(`<dfn class="term" tabindex="0"> </dfn>`);function u(r,u){s(u,!0);var d=l(),f=e(d,!0);t(()=>{a(d,`data-term`,u.k),o(f,u.text||i[u.k][0])}),n(r,d),c()}export{u as t};
