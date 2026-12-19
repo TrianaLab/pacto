@@ -577,7 +577,7 @@ export function nameRank(name: string, q: string): number {
   const n = name.toLowerCase(), w = q.trim().toLowerCase();
   return !w ? 3 : n === w ? 0 : n.startsWith(w) ? 1 : n.includes(w) ? 2 : 3;
 }
-// where the Other services group sorts among the offering groups while searching (cold test 11 C5): after an offering
+// where the Services to call group sorts among the offering groups while searching (cold test 11 C5): after an offering
 // group whose best match is as good, so the offering of the kind being added comes first ('postgres' finds the
 // postgresql offering above postgresql-ha, a service), and before a worse one. null with no search.
 export const svcGroupOrder = (names: readonly string[], q: string) => (q.trim() && names.length ? Math.min(...names.map((n) => nameRank(n, q))) + 0.5 : null);

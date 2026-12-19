@@ -129,7 +129,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // cold test 3, C8: searching the shared gateway offers the route through it, in its own group, never a service to call
     const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
     await expect(gw).toContainText(`routes ${SVC} through it`);
-    await expect(view(page).locator('details.cb-grp', { hasText: 'Other services' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
+    await expect(view(page).locator('details.cb-grp', { hasText: 'Services to call' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
     await gw.click();
     await expect(named(page, 'edge-gateway')).toBeVisible();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
@@ -857,7 +857,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const mini = await card.locator('.iso-mini').evaluate((m) => getComputedStyle(m).getPropertyValue('--iso-sw').trim());
     expect(Number(mini), 'the model in the list is drawn with lines thick enough to see').toBeGreaterThanOrEqual(2);
     await view(page).locator('[data-cb-pq]').fill('');
-    const svc = view(page).locator('details.cb-grp summary', { hasText: 'Other services' });
+    const svc = view(page).locator('details.cb-grp summary', { hasText: 'Services to call' });
     await expect(svc).not.toContainText('type a name');
     expect((await svc.boundingBox())!.height, 'one line').toBeLessThan(40);
   });
