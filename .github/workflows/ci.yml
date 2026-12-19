@@ -967,16 +967,19 @@ jobs:
         with:
           name: delivery-images
           path: ${{ runner.temp }}/delivery-images
-      # One step per scenario slot (tests/ciselect maxGroup). 60 minutes each:
+      # One step per scenario slot (tests/ciselect maxGroup). KIND_LAST says no
+      # scenario follows, so the step skips the shared cluster's reset (up to
+      # ten minutes nothing would use). 60 minutes each:
       # idp waits on the operator's five-minute evidence gate and detection
       # rounds several times over, and environment-offerings-retire waits out
-      # a 35-minute expiry after a five-minute verify window.
+      # a 25-minute expiry after a five-minute verify window.
       - name: ${{ matrix.scenarios[0] }}
         if: ${{ !cancelled() && matrix.scenarios[0] }}
         timeout-minutes: 60
         env:
           SCENARIO: ${{ matrix.scenarios[0] }}
           KIND_GROUP: ${{ matrix.name }}
+          KIND_LAST: ${{ !matrix.scenarios[1] }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[1] }}
         if: ${{ !cancelled() && matrix.scenarios[1] }}
@@ -984,6 +987,7 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenarios[1] }}
           KIND_GROUP: ${{ matrix.name }}
+          KIND_LAST: ${{ !matrix.scenarios[2] }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[2] }}
         if: ${{ !cancelled() && matrix.scenarios[2] }}
@@ -991,6 +995,7 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenarios[2] }}
           KIND_GROUP: ${{ matrix.name }}
+          KIND_LAST: ${{ !matrix.scenarios[3] }}
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       - name: ${{ matrix.scenarios[3] }}
         if: ${{ !cancelled() && matrix.scenarios[3] }}
@@ -998,6 +1003,7 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenarios[3] }}
           KIND_GROUP: ${{ matrix.name }}
+          KIND_LAST: true
         run: PACTO_KIND_IMAGES="$RUNNER_TEMP/delivery-images/delivery-images.tar" bash scripts/ci/kind-scenario.sh "$SCENARIO"
       # Every MCP call of the agent and the size of its answer against its
       # budget, one file per agent-infra scenario: kind-agent-infra-metrics
