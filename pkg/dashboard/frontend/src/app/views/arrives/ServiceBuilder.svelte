@@ -59,8 +59,9 @@
   $effect(() => { untrack(() => void readMap().then((m) => { if (!mapRead) { map = m; mapRead = true; } })); });
   // the rest of the first read; a pick typed before the fleet's names landed waits for them (pickService)
   let namesRead: Promise<unknown> = Promise.resolve();
-  $effect(() => { untrack(() => void (namesRead = Promise.all([readMap(), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), serviceNames()]).then(([m, ct, at, svcs, sn]) => {
-    map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
+  $effect(() => { untrack(() => void (namesRead = Promise.all([soft(readMap()), soft(catalogWithFacts()), soft(api.blockAttachments()), soft(api.blockList({ kind: 'service', pageSize: 200 })), soft(serviceNames())]).then(([m, ct, at, svcs, sn]) => {
+    // a read that failed is unknown, never a page left reading forever
+    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref]));
     owners = sn?.owners ?? {}; names = sn?.names ?? []; more = !!sn?.more; fleetNames = sn; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
