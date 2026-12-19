@@ -15,12 +15,13 @@ import (
 )
 
 // TestDemoRouteThroughSharedGatewayIsValid (cold test 11 B2): a route
-// through the shared gateway, as the builder writes it (one host, set once
-// in the contract: http-route marks host contract-tier), plans and publishes
+// through the shared gateway, as the builder writes it, plans and publishes
 // a revision whose contract the status calls valid. The same route with a
-// host of its own in prod is refused at the review with the validator's
-// code, path and words, the ones the status would have shown after the
-// delivery: the review, the publish and the status read one validator.
+// visibility of its own in prod (http-route marks visibility contract-tier;
+// host is tunable, so environments that share a cluster each serve their
+// own) is refused at the review with the validator's code, path and words,
+// the ones the status would have shown after the delivery: the review, the
+// publish and the status read one validator.
 func TestDemoRouteThroughSharedGatewayIsValid(t *testing.T) {
 	const svc, name = "payments-webhooks", "http-route-edge-gateway-api"
 	h, w := reachDemo(t)
@@ -29,7 +30,7 @@ func TestDemoRouteThroughSharedGatewayIsValid(t *testing.T) {
 	perEnv := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: map[string]any{
 		"add_configuration_refs": []any{route},
 		"add_environments":       []any{map[string]any{"name": "prod", "file": "environments/prod.yaml"}},
-		"set_environment_values": []any{map[string]any{"environment": "prod", "configuration": name, "values": map[string]any{"host": svc + ".prod.apps.example.io"}}},
+		"set_environment_values": []any{map[string]any{"environment": "prod", "configuration": name, "values": map[string]any{"visibility": "internal"}}},
 	}}
 	body, _ := json.Marshal(perEnv)
 	req := httptest.NewRequest(http.MethodPost, "/api/block/plan", strings.NewReader(string(body)))
@@ -40,8 +41,8 @@ func TestDemoRouteThroughSharedGatewayIsValid(t *testing.T) {
 	var refused struct{ Code, Path, Message string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &refused)
 	if rec.Code == http.StatusOK || refused.Code != "TierNotTunable" || refused.Path != "environments[0].file" ||
-		!strings.HasPrefix(refused.Message, validation.InvalidAt(svc, refused.Path, "environment prod: "+name+".host is contract-tier")) {
-		t.Fatalf("a host of its own in prod: %d %s", rec.Code, rec.Body)
+		!strings.HasPrefix(refused.Message, validation.InvalidAt(svc, refused.Path, "environment prod: "+name+".visibility is contract-tier")) {
+		t.Fatalf("a visibility of its own in prod: %d %s", rec.Code, rec.Body)
 	}
 
 	once := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: map[string]any{"add_configuration_refs": []any{route}}}

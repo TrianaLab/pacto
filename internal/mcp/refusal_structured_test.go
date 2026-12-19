@@ -351,8 +351,9 @@ func TestToolsListSizeBudget(t *testing.T) {
 // the tools still to come. The cold agent test's missing help (see
 // toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB;
 // cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
-// round 5 to 173.1 KB and round 9 (set_publish) to 173.8 KB.
-const toolChoiceCeiling = 174_300
+// round 5 to 173.1 KB and round 9 (set_publish) to 173.8 KB. Round 11's
+// agent help and main's delete-data arguments bring them to 174.7 KB.
+const toolChoiceCeiling = 175_200
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a

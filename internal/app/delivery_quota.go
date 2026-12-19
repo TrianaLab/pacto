@@ -81,13 +81,6 @@ func gvrOf(k delivery.ListedKind) schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}
 }
 
-var (
-	gvrVolumeSnapshots = gvrOf(delivery.KindVolumeSnapshots)
-	gvrVeleroBackups   = gvrOf(delivery.KindVeleroBackups)
-	gvrCNPGBackups     = gvrOf(delivery.KindCNPGBackups)
-	gvrCNPGClusters    = gvrOf(delivery.KindCNPGClusters)
-)
-
 // lister lists a backup inventory kind through d's dynamic client, as the
 // caller: nil with no error when the cluster does not serve it.
 func (d *Delivery) lister() delivery.ObjectLister {
