@@ -432,16 +432,15 @@ steps:
           raw: true
         save: PUBLISHER
       - pass: every starter offering is declared, publisher ${PUBLISHER}
+      # One read both holds and names the refusal: a second read can land
+      # on a signature check that has not answered yet (acceptance unknown).
       - platformJQ:
           pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
-          filter: .count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")
-          wait: 60s
-        because: --consumable leaves the copied offerings out as not accepted
-      - platformJQ:
-          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
-          filter: '[.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
+          filter: 'select(.count == 0) | [.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
           raw: true
+          wait: 60s
         save: NOT_ACCEPTED
+        because: --consumable leaves the copied offerings out as not accepted
       - pass: "--consumable lists none of them: ${NOT_ACCEPTED}"
 
   - name: create
