@@ -110,7 +110,7 @@ func run(ctx context.Context, o opts, w io.Writer) error {
 // seeded is what seed wrote: the registry host, the organization registry
 // the starter catalog was imported into and the key files.
 type seeded struct {
-	host, registry, installKey, installPub, vendorPub string
+	host, registry, installKey, installPub, vendorPub, trust string
 }
 
 // usage is the environment and the commands that use the seeded registry.
@@ -118,13 +118,34 @@ func (s seeded) usage() string {
 	return fmt.Sprintf(`The starter catalog is imported into %[2]s.
 
 Use it from another shell:
-  export PACTO_INSECURE_REGISTRIES=%[1]s
+  export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
-  pacto mcp --registry %[2]s --trust-key %[4]s
+  pacto mcp --registry %[2]s --trust-key %[4]s --delivery-trust %[5]s
 
+PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
+paths, and KUBECONFIG names no cluster, so nothing reads one.
 Publish with the installation key: --sign-key %[3]s
 The registry forgets everything when this command stops (Ctrl+C).
-`, s.host, s.registry, s.installKey, s.installPub)
+`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"))
+}
+
+// trustConfig is the trust config whose template keys are the catalog's
+// vendor key and the installation key: a golden path the import copied
+// keeps the vendor's signature, one it rewrote carries the installation's.
+func trustConfig(vendorPub, installPub string) ([]byte, error) {
+	var b strings.Builder
+	b.WriteString("keys:\n")
+	for _, k := range []struct{ name, pub string }{{"catalog", vendorPub}, {"installation", installPub}} {
+		raw, err := os.ReadFile(k.pub)
+		if err != nil {
+			return nil, err
+		}
+		b.WriteString("  - name: " + k.name + "\n    role: template\n    publicKey: |\n")
+		for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			b.WriteString("      " + line + "\n")
+		}
+	}
+	return []byte(b.String()), nil
 }
 
 // seed builds the starter catalog, pushes it under host/upstream signed by
@@ -136,10 +157,17 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 	// os.Setenv fails only on a malformed name.
 	_ = os.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	_ = os.Setenv("DOCKER_CONFIG", keys)
-	s := seeded{host: host, registry: host + "/" + o.org,
-		installKey: filepath.Join(keys, "installation.key"), installPub: filepath.Join(keys, "installation.pub"), vendorPub: filepath.Join(keys, "vendor.pub")}
+	s := seeded{host: host, registry: host + "/" + o.org, installKey: filepath.Join(keys, "installation.key"),
+		installPub: filepath.Join(keys, "installation.pub"), vendorPub: filepath.Join(keys, "vendor.pub"), trust: filepath.Join(keys, "trust.yaml")}
 	vendorKey := filepath.Join(keys, "vendor.key")
 	err := errors.Join(os.MkdirAll(keys, 0o700), writeKey(vendorKey, s.vendorPub), writeKey(s.installKey, s.installPub))
+	var trust []byte
+	if err == nil {
+		trust, err = trustConfig(s.vendorPub, s.installPub)
+	}
+	if err == nil {
+		err = os.WriteFile(s.trust, trust, 0o600)
+	}
 	var pack string
 	if err == nil {
 		pack, err = pushStarter(ctx, host, o.dir, keys, vendorKey)

@@ -32,13 +32,17 @@ func TestSeedServesTheStarterCatalog(t *testing.T) {
 	check := func(usage string) {
 		checked = true
 		m := regexp.MustCompile(`pacto block list --registry (\S+) --kind offering`).FindStringSubmatch(usage)
-		if m == nil || !strings.Contains(usage, "export PACTO_INSECURE_REGISTRIES=") || !strings.Contains(usage, "--sign-key ") {
+		trust := regexp.MustCompile(`PACTO_DELIVERY_TRUST=(\S+)`).FindStringSubmatch(usage)
+		if m == nil || trust == nil || !strings.Contains(usage, "export PACTO_INSECURE_REGISTRIES=") || !strings.Contains(usage, "--sign-key ") {
 			t.Errorf("usage:\n%s", usage)
 			return
 		}
 		var out bytes.Buffer
 		if err := pacto(t.Context(), &out, "block", "list", "--registry", m[1], "--kind", "offering"); err != nil {
 			t.Errorf("%v\n%s", err, out.String())
+		}
+		if raw, err := os.ReadFile(trust[1]); err != nil || strings.Count(string(raw), "role: template") != 2 {
+			t.Errorf("trust config: %s %v", raw, err)
 		}
 		for _, name := range []string{"postgresql", "bucket", "backup", "certificate", "http-route", "gateway"} {
 			if !strings.Contains(out.String(), "\t"+name+"\t"+m[1]+"/"+name+":") {
@@ -78,6 +82,12 @@ func TestRunRefusesABusyAddress(t *testing.T) {
 }
 
 // TestSeedRefusesAKeysFile: keys that name a file are refused.
+func TestTrustConfigNeedsItsKeys(t *testing.T) {
+	if _, err := trustConfig(t.TempDir()+"/missing.pub", ""); err == nil {
+		t.Fatal("a trust config from a missing key")
+	}
+}
+
 func TestSeedRefusesAKeysFile(t *testing.T) {
 	f := t.TempDir() + "/file"
 	if err := os.WriteFile(f, nil, 0o600); err != nil {
