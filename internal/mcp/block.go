@@ -123,9 +123,16 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 	}
 	scope, err := b.scope(ctx, req)
 	if err == nil && !b.Kernel.Visible(ctx, block.ListQuery{Visible: scope, Registry: b.Registry}, r) {
-		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
+		err = blockNotFound("ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err
+}
+
+// blockNotFound is NotFound of a block the caller named, whose next step
+// lists the blocks the caller sees (cold test r12 C26): never the delivery
+// read the catalog names for a delivery object.
+func blockNotFound(path, message string) *refusal.Refusal {
+	return refusal.New(refusal.NotFound, path, message).WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"kind":"<kind>"}`)
 }
 
 // blockToolNames are the block tools a server with mode b registers.
@@ -1373,9 +1380,9 @@ func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c b
 	}
 	switch blockdraft.Outside(c, scope) {
 	case "block":
-		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet"+q.PartialViewNote())
+		return ctx, blockNotFound("block", "no block with this reference in your view of the fleet"+q.PartialViewNote())
 	case "name":
-		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+q.PartialViewNote())
+		return ctx, blockNotFound("name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+q.PartialViewNote())
 	}
 	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
 }

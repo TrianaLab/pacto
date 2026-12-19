@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // isPactoTool reports whether name is a tool some Pacto server registers
@@ -76,12 +78,18 @@ func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		case *mcpsdk.DiscoverResult:
 			c := *r
 			res, instr = &c, &c.Instructions
+		case *mcpsdk.CallToolResult:
+			if r == nil || !hasRefusal(r) {
+				return res, err
+			}
+			if l, ok := sessionTools(ctx, next, req); ok {
+				markRefusal(r, l)
+			}
+			return res, err
 		default:
 			return res, err
 		}
-		ss, _ := req.GetSession().(*mcpsdk.ServerSession)
-		if lr, lerr := next(ctx, "tools/list", &mcpsdk.ListToolsRequest{Session: ss, Params: &mcpsdk.ListToolsParams{}}); lerr == nil {
-			l := listed(lr.(*mcpsdk.ListToolsResult))
+		if l, ok := sessionTools(ctx, next, req); ok {
 			*instr = markUnserved(*instr, l)
 			// the restart line opens the instructions (cold test 6, B5): the agent reads it before it calls any tool
 			if line := restartLine(l); line != "" {
@@ -89,6 +97,40 @@ func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			}
 		}
 		return res, err
+	}
+}
+
+// sessionTools is what the session of req is served, after every
+// narrowing.
+func sessionTools(ctx context.Context, next mcpsdk.MethodHandler, req mcpsdk.Request) (served, bool) {
+	ss, _ := req.GetSession().(*mcpsdk.ServerSession)
+	lr, err := next(ctx, "tools/list", &mcpsdk.ListToolsRequest{Session: ss, Params: &mcpsdk.ListToolsParams{}})
+	if err != nil {
+		return nil, false
+	}
+	return listed(lr.(*mcpsdk.ListToolsResult)), true
+}
+
+// markRefusal marks in a refusal's next step, structured and as text, the
+// tools s does not serve (cold test r12 C26): one rule for every refusal,
+// so a next step never sends an agent to a tool it cannot call unmarked.
+func markRefusal(res *mcpsdk.CallToolResult, s served) {
+	sc := res.StructuredContent.(map[string]any) // hasRefusal checked it
+	r, ok := sc["refusal"].(*refusal.Refusal)
+	if !ok {
+		return
+	}
+	marked := *r
+	marked.MCP = markUnserved(r.MCP, s)
+	if marked.MCP == r.MCP {
+		return
+	}
+	was := r.MCPText()
+	sc["refusal"] = &marked
+	for _, c := range res.Content {
+		if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {
+			t.Text = marked.MCPText()
+		}
 	}
 }
 

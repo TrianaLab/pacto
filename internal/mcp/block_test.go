@@ -502,6 +502,56 @@ func TestViewedBlockListStaysInTheView(t *testing.T) {
 	}
 }
 
+// TestBlockNotFoundNamesServedTools (cold test r12 C26): a block read
+// refused as missing names the block list this server serves as its next
+// step, never a delivery read it does not serve.
+func TestBlockNotFoundNamesServedTools(t *testing.T) {
+	var viewErr error
+	_, s := viewedBlocksSession(t, &viewErr)
+	tools, err := s.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := map[string]bool{}
+	for _, tl := range tools.Tools {
+		served[tl.Name] = true
+	}
+	for _, call := range []struct {
+		tool string
+		args map[string]any
+	}{{"pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/hidden:1.0.0@sha256:pg"}}, {"pacto_block_list", map[string]any{"registry": "169.254.169.254/x"}}} {
+		r := structuredRefusal(t, blockCall(t, s, call.tool, call.args))
+		if r == nil || r.Code != refusal.NotFound {
+			t.Fatalf("%s: %+v", call.tool, r)
+		}
+		tool := mcpTool.FindString(r.MCP)
+		if tool != "pacto_block_list" || !served[tool] || strings.Contains(r.MCP, notServedHere) {
+			t.Errorf("%s: next %q", call.tool, r.MCP)
+		}
+	}
+}
+
+// TestRefusalMarksUnservedTools (cold test r12 C26): one rule marks, in
+// every refusal's next step and its text, the tools the session is not
+// served.
+func TestRefusalMarksUnservedTools(t *testing.T) {
+	r := refusal.New(refusal.NotFound, "x", "gone")
+	res := refusalResult(r, nil)
+	markRefusal(res, func(n string) bool { return n == "pacto_block_list" })
+	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
+	if got.MCP != "pacto_delivery_status"+notServedHere || !strings.Contains(contentText(res), "Next: pacto_delivery_status"+notServedHere) {
+		t.Fatalf("%q\n%s", got.MCP, contentText(res))
+	}
+	if r.MCP != "pacto_delivery_status" {
+		t.Fatalf("the refusal built is changed in place: %q", r.MCP)
+	}
+	served := refusalResult(refusal.New(refusal.NotFound, "x", "gone"), nil)
+	markRefusal(served, func(string) bool { return true })
+	if strings.Contains(contentText(served), notServedHere) {
+		t.Fatal(contentText(served))
+	}
+}
+
 // TestViewedBlocksHideOutsideTheView: over HTTP the block reads answer only
 // the blocks a revision in the caller's view comes from; the rest are
 // counted on a list page and read as missing, and a view that cannot be

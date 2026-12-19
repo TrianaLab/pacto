@@ -107,7 +107,8 @@ func (k *Kernel) listRegistry(ctx context.Context, q ListQuery) (ListPage, error
 		return ListPage{}, noRegistry()
 	}
 	if !holdsVisible(q) {
-		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry)
+		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry).
+			WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<host/path>"}`)
 	}
 	page, err := k.o.Registry.List(ctx, q)
 	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
