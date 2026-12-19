@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/trianalab/pacto/v5/internal/app"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -34,23 +36,30 @@ func TestEveryBuilderTaskHasACLIPathInHelp(t *testing.T) {
 				t.Errorf("%s --help does not name %q with %s", name, task.Name, task.CLI)
 			}
 		}
-		words := strings.Fields(task.CLI)
-		var path []string
-		for _, w := range words[1:] {
-			if strings.HasPrefix(w, "-") || strings.ContainsAny(w, "/<") {
-				break
-			}
-			path = append(path, w)
+		checkTaskCommand(t, root, task)
+	}
+}
+
+// checkTaskCommand: task's CLI names a command the tree has, with every flag
+// it names.
+func checkTaskCommand(t *testing.T, root *cobra.Command, task block.Task) {
+	t.Helper()
+	words := strings.Fields(task.CLI)
+	var path []string
+	for _, w := range words[1:] {
+		if strings.HasPrefix(w, "-") || strings.ContainsAny(w, "/<") {
+			break
 		}
-		cmd, _, err := root.Find(path)
-		if err != nil || cmd == root {
-			t.Errorf("%s: %q is no command", task.Name, strings.Join(path, " "))
-			continue
-		}
-		for _, w := range words {
-			if flag, ok := strings.CutPrefix(w, "--"); ok && cmd.Flags().Lookup(flag) == nil {
-				t.Errorf("%s: %s has no flag --%s", task.Name, cmd.CommandPath(), flag)
-			}
+		path = append(path, w)
+	}
+	cmd, _, err := root.Find(path)
+	if err != nil || cmd == root {
+		t.Errorf("%s: %q is no command", task.Name, strings.Join(path, " "))
+		return
+	}
+	for _, w := range words {
+		if flag, ok := strings.CutPrefix(w, "--"); ok && cmd.Flags().Lookup(flag) == nil {
+			t.Errorf("%s: %s has no flag --%s", task.Name, cmd.CommandPath(), flag)
 		}
 	}
 }

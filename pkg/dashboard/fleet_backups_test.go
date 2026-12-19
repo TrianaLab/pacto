@@ -11,15 +11,11 @@ import (
 )
 
 // TestFleetBackupsRoute: the route answers orders' db with its policy and
-// the runs the caller's day-2 facts read in shop; an unknown configuration
-// is 404, and a dashboard that reads no backups, a namespace out of scope
-// or no delivery client says why in unread.
+// the runs the caller's day-2 facts read in shop, and an unknown
+// configuration is 404.
 func TestFleetBackupsRoute(t *testing.T) {
-	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackups(t, "")))
-	api := &signingDelivery{fakeDelivery: &fakeDelivery{}, facts: delivery.Day2Facts{Runs: []delivery.Backup{
-		{Name: "orders-db-1", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-14T02:00:00Z", Failed: "WAL archive unreachable"},
-		{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-13T02:00:00Z"}}}}
-	path := "/api/fleet/backups?service=orders&configuration=db"
+	q, api := backupsFixture(t)
+	path := backupsPath
 	var v fleet.BackupsView
 	getJSON(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &v)
 	if v.Policy == nil || v.Policy.Offering != "backup" || len(v.Runs) != 2 || v.Runs[0].Status != fleet.BackupFailed || v.Range == nil || v.Unread != "" {
@@ -44,6 +40,13 @@ func TestFleetBackupsRoute(t *testing.T) {
 	}
 	api.ops, api.opsErr = nil, nil
 	expectStatus(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+"/api/fleet/backups?service=orders&configuration=nope", http.StatusNotFound)
+}
+
+// TestFleetBackupsRouteUnread: a dashboard that reads no backups, a namespace
+// out of scope or no delivery client says why in unread.
+func TestFleetBackupsRouteUnread(t *testing.T) {
+	q, api := backupsFixture(t)
+	path := backupsPath
 	for name, tc := range map[string]struct {
 		api DeliveryAPI
 		o   Options
@@ -57,4 +60,16 @@ func TestFleetBackupsRoute(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
+}
+
+const backupsPath = "/api/fleet/backups?service=orders&configuration=db"
+
+// backupsFixture is the canonical fleet with orders' db and a delivery client
+// whose day-2 facts read one failed and one succeeded backup in shop.
+func backupsFixture(t *testing.T) (*fleet.Query, *signingDelivery) {
+	t.Helper()
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackups(t, "")))
+	return q, &signingDelivery{fakeDelivery: &fakeDelivery{}, facts: delivery.Day2Facts{Runs: []delivery.Backup{
+		{Name: "orders-db-1", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-14T02:00:00Z", Failed: "WAL archive unreachable"},
+		{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-13T02:00:00Z"}}}}
 }

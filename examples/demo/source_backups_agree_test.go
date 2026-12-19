@@ -41,20 +41,12 @@ func TestDemoRestoreDialogAndGateReadOneInventory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		listed := 0
-		for _, r := range v.Runs {
-			if r.Status == fleet.BackupSucceeded {
-				listed++
-			}
-		}
+		listed := succeededRuns(v.Runs)
 		p, err := d.Plan(t.Context(), delivery.Request{Namespace: c.ns, Stage: c.svc, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		refused := false
-		for _, g := range p.Verdicts {
-			refused = refused || g.Gate == delivery.GateRestore && strings.Contains(g.Message, "no backup to restore from")
-		}
+		refused := noBackupRefused(p.Verdicts)
 		t.Logf("%s: %d listed, refused %v", c.svc, listed, refused)
 		if refused != (listed == 0) {
 			t.Errorf("%s: the dialog lists %d backups and the gate refuses %v: %+v", c.svc, listed, refused, p.Verdicts)
@@ -77,6 +69,27 @@ func TestDemoRestoreDialogAndGateReadOneInventory(t *testing.T) {
 			t.Errorf("restore after a backup: %+v", g)
 		}
 	}
+}
+
+// succeededRuns is how many of runs the restore dialog lists as backups.
+func succeededRuns(runs []fleet.BackupRun) int {
+	n := 0
+	for _, r := range runs {
+		if r.Status == fleet.BackupSucceeded {
+			n++
+		}
+	}
+	return n
+}
+
+// noBackupRefused says the restore gate refused for want of a backup.
+func noBackupRefused(vs []delivery.Verdict) bool {
+	for _, g := range vs {
+		if g.Gate == delivery.GateRestore && strings.Contains(g.Message, "no backup to restore from") {
+			return true
+		}
+	}
+	return false
 }
 
 // TestDemoEveryStarterOfferingResolves (cold test 10 B4): every starter

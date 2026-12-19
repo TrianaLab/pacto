@@ -88,13 +88,7 @@ func TestDemoStarterOfferingsAreBuilt(t *testing.T) {
 // with the binding path set on its producers.yaml, from the fleet's current
 // revision, and the tab publishes no binding: nobody signs in the demo.
 func TestDemoOfferingBindingEdit(t *testing.T) {
-	snap, byRef, err := buildDemoFleet(bundlesFS(t), mustPartners(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := fleet.NewQuery(snap)
-	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
-	const ref = "oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql-cloudnativepg@sha256:618e95395372459ba036a8cec7c8e3c0ee06254968da9d02bcbc72cba1856f8a"
+	w, ref := bindingWriter(t), cnpgRef
 	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapters.test.ref": ref}}})
 	if err != nil {
 		t.Fatal(err)
@@ -113,8 +107,14 @@ func TestDemoOfferingBindingEdit(t *testing.T) {
 	if err != nil || !strings.Contains(string(acc.Files["producers.yaml"]), "allowedAccounts:\n  - \"123456789012\"") {
 		t.Fatalf("%v\n%s", err, acc.Files["producers.yaml"])
 	}
-	// builder round 10 B6: prod leaving Amazon RDS, for cloudnativepg or the default adapter, drops the RDS network values
-	// with a note each, the one rule the app's binding planner applies too (block.DropUndeclared)
+}
+
+// TestDemoOfferingBindingSwitchDropsUndeclared (builder round 10 B6): prod
+// leaving Amazon RDS, for cloudnativepg or the default adapter, drops the RDS
+// network values with a note each, the one rule the app's binding planner
+// applies too (block.DropUndeclared).
+func TestDemoOfferingBindingSwitchDropsUndeclared(t *testing.T) {
+	w, ref := bindingWriter(t), cnpgRef
 	for _, set := range []map[string]any{{"adapters.prod.ref": ref}, {"adapters.prod.ref": nil}} {
 		p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: set}})
 		if err != nil || strings.Contains(string(p.Files["producers.yaml"]), "region") {
@@ -130,6 +130,20 @@ func TestDemoOfferingBindingEdit(t *testing.T) {
 			t.Fatalf("%v: %+v", set, p.Notes)
 		}
 	}
+}
+
+// cnpgRef is the cloudnativepg adapter the binding tests switch to.
+const cnpgRef = "oci://ghcr.io/trianalab/pacto/catalog/adapters/postgresql-cloudnativepg@sha256:618e95395372459ba036a8cec7c8e3c0ee06254968da9d02bcbc72cba1856f8a"
+
+// bindingWriter is the tab's block writer over the demo fleet.
+func bindingWriter(t *testing.T) demoBlockWriter {
+	t.Helper()
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), mustPartners(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	return demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
 }
 
 func mustPartners(t *testing.T) *EmbedSource {

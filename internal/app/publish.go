@@ -137,17 +137,8 @@ func tail(s string) string {
 // runs no tests.
 func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Result, error) {
 	path := defaultPath(opts.Path)
-	if err := opts.flagErr(); err != nil {
+	if err := s.checkOptions(&opts); err != nil {
 		return nil, err
-	}
-	if opts.SignKey != "" {
-		// The derived section resolves a relative key against the contract
-		// directory, which is right only for a key the contract declares.
-		abs, err := s.env().absPath(opts.SignKey)
-		if err != nil {
-			return nil, fmt.Errorf("--sign-key %s: %w", opts.SignKey, err)
-		}
-		opts.SignKey = abs
 	}
 	// The record names the revision the manifests are stamped with.
 	revision := s.localInputs(path, opts.Revision).Commit
@@ -207,6 +198,24 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	}
 	res.Notes = append(notes, res.Notes...)
 	return res, err
+}
+
+// checkOptions refuses flags that contradict each other and makes --sign-key
+// absolute: the derived section resolves a relative key against the contract
+// directory, which is right only for a key the contract declares.
+func (s *Service) checkOptions(opts *PublishOptions) error {
+	if err := opts.flagErr(); err != nil {
+		return err
+	}
+	if opts.SignKey == "" {
+		return nil
+	}
+	abs, err := s.env().absPath(opts.SignKey)
+	if err != nil {
+		return fmt.Errorf("--sign-key %s: %w", opts.SignKey, err)
+	}
+	opts.SignKey = abs
+	return nil
 }
 
 // readBackAndIndex confirms what res published and then writes its
