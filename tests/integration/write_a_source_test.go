@@ -38,11 +38,11 @@ func sourceScript(t *testing.T) string {
 }
 
 // TestWriteASourceScriptRuns runs the page's producer, as written, against a
-// real Evidence Server that grants my-idp and a real registry that holds the
+// real Evidence Server that grants my-platform and a real registry that holds the
 // declared ledger, with the shipped binary on PATH. The fleet then shows the
 // contributed checkout, which the reader only shows once its signature
-// verifies with my-idp's advertised key, and ledger's target reported by
-// my-idp; the pushed layer holds no key.
+// verifies with my-platform's advertised key, and ledger's target reported by
+// my-platform; the pushed layer holds no key.
 func TestWriteASourceScriptRuns(t *testing.T) {
 	script := sourceScript(t)
 	if n := strings.Count(script, "\n") + 1; n > 40 {
@@ -80,14 +80,14 @@ func TestWriteASourceScriptRuns(t *testing.T) {
 	// The platform holds the producer's public key before it reports: the
 	// script's keygen line finds the key and keeps it.
 	keys := filepath.Join(home, ".pacto", "keys")
-	pacto("evidence", "keygen", "--out", keys, "--producer", "my-idp", "--key-id", "my-idp-2026")
+	pacto("evidence", "keygen", "--out", keys, "--producer", "my-platform", "--key-id", "my-platform-2026")
 	trust := filepath.Join(keys, "trust.yaml")
 	if err := os.WriteFile(trust, []byte("apiVersion: pacto.dev/evidence-trust/v1\nkeys:\n"+
-		"  - keyId: my-idp-2026\n    producerId: my-idp\n    publicKeyFile: my-idp__my-idp-2026.pub\n"+
-		"    allowedContractRepos: ["+host+"/acme/ledger, "+host+"/acme/pacto-inferred/my-idp]\n"), 0o644); err != nil {
+		"  - keyId: my-platform-2026\n    producerId: my-platform\n    publicKeyFile: my-platform__my-platform-2026.pub\n"+
+		"    allowedContractRepos: ["+host+"/acme/ledger, "+host+"/acme/pacto-inferred/my-platform]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	evidenceURL := serveEvidence(t, host, trust, "my-idp", contractRef)
+	evidenceURL := serveEvidence(t, host, trust, "my-platform", contractRef)
 
 	run := exec.Command("bash", "-euo", "pipefail", "-c", script)
 	run.Dir = work
@@ -97,19 +97,19 @@ func TestWriteASourceScriptRuns(t *testing.T) {
 	}
 
 	fleetArgs := []string{"--local", "", "--evidence-url", evidenceURL, "--oci", contractRef}
-	if out := pacto(append([]string{"fleet", "get", "checkout"}, fleetArgs...)...); !strings.Contains(out, "Contributed by my-idp from "+host+"/acme/pacto-inferred/my-idp/services@") {
+	if out := pacto(append([]string{"fleet", "get", "checkout"}, fleetArgs...)...); !strings.Contains(out, "Contributed by my-platform from "+host+"/acme/pacto-inferred/my-platform/services@") {
 		t.Errorf("checkout:\n%s", out)
 	}
 	var view struct {
 		Targets []struct{ ReportedBy string } `json:"targets"`
 	}
 	if err := json.Unmarshal([]byte(pacto(append([]string{"fleet", "get", "ledger", "--output-format", "json"}, fleetArgs...)...)), &view); err != nil ||
-		len(view.Targets) != 1 || view.Targets[0].ReportedBy != "my-idp" {
+		len(view.Targets) != 1 || view.Targets[0].ReportedBy != "my-platform" {
 		t.Errorf("ledger's targets = %+v, %v", view.Targets, err)
 	}
 
 	store := oci.NewClient(authn.NewMultiKeychain(), oci.WithInsecureRegistries(host))
-	b, err := store.Pull(context.Background(), host+"/acme/pacto-inferred/my-idp/services:checkout_0.1.0")
+	b, err := store.Pull(context.Background(), host+"/acme/pacto-inferred/my-platform/services:checkout_0.1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
