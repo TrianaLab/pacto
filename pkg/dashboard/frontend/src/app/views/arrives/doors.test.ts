@@ -78,7 +78,10 @@ it('opens a Create menu of the three doors and settings', async () => {
 it('names a level and the one below it, the deepest and the platform plane', () => {
   app = mount(BuildLevel, { target: document.body, props: { n: 2 } });
   flushSync();
-  expect(document.querySelector('[data-bk-level]')?.textContent).toBe(`Level 2 of 5: offering, ${BUILD_LEVELS[1][1]}. One level down, the interface: ${BUILD_LEVELS[2][1]}.`);
+  // cold test 11 C15: a short label; what the level is sits behind What is a level?
+  expect(document.querySelector('[data-bk-level] b')?.textContent).toBe('Level 2: offering');
+  expect(document.querySelector('[data-bk-level] summary')?.textContent).toBe('What is a level?');
+  expect(document.querySelector('[data-bk-lvwhy]')?.textContent).toBe(`Building is choosing how deep to go, in 5 levels. Level 2, the offering: ${BUILD_LEVELS[1][1]}. One level down, the interface: ${BUILD_LEVELS[2][1]}.`);
   unmount(app);
   app = mount(BuildLevel, { target: document.body, props: { n: 5 } });
   flushSync();
@@ -86,7 +89,8 @@ it('names a level and the one below it, the deepest and the platform plane', () 
   unmount(app);
   app = mount(BuildLevel, { target: document.body, props: { n: 'platform' } });
   flushSync();
-  expect(document.querySelector('[data-bk-level]')?.textContent).toBe('The platform, where and under which rules every level runs.');
+  expect(document.querySelector('[data-bk-level] b')?.textContent).toBe('The platform');
+  expect(document.querySelector('[data-bk-lvwhy]')?.textContent).toBe('The platform is where and under which rules every level runs, apart from the 5 levels.');
 });
 
 // the palette keys its rows by address: a door that is also a goal's start is one entry, so no group lists an address twice

@@ -11,7 +11,7 @@ test.describe('cold test round 9, builder and wizards', () => {
     await open(page, '#/build/service?env=test');
     const lv = view(page).locator('.crumb [data-bk-level="1"]');
     await expect(lv).toBeVisible({ timeout: 30_000 });
-    await expect(lv).toContainText('Level 1 of 5: service');
+    await expect(lv).toContainText('Level 1: service');
     await expect(view(page).locator('.crumb a', { hasText: 'Build' })).toHaveAttribute('href', '#/build');
   });
 

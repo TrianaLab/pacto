@@ -178,7 +178,9 @@
     // one partial match is the service meant (r4 C16: "chargebacks" named chargebacks-service)
     const v = pickMatch(name, names) || name.trim();
     const known = !!v && (names.includes(v) || !!(await soft(api.fleetEntities({ kinds: ['service'], name: v, limit: 5 })))?.entities?.some((e) => e.label === v));
-    if (known) location.hash = withQ(svcHref(v), { edit: '1', env, add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
+    // the environment goes along only when the address named one: the service picked opens where it runs (cold test 11
+    // C15: a route started from a gateway's page kept the platform's first environment, dev, which the service lacks)
+    if (known) location.hash = withQ(svcHref(v), { edit: '1', env: qp.get('env') ?? '', add: qp.get('add') ?? '', through: qp.get('through') ?? '' });
     else if (v) say(`No published service is called ${v}. Pick one from the list, or start a new one below.`);
   }
   // what a published service uses and what attaches to each, read from its newest published revision: drawn live in front of it

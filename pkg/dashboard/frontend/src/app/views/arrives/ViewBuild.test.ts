@@ -46,3 +46,15 @@ it('states the fleet\'s total services when the read stopped before the end', as
   expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('11,061 services to change');
   spy.mockRestore();
 });
+
+// cold test 11 C15: each door's card reads as something to click, ending on an Open button inside its link
+it('ends each door card on an Open button inside its link', async () => {
+  location.hash = '#/build';
+  const r = parse('#/build');
+  if (r.kind !== 'area') throw new Error('no area');
+  app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } });
+  flushSync();
+  const doors = [...document.querySelectorAll('[data-bk-door]')];
+  expect(doors.length).toBeGreaterThan(0);
+  expect(doors.every((d) => d.querySelector('.btn[data-bk-go]')?.textContent === 'Open')).toBe(true);
+});
