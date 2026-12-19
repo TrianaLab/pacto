@@ -58,6 +58,8 @@ asymmetry:
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^(build-goal-offer|x-offer-step[34]|x-gp-step[234]) extra link:<data rows>$' }
   # the catalog door (#/build/catalog) is a page the baseline predates: its controls are asserted by the UC-OFFER-AUTHOR journeys
   - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build-catalog (extra|missing) ' }
+  # cold test 11 C15: a create flow's level is a short label with its help behind What is a level?
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-level="2"', match: '^[a-z0-9-]+ extra button:What is a level\?$' }
   - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
   # a golden path's planner takes no starter catalog start (round 9 B4): its wizard has no Starters tab and no link to one
   - { spec: UC-GP-CREATE, asserts: 'data-cftab', match: '^x-gp-step\d missing (tab:Starters #|button:Start from a starter)$' }
