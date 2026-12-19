@@ -229,7 +229,7 @@ The ingestion host mounts six endpoints under `/api/evidence/v1`.
 | `GET /api/evidence/v1/targets` | The latest accepted report per target for a read-only HTTP evidence source, plus the latest provisioning reports. | `200 OK` with the versioned targets DTO: schema `pacto.dev/evidence-source/v6` when it carries `extensions` (extension capability reports), `pacto.dev/evidence-source/v5` when it carries a cluster, `pacto.dev/evidence-source/v4` when it carries `usage` records, `pacto.dev/evidence-source/v3` when it carries `provisioning` records, `pacto.dev/evidence-source/v2` otherwise |
 | `GET /api/evidence/v1/reports` | The signed envelopes of the latest provisioning and usage reports, so a reader in another cluster verifies each under its own trust (the delivery promoter's `delivery.evidenceURLs`). | `200 OK` with `{ "health", "truncated", "envelopes": [ … ] }` |
 
-The targets and reports endpoints take no authentication and list contract references,
+Targets and reports take no authentication and list contract references,
 producers and the external references of provisioned resources. Keep them behind
 the same network and auth boundary as the dashboard. Targets and provisioning
 records share one bound, and a response cut by it sets `truncated`.
