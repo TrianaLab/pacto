@@ -996,10 +996,15 @@ the catalog start of the offering kind, as pacto block plan offering
 --start catalog and pacto block publish --plan do. The operator runs it
 once per version on install (starterCatalog.import), signed with the
 installation key. With no --catalog it imports the starter catalog of this
-Pacto version, ghcr.io/trianalab/pacto/starter-catalog:&lt;version&gt;; a
-development build names none, so pass --catalog. Like pacto block plan it
-reads the fleet, through the current kubeconfig context, to tell which
-blocks are in use.
+Pacto version, ghcr.io/trianalab/pacto/starter-catalog:&lt;version&gt;, which
+the release of that version publishes; a development build names none, so
+pass --catalog. Like pacto block plan it reads the fleet through the
+current kubeconfig context to tell which blocks are in use; --no-cluster
+skips that read, for a registry no cluster uses yet.
+
+To try it with no installation, run the seeded demo registry from a Pacto
+checkout (go run ./cmd/seedregistry): it serves the starter catalog,
+already imported, on localhost.
 
 With no import recorded in &lt;registry&gt;/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
@@ -1027,16 +1032,17 @@ pacto block starter [flags]
 **Flags:**
 
 ```
-      --catalog string           the catalog pack, as <repository>:<version> (default: the Pacto starter catalog of this version)
-  -h, --help[=true|false]        help for starter
-  -o, --output string            output: text or json (default "text")
-      --registry string          the installation registry the catalog is copied into, as host/path
-      --rekor-url string         a Rekor transparency log the key signatures are recorded in (default: none)
-      --sign-key string          the installation key file the import and what it rewrites are signed with
-      --trust-issuer string      the OIDC issuer of --trust-publisher (default GitHub Actions)
-      --trust-key string         a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow
-      --trust-publisher string   a keyless identity the catalog is signed by (default the Pacto release workflow)
-      --trusted-root string      Sigstore trusted root JSON the catalog's keyless signatures are verified with (default: public-good Sigstore)
+      --catalog string            the catalog pack, as <repository>:<version> (default: the Pacto starter catalog of this version)
+  -h, --help[=true|false]         help for starter
+      --no-cluster[=true|false]   skip reading the fleet through the current kubeconfig context
+  -o, --output string             output: text or json (default "text")
+      --registry string           the installation registry the catalog is copied into, as host/path
+      --rekor-url string          a Rekor transparency log the key signatures are recorded in (default: none)
+      --sign-key string           the installation key file the import and what it rewrites are signed with
+      --trust-issuer string       the OIDC issuer of --trust-publisher (default GitHub Actions)
+      --trust-key string          a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow
+      --trust-publisher string    a keyless identity the catalog is signed by (default the Pacto release workflow)
+      --trusted-root string       Sigstore trusted root JSON the catalog's keyless signatures are verified with (default: public-good Sigstore)
 ```
 
 ### `pacto block test`

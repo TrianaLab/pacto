@@ -6,6 +6,7 @@ AlreadyDeclared
 RangeNotProposed
 NoRegistry
 RegistryUnreadable
+IndexMissing
 VersionConflict
 SignerNotAllowed
 SignerUnverified

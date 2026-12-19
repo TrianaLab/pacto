@@ -488,6 +488,9 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	if err != nil {
 		return block.ListPage{}, err
 	}
+	if rd.status == impact.IndexNotFound {
+		return block.ListPage{}, indexMissing(q.Registry)
+	}
 	if rd.status != impact.IndexRead {
 		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
 	}
@@ -529,6 +532,15 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
 	}
 	return rd, nil
+}
+
+// indexMissing refuses a listing of registry, which holds no organization
+// index (cold test r12 B6): nothing was published there yet, and the next
+// step fills it or names the registry that holds the blocks.
+func indexMissing(registry string) *refusal.Refusal {
+	return refusal.New(refusal.IndexMissing, "registry", registry+" holds no organization index, so no block is published there yet. "+
+		"To try a plan with no installation, run go run ./cmd/seedregistry in a Pacto checkout: it serves the starter catalog on localhost").
+		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
 }
 
 // blockListNext is the listing a refused registry read is retried with
