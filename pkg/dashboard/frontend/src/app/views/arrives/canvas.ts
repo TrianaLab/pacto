@@ -419,19 +419,29 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
   return out;
 }
+// The name the promoter gives a claim of a service's configuration in an environment (delivery.ResourceName, mirrored
+// here and pinned by the same cases in canvas.test.ts): <service>-<configuration>-<environment>, with a hash of the
+// domain (or of a dashed name) so two services never share one, cut to a DNS label
+const dns = (x: string) => x.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+const hex8 = async (x: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].slice(0, 4).map((b) => b.toString(16).padStart(2, '0')).join('');
+export async function resourceName(domain: string, service: string, configuration: string, environment: string): Promise<string> {
+  let n = dns(`${service}-${configuration}-${environment}`).replace(/^-+|-+$/g, '');
+  if (domain) n += '-' + (await hex8(`${domain}/${service}`));
+  else if (dns(service).includes('-') || dns(configuration).includes('-')) n += '-' + (await hex8(`${service}/${configuration}`));
+  return n.length > 63 ? `${n.slice(0, 54).replace(/-+$/, '')}-${await hex8(n)}` : n;
+}
 // cold test 12 C2, the one TLS record: what a certificate on a block the app connects to changes for the app, read by
 // What the app receives (its variables and snippet) and by Review (its workload step), so the two never disagree. The
-// certificate issues into the Secret the catalog's composition names (<name>-tls); the workload mounts its ca.crt at
-// /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
-// ponytail: the Secret name is the starter composition's rule; read it from the catalog's outputs once one declares it
-export type Tls = { cert: string; host: string; issuer: string; secret: string; mount: string; app: string; target: string; prefix: string };
-export const tlsSecret = (cert: string) => `${cert}-tls`;
+// certificate issues into the Secret its composition names after its claim (<claim>-tls, tlsSecret); the workload mounts
+// its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
+export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
+export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
 export function tlsOf(c: Canvas, target: string): Tls[] {
   const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
   if (!t || !app) return [];
   return c.edges.filter((e) => e.kind === 'attach' && e.to === target).flatMap((e) => {
     const a = node(c, e.from), host = a?.values?.host ?? '';
-    return a && host ? [{ cert: a.name, host, issuer: a.values?.issuer ?? '', secret: tlsSecret(a.name), mount: `/etc/tls/${a.name}/ca.crt`, app, target: t.name, prefix: envSuggest(t.name, 'x').slice(0, -1) }] : [];
+    return a && host ? [{ cert: a.name, host, issuer: a.values?.issuer ?? '', mount: `/etc/tls/${a.name}/ca.crt`, app, target: t.name, prefix: envSuggest(t.name, 'x').slice(0, -1) }] : [];
   });
 }
 // the variables the connection gains: the CA file always, a URI that checks the server where the client takes one
@@ -442,17 +452,18 @@ export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string
   return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
-export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[]): string {
+export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
   return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
-    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${x.secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
 // Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
 export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
-  `You change ${x.app}'s workload: copy the snippet under What the app receives on ${x.app} uses ${x.target}. It mounts ca.crt of the Secret ${x.secret} and sets ${x.prefix}SSLROOTCERT, so ${x.app} connects to ${x.host} and checks its certificate.`);
-// cold test 12 C3, one naming rule for every attachable: a block attached to another is named <service>-<target>-<kind>
-// (on the service itself, <service>-<kind>), so what it generates (a certificate's Secret <name>-tls) says whose it is
-export const attachName = (svc: string, target: string, offering: string) => (target && target !== svc ? `${svc}-${target}-${offering}` : `${svc}-${offering}`);
+  `You change ${x.app}'s workload: copy the snippet under What the app receives on ${x.app} uses ${x.target}. It mounts ca.crt of ${x.cert}'s Secret and sets ${x.prefix}SSLROOTCERT, so ${x.app} connects to ${x.host} and checks its certificate.`);
+// cold test 12 C3, one naming rule for every attachable: a block attached to another is named <target>-<kind> (on the
+// service itself, its kind alone), so what the promoter generates from it, <service>-<block>-<environment>, reads
+// <service>-<target>-<kind> (a certificate's Secret payments-webhooks-postgresql-certificate-prod-…-tls)
+export const attachName = (svc: string, target: string, offering: string) => (target && target !== svc ? `${target}-${offering}` : offering);
 // an edited published block in words: each field from its published value to its new one; with no field changed, what
 // changed is the names its service reads it under (cold test 3 B5)
 const said = (k: string, v: string) => (!v ? 'not set' : /Millis$/.test(k) && Number.isFinite(Number(v)) ? `${Number(v) / 1000} CPU` : `${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`);

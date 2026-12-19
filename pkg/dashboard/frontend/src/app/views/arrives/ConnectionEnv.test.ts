@@ -66,7 +66,7 @@ it('r4 C4: a certificate lists what changes for the app: the host, the CA file a
   await draw(canvas(true));
   const t = document.querySelector('[data-cb-conn-tls]')?.textContent ?? '';
   expect(t).toContain('ca.crt');
-  expect(t).toContain('certificate-tls');
+  await vi.waitFor(() => expect(document.querySelector('[data-cb-tls-secret]')?.textContent).toMatch(/-certificate-\S*-tls$/));
   expect(t).toContain('sslmode=verify-full');
 });
 
@@ -79,7 +79,8 @@ it('cold test 8 C6: a certificate splits what Pacto does from what you change in
   expect(t.textContent).toContain('POSTGRESQL_TLS_URI=postgresql://app@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
   expect(t.textContent).toContain('POSTGRESQL_SSLROOTCERT=/etc/tls/certificate/ca.crt');
   const snip = t.querySelector('[data-cb-tls-snippet]')?.textContent ?? '';
-  expect(snip).toContain('secretName: certificate-tls');
+  // named after its claim as the promoter names it (resourceName), never after the bare block
+  await vi.waitFor(() => expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toMatch(/secretName: \S+-certificate-\S+-tls/));
   expect(snip).toContain('mountPath: /etc/tls/certificate');
   expect(t.querySelector('[data-cb-tls-copy]')).not.toBeNull();
   // cold test 12 C3: it says where the host resolves

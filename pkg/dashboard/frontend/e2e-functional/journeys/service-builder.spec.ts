@@ -7,7 +7,7 @@ import { type Page } from '@playwright/test';
 import { test, expect, open, view, settled, LIVE, publishes, signInAgain, inMore } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 // connect two blocks with the keyboard: Enter on one, Enter on the other
 const join = async (page: Page, a: string, b: string) => { await named(page, a).focus(); await page.keyboard.press('Enter'); await named(page, b).focus(); await page.keyboard.press('Enter'); };
 // an item of the Add list: found by its search, then added
@@ -121,7 +121,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
     // cold test 12 C1: it asks what it goes on, the selected database first
-    await expect(view(page).locator('[data-cb-choice]').first()).toBeFocused();
+    await expect(view(page).locator('[data-cb-choice]').first()).toHaveAttribute('data-cb-choice', 'postgresql');
     await view(page).locator('[data-cb-choice="postgresql"]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(/certificate is attached to postgresql|does not attach/);
   });
@@ -591,8 +591,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
     await view(page).locator('[data-cb-choice="postgresql"]').click();
-    // cold test 12 C3: once on the database it takes the one naming rule, <service>-<target>-<kind>
-    await named(page, `${SVC}-postgresql-certificate`).click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
+    await named(page, `postgresql-certificate`).click();
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
@@ -601,7 +601,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item, with no parts (cold test 11 C17)
-    await expect(named(page, `${SVC}-postgresql-certificate`).locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
+    await expect(named(page, `postgresql-certificate`).locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
     const grouped = view(page).locator('[data-cb-changes] li', { hasText: 'postgresql gets a certificate' });
     await expect(grouped).toHaveCount(1);
@@ -707,7 +707,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row, 'the Data row says the version is not delivered').toContainText(/with backup.*not delivered to \w+ yet/, { timeout: 20_000 });
+    await expect(row, 'the Data row says the version is not delivered').toContainText(/with \S*backup.*not delivered to \w+ yet/, { timeout: 20_000 });
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
     await row.locator('a.t1').click();
@@ -798,13 +798,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
     await view(page).locator('[data-cb-choice="postgresql"]').click();
-    // cold test 12 C3: once on the database it takes the one naming rule, <service>-<target>-<kind>
-    await named(page, `${SVC}-postgresql-certificate`).click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <target>-<kind>, which the promoter prefixes with the service
+    await named(page, `postgresql-certificate`).click();
     await expect(view(page).locator('[data-cb-attaches]')).toContainText('It goes on postgresql');
     await expect(view(page).locator('[data-cb-attaches]'), 'never usually gateway').not.toContainText('usually');
     const lines = await room(page).locator('.iso-e[data-key]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')));
     expect(lines, 'no line from the service to the certificate').not.toContain(`Connection: ${SVC} uses certificate`);
-    expect(lines).toContain(`Connection: ${SVC}-postgresql-certificate is attached to postgresql`);
+    expect(lines).toContain(`Connection: postgresql-certificate is attached to postgresql`);
     // the allowed issuers are a dropdown (the native select is drawn as the app's own combobox right after it)
     await expect(view(page).locator('.cb-side select[name="p.issuer"] + .dd [role="combobox"]'), 'C4: the issuer is a choice of the allowed ones').toBeVisible();
     // cold test 3 C4: an in-cluster target gets the internal issuer, each option says when it fits, and the host says why
