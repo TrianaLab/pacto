@@ -573,15 +573,24 @@ func (r *Runner) retired(ctx context.Context, s *scope, rt *Retired) error {
 	if err != nil {
 		return err
 	}
+	// The garbage collector strips the deleted composite's ownerReferences
+	// from what it orphans a moment after the composite goes.
 	for _, x := range orphaned {
-		list, err := r.kubeJSON(ctx, s, "all,secrets,configmaps,pvc", "-n", ns, "-l", "crossplane.io/composite="+x)
+		err := r.poll(ctx, 2*time.Minute, 3*time.Second, fmt.Sprintf("the orphaned objects of %s no longer belong to its deleted composite", x), func() (bool, string, error) {
+			list, err := r.kubeJSON(ctx, s, "all,secrets,configmaps,pvc", "-n", ns, "-l", "crossplane.io/composite="+x)
+			if err != nil {
+				return false, "", err
+			}
+			var owned []string
+			for _, it := range items(list) {
+				if controlledByComposite(it, group) {
+					owned = append(owned, str(it, "metadata", "name"))
+				}
+			}
+			return len(owned) == 0, strings.Join(owned, " "), nil
+		})
 		if err != nil {
 			return err
-		}
-		for _, it := range items(list) {
-			if controlledByComposite(it, group) {
-				return fail("the orphaned objects of %s no longer belong to its deleted composite", str(it, "metadata", "name"), x)
-			}
 		}
 	}
 	r.printf("  PASS: retiring %s in %s left nothing but what its result lists as kept: %s\n", svc, env, strings.Join(kept, " "))
