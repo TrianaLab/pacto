@@ -167,6 +167,24 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-svc-basedomain]')).toHaveText('base domain apps.example.io', { timeout: 20_000 });
   });
 
+  // cold test 11 B2: one validator for the review and the status: the route the review plans publishes a valid contract,
+  // and its reload draws it as the one connection it was drawn as, never a raw http-route block beside it (C13)
+  test('[UC-SERVICE-BUILD] edge: r11 B2 C13: a route through a shared gateway publishes a contract the status calls valid', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
+    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    await expect(view(page).locator('[data-cb-addr] input')).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    const d = await review(page);
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('.strip4')).toContainText('Contract valid', { timeout: 20_000 });
+    await expect(view(page), 'what the review planned is valid after the publish').not.toContainText(/not valid at|structurally invalid|Contract valid\s*Problem/i);
+    await go(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await expect(room(page).locator('.iso-n[data-name^="http-route-edge-gateway"]'), 'no raw route block').toHaveCount(0);
+  });
+
   test('[UC-SERVICE-BUILD] edge: r5 phase 1: a route says its gateway\'s sign-off once, under Who publishes', async ({ page }) => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'http-route');
