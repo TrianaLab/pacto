@@ -148,11 +148,13 @@ export function recoveryWords(r: Recovery | null | undefined): string {
 // What a restore changes (cold test 11 C11), built from its target and mode as the restore gate words it
 // (delivery.restoreReplaces): into the namespace the data came from it replaces the data the service reads there, the
 // current data snapshotted first; into a new namespace a copy lands there and nothing that runs is touched.
-export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string }): string {
+// consumers: who reads the service, as the dialog counts them ("3 consumers"), told they see the data as it was then
+export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string }): string {
   const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : 'the newest backup';
   const box = o.box || 'the data';
   if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
-  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}. The current data is snapshotted before anything changes, so you can go back to it.`;
+  const sees = o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
+  return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
 // Where a box runs (cold test 10 C9, C16): the environments its service's Stages deliver where the version that has the
 // box actually runs, never one that still runs an older version (blocked). Every environment list of the box reads this.

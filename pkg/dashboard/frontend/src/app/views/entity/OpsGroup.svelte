@@ -147,7 +147,7 @@
     resume: `Promotions into ${at || env} continue from where they waited.`,
     rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
-    restore: restoreImpact({ box: cfgQ(o), svc, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && f.pitr ? new Date(f.pitr).toISOString() : '' }),
+    restore: restoreImpact({ box: cfgQ(o), svc, consumers: cons, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && f.pitr ? new Date(f.pitr).toISOString() : '' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
     'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];

@@ -135,7 +135,7 @@
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
   // each person opens their own: a switch of person opens theirs (cold test 8 C3)
-  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); const nw = c.nodes.find(isNewN); if (nw) { sel = nw.id; tab = 'settings'; } } else if (c.env !== e) c.env = e; }); });
+  $effect.pre(() => { const e = env, s = scope, u = session.data?.user ?? ''; untrack(() => { if (!c.id || (c.scope ?? '') !== s || (c.by ?? '') !== u) { const d = loadCanvas(e, s, u); undo.length = 0; undo.push(...(d.undo ?? [])); delete d.undo; c = d; saved = JSON.stringify(d); edits = 0; if (!s && c.scope) scope = c.scope; if (c.nodes.some((n) => !n.pub) || c.edges.some((x) => !x.pub)) setTimeout(() => queuePlan()); } else if (c.env !== e) c.env = e; }); });
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
@@ -883,6 +883,9 @@
   const stOf = (n: CNode) => { const r = refusedOf(n); return r.length ? 'err' : n.pub ? (liveOf(n) ? 'ok' : 'wait') : 'draft'; };
 
   const selN = $derived(node(c, sel));
+  // cold test 11 C20: a draft that holds a new service reopens on it, its Name and Owner form open, once the builder is read
+  let reopened = false;
+  $effect(() => { if (!read || reopened) return; reopened = true; untrack(() => { const nw = c.nodes.find(isNewN); if (nw && !sel) { sel = nw.id; tab = 'settings'; } }); });
   const selEdge = $derived(c.edges.find((e) => e.id === sel));
   const selE = () => { tab = 'settings'; };
   // Produces shows only once the plan lists objects (cold test 3 M6): a hidden tab falls back to Settings
@@ -977,10 +980,10 @@
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}
-<!-- minor 7 (cold test 11): until the catalog and the service are read the controls are inert and look it, with a spinner,
-     so no click lands on a control that cannot act yet -->
+<!-- minor 7 (cold test 11): until the catalog and the service are read the controls take no click and look it, with a
+     spinner, so no click lands on a control that cannot act yet -->
 {#if !read}<p class="more cb-reading" role="status" data-cb-reading><span class="spin" aria-hidden="true">◌</span> Reading {scope || 'the catalog'}: the controls work once it is read.</p>{/if}
-<div class="cb-app" class:np={!palOpen || !(me || scope)} class:ns={!sideOpen} inert={!read} aria-busy={read ? undefined : 'true'}>
+<div class="cb-app" class:np={!palOpen || !(me || scope)} class:ns={!sideOpen} class:cb-wait={!read} aria-busy={read ? undefined : 'true'}>
   <!-- the palette holds its column while the service is read, so the drawing never moves when it lands -->
   {#if palOpen && (me || scope)}<section class="cb-pal card" aria-label="What you can add">
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>

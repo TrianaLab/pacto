@@ -80,13 +80,18 @@ test.describe('cold test round 7', () => {
     await go(page, '#/services/payments-webhooks/data/postgresql?env=prod');
     const b = view(page).locator('[data-db-backups]');
     await expect(b.locator('[data-db-restore]')).toBeEnabled({ timeout: 60_000 });
+    // cold test 11 B3: a database created minutes ago keeps no write-ahead log and has no backup yet, so it returns to no
+    // earlier moment: back it up first, and the finished backup becomes what the restore starts from (cold test 11 C10)
+    await b.locator('[data-db-backup-now]').click();
+    const bk = page.locator('[role=dialog]');
+    await expect(bk).toContainText('Back up now payments-webhooks in prod', { timeout: 20_000 });
+    await bk.getByRole('button', { name: /^Back up now$/ }).click();
+    await expect(b.locator('[data-db-run="succeeded"]').first(), 'the finished backup is a run').toBeVisible({ timeout: 90_000 });
     await b.locator('[data-db-restore]').click();
     const dl = page.locator('[role=dialog]');
     await expect(dl).toContainText('Restore payments-webhooks in prod', { timeout: 20_000 });
-    await dl.locator('input[data-opf=from][value=pitr]').check();
-    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
-    const pad = (n: number) => String(n).padStart(2, '0');
-    await dl.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
+    await expect(dl.locator('input[data-opf=from][value=pitr]'), 'no moment before the database existed').toBeDisabled();
+    await expect(dl.locator('input[data-opf=from][value=snapshot]')).toBeChecked({ timeout: 20_000 });
     await dl.getByRole('button', { name: /^Restore$/ }).click();
     const link = page.locator('#toast a[href^="#/delivery/decisions/prod/"]');
     await expect(link, 'the record is written on the Stage, in namespace prod').toBeVisible({ timeout: 30_000 });
