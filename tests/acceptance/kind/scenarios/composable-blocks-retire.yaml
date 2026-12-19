@@ -621,4 +621,3 @@ diagnostics:
     expect: {exit: any}
   - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=opentelemetry-collector, --tail=100]
     expect: {exit: any}
-
