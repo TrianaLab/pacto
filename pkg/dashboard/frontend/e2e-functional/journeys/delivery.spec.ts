@@ -161,6 +161,10 @@ test.describe('UC-AUTONOMY', () => {
     await expect(view(page).locator('#lm-h')).toContainText('Ladders');
     const a = await api(page, 'GET', '/api/delivery/autonomy');
     expect(a.status).toBe(200);
+    // a change's card says how its Stage promotes in words (cold test 11), never "On its own"
+    await page.locator('.mt-map button.tk.tk-held').first().click();
+    await expect(dialog(page).getByRole('heading', { name: 'Promotes automatically' }), 'the card names how the Stage promotes').toBeVisible();
+    await expect(dialog(page)).not.toContainText('On its own');
   });
   test('[UC-AUTONOMY] edge: trust for an unknown namespace answers empty or refused, never invented', async ({ page }) => {
     await open(page, '#/delivery/autonomy');

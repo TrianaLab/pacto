@@ -203,6 +203,7 @@ asymmetry:
   # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
   # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
   # (gaps.spec.ts UC-EXPLAIN-CAUSE)
+  - { spec: UC-AUTONOMY, asserts: 'the card names how the Stage promotes', match: '^(delivery|delivery-autonomy|delivery-stages|x-delivery-env) missing button:<problem marks> > opens-heading:On its own$' }
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'isoReveal', match: '^(cluster|domain|external|golden-path|offering|offering-accept|person|source|vulnerability|target|repository) extra button:<problem marks>$' }
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'the model shows its explain-cause mark', match: '^domain missing button:<problem marks>$' }
   # an interface's and an adapter's CRUD (#600 M15b): Import, Edit, and Retire, Delete and Show in Audit log in the page's

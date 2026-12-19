@@ -42,7 +42,8 @@ test.describe('cold test round 11, decisions, people and counts', () => {
     const must = d.locator('[data-must-approve]');
     await expect(must).toContainText('Before it runs, someone in team billing other than you approves', { timeout: 20_000 });
     await expect(must).toContainText('Who can approve: Lena.');
-    await d.getByRole('button', { name: 'Send for approval' }).click();
+    // cold test 12 C23: the button keeps the operation's name; who approves is said above it
+    await d.getByRole('button', { name: 'Restore', exact: true }).click();
     // the toast links the written record
     await expect(page.locator('#toast')).toContainText(/waits until someone in team billing other than you approves/, { timeout: 25_000 });
     const href = await page.locator('#toast a').first().getAttribute('href');

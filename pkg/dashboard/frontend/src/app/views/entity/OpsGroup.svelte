@@ -144,8 +144,9 @@
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // a prediction stands for the inputs it was planned with: any change clears it (cold test 3, M9)
   $effect(() => { void [f.from, f.snap, f.pitr, f.tns, f.replicas, f.expires, f.restart, f.dur, f.role, f.behalf]; untrack(() => (plan = null)); });
-  // the button says what happens: the operation itself (a person approving it, where the plan asks one, is said as it is proposed)
-  const actLabel = (o: Op) => (o[0] === 'break-glass' || (ap && asks(o)) ? 'Send for approval' : o[1]);
+  // the button keeps the operation's name (cold test 12 C23): who approves it, where the plan asks one, is said above it
+  // before anything is sent; break-glass is always a request for approval
+  const actLabel = (o: Op) => (o[0] === 'break-glass' ? 'Send for approval' : o[1]);
   // a refused verdict in full: what Pacto found, then the fix the gate names
   const fixOf = (v: { message?: string; citation?: Record<string, string> | null }) => `${v.message ?? ''}${v.citation?.next ? `. To fix: ${v.citation.next}` : ''}`;
 

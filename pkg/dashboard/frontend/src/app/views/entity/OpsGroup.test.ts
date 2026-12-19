@@ -211,7 +211,7 @@ describe('the day-2 operations dialog', () => {
       expect(plan).toHaveBeenCalled();
       expect(propose).not.toHaveBeenCalled();
       expect(dlg.querySelector('[data-must-approve]')!.textContent).toBe('Before it runs, someone in team payments other than you approves. Sending it puts it in their To decide.Who can approve: Sam.');
-      expect(dlg.querySelector('.actions .btn.primary')!.textContent).toBe('Send for approval');
+      expect(dlg.querySelector('.actions .btn.primary')!.textContent).toBe('Restore');
       expect(dlg.textContent).not.toContain('you run it at once');
     } finally { delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; }
   });

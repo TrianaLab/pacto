@@ -976,7 +976,7 @@ crud:
       api: block-drafts
       mcp: pacto_block_drafts
       cli: block drafts
-      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "an agent's draft to review"}
+      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "'a draft'} to review"}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person"
     update:
       api: block-draft-plan
