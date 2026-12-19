@@ -1353,3 +1353,17 @@ func TestBlockPlanEditFieldAtTopLevel(t *testing.T) {
 		t.Fatalf("a tool with no edit: %+v", r)
 	}
 }
+
+// TestCallerNextKeepsAnotherBlocksCall: a plan refusal whose next step is
+// about another block (its subject), such as the gateway a route goes
+// through, keeps that call; one about the block planned is the caller's
+// own call (cold test r11 C28).
+func TestCallerNextKeepsAnotherBlocksCall(t *testing.T) {
+	gw := refusal.New(refusal.PublicRouteWithoutTLS, "x", "m").WithSubject("edge").WithMCP(`pacto_block_plan {"name":"edge"}`)
+	if got := callerNext(gw, map[string]any{"kind": "service", "name": "orders"}); got.MCP != `pacto_block_plan {"name":"edge"}` {
+		t.Fatal(got.MCP)
+	}
+	if got := callerNext(gw, map[string]any{"kind": "service", "name": "edge"}); got.MCP != `pacto_block_plan {"kind":"service","name":"edge"}` {
+		t.Fatal(got.MCP)
+	}
+}

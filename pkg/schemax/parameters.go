@@ -236,8 +236,10 @@ func HoldsWriteOnly(node any) bool {
 	return false
 }
 
-// WithDefaults is values with the default of every leaf parameter of the
-// schema doc that values leaves unset, inside an object values holds: what a consumer gets with no value
+// WithDefaults is values with the default of every required leaf
+// parameter of the schema doc that values leaves unset, inside an object
+// values holds (an optional one stays unset, so a rule that reads whether
+// it was set still does): what a consumer gets with no value
 // of its own, so a required parameter with a default is never missing
 // (cold test r11 C26). values is changed in place and returned; values
 // that are not an object are returned as they are.
@@ -248,7 +250,7 @@ func WithDefaults(doc any, values any) any {
 	}
 	for _, p := range Parameters(doc) {
 		segs := strings.Split(p.Path, ".")
-		if p.Default == nil || leafAt(m, segs) != nil {
+		if !p.Required || p.Default == nil || leafAt(m, segs) != nil {
 			continue
 		}
 		// a default fills an object that is there, never one the values leave out

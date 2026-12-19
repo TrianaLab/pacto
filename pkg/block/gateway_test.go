@@ -241,3 +241,19 @@ func TestRouteServesNoEnvironment(t *testing.T) {
 		}
 	}
 }
+
+// TestPublicRouteWithoutTLSNext: the refusal names the gateway's owner and
+// the edit that fixes it, a certificate attached to the gateway's own
+// configuration, and the golden path that makes a gateway with one (cold
+// test r11 C28).
+func TestPublicRouteWithoutTLSNext(t *testing.T) {
+	r := publicRouteWithoutTLS("web", "edge", "gateway", "platform")
+	if r.Subject != "edge" || !strings.Contains(r.Message, "team platform adds one to edge") || !strings.Contains(r.Message, GatewayGoldenPath) ||
+		r.CLI != "pacto block plan service/edge --set 'add_configuration_refs=[...]' --attach edge-tls=gateway" ||
+		!strings.HasPrefix(r.MCP, `pacto_block_plan {"kind":"service","name":"edge"`) || !strings.Contains(r.MCP, `"attach":[{"attachable":"edge-tls","target":"gateway"}]`) {
+		t.Fatalf("%+v", r)
+	}
+	if r := publicRouteWithoutTLS("web", "edge", "gateway", ""); !strings.Contains(r.Message, "the owner of edge adds one") {
+		t.Fatal(r.Message)
+	}
+}

@@ -1031,8 +1031,8 @@ func callerNext(r *refusal.Refusal, args map[string]any) *refusal.Refusal {
 	} else {
 		c.Path = arg
 	}
-	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") {
-		return &c
+	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") || c.Subject != "" && c.Subject != args["name"] {
+		return &c // a next step about another block, such as the gateway a route goes through, is its own call
 	}
 	call := maps.Clone(args)
 	if _, ok := call[arg]; arg != "" && !ok {
