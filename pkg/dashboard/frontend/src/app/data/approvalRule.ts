@@ -14,9 +14,11 @@ export function teamsOf(owners?: readonly string[] | null, question = ''): strin
   return /^(any person|nobody)\b/.test(asked) ? [] : asked.split(/,\s*/).map((t) => t.trim()).filter(Boolean);
 }
 // 'someone in team payments other than you approves'. agent: the request is an agent's; asker: who asked, in words, when
-// the reader is not the one who asked ('you' by default)
+// the reader is not the one who asked ('you' by default). Pacto itself (the promoter) excludes nobody, so a request it
+// made reads '… approves' with no 'other than' (cold test r11 lane agent)
 export function approvalLine(teams: readonly string[], o: { agent?: boolean; asker?: string } = {}): string {
   const who = teams.length ? `someone in team ${teams.join(' or ')}` : 'a person';
+  if (!o.agent && o.asker === 'Pacto') return `${who} approves`;
   return `${who} other than ${o.agent ? 'the agent and the person it acts for' : o.asker || 'you'} approves`;
 }
 export type Approver = { name: string; email?: string };
