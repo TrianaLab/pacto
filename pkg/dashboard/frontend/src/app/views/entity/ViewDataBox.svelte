@@ -26,6 +26,10 @@
   const PHW: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
   const live = $derived(perEnvironment((box?.status?.provisioning ?? []).filter((p) => !p.entry || p.entry === name)));
   const where = $derived(box ? runsIn(box) : []);
+  // cold test 11 C12: a destructive action never picks an environment for the person: with several, Back up now and
+  // Restore wait until one is chosen, and the chosen one shows as selected
+  const picked = $derived(route.query.get('env') || (where.length > 1 ? '' : env));
+  const pickWhy = $derived(picked ? '' : `Choose where first: ${svc} runs in ${where.join(' and ')}, and Pacto never picks one for a backup or a restore.`);
   const b = $derived(box?.backups ?? null);
   // with no data box, who owns the service decides whether Add data is offered (null: not read yet)
   let owner = $state<string | null>(null);
@@ -66,8 +70,8 @@
       {#if asked.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each asked as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${x.by.replace(/@.*$/, '')}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{x.phase === 'Held' ? waitsOn(x) : 'running'}</span></li>{/each}</ul>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
-      {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === ndEnv ? 'page' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
-      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} {env} box={name} backup={b!.policy!.configuration} /><Act class="btn" why={ndWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act><Act class="btn" aria-haspopup="dialog" why={ndWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === picked ? 'true' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
+      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy!.configuration} /><Act class="btn" why={ndWhy || pickWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act><Act class="btn" aria-haspopup="dialog" why={ndWhy || pickWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>

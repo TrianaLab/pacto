@@ -9,9 +9,10 @@ import { api } from '../../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const route = { path: '/services/payments/data/database', seg: ['services', 'payments', 'data', 'database'], query: new URLSearchParams() };
+const route: { path: string; seg: string[]; query: URLSearchParams } = { path: '/services/payments/data/database', seg: ['services', 'payments', 'data', 'database'], query: new URLSearchParams() };
 const policy = { offering: 'backup', configuration: 'nightly', schedule: '0 2 * * *', retention: '14d', kind: 'databaseNative' };
-const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<string, unknown> = {}) => {
+const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<string, unknown> = {}, q = '') => {
+  route.query = new URLSearchParams(q);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
   const t = document.createElement('div'); document.body.append(t);
   apps.push(mount(ViewDataBox, { target: t, props: { route, box: { service: 'payments', name: 'database', offering: 'postgresql', ref: 'r', envs, backups: { service: 'payments', configuration: 'database', restore: ['snapshot'], runs: [], range: null, policy, ...backups } as never, ...more } } }));
@@ -48,10 +49,17 @@ describe('a data box\'s page', () => {
     const envs = [...t.querySelectorAll<HTMLAnchorElement>('[data-db-env]')];
     expect(envs.map((a) => a.textContent)).toEqual(['test', 'prod']);
     expect(envs[0].getAttribute('href')).toBe('#/services/payments/data/database?env=test');
-    expect(envs[1].getAttribute('aria-current')).toBe('page');
+    // cold test 11 C12: with several environments nothing is chosen for a destructive action until the person picks one
+    expect(envs.map((a) => a.getAttribute('aria-current'))).toEqual([null, null]);
+    const n = page({ environment: 'prod' }, ['test', 'prod']);
+    expect(n.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(true);
+    expect(n.querySelector('#db-why')!.textContent).toContain('Choose where first');
+    const p = page({ environment: 'prod' }, ['test', 'prod'], {}, 'env=prod');
+    expect([...p.querySelectorAll('[data-db-env]')].map((a) => a.getAttribute('aria-current'))).toEqual([null, 'true']);
+    expect(p.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(false);
   });
   it('cold test 10 C9, C16: lists only the environments where the version that has it runs, in the subtitle and the choice', () => {
-    const t = page({ environment: 'test' }, ['test', 'prod', 'dev'], { env: 'test', blocked: { prod: 'payments 1.9.0 does not run in prod yet' } });
+    const t = page({ environment: 'test' }, ['test', 'prod', 'dev'], { env: 'test', blocked: { prod: 'payments 1.9.0 does not run in prod yet' } }, 'env=test');
     expect([...t.querySelectorAll('[data-db-env]')].map((a) => a.textContent), 'prod still runs an older version').toEqual(['test', 'dev']);
     expect(t.textContent).toContain('postgresql that payments uses, in test and dev.');
     expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false);

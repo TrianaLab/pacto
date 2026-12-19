@@ -271,6 +271,7 @@ table.t { inline-size: 100%; border-collapse: collapse; table-layout: fixed; fon
 .pager button { min-width: 32px; height: 30px; border: 1px solid var(--c-border-strong); background: var(--c-surface); border-radius: var(--radius-xs); color: var(--c-text-2); cursor: pointer; }
 .pager button[disabled] { opacity: .4; cursor: default; }
 .pager button[aria-current] { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
+[data-db-env][aria-current='true'] { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); } /* the environment a backup or restore acts in (cold test 11 C12) */
 @media (max-width: 640px) {
   .t.stack thead { display: none; }
   .t.stack, .t.stack tbody, .t.stack tr, .t.stack td { display: block; inline-size: 100%; }
