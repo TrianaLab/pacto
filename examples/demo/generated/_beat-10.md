@@ -5,7 +5,7 @@ pacto fleet reconcile --local examples/demo/bundles --traces examples/demo/trace
 ```
 
 ```console
-Reconciliation: 1 matched, 52 declared-not-observed, 1 observed-not-declared
+Reconciliation: 3 matched, 53 declared-not-observed, 1 observed-not-declared
   [declared-not-observed] analytics-pipeline -> event-bus (count=0)
   [declared-not-observed] analytics-pipeline -> postgresql (count=0)
   [declared-not-observed] api-gateway -> auth-service (count=0)
@@ -17,6 +17,7 @@ Reconciliation: 1 matched, 52 declared-not-observed, 1 observed-not-declared
   [declared-not-observed] campaign-service -> recommendations (count=0)
   [declared-not-observed] carrier-gateway -> external:parcel-carrier (count=0)
   [declared-not-observed] catalog-service -> postgresql (count=0)
+  [matched] checkout-api -> payments-api (count=1)
   [declared-not-observed] experiment-service -> redis (count=0)
   [declared-not-observed] feature-store -> redis (count=0)
   [declared-not-observed] fraud-service -> redis (count=0)
@@ -27,6 +28,7 @@ Reconciliation: 1 matched, 52 declared-not-observed, 1 observed-not-declared
   [declared-not-observed] gift-cards -> postgresql (count=0)
   [declared-not-observed] inventory-service -> event-bus (count=0)
   [declared-not-observed] inventory-service -> postgresql (count=0)
+  [declared-not-observed] ledger-sync -> payments-api (count=0)
   [declared-not-observed] loyalty-service -> event-bus (count=0)
   [declared-not-observed] loyalty-service -> postgresql (count=0)
   [declared-not-observed] notification-worker -> email-provider (count=0)
@@ -55,6 +57,7 @@ Reconciliation: 1 matched, 52 declared-not-observed, 1 observed-not-declared
   [declared-not-observed] support-assistant -> external:model (count=0)
   [declared-not-observed] support-assistant -> returns-service (count=0)
   [declared-not-observed] support-assistant -> ticketing-service (count=0)
+  [matched] support-portal -> payments-api (count=1)
   [declared-not-observed] ticketing-service -> auth-service (count=0)
   [declared-not-observed] ticketing-service -> fulfillment-service (count=0)
   [declared-not-observed] ticketing-service -> postgresql (count=0)

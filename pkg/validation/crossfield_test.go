@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
@@ -1010,6 +1011,32 @@ func TestCompileConfigSchema_InvalidJSON(t *testing.T) {
 	}
 }
 
+// TestCompileConfigSchema_Cache: the same bytes compile once, a compile
+// error is never kept, and the cache drops everything at its bound.
+func TestCompileConfigSchema_Cache(t *testing.T) {
+	a, err := compileConfigSchema([]byte(`{"type":"object"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := compileConfigSchema([]byte(`{"type":"object"}`)); a != b {
+		t.Error("the same schema compiled twice")
+	}
+	if _, err := compileConfigSchema([]byte(`{"type":7}`)); err == nil {
+		t.Error("an invalid schema compiled")
+	}
+	for i := range schemaCacheSize + 1 {
+		if _, err := compileConfigSchema(fmt.Appendf(nil, `{"maxLength":%d}`, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contentSchemaCache.Lock()
+	n := len(contentSchemaCache.m)
+	contentSchemaCache.Unlock()
+	if n > schemaCacheSize {
+		t.Errorf("the cache holds %d schemas, want at most %d", n, schemaCacheSize)
+	}
+}
+
 func TestValidateJSONSchemaFile_NoBundleFS(t *testing.T) {
 	var result ValidationResult
 	validateJSONSchemaFile(nil, "schema.json", "field", "CODE_JSON", "CODE_SCHEMA", &result)
@@ -1479,6 +1506,37 @@ func TestIdentityValid(t *testing.T) {
 	data["dependencies"].([]any)[0].(map[string]any)["identity"] = "Stripe"
 	if r := ValidateStructural(data); r.IsValid() {
 		t.Fatal("the 2.5 schema took an upper-case identity")
+	}
+}
+
+// TestWorkloadIdentity: a spiffe:// identity (pactoVersion 2.6) is the
+// provider workload's on a dependency with a ref; without a ref, on an
+// external one or malformed it is refused, and a 2.5 contract is told it
+// needs 2.6.
+func TestWorkloadIdentity(t *testing.T) {
+	ok := contract.Dependency{Name: "ledger", Ref: "oci://r/ledger:1.0.0", Compatibility: "^1.0.0", Identity: "spiffe://acme.io/ns/payments/sa/ledger"}
+	if got := identityErrors(ok); len(got) != 0 {
+		t.Fatalf("valid: got %v", got)
+	}
+	for _, d := range []contract.Dependency{
+		{Name: "ledger", Identity: "spiffe://acme.io/ns/payments/sa/ledger"},
+		{Name: "pay", External: true, Version: "v1", Identity: "spiffe://acme.io/sa/pay"},
+		{Name: "ledger", Ref: "oci://r/ledger:1.0.0", Compatibility: "^1.0.0", Identity: "spiffe://acme.io"},
+		{Name: "ledger", Ref: "oci://r/ledger:1.0.0", Compatibility: "^1.0.0", Identity: "spiffe://Acme.io/sa/x"},
+		{Name: "ledger", Ref: "oci://r/ledger:1.0.0", Compatibility: "^1.0.0", Identity: "spiffe://acme.io:8443/sa/x"},
+	} {
+		if got := identityErrors(d); !slices.Equal(got, []string{"dependencies[0].identity INVALID_WORKLOAD_IDENTITY"}) {
+			t.Errorf("%+v: got %v", d, got)
+		}
+	}
+	dep := map[string]any{"name": "ledger", "ref": "oci://r/ledger:1.0.0", "compatibility": "^1.0.0", "identity": "spiffe://acme.io/ns/payments/sa/ledger"}
+	data := map[string]any{"pactoVersion": "2.6", "service": map[string]any{"name": "svc", "version": "1.0.0"}, "dependencies": []any{dep}}
+	if r := ValidateStructural(data); !r.IsValid() {
+		t.Fatalf("2.6 spiffe identity: %v", r.Errors)
+	}
+	data["pactoVersion"] = "2.5"
+	if r := ValidateStructural(data); len(r.Errors) != 1 || r.Errors[0].Code != "NEEDS_PACTO_2_6" || r.Errors[0].Path != "dependencies.0.identity" {
+		t.Fatalf("2.5 spiffe identity: %v", r.Errors)
 	}
 }
 

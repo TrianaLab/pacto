@@ -61,7 +61,7 @@ func testDemoArgoGroup(t *testing.T, snap *fleet.FleetSnapshot, byName map[strin
 // rows, available, with evidence pkg/fleet words from their counts.
 func testDemoGroupRows(t *testing.T, snap *fleet.FleetSnapshot) {
 	t.Helper()
-	want := map[string]string{fleet.ProviderArgoCD: "1 Application", fleet.ProviderFlux: "1 GitRepository, 1 HelmRelease", fleet.ProviderHelm: "1 Helm release"}
+	want := map[string]string{fleet.ProviderArgoCD: "1 Application", fleet.ProviderFlux: "1 GitRepository, 1 HelmRelease", fleet.ProviderHelm: "3 Helm releases"}
 	for _, p := range snap.Providers {
 		ev, ok := want[p.ID]
 		if !ok || p.Source != "k8s-production-workloads" {

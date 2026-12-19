@@ -740,7 +740,7 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 		orphan := metav1.DeletePropagationOrphan // a wrapped workload ran before Pacto and outlives it
 		opts.PropagationPolicy = &orphan
 	}
-	if err := ri.Delete(ctx, at.name, opts); err != nil && !apierrors.IsNotFound(err) {
+	if err := r.deleteXR(ctx, ri, existing, opts); err != nil {
 		return outcome{}, err
 	}
 	r.forget(ctx, at.key)

@@ -22,6 +22,17 @@ func TestProperties(t *testing.T) {
 			},
 		},
 		{
+			name: "required and description at each level",
+			path: "s.json",
+			data: `{"required":["host","db"],"properties":{"host":{"type":"string","description":"Where it listens"},"port":{"type":"integer"},"db":{"type":"object","required":["url"],"properties":{"url":{"type":"string"},"pool":{"type":"integer"}}}}}`,
+			want: []Property{
+				{Key: "db.pool", Value: "(any)", Type: "integer"},
+				{Key: "db.url", Value: "(any)", Type: "string", Required: true},
+				{Key: "host", Value: "(any)", Type: "string", Required: true, Description: "Where it listens"},
+				{Key: "port", Value: "(any)", Type: "integer"},
+			},
+		},
+		{
 			name: "keys are sorted",
 			path: "s.json",
 			data: `{"properties":{"zeta":{"type":"string"},"alpha":{"type":"string"}}}`,
@@ -234,7 +245,8 @@ func TestPropertiesMaskWriteOnly(t *testing.T) {
 // TestSensitiveValue: a URL carries a credential when its userinfo holds a
 // non-empty password or a query parameter has a sensitive name; a password
 // url.Parse rejects, or a scheme-less user:password@host, still counts; an
-// image name:tag pinned by digest is no credential.
+// identity subject (agent:, oidc:) or an image name:tag pinned by digest
+// never does.
 func TestSensitiveValue(t *testing.T) {
 	for v, want := range map[string]bool{
 		"postgres://app:pw@db/x":                     true,
@@ -250,13 +262,15 @@ func TestSensitiveValue(t *testing.T) {
 		"postgres://app@db/x":                        false,
 		"nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a": false,
 		"app:pw@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a/x":           true,
-		"postgres://app:@db/x": false,
-		"http://billing:8080":  false,
-		"localhost:8080":       false,
-		"Note: email me@x.com": false,
-		"bad%zz":               false,
-		"info":                 false,
-		"":                     false,
+		"postgres://app:@db/x":           false,
+		"http://billing:8080":            false,
+		"localhost:8080":                 false,
+		"Note: email me@x.com":           false,
+		"agent:claude@northwind.example": false,
+		"oidc:alice@northwind.example":   false,
+		"bad%zz":                         false,
+		"info":                           false,
+		"":                               false,
 	} {
 		if got := SensitiveValue(v); got != want {
 			t.Errorf("SensitiveValue(%q) = %v, want %v", v, got, want)

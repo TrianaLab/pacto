@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing/fstest"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/ignore"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -61,8 +63,9 @@ type DependencyInput struct {
 	// Ref is the provider's contract. Leave it out for a service of your own
 	// to depend on it by name (pactoVersion 2.5): Pacto resolves it in the
 	// contract's domain.
-	Ref           string `json:"ref,omitempty"`
-	Required      bool   `json:"required,omitempty"`
+	Ref string `json:"ref,omitempty"`
+	// Required is true when left out, the schema's default (flow audit C18).
+	Required      *bool  `json:"required,omitempty"`
 	Compatibility string `json:"compatibility,omitempty"`
 	// External marks a dependency this Pacto system does not deliver. With
 	// no ref it needs Version, the free-text version it runs against.
@@ -101,6 +104,13 @@ type EnvironmentInput struct {
 	Expires  string                        `json:"expires,omitempty"`
 	Owner    *contract.Owner               `json:"owner,omitempty"`
 	Offering *contract.EnvironmentOffering `json:"offering,omitempty"`
+}
+
+// EnvironmentExpiresInput is the new expiry of one declared temporary
+// environment, an RFC 3339 time.
+type EnvironmentExpiresInput struct {
+	Name    string `json:"name"`
+	Expires string `json:"expires"`
 }
 
 // EnvironmentValuesInput is values to merge into one environment's file for
@@ -170,6 +180,9 @@ type EditInput struct {
 	// no remaining environment names it.
 	RemoveEnvironments   []string                 `json:"remove_environments"`
 	SetEnvironmentValues []EnvironmentValuesInput `json:"set_environment_values"`
+	// SetEnvironmentExpires moves the expiry of each declared temporary
+	// environment: later renews it, now expires it.
+	SetEnvironmentExpires []EnvironmentExpiresInput `json:"set_environment_expires"`
 	// Lifecycle sets or clears service.lifecycle; setting it needs
 	// pactoVersion 2.4.
 	Lifecycle *LifecycleInput `json:"lifecycle"`
@@ -353,7 +366,7 @@ func dependencyName(dep DependencyInput) string {
 // An identity is written as given, so validation, not this tool, judges it.
 func dependencyEntry(dep DependencyInput) map[string]any {
 	if dep.Ref == "" && dep.External {
-		entry := map[string]any{"name": dep.Name, "external": true, "version": dep.Version, "required": dep.Required}
+		entry := map[string]any{"name": dep.Name, "external": true, "version": dep.Version, "required": dep.required()}
 		if dep.Identity != "" {
 			entry["identity"] = dep.Identity
 		}
@@ -366,7 +379,7 @@ func dependencyEntry(dep DependencyInput) map[string]any {
 	entry := map[string]any{
 		"name":          dependencyName(dep),
 		"compatibility": compat,
-		"required":      dep.Required, // mandatory in v2 schema; emit true AND false
+		"required":      dep.required(), // mandatory in the 2.0 schema; emit true AND false
 	}
 	if dep.Ref != "" { // an empty ref breaks the schema's minLength: 1
 		entry["ref"] = dep.Ref
@@ -379,6 +392,10 @@ func dependencyEntry(dep DependencyInput) map[string]any {
 	}
 	return entry
 }
+
+// required is whether dep is required: true unless given false, the
+// schema's default.
+func (dep DependencyInput) required() bool { return dep.Required == nil || *dep.Required }
 
 // undeclaredRanges returns, in input order, the names of the dependencies
 // dependencyEntry writes with compatibility unknown: those given no range or
@@ -649,6 +666,7 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if input.Owner != nil {
 		result.Warnings = ownerWarnings(*input.Owner)
 	}
+	result.Warnings = append(result.Warnings, offeringWarnings(bundleFS, c, input.Offering)...)
 	if input.DryRun {
 		return result, nil
 	}
@@ -793,7 +811,37 @@ func applyReferenceEdits(m map[string]any, input EditInput) ([]string, error) {
 		return nil, err
 	}
 	envChanges, err := addEnvironments(m, input.AddEnvironments)
-	return append(append(changes, removed...), envChanges...), err
+	if err != nil {
+		return nil, err
+	}
+	moved, err := setEnvironmentExpires(m, input.SetEnvironmentExpires)
+	return append(append(append(changes, removed...), envChanges...), moved...), err
+}
+
+// setEnvironmentExpires moves the expiry of each named environment; each
+// must be declared temporary and each expiry an RFC 3339 time.
+func setEnvironmentExpires(m map[string]any, inputs []EnvironmentExpiresInput) ([]string, error) {
+	var changes []string
+	for _, in := range inputs {
+		bad := func(why string) error {
+			return refusal.New(refusal.ArgumentInvalid, "set_environment_expires", fmt.Sprintf("environment %q %s", in.Name, why))
+		}
+		list, _ := m["environments"].([]any)
+		i := slices.IndexFunc(list, func(e any) bool { em, _ := e.(map[string]any); return em["name"] == in.Name })
+		if i < 0 {
+			return nil, bad("is not declared")
+		}
+		em, _ := list[i].(map[string]any)
+		if em["lifetime"] != string(contract.EnvironmentTemporary) {
+			return nil, bad("is not temporary: only a temporary environment expires")
+		}
+		if _, err := time.Parse(time.RFC3339, in.Expires); err != nil {
+			return nil, bad("needs expires as an RFC 3339 time, such as 2026-12-31T00:00:00Z")
+		}
+		em["expires"] = in.Expires
+		changes = append(changes, fmt.Sprintf("moved the expiry of environment %q to %s", in.Name, in.Expires))
+	}
+	return changes, nil
 }
 
 // applyServiceEdits applies the edits to the service block.
@@ -2020,6 +2068,32 @@ func refValuesSuggestions(c *contract.Contract, bundleFS fs.FS) []Suggestion {
 func providerShaped(c *contract.Contract) bool {
 	return c.Service.Offering == "" && len(c.Interfaces) == 0 && len(c.Dependencies) == 0 &&
 		(c.Workload != "" || len(c.Configurations) > 0 || len(c.Policies) > 0)
+}
+
+// offeringWarnings warns when offering makes c a provider of an offering
+// with no parameter a team could set (flow audit B15).
+func offeringWarnings(fsys fs.FS, c *contract.Contract, offering *string) []string {
+	if offering == nil || *offering == "" || offersParameters(fsys, c) {
+		return nil
+	}
+	return []string{fmt.Sprintf("service.offering makes %s a provider of the %s offering: the fleet lists it beside the other providers "+
+		"and teams may request it, yet no configuration of it declares a parameter a team could set. To use an offering instead, add it with "+
+		"add_configuration_refs [{ref: <the offering's oci:// reference>}]", c.Service.Name, *offering)}
+}
+
+// offersParameters reports whether a configuration of c declares, in its own
+// schema in fsys, a parameter a team requesting it could set (flow audit B15).
+func offersParameters(fsys fs.FS, c *contract.Contract) bool {
+	for _, cfg := range c.Configurations {
+		if cfg.Schema == "" {
+			continue
+		}
+		data, _ := fs.ReadFile(fsys, cfg.Schema) // validation read it already
+		if doc, err := schemax.Parse(data, cfg.Schema); err == nil && len(schemax.Parameters(doc)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ownerWarnings warns about an owner that is not a bare team name.

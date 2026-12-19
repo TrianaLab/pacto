@@ -1,0 +1,249 @@
+# Class gpt-oss-20b of the model interface on the kserve adapter:
+# the model gpt-oss-20b served by KServe with
+# the vLLM runtime from a modelcar image pinned by digest, on 1 GPU of
+# the class the offering fixes, behind the in-cluster AI gateway, which
+# enforces the per-caller quota. The model is only reachable through the
+# gateway.
+# The model listens on a Gateway of its own on GatewayClass pacto-models for
+# the host <name>-model.<namespace>.svc.cluster.local, a Service of that name
+# resolving to the Gateway's proxy, which status.endpoint names. The class
+# merges no Gateways: Envoy AI Gateway finds the Gateway by the
+# owning-gateway labels of the proxy's pods, which a merged proxy lacks, and
+# only then injects the extproc sidecar the route needs.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: model-kserve-gpt-oss-20b
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Model}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- /* Envoy AI Gateway reports an AIGatewayRoute it reconciled as Accepted and a Gateway reads Programmed, neither Ready. */}}
+            {{- if and (or (eq .type "Ready") (and (eq .type "Accepted") (eq $k "route")) (and (eq .type "Programmed") (eq $k "gateway"))) (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- /* An Envoy Gateway policy is ready once its Gateway accepted it: until then the gateway enforces no caller identity or quota. */}}
+            {{- range (dig "resource" "status" "ancestors" list $r) }}
+            {{- range (default (list) .conditions) }}
+            {{- if and (eq .type "Accepted") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            {{- $model := "gpt-oss-20b" }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              proxy: {apiVersion: v1, kind: Service, matchLabels: {gateway.envoyproxy.io/owning-gateway-name: {{ $name }}, gateway.envoyproxy.io/owning-gateway-namespace: {{ $ns }}}, namespace: envoy-gateway-system}
+            {{- /* The models the installation of this environment allows (platform.allowed.models): a raw XR for any other composes nothing. */}}
+            {{- $class := "gpt-oss-20b" }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else if not (has $class (default (list) (fromYaml (dig "resource" "data" "models" "[]" (index $lists 0))))) }}
+            {{- $reason = "ClassNotOffered" }}
+            {{- $message = printf "model %s is not in this installation's platform.allowed.models" $class }}
+            {{- end }}
+            {{- /* The model is served on its Gateway's own proxy: its Service, which Envoy Gateway names itself and labels with the Gateway it serves, is where the endpoint points. */}}
+            {{- $proxy := "" }}
+            {{- with getExtraResources . "proxy" }}{{ $proxy = (index . 0).resource.metadata.name }}{{ end }}
+            {{- $host := printf "%s-model.%s.svc.cluster.local" $name $ns }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Model
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            ---
+            apiVersion: serving.kserve.io/v1beta1
+            kind: InferenceService
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: inference
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "inference" | default "False" | quote }}
+            spec:
+              predictor:
+                model:
+                  modelFormat: {name: vLLM}
+                  # quay.io/redhat-ai-services/modelcar-catalog:gpt-oss-20b
+                  storageUri: oci://quay.io/redhat-ai-services/modelcar-catalog:gpt-oss-20b@sha256:623e99c0f3d6e5c82a115585d3d6dae6ce3aa0659369e653fbeb1cc37e5c412e
+                  args: [{{ printf "--max-model-len=%d" (int $spec.maxContextTokens) | quote }}, --served-model-name={{ $model }}]
+                  resources:
+                    requests: {nvidia.com/gpu: "1"}
+                    limits: {nvidia.com/gpu: "1"}
+            ---
+            {{- /* Envoy AI Gateway routes only to an Envoy Gateway Backend: the
+                 predictor's Service, by its cluster name. */}}
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: Backend
+            metadata:
+              name: {{ $name }}-predictor-backend
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: predictor
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              endpoints: [{fqdn: {hostname: {{ printf "%s-predictor.%s.svc.cluster.local" $name $ns }}, port: 80}}]
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: AIServiceBackend
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: backend
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              schema: {name: OpenAI}
+              backendRef: {name: {{ $name }}-predictor-backend, kind: Backend, group: gateway.envoyproxy.io}
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: gateway
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "gateway" | default "False" | quote }}
+            spec:
+              gatewayClassName: pacto-models
+              listeners:
+                - {name: http, protocol: HTTP, port: 80, hostname: {{ $host }}, allowedRoutes: {namespaces: {from: Same}}}
+            {{- /* Envoy Gateway runs the Gateway's proxy once it accepts the Gateway:
+                 until its Service appears the endpoint is not composed and the
+                 composite reads unready, never refused. */}}
+            {{- if $proxy }}
+            ---
+            # The endpoint's name: the Gateway's own proxy, reached with the
+            # listener's host.
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: {{ $name }}-model
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: endpoint
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              type: ExternalName
+              externalName: {{ printf "%s.envoy-gateway-system.svc.cluster.local" $proxy }}
+              ports: [{name: http, port: 80}]
+            {{- end }}
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: AIGatewayRoute
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "route" | default "False" | quote }}
+            spec:
+              parentRefs: [{name: {{ $name }}, kind: Gateway, group: gateway.networking.k8s.io}]
+              rules:
+                - matches: [{headers: [{type: Exact, name: x-ai-eg-model, value: {{ $model }}}]}]
+                  backendRefs: [{name: {{ $name }}}]
+            ---
+            {{- /* The cluster's issuer, its JWKS read over TLS trusted by the
+                 cluster's own CA (the ConfigMap kube-root-ca.crt every namespace
+                 holds): the API server's certificate is no public one. */}}
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: Backend
+            metadata:
+              name: {{ $name }}-issuer
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: issuer
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              endpoints: [{fqdn: {hostname: kubernetes.default.svc.cluster.local, port: 443}}]
+              tls:
+                caCertificateRefs: [{group: "", kind: ConfigMap, name: kube-root-ca.crt}]
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: SecurityPolicy
+            metadata:
+              name: {{ $name }}-caller
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: caller-identity
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "caller-identity" | default "False" | quote }}
+            spec:
+              # Envoy Gateway policies attach to the HTTPRoute Envoy AI Gateway writes
+              # for the AIGatewayRoute, under the same name.
+              targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $name }}}]
+              # The caller is the workload's service account token, verified against
+              # the cluster's issuer: its subject keys the quota, never a header the
+              # caller sets.
+              jwt:
+                providers:
+                  - name: workload
+                    issuer: https://kubernetes.default.svc.cluster.local
+                    audiences: [{{ $name }}]
+                    remoteJWKS:
+                      uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
+                      backendRefs: [{group: gateway.envoyproxy.io, kind: Backend, name: {{ $name }}-issuer, port: 443}]
+                    claimToHeaders: [{claim: sub, header: x-pacto-caller}]
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: BackendTrafficPolicy
+            metadata:
+              name: {{ $name }}-quota
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: quota
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "quota" | default "False" | quote }}
+            spec:
+              # Envoy Gateway policies attach to the HTTPRoute Envoy AI Gateway writes
+              # for the AIGatewayRoute, under the same name.
+              targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $name }}}]
+              rateLimit:
+                type: Global
+                global:
+                  rules:
+                    - clientSelectors: [{headers: [{name: x-pacto-caller, type: Distinct}]}]
+                      limit: {requests: {{ $spec.requestsPerMinute }}, unit: Minute}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Model
+            status:
+              endpoint: {{ printf "http://%s/v1" $host }}
+              model: {{ $model }}
+              audience: {{ $name }}
+            {{- end }}

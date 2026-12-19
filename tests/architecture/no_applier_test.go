@@ -42,7 +42,7 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/selfobserve/selfobserve.go":     "the Pactos of the operator's own components in its namespace",
 	"integrations/kubernetes/internal/starterimport/starterimport.go": "the Job that imports the starter catalog, from the dashboard image the build bakes in",
 	// Built from the chart's digest-pinned flags: a version carries none of it.
-	"integrations/kubernetes/internal/idpinstalls/installs.go": "the Envoy Gateway and cert-manager Flux objects and the GatewayClasses pacto and pacto-internal under profile platform",
+	"integrations/kubernetes/internal/idpinstalls/installs.go": "the Envoy Gateway and cert-manager Flux objects and the GatewayClasses pacto, pacto-internal and pacto-models under profile platform",
 	"internal/runtimewatch/kubesink/kubesink.go":               "the node's NodeRuntimeObservation and its Lease",
 	// The adapter renders each object itself from a signed provision intent
 	// and the accepted offering it pins: a version carries none of it.

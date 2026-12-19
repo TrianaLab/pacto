@@ -88,8 +88,8 @@
 # the installer ServiceAccount those HelmReleases run as: it installs the
 # upstream charts' CRDs, webhooks, RBAC and workloads, touches Secrets only in
 # the release namespace (Helm's release storage), and the operator gets
-# EnvoyProxies there and patches only the GatewayClasses pacto and
-# pacto-internal.
+# EnvoyProxies there and patches only the GatewayClasses pacto,
+# pacto-internal and pacto-models.
 suite: rbac inventory
 templates:
   - templates/clusterrole.yaml
@@ -6070,6 +6070,9 @@ tests:
         - apiGroups: ['']
           resources: [persistentvolumeclaims]
           verbs: [list]
+        - apiGroups: [catalog.pacto.trianalab.io]
+          resources: [vclusters]
+          verbs: [get]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
@@ -8037,6 +8040,9 @@ tests:
         - apiGroups: ['']
           resources: [persistentvolumeclaims]
           verbs: [list]
+        - apiGroups: [catalog.pacto.trianalab.io]
+          resources: [vclusters]
+          verbs: [get]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
@@ -10086,7 +10092,7 @@ tests:
           verbs: [create]
         - apiGroups: [gateway.networking.k8s.io]
           resources: [gatewayclasses]
-          resourceNames: [pacto, pacto-internal]
+          resourceNames: [pacto, pacto-internal, pacto-models]
           verbs: [get, patch]
       documentIndex: 7
     - equal: {path: kind, value: ClusterRoleBinding}

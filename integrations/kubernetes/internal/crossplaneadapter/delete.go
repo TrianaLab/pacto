@@ -8,19 +8,26 @@ See LICENSE file in the project root for full license text.
 package crossplaneadapter
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ucond"
 )
 
 // DeleteOptions are how to delete obj for change, or why the adapter refuses
@@ -37,6 +44,85 @@ func DeleteOptions(obj *unstructured.Unstructured, change delivery.ProvisionChan
 		policy = metav1.DeletePropagationOrphan
 	}
 	return metav1.DeleteOptions{PropagationPolicy: &policy}, ""
+}
+
+// annotationPaused is Crossplane's pause annotation: a paused XR is neither
+// composed nor finalized.
+const annotationPaused = "crossplane.io/paused"
+
+// deleteXR deletes the XR obj with opts. An Orphan delete keeps what obj
+// composed only if no compose lands after the garbage collector strips
+// their controller references: Crossplane re-applies them on a compose in
+// flight, and once the XR is gone the collector deletes every object whose
+// owner is missing. So obj is paused first and deleted once Crossplane reads
+// it paused (its Synced reason ReconcilePaused), and resumed once the
+// collector orphaned what it composed (the orphan finalizer is off), when
+// all Crossplane does is drop its own finalizer. A wait past ReadyBound is
+// an error, retried on the next tick, which resumes where this one stopped.
+func (r *Runner) deleteXR(ctx context.Context, ri dynamic.ResourceInterface, obj *unstructured.Unstructured, opts metav1.DeleteOptions) error {
+	name := obj.GetName()
+	if opts.PropagationPolicy == nil || *opts.PropagationPolicy != metav1.DeletePropagationOrphan {
+		return client404(ri.Delete(ctx, name, opts))
+	}
+	if obj.GetDeletionTimestamp() == nil {
+		if err := pause(ctx, ri, name, "true"); err != nil {
+			return err
+		}
+		if err := r.waitXR(ctx, ri, name, "paused", func(u *unstructured.Unstructured) bool {
+			s := ucond.ByType(u.Object)["Synced"]
+			return s.Reason == "ReconcilePaused"
+		}); err != nil {
+			return err
+		}
+		if err := client404(ri.Delete(ctx, name, opts)); err != nil {
+			return err
+		}
+	}
+	if err := r.waitXR(ctx, ri, name, "orphaned by the garbage collector", func(u *unstructured.Unstructured) bool {
+		return !slices.Contains(u.GetFinalizers(), metav1.FinalizerOrphanDependents)
+	}); err != nil {
+		return err
+	}
+	return pause(ctx, ri, name, nil)
+}
+
+// pause sets (to "true") or removes (nil) the pause annotation of name.
+func pause(ctx context.Context, ri dynamic.ResourceInterface, name string, v any) error {
+	patch, _ := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]any{annotationPaused: v}}})
+	_, err := ri.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{FieldManager: FieldManager})
+	return client404(err)
+}
+
+// waitXR reads name until done holds or it is gone, or ReadyBound passed.
+func (r *Runner) waitXR(ctx context.Context, ri dynamic.ResourceInterface, name, what string, done func(*unstructured.Unstructured) bool) error {
+	bound := cmp.Or(r.ReadyBound, DefaultReadyBound)
+	deadline := r.now().Add(bound)
+	for {
+		u, err := ri.Get(ctx, name, metav1.GetOptions{})
+		switch {
+		case apierrors.IsNotFound(err):
+			return nil
+		case err != nil:
+			return err
+		case done(u):
+			return nil
+		case !r.now().Before(deadline):
+			return fmt.Errorf("%s was not %s within %s", name, what, bound)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(cmp.Or(r.ReadyPoll, defaultReadyPoll)):
+		}
+	}
+}
+
+// client404 is err, nil when the object is gone.
+func client404(err error) error {
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 // ComposedRefs is what the v2 XR obj composed in its own namespace, each as

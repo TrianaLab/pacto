@@ -5,9 +5,9 @@ To [pactify](glossary.md#pactify) a service is to give it a Pacto
 Pacto check every new version before it runs. This guide takes a plain service to a contract,
 signed published versions and environments Pacto only watches, and shows how
 an environment moves past watching once it has earned it. Every command is on
-this page except the one-time cluster setup for approvals. To preview the
-result, press **Play the delivery story** in the
-[live dashboard demo](examples/dashboard-demo.md), which runs in your browser.
+this page except the one-time cluster setup for approvals. To preview where
+it leads, start the [live dashboard demo](examples/dashboard-demo.md), which
+runs in your browser.
 
 In the cluster, [Flux](glossary.md#flux) does the deploying and Pacto tells it
 which version. Each environment starts on observe, the first level of
@@ -54,6 +54,9 @@ From the root of your repository:
 ```bash
 pacto init --delivery --plan
 ```
+
+Several services? The plan lists their folders under **Next**; see
+[Many services at once](#many-services-at-once).
 
 `pacto init` reads what is already there, such as the Dockerfile and the
 Kubernetes files ([the full list](#what-pacto-reads-from-your-folder)), and
@@ -326,7 +329,8 @@ never into `pacto.yaml`.
 |---|---|---|---|---|
 | Dockerfile | `Dockerfile`, `Dockerfile.*`, `*.Dockerfile` | ports from `EXPOSE`, `service.summary` from the `org.opencontainers.image.description` label, a health check from a localhost URL in `HEALTHCHECK` | the `HEALTHCHECK` command and the URL query | `DISCOVERY_UNRESOLVED` for a port set through a variable or a range |
 | OpenAPI, AsyncAPI and gRPC | any `.yaml`, `.yml`, `.json` or `.proto` file that parses as one | one interface per kind: `api`, `events` or `grpc` | GraphQL (`*.graphql`, `*.graphqls`, `*.gql`), which has no Pacto interface type, and package tool files such as `package-lock.json` | `DISCOVERY_AMBIGUOUS` when two files hold one kind, and no interface for that kind |
-| Helm chart | `Chart.yaml`, `Chart.lock`, `values.yaml`, `values-<env>.yaml` and `templates/*.yaml`, up to two folders deep | image, ports, configuration keys, environments and each locked dependency under `inputs.chartDependencies` | a configuration value beyond the host it names; it never renders a template, downloads a dependency, opens a vendored `charts/*.tgz` or reads a subchart unpacked under `charts/` | `DISCOVERY_CHART_DEPENDENCY_UNLOCKED` for a dependency with no `Chart.lock` digest; `DISCOVERY_UNRESOLVED` once per template with an expression it does not resolve |
+| Helm chart | `Chart.yaml`, `Chart.lock`, `values.yaml`, `values-<env>.yaml` and `templates/*.yaml`, up to two folders deep | image, ports and configuration keys, also under each dependency's alias or name; environments; each locked dependency under `inputs.chartDependencies`; a dependency per in-cluster values URL | a configuration value beyond the host it names; it never renders a template, downloads a dependency, opens a vendored `charts/*.tgz` or reads a subchart unpacked under `charts/` | `DISCOVERY_CHART_DEPENDENCY_UNLOCKED` for a dependency with no `Chart.lock` digest; `DISCOVERY_AMBIGUOUS` when several components set an image; `pacto init` refuses a library chart (`type: library`), which deploys nothing; `DISCOVERY_UNRESOLVED` once per template with an expression it does not resolve |
+| Test and example folders | `tests/`, `test/`, `testdata/`, `fixtures/`, `__fixtures__/` and `examples/` | nothing: `pacto init` lists them as not read as the service | any file in them | |
 | Kubernetes manifests | Deployment, StatefulSet, DaemonSet, Job and CronJob outside a chart's `templates/`, `charts/` and `crds/` folders | image, container ports and environment key names | an environment value beyond the host it names | `DISCOVERY_UNREADABLE` for YAML that does not parse |
 | Kustomize | `kustomization.yaml` and its local `resources` | image from `images`, an environment per `overlays/<env>/` | remote resources and `helmCharts` | `DISCOVERY_UNSUPPORTED_FILE`, naming a remote resource without its credentials |
 | Compose | `compose.yaml` or `docker-compose.yaml` at the folder root | image, container ports and environment keys of the service named like yours (the `service.name` in `pacto.yaml`, else the folder's name), else of the only one | `include`, `extends` from another file and `env_file`; an environment value only for the host it names | `DISCOVERY_AMBIGUOUS` when it lists several services and none is named like yours |

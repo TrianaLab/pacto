@@ -1353,6 +1353,9 @@ func sourceStateFor(src Source, col *Collection, now time.Time, revCount, target
 		if st.Kind == "" {
 			st.Kind = src.Kind()
 		}
+		if st.Cluster == nil {
+			st.Cluster = collectionCluster(col)
+		}
 		st.RevisionCount = revCount
 		st.TargetCount = targetCount
 		status, invalid := canonicalSourceStatus(st.Status)
@@ -1411,7 +1414,18 @@ func sourceStateFor(src Source, col *Collection, now time.Time, revCount, target
 		ID: src.ID(), Kind: src.Kind(), Status: status,
 		LastSuccessfulSync: &t, ObservedAt: &t,
 		RevisionCount: revCount, TargetCount: targetCount,
+		Cluster: collectionCluster(col),
 	}, nil
+}
+
+// collectionCluster is the cluster a collection says it describes, copied, so
+// a source's state names the cluster it reads (nil when it names none).
+func collectionCluster(col *Collection) *Cluster {
+	if col.Cluster == nil {
+		return nil
+	}
+	c := *col.Cluster
+	return &c
 }
 
 // unavailableState builds a sanitized unavailable state for a failed source.
@@ -1561,6 +1575,9 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		}
 	}
 	rev.Docs = docsFrom(b.FS)
+	if b.FS != nil {
+		rev.source = DocRef{Path: SourcePath, Title: SourcePath, digest: docDigest(b.FS, SourcePath)}
+	}
 	s, doc, err := sbomSummary(b.FS)
 	if err != nil {
 		// The bundle ships an SBOM we could not read. Say so, because a missing
@@ -1622,7 +1639,7 @@ func sbomSummary(fsys fs.FS) (*SBOMSummary, *sbom.Document, error) {
 		}
 		counts[lic]++
 	}
-	s := &SBOMSummary{Format: doc.Format, Packages: len(doc.Packages)}
+	s := &SBOMSummary{Format: doc.Format, Version: doc.Version, Packages: len(doc.Packages)}
 	for lic, n := range counts {
 		s.Licenses = append(s.Licenses, LicenseCount{License: lic, Count: n})
 	}
@@ -2590,12 +2607,18 @@ func ownerDisputed(snap *FleetSnapshot, s *ServiceRecord) bool {
 
 // ownerConflict is the OWNER_CONFLICT limitation for a service whose current
 // owner claims disagree (see [serviceOwnerClaims]), nil when they agree. Its
-// message is [conflictReason], so it names why.
+// message is [conflictReason], so it names why, followed by the owners that
+// disagree, so a reader sees whom to ask without opening the service.
 func ownerConflict(snap *FleetSnapshot, s *ServiceRecord) []Limitation {
-	if ownerDisputed(snap, s) {
-		return []Limitation{{Code: LimitationOwnerConflict, Source: "fleet", Message: conflictReason(snap, s)}}
+	if !ownerDisputed(snap, s) {
+		return nil
 	}
-	return nil
+	msg := conflictReason(snap, s)
+	claims := serviceOwnerClaims(snap, s)
+	if names := claims.names(); len(names) > 1 {
+		msg += ": " + strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
+	return []Limitation{{Code: LimitationOwnerConflict, Source: "fleet", Message: msg}}
 }
 
 // conflictReason says why the current claims of a service disagree: two
@@ -2771,6 +2794,24 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 // len is the number of distinct claims; soleKey is the one canonical key when the
 // single claim has one, and empty when the sole claim is keyless.
 func (c *ownerClaimSet) len() int { return len(c.keys) + len(c.keyless) }
+
+// names are the claims as a reader names them, sorted: a team by its name, any
+// other key whole (a DRI may share a team's name) and a keyless claim by
+// [contract.Owner.DisplayString].
+func (c *ownerClaimSet) names() []string {
+	out := make([]string, 0, c.len())
+	for _, k := range c.keys {
+		if ok, err := contract.ParseOwnerKey(k); err == nil && ok.Kind == contract.OwnerKindTeam {
+			k = ok.Value
+		}
+		out = append(out, k)
+	}
+	for _, o := range c.keyless {
+		out = append(out, o.DisplayString())
+	}
+	slices.Sort(out)
+	return out
+}
 
 func (c *ownerClaimSet) soleKey() string {
 	if len(c.keys) == 1 && len(c.keyless) == 0 {
@@ -3264,7 +3305,7 @@ func revisionDependencyEdges(snap *FleetSnapshot, cat *externalcatalog.Catalog, 
 			FromService: rev.ServiceKey, FromRevision: rk, To: dep.Name,
 			Type: RelationshipDependency, Provenance: ProvenanceDeclared,
 			Required: dep.Required, Compatibility: dep.Compatibility,
-			RequestedRef: dep.Ref, Resolved: ok, ToService: toSvc,
+			RequestedRef: dep.Ref, Identity: dep.Identity, Resolved: ok, ToService: toSvc,
 			External: dep.External, Version: dep.Version, NameFromRef: dep.NameFromRef,
 		}
 		if rev.Lock != nil {

@@ -193,3 +193,28 @@ func TestUpdateNotification(t *testing.T) {
 		}
 	}
 }
+
+// TestUpdateCheckTooSlowIsNotAwaited: a check that outlasts the wait (a network fetch) never delays the
+// command or prints a notice.
+func TestUpdateCheckTooSlowIsNotAwaited(t *testing.T) {
+	t.Setenv("PACTO_NO_UPDATE_CHECK", "")
+	release := make(chan struct{})
+	defer close(release)
+	d := defaultDeps()
+	d.updateWait = time.Millisecond
+	d.checkForUpdate = func(string) *update.CheckResult {
+		<-release
+		return &update.CheckResult{CurrentVersion: "v0.0.1", LatestVersion: "v99.0.0"}
+	}
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "v0.0.1"}, d)
+	root.SetArgs([]string{"version"})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "A new version of pacto is available") {
+		t.Errorf("a check still running was awaited:\n%s", out.String())
+	}
+}

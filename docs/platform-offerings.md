@@ -50,6 +50,8 @@ Each offering row of `pacto fleet entities --kind offering`,
 
 - `owner`: the providers' owner, "2 owners claim it" when they disagree or
   "declared by contacts only" for one owner that names no team or DRI;
+- `ownerClaims`: when the providers disagree, each owner they claim, sorted,
+  so the dashboard can name the teams that must agree;
 - `lifecycle`: the worst lifecycle over the providers' current revisions,
   each the newest revision a target runs, else the newest readable one
   (`supported`, `deprecated` or `sunset`); `unknown` when a provider is
@@ -77,8 +79,8 @@ names the three offerings with the most failures in `failedByOffering`, where
 The dashboard's **Inferred offerings** checkbox switches the list to the
 [inferred offerings](inferred-offerings.md).
 
-![The Offerings list: 20 provisioning requests across 5 offerings drawn as a phase track, with one failed postgresql request and the lifecycle and failed-request filters](assets/screenshots/dashboard-offerings-list-light.png#only-light)
-![The Offerings list: 20 provisioning requests across 5 offerings drawn as a phase track, with one failed postgresql request and the lifecycle and failed-request filters](assets/screenshots/dashboard-offerings-list-dark.png#only-dark)
+![The Offerings page: the catalog grouped by category, with the requests teams made](assets/screenshots/dashboard-offerings-list-light.png#only-light)
+![The Offerings page: the catalog grouped by category, with the requests teams made](assets/screenshots/dashboard-offerings-list-dark.png#only-dark)
 
 ## Consumers
 

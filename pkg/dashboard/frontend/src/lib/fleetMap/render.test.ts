@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { EDGE_DASH, LEGEND, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
+import { readFileSync } from 'node:fs';
+import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
 import { mapAnswer, nodesPage, recordingContext, type Call } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 import { L2, L3, kForGap } from './view';
@@ -111,6 +112,23 @@ describe('fleet map render', () => {
     const one = recordingContext();
     render(one, scene(0.8, { lens: 'expected' }));
     expect(ribbonStrokes(one.calls)).toHaveLength(1);
+  });
+
+  it('past 200 ribbons the ribbon dashes are drawn three times as long', () => {
+    const a = mapAnswer();
+    const many = Array.from({ length: 201 }, () => a.ribbons![0]);
+    const ctx = recordingContext();
+    render(ctx, scene(0.8, { ribbons: many }));
+    expect(ribbonStrokes(ctx.calls).find((c) => c.strokeStyle === 'info')?.dash).toEqual(EDGE_DASH.expectedOnly.map((d) => d * 3));
+  });
+
+  it('a ribbon wholly off screen draws nothing', () => {
+    const a = mapAnswer();
+    const far = { ...a.groups![1], key: 'far', label: 'Far', x: 9000 }, farther = { ...far, key: 'farther', label: 'Farther', y: 600 };
+    const ctx = recordingContext();
+    const res = render(ctx, scene(0.8, { lens: 'expected', groups: [...a.groups!, far, farther], ribbons: [a.ribbons![0], { ...a.ribbons![0], from: 2, to: 3 }] }));
+    expect(res.ribbons).toBe(2);
+    expect(ribbonStrokes(ctx.calls)).toHaveLength(1);
   });
 
   it('node coordinates are the group centre plus the node offset', () => {
@@ -269,13 +287,71 @@ describe('fleet map render', () => {
     expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['Previews (2)', '5 running', 'prod', '3 running']));
   });
 
-  it('TestFleetMapStatesNotColourOnly', () => {
-    // Every legend state has a shape, a glyph or a dash of its own: none differs from another by colour alone.
-    const cue = (e: (typeof LEGEND)[number]) => `${e.shape}|${e.glyph ?? ''}|${(e.dash ?? []).join(',')}`;
-    expect(new Set(LEGEND.map(cue)).size).toBe(LEGEND.length);
-    for (const e of LEGEND) expect(e.label).toMatch(/\w/);
-    for (const k of ['error', 'warning', 'expected-only', 'inferred', 'external', 'matched', 'expected-not-observed', 'observed-not-expected', 'problem', 'cross-environment']) {
-      expect(LEGEND.map((e) => e.key)).toContain(k);
+  it('wraps a dashed team name after its middle dash rather than dropping it (home-18)', () => {
+    const groups = [{ ...mapAnswer().groups![0], key: 'pi', label: 'partner-integrations', kind: 'team', r: 30 }] as MapGroup[];
+    const ctx = recordingContext();
+    render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'team' }));
+    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['partner-', 'integrations']));
+  });
+
+  it('puts the title of a small bubble beside it when the bubbles above and under it hold those spots (home-18)', () => {
+    const g0 = mapAnswer().groups![0];
+    const at = (key: string, label: string, y: number) => ({ ...g0, key, label, kind: 'team', x: 0, y, r: 20, attention: { errors: 0, warnings: 0 } });
+    const groups = [at('m', 'mobile-team', 0), at('a', 'a', 52), at('b', 'b', -52)] as MapGroup[];
+    const ctx = recordingContext();
+    render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'team' }));
+    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['mobile-', 'team']));
+  });
+
+  /** The colour tokens of one theme block of the dashboard stylesheet. */
+  function themeTokens(light: boolean): Palette {
+    const css = readFileSync(`${process.cwd()}/src/app/styles.css`, 'utf8');
+    const at = css.indexOf('[data-theme="light"]');
+    const block = light ? css.slice(at) : css.slice(0, at);
+    const t = (n: string) => new RegExp(`--c-${n}:\\s*(#[0-9a-fA-F]+)`).exec(block)![1];
+    return { ...P, bg: t('surface'), text3: t('text-3'), info: t('info'), warn: t('warn'), err: t('err'), neutral: t('neutral'), accent: t('accent'), dark: !light };
+  }
+
+  it('draws every line that encodes a state at 3:1 or more against the map, in both themes (A6)', () => {
+    const nodes = Array.from({ length: 12 }, (_, i) => ({ x: (i % 6) * 30, y: Math.floor(i / 6) * 30 }));
+    const edges: MapEdge[] = [
+      { from: 0, to: 1, difference: 'matched' },
+      { from: 1, to: 2, difference: 'expected-not-observed' },
+      { from: 2, to: 3, difference: 'observed-not-expected' },
+      { from: 3, to: 4, difference: 'insufficient' },
+      { from: 4, to: 5, difference: 'observed-not-expected', inferred: true },
+      { from: 6, to: 7, difference: 'matched', problem: { code: 'BREAKING', severity: 'warning', reason: 'deprecates GET /a' } },
+      { from: 7, to: 8, difference: 'matched', problem: { code: 'BREAKING', severity: 'error', reason: 'removes PUT /cache' } },
+    ];
+    for (const light of [false, true]) {
+      const palette = themeTokens(light);
+      const ctx = recordingContext();
+      render(ctx, withNodes(K2, nodes, { palette }, edges));
+      const st = lineStrokes(ctx.calls);
+      expect(new Set(st.map((c) => c.strokeStyle)).size).toBe(5);
+      for (const c of st) expect(lineContrast(c.strokeStyle, palette.bg, c.globalAlpha), `${c.strokeStyle} in ${light ? 'light' : 'dark'}`).toBeGreaterThanOrEqual(3);
     }
+    expect(lineContrast('var(--x)', '#fff')).toBeNull();
+    expect(lineContrast('rgb(0, 0, 0)', '#fff')).toBeCloseTo(21);
+  });
+
+  it('never puts a group name on the disc of another group', () => {
+    // Small bubbles: their names go under them, where the second group sits.
+    const groups: MapGroup[] = [
+      { ...mapAnswer().groups![0], key: 'a', label: 'Alpha', x: 0, y: 0, r: 10 },
+      { ...mapAnswer().groups![1], key: 'b', label: 'Bravo', x: 0, y: 26, r: 10 },
+    ];
+    const ctx = recordingContext();
+    const res = render(ctx, scene(1, { groups, ribbons: [] }));
+    const discs = groups.map((g) => [400 + g.x, 250 + g.y, g.r] as const);
+    for (const l of res.labels) {
+      for (const [cx, cy, r] of discs) {
+        const inside = l.x <= cx && cx <= l.x + l.w && l.y <= cy && cy <= l.y + l.h;
+        const dx = cx - Math.max(l.x, Math.min(cx, l.x + l.w)), dy = cy - Math.max(l.y, Math.min(cy, l.y + l.h));
+        if (!inside) expect(dx * dx + dy * dy, `${l.text} on a disc`).toBeGreaterThanOrEqual(r * r);
+      }
+    }
+    // with under and over held, Alpha's name goes beside its bubble (home-18), still on no disc
+    expect(texts(ctx.calls)).toContain('Alpha');
   });
 });

@@ -1,0 +1,28 @@
+# The secrets-store offering: the organization's secrets-store, one per
+# service. It implements the secrets-store interface: its parameter schema
+# is a byte-identical copy of the interface's core, and producers.yaml binds
+# the adapter each environment provisions through (openbao by default; bind
+# awsSecretsManager, azureKeyVault, gcpSecretManager per environment). A
+# consumer names it in configurations[].ref with the values the core
+# accepts.
+pactoVersion: "2.6"
+service:
+  name: secrets-store
+  version: 2.0.0
+  offering: secrets-store
+  summary: Secrets from OpenBao or a cloud secret manager, synced into the service's namespace by External Secrets Operator
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

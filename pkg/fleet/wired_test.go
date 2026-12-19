@@ -48,6 +48,10 @@ func TestWorkloadReadsSecretConformance(t *testing.T) {
 			if st.Wired != c.want {
 				t.Fatalf("wired = %q, want %q (%+v)", st.Wired, c.want, st)
 			}
+			// the Secret a request's result names is the signed report's, never an unsigned one's
+			if want := map[bool]string{true: "orders-db-production"}[c.want != ""]; st.Secret != want {
+				t.Errorf("secret = %q, want %q", st.Secret, want)
+			}
 			if c.want != "" && !strings.Contains(st.Text(), "wired: "+c.want) {
 				t.Errorf("text = %q", st.Text())
 			}

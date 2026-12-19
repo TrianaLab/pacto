@@ -118,16 +118,26 @@ func (d *demoDeclarer) acceptClaim(who string, id fleet.ExternalKey, in dashboar
 	rev := claimRevision(id, c, who)
 	c.rev = rev
 	d.claims[id] = c
-	if d.claimed != nil {
-		revs := []fleet.RawRevision{}
-		for _, k := range slices.Sorted(maps.Keys(d.claims)) {
-			revs = append(revs, d.claims[k].rev)
-		}
-		if err := d.claimed(revs); err != nil {
-			return nil, err
-		}
+	if err := d.refoldLocked(); err != nil {
+		return nil, err
 	}
 	return &dashboard.DeclareAcceptAnswer{Published: ans.Plan.BundleRepo + "@" + rev.Digest, Tag: c.version, Signed: true}, nil
+}
+
+// refoldLocked refolds the fleet with every revision the tab signed: its
+// claims, then its declarations, each in key order. d.mu is held.
+func (d *demoDeclarer) refoldLocked() error {
+	if d.claimed == nil {
+		return nil
+	}
+	revs := []fleet.RawRevision{}
+	for _, k := range slices.Sorted(maps.Keys(d.claims)) {
+		revs = append(revs, d.claims[k].rev)
+	}
+	for _, k := range slices.Sorted(maps.Keys(d.declared)) {
+		revs = append(revs, d.declared[k])
+	}
+	return d.claimed(revs)
 }
 
 // claimTexts are the pacto.yaml and pacto.inferred.yaml claim c of id

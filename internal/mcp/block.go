@@ -141,12 +141,14 @@ type blockView struct {
 	Produces  []block.Output      `json:"produces,omitempty"`
 	Requires  []block.Requirement `json:"requires,omitempty"`
 	Setup     []string            `json:"setup,omitempty"`
+	// Values is a settings, agent access or placement declaration's values.
+	Values map[string]any `json:"values,omitempty"`
 }
 
 func viewOfBlock(b block.Block) blockView {
 	p := b.Provenance
 	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
-		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires}
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires, Values: b.Values()}
 }
 
 type blockListArgs struct {
@@ -436,14 +438,19 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 				strings.Join(block.LadderEditPaths, ", ") + "; an offering's binding, with no start, takes " + strings.Join(block.OfferingEditPaths, ", ") +
 				" (implements names the interface a new offering copies its core from; null drops a key); a published service, with no start or a revision start, " +
 				"takes pacto_edit's fields, each as typed JSON (an array or an object, never a JSON string): " + strings.Join(block.ServiceEditPaths, ", ") +
-				" (version defaults to the bump the change needs; a contract it references is oci://). Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
+				" (version defaults to the bump the change needs; a contract it references is oci://). With no start a published service also takes " + strings.Join(block.ServiceLifecyclePaths, ", ") +
+				", a published offering " + strings.Join(block.ContractEditPaths, ", ") + ", a published golden path " + strings.Join(block.GoldenPathEditPaths, ", ") +
+				" and a published interface or adapter " + strings.Join(block.ContractEditPaths, ", ") + " (an adapter drafted from an inferred offering also takes implements)" +
+				" (null drops a path or the dependency; on a golden path {ref, compatibility} adds the offering it bundles), drafting its next version from the newest; these dotted paths never mix with pacto_edit's fields." +
+				" Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 			"origin":       {Type: "string", Enum: []string{block.OriginCanvas}, Description: "canvas for a change a canvas drew: an environment it adds denies by default"},
 			"detail":       detailProp(),
 			"intent_digest": {Type: "string", Description: "The intentDigest of a plan this tool answered you cut to its cap (capped): " +
 				"answers it again, planning nothing; with detail full, what the cut left out"},
 			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
-				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
+				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 30 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft. " +
+				"The newest record per id wins: a new until supersedes the exception, and {id, reason, withdraw: true} withdraws it (refused ExceptionNotFound when none is in force)"},
 		}, []string{"kind"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)
@@ -515,7 +522,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Annotations: writes(false, false, true),
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name. A plan holding codes that need a person writes nothing: the answer is " +
-			"the decision to prepare for that person. Run pacto_impact first. intent_digests publishes several in dependency order under one " +
+			"the decision to prepare for that person, and on a server that holds no signer an agent may use it writes nothing and refuses SignerUnavailable with the plan a person publishes. Run pacto_impact first. intent_digests publishes several in dependency order under one " +
 			"change_set; the first failure stops the rest, and resume_from at the failed step retries from there.",
 		InputSchema: inputSchema(map[string]property{
 			"intent_digest":  {Type: "string", Description: "The intentDigest of the plan you reviewed"},
@@ -878,16 +885,16 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	c, err := a.Change()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, planRefusal(err, req)
 	}
 	c.Registry = cmp.Or(c.Registry, b.Registry)
 	if b.Drafts {
 		if ctx, err = b.inView(ctx, req, c); err != nil {
-			return nil, nil, err
+			return nil, nil, planRefusal(err, req)
 		}
 	}
 	if ctx, err = b.withCaller(ctx, c, block.Approval{}); err != nil {
-		return nil, nil, err
+		return nil, nil, planRefusal(err, req)
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
@@ -908,6 +915,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		if refused, ok = refusal.As(err); !ok {
 			return nil, nil, err
 		}
+		refused = callerNext(refused, callArgs(req))
 		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(refused, m) }
 	} else if p.IntentDigest != "" {
 		plans.put(user, p)
@@ -923,6 +931,46 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		}
 	}
 	return planWithin(req, m, answer, keep), nil, nil
+}
+
+// planRefusal is err, a pacto_block_plan refusal, as callerNext words it;
+// any other error as it is.
+func planRefusal(err error, req *mcpsdk.CallToolRequest) error {
+	if r, ok := refusal.As(err); ok {
+		return callerNext(r, callArgs(req))
+	}
+	return err
+}
+
+// planArgs are the pacto_block_plan arguments a refusal's CLI flag path
+// names under their own name.
+var planArgs = []string{"kind", "name", "action", "registry", "version", "owner", "start", "language", "block", "values", "edit", "on_behalf_of", "origin"}
+
+// callerNext is r, a pacto_block_plan refusal, at the argument its CLI flag
+// path names, with a pacto_block_plan next step built from the caller's own
+// arguments plus that argument when they lack it, never a template that
+// ignores them (flow audit B16).
+func callerNext(r *refusal.Refusal, args map[string]any) *refusal.Refusal {
+	c := *r
+	arg := strings.ReplaceAll(strings.TrimPrefix(c.Path, "--"), "-", "_")
+	if !strings.HasPrefix(c.Path, "--") || !slices.Contains(planArgs, arg) {
+		arg = ""
+	} else {
+		c.Path = arg
+	}
+	if !strings.HasPrefix(c.MCP, "pacto_block_plan ") {
+		return &c
+	}
+	call := maps.Clone(args)
+	if _, ok := call[arg]; arg != "" && !ok {
+		call[arg] = "<" + arg + ">"
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // <owner> reads as itself
+	_ = enc.Encode(call)     //nolint:errchkjson // decoded JSON always re-encodes
+	c.MCP = "pacto_block_plan " + strings.TrimSpace(b.String())
+	return &c
 }
 
 // asDraft makes view the draft of plan p a draft server
@@ -1031,6 +1079,11 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	ref, err := b.Kernel.Publish(ctx, p, approval)
+	if r, ok := unsignedAgent(err, p); ok {
+		// The person publishes the plan this answer carries (flow audit B14).
+		doc := app.BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest}
+		return refusalResult(r, map[string]any{"written": false, "plan": doc}), nil, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1093,8 +1146,28 @@ func (b *BlockMode) publishDraft(ctx context.Context, approval block.Approval) f
 		if err != nil {
 			return block.Ref{}, err
 		}
-		return b.Kernel.Publish(ctx, p, approval)
+		ref, err := b.Kernel.Publish(ctx, p, approval)
+		if r, ok := unsignedAgent(err, p); ok {
+			return ref, r
+		}
+		return ref, err
 	}
+}
+
+// unsignedAgent is err, a publish the engine refused because an agent holds
+// no signer here (BlockSignatureUnverified at --sign-key), as a refusal of
+// its own: nothing was written, and a person publishes plan p with the
+// command it names (flow audit B14).
+func unsignedAgent(err error, p block.Plan) (*refusal.Refusal, bool) {
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.BlockSignatureUnverified || r.Path != "--sign-key" {
+		return nil, false
+	}
+	out := refusal.New(refusal.SignerUnavailable, "intent_digest", "nothing was written: this server holds no signer an agent may use, so the "+
+		string(p.Kind)+" change "+p.Name+" (intent "+p.IntentDigest+") waits for a person, who publishes it signed as them").
+		WithCLI("save the plan (kind, name, change and intentDigest) as plan.json, then run pacto block publish --plan plan.json")
+	out.MCP = "" // no tool of this server signs for a person
+	return out, true
 }
 
 // prepareDecision is the text an agent hands the person a plan needs: what

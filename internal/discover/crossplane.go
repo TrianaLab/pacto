@@ -53,6 +53,21 @@ func (sc *Scan) crossplaneUses(cat *externalcatalog.Catalog) []External {
 	return out
 }
 
+// Object is an object of a dotted API group the folder holds that is no
+// workload, ConfigMap or Secret, such as a Crossplane claim or composite
+// resource: its group, kind, name and the "<path>:<line>" of its kind.
+type Object struct{ Group, Kind, Name, Source string }
+
+// Objects are the objects of a dotted API group the folder holds, in walk
+// order.
+func (sc *Scan) Objects() []Object {
+	out := make([]Object, 0, len(sc.xpObjects))
+	for _, o := range sc.xpObjects {
+		out = append(out, Object{Group: o.group, Kind: o.kind, Name: o.name, Source: at(o.file, o.line)})
+	}
+	return out
+}
+
 // readsSecret reports whether the workload's environment reads the Secret
 // name, through a secretKeyRef or an envFrom secretRef.
 func (sc *Scan) readsSecret(name string) bool {

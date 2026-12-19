@@ -24,6 +24,14 @@
 # False with the reason, and the XR reads Ready False. With auth.policy the
 # HTTPRoute waits until that OIDCAuth resource exists and targets this
 # route, so the route is never served without its login.
+#
+# Every Gateway of a class shares one proxy (the operator's EnvoyProxy sets
+# mergeGateways), so two routes of their own Gateway with the same host,
+# class and listener would share one listener and one would take the
+# other's traffic. The route created first holds the host: a later one,
+# among the Routes Pacto wrote (app.kubernetes.io/managed-by: pacto) in any
+# namespace, composes nothing and reads Composed False with reason
+# HostClaimed, naming the Route that holds it.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -60,9 +68,26 @@ spec:
               {{- end }}
               {{- with $spec.gateway }}
               shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ . }}, pacto.trianalab.io/environment: {{ $env | quote }}}}
+              {{- else }}
+              routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: {app.kubernetes.io/managed-by: pacto}}
               {{- end }}
             {{- $shared := dict }}
             {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
+            {{- /* The Route that already serves this host on the merged proxy: another route of its own Gateway with the same host, visibility (class) and listener (tls or not), created before this one, the earliest when there are several. */}}
+            {{- $holder := "" }}
+            {{- if not $spec.gateway }}
+            {{- $key := printf "%s %s/%s" (default "~" $xr.metadata.creationTimestamp) $ns $name }}
+            {{- $heldKey := "" }}
+            {{- range getExtraResources . "routes" }}
+            {{- $o := .resource }}
+            {{- $oName := printf "%s/%s" (dig "metadata" "namespace" "" $o) (dig "metadata" "name" "" $o) }}
+            {{- $oKey := printf "%s %s" (default "~" (dig "metadata" "creationTimestamp" "" $o)) $oName }}
+            {{- if and (not (dig "spec" "gateway" "" $o)) (eq (lower (trimSuffix "." (toString (dig "spec" "host" "" $o)))) $host) (eq (toString (dig "spec" "visibility" "" $o)) (toString $spec.visibility)) (eq (empty (dig "spec" "tls" (dict) $o)) (empty $spec.tls)) (lt $oKey $key) (or (not $heldKey) (lt $oKey $heldKey)) }}
+            {{- $heldKey = $oKey }}
+            {{- $holder = $oName }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- $reason := "" }}
             {{- $message := "" }}
             {{- $lists := getExtraResources . "allowed" }}
@@ -87,6 +112,9 @@ spec:
             {{- else if and $spec.gateway (not $shared) }}
             {{- $reason = "GatewayMissing" }}
             {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $spec.gateway $env }}
+            {{- else if $holder }}
+            {{- $reason = "HostClaimed" }}
+            {{- $message = printf "host %s is already served by Route %s on GatewayClass %s, which merges every Gateway into one proxy: give this route another host, such as one per environment" $host $holder (ternary "pacto" "pacto-internal" (eq $spec.visibility "public")) }}
             {{- end }}
             {{- end }}
             {{- if $reason }}

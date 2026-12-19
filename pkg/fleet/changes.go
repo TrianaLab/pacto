@@ -79,12 +79,7 @@ var changeEnvironmentFields = []string{"file", "lifetime", "expires", "owner"}
 // revision and each one after a gap are compared with nothing (prev nil), so
 // what they declare still reads as present.
 func walkRevisionPairs(recs []*ContractRevision, visit func(prev, r *ContractRevision)) (gaps int) {
-	slices.SortFunc(recs, func(a, b *ContractRevision) int {
-		if LessRevisionChrono(a, b) {
-			return -1
-		}
-		return 1
-	})
+	sortChrono(recs)
 	var prev *ContractRevision
 	for _, r := range recs {
 		if r.Contract == nil {
@@ -96,6 +91,16 @@ func walkRevisionPairs(recs []*ContractRevision, visit func(prev, r *ContractRev
 		prev = r
 	}
 	return gaps
+}
+
+// sortChrono sorts recs in version order.
+func sortChrono(recs []*ContractRevision) {
+	slices.SortFunc(recs, func(a, b *ContractRevision) int {
+		if LessRevisionChrono(a, b) {
+			return -1
+		}
+		return 1
+	})
 }
 
 // revisionRecords is the snapshot record of each of revs.
@@ -123,12 +128,12 @@ func newestFirst[T any](groups [][]T) []T {
 }
 
 // historyPartialReason never names what the view dropped.
-const historyPartialReason = "this view or a source holds only some of the service's revisions"
+const historyPartialReason = "this view or a source has only some of the service's revisions"
 
 // versionsHeldReason is why a history that compares versions is partial: no
 // source lists every version of a service, so versions between two held
 // ones may be missing.
-const versionsHeldReason = "the sources hold only some versions; a change is placed between the versions held"
+const versionsHeldReason = "the sources have only some versions; a change is placed between the versions they have"
 
 // historyBreaks is what left changes unreported between revisions held.
 type historyBreaks struct {

@@ -564,7 +564,6 @@
     "create *v1.SubjectAccessReview /",
     "create *v1.SubjectAccessReview /",
     "create *v1.SubjectAccessReview /",
-    "create *v1.SubjectAccessReview /",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments",
     "patch:application/merge-patch+json *v1.ConfigMap pacto-delivery/pacto-delivery-environments"
   ],

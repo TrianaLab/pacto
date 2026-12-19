@@ -21,14 +21,7 @@ import type {
   EntityKind,
   KnowledgeView,
 } from './api.ts';
-import {
-  api,
-  isServiceDetail,
-  isRevisionDetail,
-  isTargetDetail,
-  isOwnerDetail,
-  isSourceDetail,
-} from './api.ts';
+import { api, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail } from './api.ts';
 import type { operations } from './generated/schema';
 
 // ── type-level assertion helpers ─────────────────────────────────────────────
@@ -126,12 +119,11 @@ const mismatchedTarget: NarrowedEntityDetail = { meta, entity: serviceRef, targe
 void mismatchedTarget;
 
 // The type guards narrow (via entity.kind) to the correct payload variant.
-function narrows(d: ProductEntityDetail): ServicePayload | RevisionPayload | TargetPayload | OwnerPayload | SourcePayload | null {
+function narrows(d: ProductEntityDetail): ServicePayload | RevisionPayload | TargetPayload | OwnerPayload | null {
   if (isServiceDetail(d)) return d.service;
   if (isRevisionDetail(d)) return d.revision;
   if (isTargetDetail(d)) return d.target;
   if (isOwnerDetail(d)) return d.owner;
-  if (isSourceDetail(d)) return d.source;
   return null;
 }
 void narrows;

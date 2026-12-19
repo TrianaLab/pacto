@@ -214,6 +214,17 @@ func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 // they may update.
 type servedCaller struct{ DeliveryAPI }
 
+// deliveryAs is api's optional interface T (LadderConfirmer, ClusterApprover,
+// Day2FactsReader), read through a restricted caller's servedCaller, which
+// would hide it.
+func deliveryAs[T any](api DeliveryAPI) (T, bool) {
+	if c, ok := api.(servedCaller); ok {
+		api = c.DeliveryAPI
+	}
+	t, ok := api.(T)
+	return t, ok
+}
+
 func (a servedCaller) WhoAmI(ctx context.Context) (delivery.Caller, error) {
 	c, err := a.DeliveryAPI.WhoAmI(ctx)
 	if c.PolicyErr != "" {
@@ -286,6 +297,15 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 			"is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; " +
 			"a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services " +
 			"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them."}), s.deliveryInbox)
+	huma.Register(api, reg(huma.Operation{OperationID: "delivery-breakglass", Method: http.MethodGet, Path: "/api/delivery/breakglass",
+		Summary: "Open break-glass grants",
+		Description: "The break-glass elevations on Stages the caller can read that are held for a person or approved and still inside their window, " +
+			"newest first, each with who asked, the role and namespace it elevates in and, when active, when it revokes itself. pacto delivery inbox lists the held ones."}), s.deliveryBreakGlass)
+	huma.Register(api, reg(huma.Operation{OperationID: "delivery-inflight", Method: http.MethodGet, Path: "/api/delivery/inflight",
+		Summary: "What moves now",
+		Description: "Across every Stage the caller can read: how many changes are moving, held at a gate for a person and waiting on the caller, " +
+			"how many Stages stopped promoting, and a few of the newest moves and held changes, each held one saying whether the caller's decision would count. " +
+			"A change on a Stage the caller cannot read is counted, never named."}), s.deliveryInflight)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-environments", Method: http.MethodGet, Path: "/api/delivery/environments",
 		Summary: "Every Stage",
 		Description: "Service by environment: the digest and version each Stage runs and whether it is verified, failed, frozen, held or on auto-hold. " +
@@ -351,4 +371,6 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 		Description: "Approve, reject or accept an unknown, as the signed-in person; where the Stage publishes a login freshness, with a login that recent. Only the teams the question names may decide. Never served in local mode or to agents."}), s.deliveryDecide)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-cancel", Method: http.MethodDelete, Path: "/api/delivery/operations/{namespace}/{name}",
 		Summary: "Cancel a change", Description: "Cancel an operation that has not moved the pointer yet."}), s.deliveryCancel)
+	s.registerLadderConfirm(api, reg)
+	s.registerDay2Facts(api, reg)
 }

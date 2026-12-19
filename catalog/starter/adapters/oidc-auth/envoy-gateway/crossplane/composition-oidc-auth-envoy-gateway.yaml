@@ -182,6 +182,14 @@ spec:
                 caCertificateRefs: [{group: "", kind: ConfigMap, name: {{ $name }}-oidc-ca}]
                 hostname: {{ $idpHost | quote }}
             {{- end }}
+            {{- /* The policy follows the Backend it names. A policy created with its
+                 Backend can find none in Envoy Gateway's cache yet and read Accepted
+                 False for good: the Backend appearing later is not translated again.
+                 Composed once Crossplane observes the Backend, it finds the Backend, its
+                 BackendTLSPolicy, CA and client secret. ponytail: a policy with no
+                 Backend is composed at once; gate it on the observed client secret
+                 too if that race is ever seen. */}}
+            {{- if or (not $ca) (index $observed "idp-backend") }}
             ---
             apiVersion: gateway.envoyproxy.io/v1alpha1
             kind: SecurityPolicy
@@ -223,4 +231,5 @@ spec:
                           - {name: {{ .name | quote }}, values: {{ toJson .values }}}
                           {{- end }}
               {{- end }}
+            {{- end }}
             {{- end }}

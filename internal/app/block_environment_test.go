@@ -407,7 +407,7 @@ func TestReadGapNamesOnlyWhatMakesItPartial(t *testing.T) {
 		"unexplained": {fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial, Limitations: []fleet.Limitation{superseded}}, "partial", "partial"},
 		"unset":       {fleet.FleetSnapshot{}, "unknown", "unknown"},
 	} {
-		if got, env := readGap(&c.snap), environmentGap(&c.snap); got != c.read || env != c.env {
+		if got, env := fleet.ReadGap(&c.snap), fleet.EnvironmentGap(&c.snap); got != c.read || env != c.env {
 			t.Errorf("%s: read %q environment %q, want %q %q", name, got, env, c.read, c.env)
 		}
 	}

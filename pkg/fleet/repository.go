@@ -385,7 +385,7 @@ func (q *Query) repositoryDetail(key string) (*EntityDetail, error) {
 func (q *Query) repositoryOwners(services []ServiceKey) []string {
 	owners := map[string]bool{}
 	for _, sk := range services {
-		for _, o := range q.ownerClaimsOf(q.snap.Services[sk]).keys {
+		for o := range q.ownerClaimsOf(q.snap.Services[sk]).keys() {
 			owners[o] = true
 		}
 	}
@@ -576,7 +576,7 @@ const (
 const MaxCIRunsPerService = 20
 
 // maxRepositoryRuns bounds the recent runs a repository detail lists.
-const maxRepositoryRuns = 10
+const maxRepositoryRuns = MaxCIRunsPerService
 
 // CIRun is one CI run record, as the fleet joins it to a repository. Run
 // records are unsigned statistics: they annotate a repository and never
@@ -613,7 +613,7 @@ type RepositoryDetail struct {
 	// by; the whole history pages through the revision listing.
 	Publishes      []RepositoryPublish `json:"publishes" doc:"The newest revisions it published or is named by, at most 200; list kind revision with this repository for every one"`
 	PublishesTotal int                 `json:"publishesTotal"`
-	Runs           []CIPlan            `json:"runs" doc:"Its newest CI plans from run records, at most 10"`
+	Runs           []CIPlan            `json:"runs" doc:"Its newest CI plans from run records, at most 20"`
 	Owners         []EntityRef         `json:"owners"`
 	Services       []EntityRef         `json:"services" doc:"Its visible services, at most 200"`
 	ServicesTotal  int                 `json:"servicesTotal"`

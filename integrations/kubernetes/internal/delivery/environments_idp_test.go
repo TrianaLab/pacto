@@ -565,7 +565,7 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	fail[delivery.PlacementsConfigMap] = true
 	// No question is raised without its placement sentence: the promote
 	// waits (requeues) instead.
-	if _, err := pe.r.question(t.Context(), s); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
+	if _, err := pe.r.question(t.Context(), s, false); pe.r.confirmPlacement(t.Context(), ok, s) == nil || !errContains(err, "boom") {
 		t.Fatalf("unreadable state: %v", err)
 	}
 	fail[delivery.PlacementsConfigMap] = false
@@ -610,7 +610,7 @@ func confirmPlacementRowRefusals(t *testing.T, pe *placeEnv, ok *dv1.Operation, 
 		t.Fatal(err)
 	}
 	// Nor is a question raised without the sentence a later row may ask.
-	if _, qerr := pe.r.question(t.Context(), s); !errContains(qerr, "is not known yet") {
+	if _, qerr := pe.r.question(t.Context(), s, false); !errContains(qerr, "is not known yet") {
 		t.Fatalf("question with no row: %v", qerr)
 	}
 	if err := pe.r.confirmPlacement(t.Context(), ok, s); !errContains(err, "is not known") {
@@ -775,6 +775,32 @@ func TestAutomaticPromoteAsksThePlacementItself(t *testing.T) {
 	}
 }
 
+// TestRunningPromoteWaitsOnAnUnreadPlacement: a promote that wrote its digest
+// waits, naming why, while the placement cannot be read: it never applies
+// through a pointer whose placement it could not confirm.
+func TestRunningPromoteWaitsOnAnUnreadPlacement(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
+		t.Fatalf("want one automatic promote: %v %d", err, len(e.ops()))
+	}
+	name := e.ops()[0].Name
+	e.approve(e.drive(name), "a1", "alice", delivery.Approve)
+	for range 20 {
+		if o := e.getOp(name); o.Status.Phase == delivery.PhaseRunning && o.Status.Applied {
+			break
+		}
+		e.reconcileOp(name)
+	}
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	e.reconcileOp(name)
+	if o := e.getOp(name); o.Status.Phase != delivery.PhaseRunning || o.Status.Message == "" {
+		t.Fatalf("op %+v", o.Status)
+	}
+}
+
 func TestUnapprovedPromoteNeverUnsuspends(t *testing.T) {
 	e := managedStageWorld(t, false, inferredHere())
 	if err := e.reconcileStage("payments-prod"); err != nil || len(e.ops()) != 1 {
@@ -817,7 +843,7 @@ func TestTrustQuestionCarriesPlacement(t *testing.T) {
 // q1 is question's sentence, failing t on an error.
 func q1(t *testing.T, r *EnvironmentReconciler, s *dv1.Stage) string {
 	t.Helper()
-	q, err := r.question(t.Context(), s)
+	q, err := r.question(t.Context(), s, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -939,6 +965,73 @@ func TestPromotePlanWaitsForAReadableState(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "could not be read") || e.ops()[0].Status.Plan != nil {
 		t.Fatalf("planned on an unread state: %v %+v", err, e.ops()[0].Status)
+	}
+}
+
+// TestSettlingPlacementRaisesNoAutomaticPromote: a Stage the ladder
+// created, recorded before its placement row and its Flux objects, raises no
+// automatic promote until its placement is known, and an unreadable state
+// raises none either.
+func TestSettlingPlacementRaisesNoAutomaticPromote(t *testing.T) {
+	e := managedStageWorld(t, false, inferredHere())
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[{"kind":"Stage","namespace":"` + ns + `","name":"payments-prod","uid":"uid-stage","service":"payments","environment":"prod"}]}`
+	cm.Data["rows.json"] = "[]"
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on a settling placement: %v %d", err, len(e.ops()))
+	}
+	cm.Data["stages.json"] = "{"
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unread state: %v %d", err, len(e.ops()))
+	}
+}
+
+// TestUnrecordedStageRaisesNoQuestionlessPromote: a pass creates the Stage
+// before it writes its UID into the private state. In that window no
+// automatic promote is raised and no promote is planned: either would lack
+// the placement question, and the person's approval would then never
+// confirm the placement. Once the state holds the Stage, the promote asks it.
+func TestUnrecordedStageRaisesNoQuestionlessPromote(t *testing.T) {
+	e := managedStageWorld(t, true, inferredHere())
+	cm := &corev1.ConfigMap{}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	recorded := cm.Data["stages.json"]
+	cm.Data["stages.json"] = `{"objects":[]}`
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err == nil || !strings.Contains(err.Error(), "not recorded") || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unrecorded Stage: %v %d", err, len(e.ops()))
+	}
+	// A Stage block recorded at the name with another UID is the block's
+	// Stage, not one waiting for the state write: it is not read unknown.
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[],"stageBlocks":[{"block":"payments-prod","namespace":"` + ns + `","name":"payments-prod","uid":"other"}]}`
+	must(t, e.c.Update(t.Context(), cm))
+	if err := e.reconcileStage("payments-prod"); err != nil && strings.Contains(err.Error(), "not recorded") {
+		t.Fatalf("a Stage block's Stage read as unrecorded: %v", err)
+	}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = `{"objects":[]}`
+	must(t, e.c.Update(t.Context(), cm))
+	op := opObj("p1", delivery.TypePromote, dA, dB, bot)
+	op.Spec.IntentDigest = delivery.IntentDigest(op.Spec, e.getStage().Spec)
+	must(t, e.c.Create(t.Context(), op))
+	var err error
+	for range 5 {
+		if err = e.reconcileOpErr("p1"); err != nil {
+			break
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "not recorded") || e.getOp("p1").Status.Plan != nil {
+		t.Fatalf("planned on an unrecorded Stage: %v %+v", err, e.getOp("p1").Status)
+	}
+	must(t, e.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm))
+	cm.Data["stages.json"] = recorded
+	must(t, e.c.Update(t.Context(), cm))
+	if held := e.drive("p1"); held.Status.Plan == nil || !strings.HasPrefix(held.Status.Plan.Question, "deploy payments to namespace "+ns) {
+		t.Fatalf("the plan does not ask the placement: %+v", held.Status)
 	}
 }
 

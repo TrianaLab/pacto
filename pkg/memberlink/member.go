@@ -51,6 +51,9 @@ type MemberOptions struct {
 type Member struct {
 	opts MemberOptions
 	last string
+	// answered, when set, runs as each answering goroutine exits; tests wait
+	// on it.
+	answered func()
 }
 
 // NewMember returns a member for opts.
@@ -213,7 +216,12 @@ func (m *Member) answer(ctx context.Context, w *writer) error {
 			continue
 		}
 		go func() {
-			defer func() { <-slots }()
+			defer func() {
+				<-slots
+				if m.answered != nil {
+					m.answered()
+				}
+			}()
 			a := m.opts.Answer(ctx, r)
 			a.Type, a.ID = frameAnswer, r.ID
 			if w.send(a) != nil {

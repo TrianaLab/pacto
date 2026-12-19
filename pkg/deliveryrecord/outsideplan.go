@@ -14,8 +14,8 @@ import (
 // The index annotations an outside-plan record adds to the shared ones, so
 // the Audit log says where a change was made.
 const (
-	AnnEnvironment = "io.pacto.environment"
-	AnnCluster     = "io.pacto.cluster"
+	AnnEnvironment = ociindex.AnnEnvironment
+	AnnCluster     = ociindex.AnnCluster
 )
 
 // OutsidePlanAnnotations are the registry index's annotations of the

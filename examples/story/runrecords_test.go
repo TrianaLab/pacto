@@ -268,7 +268,11 @@ func TestRunRecordsRepeatRuns(t *testing.T) {
 
 func TestRunRecordsHoldNoPersonalData(t *testing.T) {
 	out := string(encodeAll(t, runRecords(t, Now)))
-	banned := []string{"@"}
+	// an image is <repository>@<digest>; an e-mail address is never held
+	if m := regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`).FindString(out); m != "" {
+		t.Errorf("the records hold the address %q", m)
+	}
+	var banned []string
 	for _, p := range []Persona{PayAgent, Dana, Alice, Carol, Promoter} {
 		banned = append(banned, p.User)
 		banned = append(banned, p.Groups...)

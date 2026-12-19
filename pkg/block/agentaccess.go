@@ -3,6 +3,8 @@ package block
 import (
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/workloadshape"
 )
 
 // DefaultAgentReadRole is the read-only ClusterRole the chart ships for
@@ -90,25 +92,12 @@ func environmentsWidened(was, next map[string]any) bool {
 // budgetRaised says whether next allows more changes a day than was: no
 // budget is the most, and nil was allows none.
 func budgetRaised(was, next map[string]any) bool {
-	n, nextSet := asInt(next["maxChangesPerDay"])
+	n, nextSet := workloadshape.Number(next["maxChangesPerDay"])
 	if was == nil {
 		return !nextSet || n > 0
 	}
-	w, wasSet := asInt(was["maxChangesPerDay"])
+	w, wasSet := workloadshape.Number(was["maxChangesPerDay"])
 	return wasSet && (!nextSet || n > w)
-}
-
-// asInt is v as an integer and whether it was set.
-func asInt(v any) (int, bool) {
-	switch n := v.(type) {
-	case int:
-		return n, true
-	case int64:
-		return int(n), true
-	case float64:
-		return int(n), true
-	}
-	return 0, false
 }
 
 // listOf is the strings of a decoded list, nil for anything else.

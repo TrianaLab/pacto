@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HTTP route",
+  "description": "The common core of a route that exposes one service at a host under the installation's allowed domains, through a gateway of its own or a shared one: what every adapter honours. Adapter-specific fields go under extensions.<adapterKey>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["host", "visibility"],
+  "properties": {
+    "host": {
+      "type": "string",
+      "description": "The host the route serves, under one of the installation's allowed domains. An environment may set its own, so environments that share a cluster each serve a host of their own.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+      "maxLength": 253,
+      "x-pacto-allowed": "domains",
+      "x-pacto-tier": "tunable"
+    },
+    "visibility": {
+      "type": "string",
+      "description": "public serves the route outside the cluster, internal inside it only.",
+      "enum": ["internal", "public"],
+      "x-pacto-tier": "contract"
+    },
+    "tls": {
+      "type": "object",
+      "description": "The certificate the route serves.",
+      "additionalProperties": false,
+      "required": ["certificate"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "certificate": {
+          "type": "string",
+          "description": "The name of another configuration of this service that provisions a certificate for the host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "description": "The login in front of the route.",
+      "additionalProperties": false,
+      "required": ["policy"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "description": "The name of another configuration of this service that provisions an oidc-auth login for this route; the route is served only once it exists.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "oidc-auth"
+        }
+      }
+    },
+    "path": {
+      "type": "string",
+      "description": "The path prefix the route matches.",
+      "pattern": "^/[-a-zA-Z0-9._~/]*$",
+      "maxLength": 256,
+      "default": "/",
+      "x-pacto-tier": "tunable"
+    },
+    "rewrite": {
+      "type": "string",
+      "description": "The prefix the matched path prefix is replaced with before the request reaches the service.",
+      "pattern": "^(/[-a-zA-Z0-9._~/]*)?$",
+      "maxLength": 256,
+      "default": "",
+      "x-pacto-tier": "tunable"
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "description": "How long a request may take, in seconds.",
+      "minimum": 1,
+      "maximum": 300,
+      "default": 30,
+      "x-pacto-tier": "tunable"
+    },
+    "gateway": {
+      "type": "string",
+      "description": "The shared gateway the route attaches to: the name of another service of the registry that owns a gateway configuration, pinned by digest when the change is planned. A public route then takes the gateway's certificate. Unset, the route runs a gateway of its own.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-service": "gateway",
+      "x-pacto-tier": "contract"
+    },
+    "interface": {
+      "type": "string",
+      "description": "The service's interface the route sends requests to, one of its interfaces[] with a port: that port replaces port.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-interface": "port",
+      "x-pacto-tier": "contract"
+    },
+    "port": {
+      "type": "integer",
+      "description": "The port of the service's Kubernetes Service the route sends requests to; interface sets it from the interface it names.",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 8080,
+      "x-pacto-tier": "tunable"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  },
+  "if": {
+    "properties": {
+      "visibility": {
+        "const": "public"
+      }
+    },
+    "required": ["visibility"],
+    "not": {
+      "required": ["gateway"]
+    }
+  },
+  "then": {
+    "required": ["tls"],
+    "x-pacto-refusal": "PublicRouteWithoutTLS",
+    "description": "name a certificate configuration in tls.certificate, attach the route to a gateway that has one, or make the route internal"
+  }
+}

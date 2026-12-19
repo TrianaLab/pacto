@@ -103,7 +103,7 @@ func (p *platformStep) Run(ctx context.Context, r *Runner, s *scope, _ Action) e
 	if err := r.ops(ctx, s, pl.services()); err != nil {
 		return err
 	}
-	r.printf("  PASS: Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as %s, GatewayClasses pacto and pacto-internal are Accepted\n", installerAccount)
+	r.printf("  PASS: Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as %s, GatewayClasses pacto, pacto-internal and pacto-models are Accepted\n", installerAccount)
 	if err := r.ops(ctx, s, pl.controllers()); err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func (pl platform) services() []op {
 		list = append(list, op{argv: kubectl("-n", pl.ns, "get", "helmreleases.helm.toolkit.fluxcd.io", hr, "-o", "json"), wait: 10 * time.Minute,
 			holds: helmReleaseReady, what: "the HelmRelease " + hr + " reads Ready as " + installerAccount})
 	}
-	for _, gc := range []string{"pacto", "pacto-internal"} {
+	for _, gc := range []string{"pacto", "pacto-internal", "pacto-models"} {
 		list = append(list, op{argv: kubectl("get", "gatewayclasses.gateway.networking.k8s.io", gc, "-o", `jsonpath={.status.conditions[?(@.type=="Accepted")].status}`),
 			wait: 6 * time.Minute, holds: stdoutIs("True"), what: "the GatewayClass " + gc + " reads Accepted"})
 	}

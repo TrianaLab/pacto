@@ -329,3 +329,22 @@ func TestMapRestrictedDropsHiddenTargetPairs(t *testing.T) {
 		}
 	}
 }
+
+// A focus carries each neighbour's domain and environments (#600 M15r), so the
+// view groups a focus by domain or environment without another read.
+func TestMapFocusNodesCarryTheirPlacement(t *testing.T) {
+	f := mustFocus(t, hubFleet(t), MapFocusQuery{Service: "hub", Hops: 2})
+	if f.Focus.BusinessDomain != "core" || len(f.Focus.Environments) != 0 {
+		t.Errorf("focus %+v", f.Focus)
+	}
+	for _, c := range f.Columns {
+		for _, n := range c.Nodes {
+			if n.BusinessDomain != "edge" {
+				t.Errorf("hop %d %s: domain %q", c.Hop, n.Name, n.BusinessDomain)
+			}
+			if want := n.Name == "c17"; slices.Equal(n.Environments, []string{"prod"}) != want {
+				t.Errorf("hop %d %s: environments %v", c.Hop, n.Name, n.Environments)
+			}
+		}
+	}
+}

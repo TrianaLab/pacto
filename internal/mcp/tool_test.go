@@ -11,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/capability"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // listTools returns every tool a server lists, by name.
@@ -180,6 +181,48 @@ func TestGeneratedHintsOtherMethodsLikePost(t *testing.T) {
 		h := generatedHints(capability.Tool{Method: m})
 		if h.ReadOnlyHint || h.IdempotentHint || h.DestructiveHint != nil || h.OpenWorldHint == nil || !*h.OpenWorldHint {
 			t.Errorf("%s: %+v", m, h)
+		}
+	}
+}
+
+// TestServedNext: a refusal whose next step names a tool this server does
+// not serve says where it is served (flow audit B16).
+func TestServedNext(t *testing.T) {
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	addTool(server, &mcpsdk.Tool{Name: "pacto_probe", Annotations: readOnly(true), InputSchema: map[string]any{"type": "object"}},
+		func(_ context.Context, _ *mcpsdk.CallToolRequest, a map[string]any) (*mcpsdk.CallToolResult, any, error) {
+			if a["odd"] == true { // a refusal that is no *refusal.Refusal is left alone
+				return &mcpsdk.CallToolResult{IsError: true, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "odd"}},
+					StructuredContent: map[string]any{"refusal": "odd"}}, nil, nil
+			}
+			if a["served"] == true {
+				return nil, nil, refusal.New(refusal.ArgumentInvalid, "x", "bad").WithMCP("pacto_probe {}")
+			}
+			return nil, nil, refusal.New(refusal.ExternalUnknown, "x", "no such system")
+		})
+	s := catalogSession(t, server)
+	res, err := s.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_probe", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := structuredRefusal(t, res)
+	if !strings.HasPrefix(r.MCP, "pacto_fleet_search") || !strings.Contains(r.Message, "pacto_fleet_search is not served here: start pacto mcp --fleet") ||
+		!strings.Contains(contentText(res), "is not served here") {
+		t.Fatalf("%+v %s", r, contentText(res))
+	}
+	res, err = s.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_probe", Arguments: map[string]any{"served": true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := structuredRefusal(t, res); r.MCP != "pacto_probe {}" {
+		t.Fatalf("%+v", r)
+	}
+	if res, err = s.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_probe", Arguments: map[string]any{"odd": true}}); err != nil || contentText(res) != "odd" {
+		t.Fatalf("%v %s", err, contentText(res))
+	}
+	for name, want := range map[string]string{"pacto_block_plan": "--transport stdio", "pacto_publish": "--publish", "pacto_block_drafts": "--drafts-registry"} {
+		if !strings.Contains(whereServed(name), want) {
+			t.Errorf("%s: %s", name, whereServed(name))
 		}
 	}
 }

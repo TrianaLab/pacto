@@ -63,8 +63,9 @@ func (q *Query) lifecycleItem(rel Relationship) AttentionItem {
 	it := AttentionItem{
 		Entity: serviceEntityRef(consumer), Service: string(rel.FromService), Label: consumer.Name + " uses " + provider.Name,
 		Category: categoryLifecycle, Severity: severityWarning, Code: "DEPENDENCY_SERVICE_DEPRECATED",
-		Summary: "Uses a deprecated provider",
-		Reason:  fmt.Sprintf("%s@%s is deprecated since %s", provider.Name, rev.Version, l.Deprecated),
+		Summary:  "Uses a deprecated provider",
+		Reason:   fmt.Sprintf("%s@%s is deprecated since %s", provider.Name, rev.Version, l.Deprecated),
+		Provider: new(serviceEntityRef(provider)), Accepts: rel.Compatibility, ProviderVersions: []string{rev.Version},
 	}
 	switch {
 	case l.SunsetReached(q.snap.GeneratedAt):
@@ -75,7 +76,7 @@ func (q *Query) lifecycleItem(rel Relationship) AttentionItem {
 	}
 	target := "a supported version of " + provider.Name
 	if l.Successor != "" {
-		it.Reason += "; successor " + l.Successor
+		it.Reason += "; replaced by " + l.Successor
 		target = l.Successor
 	}
 	it.NextStep = "Move " + consumer.Name + " to " + target
@@ -93,17 +94,20 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 	}
 	succ, _ := q.successorRevision(provider, rel.ProviderLifecycle.Successor)
 	if succ != nil && succ.ServiceKey != provider.Key {
-		it.NextStep = fmt.Sprintf("Change %s's dependency on %s to %s, its successor", consumer.Name, provider.Name, succ.Service)
+		it.NextStep = fmt.Sprintf("Change the dependency of %s on %s to %s, which replaces it", consumer.Name, provider.Name, succ.Service)
 		return
+	}
+	if succ != nil {
+		it.Successor = succ.Version
 	}
 	if successorRange(rel.Compatibility, provider.Key, succ) != RangeUnsatisfied {
 		return
 	}
 	if it.Code == "DEPENDENCY_SERVICE_DEPRECATED" {
-		it.Severity, it.Code, it.Summary = severityError, CodeSuccessorOutOfRange, "Its range excludes the provider's successor"
-		it.Reason = fmt.Sprintf("%s accepts %s %s, which excludes its successor %s", consumer.Name, provider.Name, rel.Compatibility, succ.Version)
+		it.Severity, it.Code, it.Summary = severityError, CodeSuccessorOutOfRange, "Its range excludes the provider's replacement"
+		it.Reason = fmt.Sprintf("%s accepts %s %s, which excludes %s, the version that replaces it", consumer.Name, provider.Name, rel.Compatibility, succ.Version)
 	}
-	it.NextStep = fmt.Sprintf("Widen the range in %s's contract to accept %s", consumer.Name, succ.Version)
+	it.NextStep = fmt.Sprintf("Widen the range in the contract of %s to accept %s", consumer.Name, succ.Version)
 	it.NextAction = editContract()
 }
 

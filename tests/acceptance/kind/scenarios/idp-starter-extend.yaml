@@ -753,7 +753,9 @@ steps:
               expect: {json: [{path: "{.spec.controllerName}", matches: '^gateway\.envoyproxy\.io/'}]}
             - get: {kind: gatewayclasses.gateway.networking.k8s.io, name: pacto-internal}
               expect: {json: [{path: "{.spec.controllerName}", matches: '^gateway\.envoyproxy\.io/'}]}
-          because: the GatewayClasses pacto and pacto-internal are Envoy Gateway's
+            - get: {kind: gatewayclasses.gateway.networking.k8s.io, name: pacto-models}
+              expect: {json: [{path: "{.spec.controllerName}", matches: '^gateway\.envoyproxy\.io/'}]}
+          because: the GatewayClasses pacto, pacto-internal and pacto-models are Envoy Gateway's
       - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
         expect: {json: [{path: "{.items[0].metadata.name}", empty: false}]}
         save: {var: PUBLIC_SVC, path: "{.items[0].metadata.name}"}

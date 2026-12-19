@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/ignore"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // Scan is what a folder says about the service in it.
@@ -30,12 +31,18 @@ type Scan struct {
 	workloads   []*Workload
 	Workload    *Workload // the one the contract describes
 	Charts      []string
-	Kustomize   []string // kustomization.yaml files among the manifests
-	ConfigMaps  map[string]ConfigMap
+	// Library says the folder is a library chart, which deploys nothing.
+	Library bool
+	// Skipped are the test, fixture and example folders never read as the
+	// service, slash paths in walk order.
+	Skipped    []string
+	Kustomize  []string // kustomization.yaml files among the manifests
+	ConfigMaps map[string]ConfigMap
 	// Env is the workload's environment, with every ConfigMap it reads
 	// expanded, and EnvNotes what of it could not be read.
 	Env       []EnvVar
 	EnvNotes  []string
+	values    []EnvVar          // the string values of each chart's values files, for the dependency rule
 	ign       *ignore.Matcher   // .pactoignore: what it leaves out is not read
 	sdkFiles  []string          // dependency manifests and lockfiles, in walk order
 	tfFiles   []string          // Terraform configuration, JSON configuration and state, in walk order
@@ -65,7 +72,8 @@ type Workload struct {
 // EnvVar is one environment variable. A ConfigMap or Secret it is read from
 // is named in from: "configmap" or "secret" with ref the object's name and
 // key the key, or no key when every key of the object is read (envFrom, with
-// name its prefix). secret marks a value that is never read. Source is the
+// name its prefix); "values" marks a string a chart's values file sets, under
+// the key Name. secret marks a value that is never read. Source is the
 // "<path>:<line>" that sets it.
 type EnvVar struct {
 	File, Name, Value string
@@ -87,6 +95,16 @@ var WorkloadKinds = map[string]string{
 // skipDirs are never read: tooling, dependencies and the cluster pieces
 // pacto init writes itself.
 var skipDirs = map[string]bool{"node_modules": true, "vendor": true}
+
+// fixtureDirs hold tests, fixtures and examples: their manifests name
+// placeholder workloads and images, never the service's.
+var fixtureDirs = map[string]bool{"tests": true, "test": true, "testdata": true, "fixtures": true, "__fixtures__": true, "examples": true}
+
+// fixtureDir reports whether the slash path rel is a test, fixture or example
+// folder. One directly under overlays/ is an environment of that name.
+func fixtureDir(rel string) bool {
+	return rel != "." && fixtureDirs[path.Base(rel)] && path.Base(path.Dir(rel)) != "overlays"
+}
 
 // Dir reads what the folder dir says about the service in it. A folder that
 // does not exist yet reads as empty.
@@ -137,19 +155,81 @@ func (sc *Scan) dir(p, rel, name string) error {
 	if rel != "." && (strings.HasPrefix(name, ".") || skipDirs[name] || rel == "delivery") {
 		return fs.SkipDir
 	}
+	if fixtureDir(rel) {
+		sc.Skipped = append(sc.Skipped, rel)
+		return fs.SkipDir
+	}
 	// A Helm chart's templates are not manifests until rendered, so a
 	// chart folder is never read. When the folder itself is a chart,
 	// only its templates, subcharts and CRDs are left out.
-	if _, err := os.Stat(filepath.Join(p, "Chart.yaml")); err == nil {
+	if data, err := os.ReadFile(filepath.Join(p, "Chart.yaml")); err == nil {
+		var chart struct{ Type string }
+		_ = yaml.Unmarshal(data, &chart) // ponytail: a Chart.yaml that does not parse is an application chart
+		sc.Library = sc.Library || rel == "." && chart.Type == "library"
 		sc.Charts = append(sc.Charts, rel)
+		sc.chartValues(p, rel)
 		if rel != "." {
 			return fs.SkipDir
 		}
 	}
-	if slices.Contains(sc.Charts, ".") && (rel == "templates" || rel == "charts" || rel == "crds") {
+	if chartInternal(p) {
 		return fs.SkipDir
 	}
 	return nil
+}
+
+// chartValues keeps every string value the values files of the chart at p
+// (rel in the folder) set, at most maxChartDepth folders deep, for the
+// dependency rule: a cluster URL in them is a service the chart calls, as
+// one in the workload's environment is. A sensitive key's value is never
+// kept.
+func (sc *Scan) chartValues(p, rel string) {
+	if rel != "." && strings.Count(rel, "/") >= maxChartDepth {
+		return
+	}
+	entries, _ := os.ReadDir(p) // ponytail: the walk is reading this folder; an unreadable one keeps nothing
+	for _, e := range entries {
+		file := path.Join(rel, e.Name())
+		if !e.Type().IsRegular() || !valuesRE.MatchString(e.Name()) || sc.ign.Ignored(file, false) {
+			continue
+		}
+		var root yaml.Node
+		data, err := os.ReadFile(filepath.Join(p, e.Name()))
+		if err != nil || yaml.Unmarshal(data, &root) != nil {
+			continue
+		}
+		stringLeaves(&root, "", func(n *yaml.Node, key string) {
+			if valueKeyRE.MatchString(key) && !schemax.SensitiveKey(key) {
+				sc.values = append(sc.values, EnvVar{File: file, Name: key, Value: n.Value, From: "values", Source: at(file, n.Line)})
+			}
+		})
+	}
+}
+
+// Candidates are the folders that each look like a service root: those
+// holding a Dockerfile or a Helm chart, less any inside another, sorted. A
+// folder whose root holds one is a single candidate, ".".
+func (sc *Scan) Candidates() []string {
+	set := map[string]bool{}
+	for _, d := range sc.Dockerfiles {
+		set[path.Dir(d)] = true
+	}
+	for _, c := range sc.Charts {
+		set[c] = true
+	}
+	var out []string
+	for d := range set {
+		inside := false
+		for a := d; a != "." && !inside; {
+			a = path.Dir(a)
+			inside = set[a]
+		}
+		if !inside {
+			out = append(out, d)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // dockerRank orders Dockerfiles shallowest first, a plain Dockerfile first.
@@ -451,9 +531,9 @@ type Finding struct {
 // outside the cluster.
 var hostRE = regexp.MustCompile(`^(?:([a-z][a-z0-9+.-]*)://)?(?:[^@/]*@)?([a-z0-9]([a-z0-9-]*[a-z0-9])?)((?:\.[a-z0-9-]+)*)(:[0-9]+)?(/.*)?$`)
 
-// Dependencies are the services the workload's environment points at,
-// leaving out itself and anything its own manifests define. A dotted name
-// outside the cluster is left to externals.
+// Dependencies are the services the workload's environment and the chart
+// values point at, leaving out itself and anything its own manifests
+// define. A dotted name outside the cluster is left to externals.
 func (sc *Scan) Dependencies(self string) []Finding {
 	out, _ := sc.dependencies(self)
 	return out
@@ -463,7 +543,7 @@ func (sc *Scan) Dependencies(self string) []Finding {
 func (sc *Scan) dependencies(self string) ([]Finding, []EnvVar) {
 	out, from := []Finding{}, []EnvVar{}
 	seen := map[string]bool{}
-	for _, e := range sc.Env {
+	for _, e := range append(slices.Clone(sc.Env), sc.values...) {
 		m := hostRE.FindStringSubmatch(e.Value)
 		if m == nil || (m[1] == "" && m[5] == "") {
 			continue
@@ -476,7 +556,11 @@ func (sc *Scan) dependencies(self string) ([]Finding, []EnvVar) {
 			continue
 		}
 		seen[host] = true
-		out = append(out, Finding{Name: host, Where: e.File + ", env " + e.Name})
+		where := e.File + ", env " + e.Name
+		if e.From == "values" {
+			where = e.Source + ", value " + e.Name
+		}
+		out = append(out, Finding{Name: host, Where: where})
 		from = append(from, e)
 	}
 	return out, from

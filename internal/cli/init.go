@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"github.com/trianalab/pacto/v5/internal/k8sclient"
 	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/override"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"golang.org/x/term"
@@ -254,27 +252,12 @@ func initOne(cmd *cobra.Command, svc *app.Service, opts app.InitOptions, from ap
 	if from.From == "" {
 		return svc.Init(cmd.Context(), opts)
 	}
-	t, err := templateTrust(trust)
+	t, err := app.TemplateTrust(trust)
 	if err != nil {
 		return nil, err
 	}
 	from.Trust = t
 	return svc.InitFrom(cmd.Context(), opts, from)
-}
-
-// templateTrust reads the trust config a golden path is verified with. A bare
-// PEM key given to --trust is a template key for every repository, since the
-// flag says what it is for; one in $PACTO_DELIVERY_TRUST stays a record key.
-func templateTrust(flag string) (*delivery.TrustConfig, error) {
-	t, err := app.DeliveryTrust(flag)
-	if err != nil || t == nil || flag == "" {
-		return t, err
-	}
-	raw, _ := os.ReadFile(flag) // ponytail: app.DeliveryTrust just read it
-	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("-----BEGIN")) {
-		t.Keys[0].Role = delivery.RoleTemplate
-	}
-	return t, nil
 }
 
 // printBulk prints each service's plan or result, then a summary table, and
@@ -319,6 +302,9 @@ func printBulk(cmd *cobra.Command, b *pactify.Bulk, err error, format string) er
 		_, _ = fmt.Fprintf(tw, "%s\t\tskipped: a Pacto describes it\t\t\n", s)
 	}
 	_ = tw.Flush()
+	for _, r := range b.Renamed {
+		_, _ = fmt.Fprintln(w, "Renamed: "+r)
+	}
 	printReadCoverage(cmd, b)
 	return err
 }

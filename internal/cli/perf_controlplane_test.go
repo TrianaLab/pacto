@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
@@ -11,13 +12,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -62,14 +66,20 @@ func idToken(sub string, groups []string) string {
 	return enc([]byte(`{"alg":"none"}`)) + "." + enc(payload) + ".perf"
 }
 
-func freePort(t testing.TB) int {
+// freePorts returns n distinct free ports, holding every listener until all
+// are picked so the kernel never hands the same port out twice.
+func freePorts(t testing.TB, n int) []int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var ports []int
+	for range n {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = l.Close() }()
+		ports = append(ports, l.Addr().(*net.TCPAddr).Port)
 	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port
+	return ports
 }
 
 func startControlPlane(t testing.TB, people []perfPerson) *controlPlane {
@@ -93,45 +103,101 @@ func startControlPlane(t testing.TB, people []perfPerson) *controlPlane {
 	tokens := filepath.Join(dir, "tokens.csv")
 	must(t, os.WriteFile(tokens, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
 
-	etcdPort, peerPort, apiPort := freePort(t), freePort(t), freePort(t)
-	etcdURL := fmt.Sprintf("http://127.0.0.1:%d", etcdPort)
-	run(t, filepath.Join(assets, "etcd"), "--data-dir", filepath.Join(dir, "etcd"),
+	// A port picked free can be taken before etcd or the apiserver binds it (a loaded runner opens thousands of
+	// client connections, each on an ephemeral port), and the process then exits at once: start again on new ports
+	// rather than wait out the deadline for a server that is gone.
+	var failures []string
+	for attempt := range 3 {
+		host, out, err := startServers(t, assets, dir, attempt, tokens, saKey, cp.admin)
+		if err == nil {
+			cp.host = host
+			return cp
+		}
+		failures = append(failures, fmt.Sprintf("attempt %d: %v\n%s", attempt+1, err, out))
+	}
+	t.Fatalf("the control plane did not start:\n%s", strings.Join(failures, "\n"))
+	return nil
+}
+
+// startServers starts etcd and kube-apiserver on fresh ports and waits for the
+// apiserver to be ready, returning at once with both processes' output when
+// either exits first.
+func startServers(t testing.TB, assets, dir string, attempt int, tokens, saKey, admin string) (string, string, error) {
+	t.Helper()
+	p := freePorts(t, 3)
+	etcdURL := fmt.Sprintf("http://127.0.0.1:%d", p[0])
+	var out syncBuffer
+	etcd, stopEtcd := run(t, &out, filepath.Join(assets, "etcd"), "--data-dir", filepath.Join(dir, fmt.Sprintf("etcd-%d", attempt)),
 		"--listen-client-urls", etcdURL, "--advertise-client-urls", etcdURL,
-		"--listen-peer-urls", fmt.Sprintf("http://127.0.0.1:%d", peerPort), "--unsafe-no-fsync", "--quota-backend-bytes", "8589934592")
-	run(t, filepath.Join(assets, "kube-apiserver"), "--etcd-servers", etcdURL,
-		"--advertise-address", "127.0.0.1", "--bind-address", "127.0.0.1", "--secure-port", fmt.Sprint(apiPort),
-		"--cert-dir", filepath.Join(dir, "certs"), "--service-cluster-ip-range", "10.0.0.0/24", "--allow-privileged=true",
+		"--listen-peer-urls", fmt.Sprintf("http://127.0.0.1:%d", p[1]), "--unsafe-no-fsync", "--quota-backend-bytes", "8589934592")
+	api, stopAPI := run(t, &out, filepath.Join(assets, "kube-apiserver"), "--etcd-servers", etcdURL,
+		"--advertise-address", "127.0.0.1", "--bind-address", "127.0.0.1", "--secure-port", fmt.Sprint(p[2]),
+		"--cert-dir", filepath.Join(dir, fmt.Sprintf("certs-%d", attempt)), "--service-cluster-ip-range", "10.0.0.0/24", "--allow-privileged=true",
 		"--disable-admission-plugins", "ServiceAccount", "--endpoint-reconciler-type", "none", "--authorization-mode", "RBAC", "--token-auth-file", tokens,
 		"--service-account-issuer", "https://kubernetes.default.svc", "--service-account-key-file", saKey,
 		"--service-account-signing-key-file", saKey, "--max-requests-inflight", "2000", "--max-mutating-requests-inflight", "1000")
-	cp.host = fmt.Sprintf("https://127.0.0.1:%d", apiPort)
+	host := fmt.Sprintf("https://127.0.0.1:%d", p[2])
 	cl := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // a throwaway local apiserver
 	deadline := time.Now().Add(90 * time.Second)
 	for {
-		req, _ := http.NewRequest(http.MethodGet, cp.host+"/readyz", nil)
-		req.Header.Set("Authorization", "Bearer "+cp.admin)
+		req, _ := http.NewRequest(http.MethodGet, host+"/readyz", nil)
+		req.Header.Set("Authorization", "Bearer "+admin)
 		if resp, err := cl.Do(req); err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
-				break
+				return host, "", nil
 			}
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("kube-apiserver did not become ready")
+		err := errors.New("kube-apiserver did not become ready in 90s")
+		select {
+		case <-etcd:
+			err = errors.New("etcd exited")
+		case <-api:
+			err = errors.New("kube-apiserver exited")
+		case <-time.After(250 * time.Millisecond):
+			if time.Now().Before(deadline) {
+				continue
+			}
 		}
-		time.Sleep(250 * time.Millisecond)
+		stopAPI()
+		stopEtcd()
+		return "", out.String(), err
 	}
-	return cp
 }
 
-func run(t testing.TB, bin string, args ...string) {
+// syncBuffer is the output of the two servers, written from their pipes.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// run starts bin, its output into out (and stderr with PERF_VERBOSE), and
+// returns a channel closed when it exits and a stop that kills it and waits.
+func run(t testing.TB, out io.Writer, bin string, args ...string) (<-chan struct{}, func()) {
 	t.Helper()
 	cmd := exec.Command(bin, args...)
+	cmd.Stdout, cmd.Stderr = out, out
 	if os.Getenv("PERF_VERBOSE") != "" {
-		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+		cmd.Stdout, cmd.Stderr = io.MultiWriter(out, os.Stderr), io.MultiWriter(out, os.Stderr)
 	}
 	must(t, cmd.Start())
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _, _ = cmd.Process.Wait() })
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
+	stop := func() { _ = cmd.Process.Kill(); <-done }
+	t.Cleanup(stop)
+	return done, stop
 }
 
 // config is a client of the apiserver with token as the bearer; an empty

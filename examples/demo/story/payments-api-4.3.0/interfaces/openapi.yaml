@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info:
+  title: payments-api
+  version: 4.3.0
+paths:
+  /v1/payments:
+    get:
+      operationId: listPayments
+      summary: List payments
+      responses:
+        '200':
+          description: The payments
+  /v1/payments/{id}:
+    get:
+      operationId: getPayment
+      summary: Read one payment
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The payment
+        '404':
+          description: No payment has this id
+  /v1/refunds:
+    post:
+      operationId: createRefund
+      summary: Refund a payment
+      description: Deprecated since 4.3.0 and removed after 2027-03-01. Use POST /v2/refunds.
+      deprecated: true
+      responses:
+        '201':
+          description: The refund was created
+  /v2/refunds:
+    post:
+      operationId: createRefundV2
+      summary: Refund a payment, in part or in full, with an idempotency key
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: The refund was created

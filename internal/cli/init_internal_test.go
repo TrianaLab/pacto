@@ -2,14 +2,11 @@ package cli
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -134,7 +131,8 @@ func TestPrintBulk(t *testing.T) {
 func TestPrintBulkFailedFolder(t *testing.T) {
 	cmd, buf := testCmd()
 	r := &pactify.Result{Service: "a", Dir: "a", Files: []pactify.File{{Path: "pacto.yaml", Action: pactify.Keep}}, Dependencies: []pactify.Finding{{Name: "b"}, {Name: "c"}}}
-	if err := printBulk(cmd, &pactify.Bulk{Results: []*pactify.Result{nil, r}}, nil, "text"); err != nil || !strings.Contains(buf.String(), "b,c") {
+	b := &pactify.Bulk{Results: []*pactify.Result{nil, r}, Renamed: []string{"x/a is x-a: a is also another folder's name in this run"}}
+	if err := printBulk(cmd, b, nil, "text"); err != nil || !strings.Contains(buf.String(), "b,c") || !strings.Contains(buf.String(), "Renamed: x/a is x-a") {
 		t.Fatalf("%v\n%s", err, buf)
 	}
 }
@@ -229,32 +227,6 @@ func TestInitFromWithDelivery(t *testing.T) {
 	}
 	if !regexp.MustCompile(`unknown +delivery +no Pacto resource`).MatchString(out) {
 		t.Errorf("no delivery step:\n%s", out)
-	}
-}
-
-// TestTemplateTrustBarePEM: a bare PEM given to --trust is a template key; the
-// same PEM in $PACTO_DELIVERY_TRUST stays a record key.
-func TestTemplateTrustBarePEM(t *testing.T) {
-	pub, _, _ := ed25519.GenerateKey(rand.Reader)
-	pem, _ := delivery.PublicKeyPEM(pub)
-	file := filepath.Join(t.TempDir(), "cosign.pub")
-	_ = os.WriteFile(file, []byte(pem), 0o644)
-	got, err := templateTrust(file)
-	if err != nil || len(got.Keys) != 1 || got.Keys[0].Role != delivery.RoleTemplate {
-		t.Fatalf("--trust: %+v %v", got, err)
-	}
-	t.Setenv("PACTO_DELIVERY_TRUST", file)
-	if got, err = templateTrust(""); err != nil || got.Keys[0].Role != "" {
-		t.Errorf("$PACTO_DELIVERY_TRUST: %+v %v", got, err)
-	}
-	config := filepath.Join(t.TempDir(), "trust.yaml")
-	_ = os.WriteFile(config, []byte("keys:\n  - {name: recorder, publicKey: "+strconv.Quote(pem)+"}\n"), 0o644)
-	if got, err = templateTrust(config); err != nil || got.Keys[0].Role != "" {
-		t.Errorf("a trust config file: %+v %v", got, err)
-	}
-	t.Setenv("PACTO_DELIVERY_TRUST", "")
-	if got, err = templateTrust(""); err != nil || got != nil {
-		t.Errorf("none: %+v %v", got, err)
 	}
 }
 

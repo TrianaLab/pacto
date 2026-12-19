@@ -114,7 +114,7 @@ To build and test the Go engine:
    ```bash
    export KUBECONFIG=$(mktemp) && kind get kubeconfig --name pacto-og > $KUBECONFIG
    kubectl -n pacto-system port-forward svc/pacto-dashboard 8080:3000
-   open http://localhost:8080/#/fleet
+   open http://localhost:8080/#/
    ```
 
    For the same product story with **no cluster at all**, the in-browser WASM demo
@@ -303,6 +303,17 @@ Three more rules once you have picked:
 | `ci-oci` | The public `pkg/oci` tests and the release orchestrator's Node tests |
 
 Docker-dependent legs — `ci-e2e-compose` and the `test-acceptance-kind-*` scenarios — are not part of `make ci` and run as their own CI jobs.
+
+#### Running chosen kind scenarios
+
+To check a fix for some kind scenarios without the full pipeline, dispatch CI on your branch with the `scenarios` input (names as in `.github/ci-selection.json`, comma or space separated):
+
+```bash
+gh workflow run ci.yml --ref <branch> -f scenarios="gitops-kargo observe"
+gh run list --workflow ci.yml --event workflow_dispatch --branch <branch> --limit 1
+```
+
+The run builds the images the scenarios load and runs only them (about 20 minutes); every other leg is skipped. An unknown name fails the `changes` job with the list of valid ones. Each targeted dispatch has its own concurrency group, so it never cancels the pull request's run or another dispatch. Its `required` check covers only what it ran, and the merge queue runs everything again before a merge. An empty `scenarios` keeps the full on-demand run.
 
 ### Documentation
 

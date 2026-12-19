@@ -25,6 +25,8 @@ var fullPaths = []string{
 	"tests/ciselect/**",
 	"scripts/ci/**",
 	"tests/acceptance/kind/lib.sh",
+	// setup-crossplane runs it in every job that installs the crossplane CLI.
+	"tests/acceptance/kind/xpkgcache/**",
 	"internal/testutil/**",
 	"pkg/signing/testutil/**",
 }
@@ -121,9 +123,9 @@ var (
 	kindShared  = []string{"Dockerfile", "integrations/kubernetes/Dockerfile", "integrations/kubernetes/charts/**", "integrations/kubernetes/config/**"}
 	dashFull    = []string{frontend + "package.json", frontend + "package-lock.json", frontend + "*.config.*", frontend + "tsconfig.json", frontend + "src/test-setup.ts"}
 	dashboardE2 = []legShard{
-		{Leg: "layout", Shard: 1, Of: 6}, {Leg: "layout", Shard: 2, Of: 6}, {Leg: "layout", Shard: 3, Of: 6},
-		{Leg: "layout", Shard: 4, Of: 6}, {Leg: "layout", Shard: 5, Of: 6}, {Leg: "layout", Shard: 6, Of: 6},
-		{Leg: "rest", Shard: 1, Of: 3}, {Leg: "rest", Shard: 2, Of: 3}, {Leg: "rest", Shard: 3, Of: 3},
+		{Leg: "rest", Shard: 1, Of: 2}, {Leg: "rest", Shard: 2, Of: 2},
+		{Leg: "scale", Shard: 1, Of: 4}, {Leg: "scale", Shard: 2, Of: 4}, {Leg: "scale", Shard: 3, Of: 4},
+		{Leg: "scale", Shard: 4, Of: 4},
 	}
 )
 
@@ -186,7 +188,11 @@ func generate(root string) (*selectionMap, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute}
+	journeys, err := journeyAreas(root)
+	if err != nil {
+		return nil, err
+	}
+	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute, Journeys: journeys}
 	return m, nil
 }
 

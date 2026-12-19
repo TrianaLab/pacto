@@ -123,6 +123,16 @@ func externalNamespace(ref string) string {
 	return ns
 }
 
+// ConfigurationValues is what rev's configuration name sets in env, as the
+// provision plan renders it: its values with env's file over them, so a
+// tunable field an environment sets reads as that environment's. ok is false
+// when requestOf cannot tell it.
+func (rev *ContractRevision) ConfigurationValues(name, env string) (values map[string]any, ok bool) {
+	_, v, ok := requestOf(rev, name, env)
+	values, _ = v.(map[string]any) // ClaimsOf reads an environment's values only as an object
+	return values, ok
+}
+
 // requestOf is what rev's configuration name asks of its offering in env, as
 // the provision plan renders it: the ref and the configuration's values with
 // env's file over them. ok is false when it cannot be told: rev's files were

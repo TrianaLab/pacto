@@ -260,6 +260,31 @@ member_package_diag() {
   { [ -n "$pod" ] && kubectl -n "$VCNS" logs "$pod" --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
 }
 
+# member_gateway_diag — why a member Gateway is not Programmed: the member's
+# Envoy Gateway controller (start time and log), its GatewayClasses and
+# EnvoyProxies, the proxy Deployments, Services and events, and, for a
+# produced member, the vcluster syncer's errors on the proxy Services and
+# the host events of the proxy pods (image pulls, scheduling). Every read may
+# fail without ending the run.
+member_gateway_diag() {
+  local VC_NO_WAIT=1 eg=envoy-gateway-system
+  echo "  -- member Envoy Gateway controller:"
+  { vc -n "$eg" get pods -l control-plane=envoy-gateway -o json 2>/dev/null | jq -c '.items[]? | {pod: .metadata.name, created: .metadata.creationTimestamp, started: .status.startTime, ready: [.status.conditions[]? | select(.type == "Ready") | {status, lastTransitionTime}], restarts: [.status.containerStatuses[]?.restartCount]}' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
+  { vc -n "$eg" logs deploy/envoy-gateway --tail=60 2>&1 || echo "unread"; } | sed 's/^/    /'
+  echo "  -- member GatewayClasses and EnvoyProxies:"
+  { vc get gatewayclasses.gateway.networking.k8s.io -o json 2>/dev/null | jq -c '.items[]? | {n: .metadata.name, c: [.status.conditions[]? | {type, status, reason, lastTransitionTime}]}' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
+  { vc get envoyproxies.gateway.envoyproxy.io -A -o json 2>/dev/null | jq -c '.items[]? | {n: "\(.metadata.namespace)/\(.metadata.name)", spec: .spec, status: .status}' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
+  echo "  -- member proxy Deployments, Services and events:"
+  { vc -n "$eg" get deploy,svc -l app.kubernetes.io/managed-by=envoy-gateway -o wide 2>&1 || echo "unread"; } | sed 's/^/    /'
+  { vc -n "$eg" get svc -l app.kubernetes.io/managed-by=envoy-gateway -o json 2>/dev/null | jq -c '.items[]? | {n: .metadata.name, created: .metadata.creationTimestamp, clusterIP: .spec.clusterIP, nodePorts: [.spec.ports[]?.nodePort], lb: .status.loadBalancer}' 2>/dev/null || echo "unread"; } | sed 's/^/    /'
+  { vc -n "$eg" get events --sort-by=.lastTimestamp 2>&1 | tail -40 || echo "unread"; } | sed 's/^/    /'
+  [ -z "${JOINED_KUBECONFIG:-}" ] && [ -n "${VCNS:-}" ] || return 0
+  echo "  -- host: the vcluster syncer on the proxy Services:"
+  { kubectl -n "$VCNS" logs -l app=vcluster -c syncer --tail=-1 2>/dev/null | grep -E 'envoy-[a-z0-9-]+' | grep -E 'ERROR|recreating|already allocated|leaked' | tail -30 || echo "unread"; } | cut -c1-400 | sed 's/^/    /'
+  echo "  -- host: the proxy pods' events:"
+  { kubectl -n "$VCNS" get events --sort-by=.lastTimestamp -o json 2>/dev/null | jq -r '.items[]? | select(.involvedObject.name | startswith("envoy-")) | "\(.lastTimestamp // .eventTime) \(.involvedObject.name) \(.reason): \(.message)"' 2>/dev/null | tail -30 || echo "unread"; } | sed 's/^/    /'
+}
+
 # member_namespace ENV — the platform team creates the environment's
 # namespace in the member: Pacto places a service there by the environment's
 # name, a default placement that creates no namespace a person did not
@@ -504,20 +529,24 @@ member_apply() {
       || sc_fail "the break-glass drop of spec.verify from the member's pointer $ENV/$ptr failed"
     broke=1
   }
-  for i in $(seq 1 300); do
-    # bob decides every intent the hub's plan names and every hold the member raised for a person.
+  # decide N — bob decides every intent the hub's plan names and every hold
+  # the member raised for a person (the promote and the provisions it raises).
+  decide() {
     id="$(intent "$digest")"
     if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
       APPROVED+="$id "
-      joinsign_person "plan-$run-$i" member approve-intent -email bob@acme.test -intent "$id"
+      joinsign_person "plan-$run-$1" member approve-intent -email bob@acme.test -intent "$id"
     fi
     while read -r row; do
       [ -n "$row" ] || continue
       id="${row%% *}"
       [[ "$APPROVED" != *" $id "* ]] || continue
       APPROVED+="$id "
-      joinsign_person "held-$run-$i" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
+      joinsign_person "held-$run-$1" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
     done < <(held_rows)
+  }
+  for i in $(seq 1 300); do
+    decide "$i"
     breakglass || true # holds only once the pointer carries the digest
     promote | jq -e '.status.phase == "Concluded"' >/dev/null 2>&1 && break
     [ "$i" != 300 ] || { member_diag; sc_fail "the promote of $SVC $version in $ENV never concluded: $(promote | jq -c '.status | {phase, outcome, reason}')"; }
@@ -535,7 +564,12 @@ member_apply() {
     uid="$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.lastOp}' 2>/dev/null)"
     [ -n "$uid" ] && vc -n "$ENV" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -c --arg u "$uid" 'first(.items[] | select(.metadata.uid == $u)) // empty'
   }
-  moved_ok() { [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ] && mover | jq -e '.status.outcome == "Succeeded"' >/dev/null; }
+  # The provisions that promote raises wait for bob as well.
+  local w=0
+  moved_ok() {
+    w=$((w + 1)); decide "m$w"
+    [ "$(vc -n "$ENV" get stages.delivery.pacto.trianalab.io "$ptr" -o jsonpath='{.status.pointer}' 2>/dev/null)" = "$digest" ] && mover | jq -e '.status.outcome == "Succeeded"' >/dev/null
+  }
   if ! promote | jq -e '.status.outcome == "Succeeded"' >/dev/null; then
     promote | jq -e '.status.reason == "PointerMoved"' >/dev/null \
       || { member_diag; sc_fail "the promote of $SVC $version in $ENV concluded $(promote | jq -c '.status | {outcome, reason, message}')"; }

@@ -1,0 +1,159 @@
+// One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
+// signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
+export type Sig = [tone: string, word: string];
+export const SIG: Record<string, Sig> = {
+  verified: ['ok', 'signature verified'], signed: ['ok', 'signed'],
+  untrusted: ['warn', 'signed, but the signer is not a trusted publisher'],
+  unverified: ['err', 'signature not verified'], invalid: ['err', 'invalid: the signature does not match the content'],
+  dangling: ['err', 'dangling: the subject is not in its repository'],
+  unsigned: ['unknown', 'unsigned'], 'not-checked': ['unknown', 'signature not checked'],
+  unknown: ['unknown', 'unknown: Pacto could not check the signature'],
+};
+// sigOf reads a verdict, or an event whose dangling flag outranks its verdict; a verdict it does not know reads unknown.
+export const sigOf = (e?: string | { verdict?: string; dangling?: boolean } | null): Sig => SIG[(typeof e === 'string' ? e : e?.dangling ? 'dangling' : e?.verdict) ?? ''] ?? SIG.unknown;
+
+// One word per security concept on every page (#600 M15l): an exception is the noun, its date is when it expires and a
+// revision it covers is covered by an exception; a VEX statement is a document you download and commit; the software
+// inventory is the SBOM; a fresh scan is pacto ci scan. vocab.test.ts fails a security page that uses another word.
+export const SECW = { covered: 'covered by an exception', expires: 'expires', vexDl: 'Download a VEX document', rescan: 'pacto ci scan' } as const;
+// The advisory ids (CVE, GHSA) a server message names, in order and once each: a gate refusal lists the ones it blocks on.
+export const advIds = (s: string): string[] => [...new Set(s.match(/\b(CVE-\d{4}-\d{4,}|GHSA(?:-[0-9a-z]{4}){3})\b/gi) ?? [])];
+// Platform words (#600 M15l): one term per concept on every surface.
+// Agent access is the document that says what agent identities may call; its two levels are the tools it grants.
+export const AGENT_LEVELS = { read: ['Read only', 'look up services, impact and status'], propose: ['Propose changes', 'draft and propose; people approve every change'] } as const;
+export type AgentLevel = keyof typeof AGENT_LEVELS;
+export const AGENT_TOOLS: Record<AgentLevel, string[]> = { read: ['pacto_block_list', 'pacto_block_get', 'pacto_fleet_search'], propose: ['pacto_block_list', 'pacto_block_get', 'pacto_block_plan', 'pacto_fleet_search'] };
+export const agentLevelOf = (tools: unknown): AgentLevel => (Array.isArray(tools) && tools.includes('pacto_block_plan') ? 'propose' : 'read');
+// The Agents screen's sentence row (#600 M16 phase 11): what an agent access lets its agents do, derived from its tools
+// and environments ('can draft changes in test and prod; a person approves each one'), never its tool names.
+export const agentSaid = (tools: unknown, envs: string[] = []): string => {
+  const and = envs.length > 1 ? `${envs.slice(0, -1).join(', ')} and ${envs.at(-1)}` : envs[0] ?? '';
+  return agentLevelOf(tools) === 'propose' ? `can draft changes${and ? ` in ${and}` : ''}; a person approves each one` : 'can read everything';
+};
+// A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
+// unsaved changes. Every "saved as a draft" names where it is recorded.
+export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;
+export const DRAFT_HREF = '#/audit';
+// what a roll back says when the Stage no longer runs the change it would undo
+export const NOTHING_TO_UNDO = 'There is nothing to undo: the Stage no longer runs this change.';
+// what a view says when Pacto could not read what it lists: the list is unknown, never empty
+export const unread = (what: string) => `Pacto could not read ${what}: unknown, not none.`;
+// the agent tools that connect a data source
+export const SOURCE_MCP = 'pacto_block_plan (kind source), then pacto_block_publish';
+export const UNSAVED = 'Unsaved changes';
+// The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.
+export const CI_STEP = 'run pacto ci init in the repository to write the CI step';
+// One entry per gate type on every surface (#600 M15l): keyed by the type a step draws, and the gate block types that draw
+// as one of them (approval as person, vulnerability as vuln, progressive as waves). short is the chip a step shows; name
+// is the gate's name in the Create a gate form, on the Build map and its list, in the gate panel, on a Stage and a service.
+export const GATE_WORDS: Record<string, { short: string; name: string }> = {
+  check: { short: 'check', name: 'Contract check' }, impact: { short: 'impact', name: 'Impact check' },
+  readiness: { short: 'readiness', name: 'Readiness minimum' }, person: { short: 'approval', name: 'Approval' },
+  vuln: { short: 'vulnerabilities', name: 'Vulnerability check' },
+  waves: { short: 'waves', name: 'Progressive rollout: waves and error budget' }, budget: { short: 'budget', name: 'Progressive rollout: waves and error budget' },
+  verify: { short: 'verify', name: 'Verification' }, soak: { short: 'soak', name: 'Soak time' },
+  policy: { short: 'policy', name: 'Policy' }, window: { short: 'window', name: 'Change window' },
+  external: { short: 'external', name: 'External check' }, runtime: { short: 'runtime', name: 'Runtime match' },
+};
+// the type a step draws for a gate block type (policy.schema.json): the same table the server's gateBlockTypes holds
+export const DRAWN_AS: Record<string, string> = { approval: 'person', vulnerability: 'vuln', vulnerabilities: 'vuln', progressive: 'waves' };
+export const gateName = (t: string) => GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? t;
+// New ladder, the one action every page offers (#600 M15l): Path to production adds a ladder to the shared draft and
+// opens its panel there, so the Create menu and the palette link here
+export const NEW_LADDER = '#/build/path?new=ladder';
+// The platform map's document and its one publish, in the words every page uses
+export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
+
+// The lexicon (#600 M16 phase 2): the only visible vocabulary, one word per idea. Each entry is the word a person reads
+// and its one plain line, which the glossary and the term's first appearance say. ladder, gate and Stage stay the
+// visible words: the CLI, the CRDs, MCP and the docs use them, so the dashboard does too.
+export const LEXICON = {
+  todo: ['to do', 'Something a person decides, fixes or reviews. One subject and one action is one item.'],
+  waiting: ['waiting', 'A delivery state only: a version stopped at a gate until it passes or a person decides.'],
+  ladder: ['ladder', 'The order of environments a version moves through, such as test then prod.'],
+  step: ['Step', 'One environment on a ladder.'],
+  gate: ['gate', 'A check a version passes before it enters the next environment.'],
+  stage: ['Stage', 'One service in one environment, such as payments-service in prod.'],
+  approve: ['Approve', 'Let a waiting version move on, signed with your name.'],
+  reject: ['Reject', 'Stop a waiting version, signed with your name.'],
+  freeze: ['Freeze', 'Stop every promotion into a Stage until someone unfreezes it.'],
+  unfreeze: ['Unfreeze', 'Let promotions into a frozen Stage move again.'],
+  whoApproves: ['Who approves', 'A person approves every change, safe changes go on their own or everything goes on its own.'],
+  pactoMode: ['Pacto mode', 'How much Pacto does on this installation, set in Settings > Advanced.'],
+  foundRunning: ['Found running', 'Seen in a cluster or a catalog with no contract that describes it.'],
+  notOffered: ['Not offered yet', 'Runs on the platform but no offering lets teams request it.'],
+  uses: ['Uses', 'The resources and services a service depends on.'],
+  usedBy: ['Used by', 'The services that use an offering.'],
+  calls: ['Calls', 'The services this one sends requests to.'],
+  calledBy: ['Is called by', 'The services that send requests to this one.'],
+  ok: ['OK', 'Pacto checked it and it is fine.'],
+  problem: ['Problem', 'Pacto checked it and something is wrong.'],
+  cantTell: ["Can't tell", 'Pacto cannot see enough to judge. It never counts as OK.'],
+  version: ['version', 'The software version, such as payments-service 2.2.0.'],
+  revision: ['revision', 'One published edit of a block. Shown only on a result step and in History.'],
+  history: ['History', "The Audit log filtered to one object, on that object's page."],
+} as const satisfies Record<string, readonly [string, string]>;
+
+// The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
+// lexicon entry that replaced it, so searching 'rung' finds Step.
+export const ALIASES: Record<string, keyof typeof LEXICON> = {
+  rung: 'step', environment: 'step', 'promotion order': 'ladder', 'release path': 'ladder', path: 'ladder', 'release check': 'gate', check: 'gate',
+  hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
+  level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
+  unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
+};
+
+// The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
+// up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.
+export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
+  ['idp', /\bIDPs?\b/],
+  ['hold', /\b(?:hold|holds|holding|held)\b/i],
+  ['needs-you', /\bneeds attention\b|\bneeds someone\b|\bthings need you\b/i],
+  ['mock', /\bmock-?ups?\b/i],
+  // the decision vocabulary 'release path' and 'release check' replaced ladder and gate in a draft; the product words stay
+  ['release-path', /\brelease (?:paths?|checks?)\b/i],
+  ['confirm-placement', /\bconfirm (?:placement|perf)\b/i],
+  ['break-glass', /\bbreak-?glass\b/i],
+  ['dri', /\bDRIs?\b/],
+  ['successor', /\bsuccessors?\b/i],
+  ['did-for-you', /\bwhat pacto did for you\b/i],
+  ['autonomy', /\bautonomy levels?\b/i],
+  ['explain-cause', /\bexplain cause\b/i],
+];
+// A gate's id (pacto.errorbudget, pacto.provisionTarget): a machine string the copy names in words. pacto.yaml, pacto.lock,
+// pacto.json, pacto.run and hosts such as pacto.trianalab.io or demo.pacto.local are no gate.
+export const GATE_ID = /(?<![\w.\/-])pacto\.(?!(?:ya?ml|lock|json|run)\b)([a-z][a-zA-Z]*)\b(?!\.[a-z])/;
+// The pacto commands a CLI line starts with (docs/cli-reference.md, vocab.test.ts keeps them in step): the cli rule
+// matches 'pacto <command>', so an entity named pacto (the starter catalog's Pacto offering) followed by a word is no CLI.
+export const PACTO_COMMANDS = ['agent', 'block', 'ci', 'cluster', 'completion', 'dashboard', 'delivery', 'diff', 'doc', 'evidence', 'explain', 'export', 'fleet', 'generate', 'graph',
+  'impact', 'init', 'key', 'lock', 'login', 'logout', 'mcp', 'migrate', 'otel', 'pack', 'publish', 'pull', 'push', 'run', 'skills', 'stats', 'update', 'validate', 'version'];
+// Machine strings: allowed only inside { } Code or a Details fold.
+export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
+  ['digest', /sha256:/],
+  ['service-account', /system:serviceaccount:/],
+  // a literal (PACTO_COMMANDS, vocab.test.ts checks they agree), so the list never ships in the first load
+  ['cli', /\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
+  ['tool', /\bpacto_[a-z_]+/],
+  ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
+  ['gate-id', GATE_ID],
+];
+// a list of three or more with a comma before its last 'and' or 'or' (no Oxford comma in UI copy)
+// ponytail: list items of at most two words, so a clause between commas ('contract, pinned by digest, and goes') passes
+const OXFORD = /\b[\w'’-]+, [\w'’-]+(?: [\w'’-]+)?, (?:and|or) /;
+
+// What a page shows a person: all its visible copy, the copy outside Code and Details folds, its H1s and its first line
+// (the line under the H1).
+export type PageCopy = { text: string; bare: string; h1: string[]; first: string };
+// lexiconLint lists the rules a page breaks, each with a short sample: a banned word anywhere, a machine string outside
+// Code or Details, no H1, a first line of 15 words or more, an Oxford comma.
+export function lexiconLint(c: PageCopy): { rule: string; sample: string }[] {
+  const out: { rule: string; sample: string }[] = [];
+  const hit = (rule: string, re: RegExp, s: string) => { const m = s.match(re); if (m) out.push({ rule, sample: s.slice(Math.max(0, m.index! - 30), m.index! + m[0].length + 30).replace(/\s+/g, ' ').trim() }); };
+  for (const [rule, re] of BANNED) hit(rule, re, c.text);
+  for (const [rule, re] of MACHINE) hit(rule, re, c.bare);
+  hit('oxford-comma', OXFORD, c.text);
+  if (!c.h1.some((h) => h.trim())) out.push({ rule: 'no-h1', sample: '' });
+  const words = c.first.trim().split(/\s+/).filter(Boolean).length;
+  if (words >= 15) out.push({ rule: 'first-line', sample: `${words} words: ${c.first.trim().slice(0, 80)}` });
+  return out;
+}

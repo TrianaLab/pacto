@@ -81,7 +81,7 @@ func (q *Query) offeringFactsByName() map[string]*offeringFacts {
 			by[s.Offering] = f
 		}
 		f.providers = append(f.providers, s)
-		f.owners.merge(q.ownerClaimsOf(s))
+		f.owners.merge(q.ownerClaimsOf(s).c)
 		f.targetsUnknown = f.targetsUnknown || !placementKnown || q.snap.targetsHidden[s.Key]
 		maps.Copy(f.hidden, q.snap.hiddenConsumers[s.Key])
 	}
@@ -176,6 +176,9 @@ func (q *Query) HasContractSource(key ServiceKey) bool {
 // applyOfferingFacts fills ref, an offering row, from f.
 func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availIndex) {
 	ref.Owner = ownerLabel(f.owners.len(), f.owners.soleKey())
+	if f.owners.len() > 1 {
+		ref.OwnerClaims = f.owners.names()
+	}
 	ref.Lifecycle = f.lifecycle
 	ref.HiddenProviders = q.snap.hiddenProviders[ref.Key]
 	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), len(f.hidden)

@@ -637,6 +637,45 @@ func TestEditKeepsEnvironmentFields(t *testing.T) {
 	}})
 }
 
+// TestSetEnvironmentExpires: set_environment_expires moves a temporary
+// environment's expiry (renew or expire) and keeps its other fields; an
+// environment that is not declared, not temporary, or an expiry that is no
+// RFC 3339 time is refused and nothing is written.
+func TestSetEnvironmentExpires(t *testing.T) {
+	tmp := orders24 + "environments:\n  - name: pr-482\n    file: environments/pr-482.yaml\n    lifetime: temporary\n" +
+		"    expires: 2026-11-20T00:00:00Z\n    owner: {team: perf}\n  - {name: prod, file: environments/prod.yaml, lifetime: persistent}\n"
+	files := map[string]string{"environments/pr-482.yaml": "{}\n", "environments/prod.yaml": "{}\n"}
+	runEditCases(t, []editCase{{
+		name:    "renew moves the expiry and keeps the owner",
+		pacto:   tmp,
+		files:   files,
+		input:   EditInput{SetEnvironmentExpires: []EnvironmentExpiresInput{{Name: "pr-482", Expires: "2026-12-31T00:00:00Z"}}},
+		changes: []string{`moved the expiry of environment "pr-482" to 2026-12-31T00:00:00Z`},
+		check: func(t *testing.T, dir string) {
+			e := readContract(t, dir).Environments[0]
+			if e.Expires != "2026-12-31T00:00:00Z" || e.Owner == nil || e.Owner.Team != "perf" || e.Lifetime != contract.EnvironmentTemporary {
+				t.Errorf("environment %+v", e)
+			}
+		},
+	}})
+	for name, in := range map[string]EnvironmentExpiresInput{
+		"not declared":  {Name: "pr-9", Expires: "2026-12-31T00:00:00Z"},
+		"not temporary": {Name: "prod", Expires: "2026-12-31T00:00:00Z"},
+		"not a time":    {Name: "pr-482", Expires: "next week"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := refRoot(t, tmp, files)
+			_, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, SetEnvironmentExpires: []EnvironmentExpiresInput{in}})
+			if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid {
+				t.Fatalf("err %v, want ArgumentInvalid", err)
+			}
+			if raw, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml")); string(raw) != tmp {
+				t.Errorf("pacto.yaml changed:\n%s", raw)
+			}
+		})
+	}
+}
+
 func TestAddEnvironmentWithLifetimeRaisesTo24(t *testing.T) {
 	owner := &contract.Owner{Team: "perf"}
 	runEditCases(t, []editCase{{

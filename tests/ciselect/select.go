@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -64,6 +66,7 @@ func readTxn(b []byte) *txn {
 // result is what the changes job hands the other jobs.
 type result struct {
 	All       bool
+	Targeted  bool // a dispatch of chosen kind scenarios (see targeted)
 	Reason    string
 	VersionPR bool
 	// GoRoot and GoK8s are the affected packages of each module; nil when
@@ -76,6 +79,9 @@ type result struct {
 	// frontend: nil runs every unit test, ["none"] none.
 	VitestRelated []string
 	DashboardE2E  []legShard
+	// DashboardJourneys are the use cases whose journeys dashboard-functional
+	// runs: nil runs every journey, an empty list none.
+	DashboardJourneys []string
 }
 
 // selectJobs is the whole decision: which jobs, shards and scenarios a set of
@@ -100,7 +106,28 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.KindGroups, r.KindOwn = kindScenarios(changed, idx, m)
 	r.VitestRelated = vitestRelated(changed, m)
 	r.DashboardE2E = dashboardE2E(changed, idx, m)
+	r.DashboardJourneys = dashboardJourneys(changed, idx, m)
 	return r
+}
+
+// targeted is a workflow_dispatch run of the named kind scenarios only
+// (ci.yml's scenarios input, comma or space separated): every other job
+// reads its outputs as nothing to do, and ci.yml skips the legs without one.
+func targeted(spec string, m *selectionMap) (result, error) {
+	valid := slices.Sorted(maps.Keys(m.Kind.Scenarios))
+	picked := map[string]bool{}
+	for _, name := range strings.FieldsFunc(spec, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if _, ok := m.Kind.Scenarios[name]; !ok {
+			return result{}, fmt.Errorf("unknown kind scenario %q; valid scenarios: %s", name, strings.Join(valid, " "))
+		}
+		picked[name] = true
+	}
+	if len(picked) == 0 {
+		return result{}, fmt.Errorf("no kind scenario named; valid scenarios: %s", strings.Join(valid, " "))
+	}
+	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}}
+	r.KindGroups, r.KindOwn = narrow(picked, m)
+	return r, nil
 }
 
 // fullReason names why this change runs everything, or "".
@@ -190,6 +217,13 @@ func kindScenarios(changed []string, idx *index, m *selectionMap) ([]group, []st
 			}
 		}
 	}
+	groups, own := narrow(picked, m)
+	return groups, own
+}
+
+// narrow is the groups and own jobs of the picked scenarios, each group cut
+// down to its picked members.
+func narrow(picked map[string]bool, m *selectionMap) ([]group, []string) {
 	groups := []group{}
 	for _, g := range m.Kind.Groups {
 		var s []string
@@ -266,7 +300,8 @@ func vitestRelated(changed []string, m *selectionMap) []string {
 // system), anything else the suite builds or serves, or a source the graph
 // cannot place runs every shard. A spec set larger than a shard's share is
 // split over up to restShards shards. The layout matrix walks every route,
-// so any route change runs all of its shards.
+// so any route change runs all of its shards; the stress harness runs on
+// the scale leg alone.
 func dashboardE2E(changed []string, idx *index, m *selectionMap) []legShard {
 	specs := map[string]bool{}
 	for _, f := range changed {
@@ -284,19 +319,29 @@ func dashboardE2E(changed []string, idx *index, m *selectionMap) []legShard {
 			return m.Dashboard.E2E // a server source, a helper or the demo: every shard
 		}
 	}
-	out := []legShard{}
-	if specs[layoutSpec] {
-		delete(specs, layoutSpec)
-		for _, s := range m.Dashboard.E2E {
-			if s.Leg == "layout" {
-				out = append(out, s)
-			}
-		}
-	}
+	out := ownLegShards(specs, m)
 	rest := slices.Sorted(maps.Keys(specs))
 	n := min(restShards, (len(rest)+specsPerShard-1)/specsPerShard)
 	for i := 1; i <= n; i++ {
 		out = append(out, legShard{Leg: "rest", Shard: i, Of: n, Specs: strings.Join(rest, " ")})
+	}
+	return out
+}
+
+// ownLegShards takes out of specs each spec a leg of its own runs and
+// returns every shard of those legs.
+func ownLegShards(specs map[string]bool, m *selectionMap) []legShard {
+	out := []legShard{}
+	for _, own := range ownLegs {
+		if !specs[own.spec] {
+			continue
+		}
+		delete(specs, own.spec)
+		for _, s := range m.Dashboard.E2E {
+			if s.Leg == own.leg {
+				out = append(out, s)
+			}
+		}
 	}
 	return out
 }
@@ -322,10 +367,47 @@ func addRouteSpecs(src string, idx *index, m *selectionMap, specs map[string]boo
 	return true
 }
 
+// ownLegs are the specs a leg of their own runs (playwright.config.ts): the
+// rest leg ignores them, so a change to one runs every shard of its leg.
+var ownLegs = []struct{ leg, spec string }{{"scale", "e2e/stress.spec.ts"}}
+
 const (
-	layoutSpec = "e2e/layout-matrix.spec.ts"
 	// restShards is the rest leg's shard count in a full run, and
 	// specsPerShard about its share of the specs.
-	restShards    = 3
+	restShards    = 2
 	specsPerShard = 30
 )
+
+// dashboardJourneys narrows the journeys to the use cases a change can alter
+// (Journeys, generated from the use-case catalog): an area's source runs the
+// use cases whose routes it renders; a shared source, a source the graph
+// cannot place, the functional suite itself, the toolchain or a server source
+// runs every journey (nil); unit tests and the browser specs run none.
+func dashboardJourneys(changed []string, idx *index, m *selectionMap) []string {
+	ucs := []string{}
+	for _, f := range changed {
+		rel, inFrontend := strings.CutPrefix(f, frontend)
+		switch {
+		case matchAny(m.Dashboard.Full, f):
+			return nil
+		case inFrontend && strings.HasPrefix(rel, "src/") && isFrontendTest(rel), inFrontend && strings.HasPrefix(rel, "e2e/"):
+			// the unit job's, or dashboard-e2e's
+		case inFrontend && strings.HasPrefix(rel, "src/"):
+			g := idx.frontend()
+			if g == nil {
+				return nil
+			}
+			areas, ok := g.views(rel)
+			if !ok {
+				return nil
+			}
+			for _, a := range areas {
+				ucs = union(ucs, m.Dashboard.Journeys[a])
+			}
+		case matchAny(m.Dashboard.Inputs, f):
+			return nil // the functional suite, a server source or the demo: every journey
+		}
+	}
+	slices.Sort(ucs)
+	return ucs
+}

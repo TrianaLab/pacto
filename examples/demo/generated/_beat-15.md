@@ -8,7 +8,9 @@ pacto impact examples/demo/bundles/inventory-service/v2.1.0 examples/demo/bundle
 Impact: inventory-service 2.1.0 -> 3.0.0
 Classification: BREAKING
 Breaking changes: 1
+  - interfaces.guarantees (removed): interfaces.guarantees removed [- stock-events: dedupeWindow 10m]
 Potentially breaking changes: 0
+Required bump: major (3.0.0 is one)
 Ranges: 5 declared and 0 accepted of 5 dependency edges (100%)
 Affected consumers (7):
   fulfillment-service          direct     confidence=contractual  compat=incompatible owner=logistics-team

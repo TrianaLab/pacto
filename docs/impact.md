@@ -313,8 +313,8 @@ declares an observation source, because observed evidence needs a real source.
 **Plan…** offers what you may do
 ([act on what you found](investigate-a-problem.md#act-on-what-you-found)).
 
-![Change analysis for payments-service 1.2.1 to 2.0.1: the change is breaking and blocked, and the Incompatible lane names api-gateway and orders-service](assets/screenshots/dashboard-change-analysis-light.png#only-light)
-![Change analysis for payments-service 1.2.1 to 2.0.1: the change is breaking and blocked, and the Incompatible lane names api-gateway and orders-service](assets/screenshots/dashboard-change-analysis-dark.png#only-dark)
+![Changes of payments-service from 2.1.2 to 2.1.3: consumers split into incompatible, unknown and compatible](assets/screenshots/dashboard-change-analysis-light.png#only-light)
+![Changes of payments-service from 2.1.2 to 2.1.3: consumers split into incompatible, unknown and compatible](assets/screenshots/dashboard-change-analysis-dark.png#only-dark)
 
 ### Which refs a shared dashboard reads
 

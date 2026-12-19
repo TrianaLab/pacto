@@ -17,6 +17,7 @@ const (
 	SignerNotAllowed           Code = "SignerNotAllowed"
 	SignerUnverified           Code = "SignerUnverified"
 	DraftNotFound              Code = "DraftNotFound"
+	ExceptionNotFound          Code = "ExceptionNotFound"
 	ExecuteNeedsStdio          Code = "ExecuteNeedsStdio"
 	BaselineNeedsMigration     Code = "BaselineNeedsMigration"
 	BundleRepoMismatch         Code = "BundleRepoMismatch"
@@ -391,6 +392,9 @@ const (
 	// ForeignWriter: a promote found its applier's version field holding a
 	// value it did not write and froze the Stage.
 	ForeignWriter Code = "ForeignWriter"
+	// GateRemoved: the gate annotation of an object Pacto gated was
+	// removed; the adoptions statement records it as an unverified gate.
+	GateRemoved Code = "GateRemoved"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -510,6 +514,7 @@ var catalog = []Entry{
 	{Code: SignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the signer may write this version and it may not", Next: "sign as a publisher the installation allows, or ask its owner to allow the signer", MCP: declareDryRun},
 	{Code: SignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signature of the version it starts from and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
 	{Code: DraftNotFound, Family: FamilyWrite, Meaning: "Pacto checked the registry for the draft named and found none", Next: "pacto block plan service/<service> --proposed", MCP: acceptDryRun},
+	{Code: ExceptionNotFound, Family: FamilyWrite, Meaning: "Pacto checked the newest published version for an exception of the vulnerability to withdraw and found none in force", Next: "pacto fleet affected <vulnerability>", MCP: "pacto_fleet_affected"},
 	{Code: ExecuteNeedsStdio, Family: FamilyWrite, Meaning: "Pacto checked where the write runs: writing with this key runs only over stdio on your machine", Next: "run the write from the CLI or a stdio MCP server", MCP: declareDryRun},
 	{Code: BaselineNeedsMigration, Family: FamilyWrite, Meaning: "Pacto checked the version a declaration starts from and it needs a migration first", Next: "pacto migrate", MCP: declareDryRun},
 	{Code: BundleRepoMismatch, Family: FamilyWrite, Meaning: "Pacto checked that the bundle belongs to the repository it writes to and it does not", Next: "pass the --registry the service publishes to", MCP: declareDryRun},
@@ -774,6 +779,7 @@ var catalog = []Entry{
 	{Code: ErrorBudgetLow, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget in the environment, read from its SLO source, and less remains than the gate needs, so the promote holds for a person", Next: "pacto delivery status --service <service>, then a person approves the promote or waits for the budget to recover", MCP: status, Person: true},
 	{Code: ErrorBudgetUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget and could not read it: no SLO source or Mira is configured, or none answered, so the promote holds for a person", Next: "configure an SLO source in delivery.gates.providers, or a person accepts the unknown", MCP: status, Person: true},
 	{Code: ForeignWriter, Family: FamilyDelivery, Meaning: "Pacto checked that the applier's version field still holds the version the promote moves from, and someone else wrote another value there, so Pacto leaves it as found and freezes the Stage", Next: "hand the field to Pacto: lower the Stage to observe; with the apply-ref label off, pin the field to the digest that runs, take it out of Git and label it again; then pacto delivery propose --stage <stage> --type delivery.pacto.trianalab.io/autonomy --to advise adopts that digest, and pacto delivery propose --stage <stage> --type unfreeze lets automation move it", MCP: status, Person: true},
+	{Code: GateRemoved, Family: FamilyDelivery, Meaning: "Pacto checked a declared Application, Kustomization or HelmRelease it gated and the pacto.trianalab.io/gate annotation was removed, so the object no longer waits on the impact gate; the removal is recorded, attributed to the manager that last wrote the annotations", Next: "set pacto.trianalab.io/gate: impact again in Git if the removal was not intended", MCP: "pacto_block_plan"},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

@@ -113,8 +113,9 @@ var writeOnceTagWriters = map[string][]string{
 
 // writeOnceTagSimulators name a write-once tag and write no registry: the
 // WASM demo's declarer and creator keep their draft-<n> lists in the browser
-// tab (513-S6, 515-S6).
-var writeOnceTagSimulators = []string{"examples/demo/source_declare.go", "examples/demo/source_create_service.go"}
+// tab (513-S6, 515-S6), and the scale profile adds draft-<n> rows to that
+// in-browser list (#600).
+var writeOnceTagSimulators = []string{"examples/demo/source_declare.go", "examples/demo/source_create_service.go", "examples/demo/source_scale.go"}
 
 // TestOnlyAllowedCallersWriteOnceTags keeps write-once tags where the
 // operator may push. Tests and the primitive itself are exempt.

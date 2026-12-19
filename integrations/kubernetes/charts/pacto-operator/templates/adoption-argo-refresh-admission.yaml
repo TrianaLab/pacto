@@ -4,9 +4,9 @@
 {{- $operator := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .) }}
 {{- $keep := "k in ['argocd.argoproj.io/refresh', 'pacto.trianalab.io/gate-refreshed', 'pacto.trianalab.io/gate', 'pacto.trianalab.io/delivery', 'pacto.trianalab.io/relation', 'pacto.trianalab.io/adoption-tag']" }}
 {{- /* The operator patches an Argo CD Application only to ask for one hard
-refresh when its gate annotation changes (the ClusterRole's patch on
-applications). This policy keeps its account to exactly the refresh
-annotation and its own mark of the gate value it refreshed for, and to the
+refresh when its gate changes (the ClusterRole's patch on applications).
+This policy keeps its account to exactly the refresh annotation and its own
+mark of the gate it refreshed for, and to the
 adoption annotations a published adoption declaration sets
 (pacto.trianalab.io/gate, delivery, relation and adoption-tag): no spec,
 operation, label, finalizer or other annotation changes. */}}

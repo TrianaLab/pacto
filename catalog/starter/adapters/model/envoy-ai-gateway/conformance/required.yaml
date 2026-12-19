@@ -1,6 +1,7 @@
 # The installation objects the Compositions read, as the render leg renders
 # with them: the allowed lists, which allow the models the adapter serves,
-# and the merged proxy Service of GatewayClass pacto-internal.
+# and the proxy Service Envoy Gateway runs for the model's own Gateway
+# (GatewayClass pacto-models), labelled with the Gateway it serves.
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: pacto-operator-idp-allowed, namespace: pacto-operator-system}
@@ -11,6 +12,6 @@ data:
 apiVersion: v1
 kind: Service
 metadata:
-  name: envoy-pacto-internal-conformance
+  name: envoy-fixture-fixture-conformance
   namespace: envoy-gateway-system
-  labels: {gateway.envoyproxy.io/owning-gatewayclass: pacto-internal}
+  labels: {gateway.envoyproxy.io/owning-gateway-name: fixture, gateway.envoyproxy.io/owning-gateway-namespace: fixture}

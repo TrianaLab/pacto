@@ -233,7 +233,20 @@ const MaxProvisionComposed = 50
 
 // ComposedRef matches one composed object, Kind[.group]/name: a kind, an
 // optional API group and a Kubernetes object name.
-var ComposedRef = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}(\.[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
+// The pattern holds the shape and the code the lengths (kind 63, group and
+// name 253), so the pattern stays shallow.
+var ComposedRef composedRef
+
+type composedRef struct{}
+
+var composedRefShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\.[a-z0-9]([-a-z0-9.]*[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+
+// MatchString reports whether s is one composed object, Kind[.group]/name.
+func (composedRef) MatchString(s string) bool {
+	head, name, _ := strings.Cut(s, "/")
+	kind, group, _ := strings.Cut(head, ".")
+	return len(kind) <= 63 && len(group) <= 253 && len(name) <= 253 && composedRefShape.MatchString(s)
+}
 
 // ProvisionedObject is one native object a provisioned resource composed, as
 // its provider read it: the kind, the namespace/name (name alone for a
@@ -392,8 +405,10 @@ func BoundProvisionReason(text string) string {
 }
 
 // mismatchPath is one mismatch entry: a dot path with optional indexes, so a
-// value (after a colon, an equals sign or a space) never fits.
-var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,253}$`)
+// value (after a colon, an equals sign or a space) never fits, of at most 253 bytes.
+// The length is checked in code: a {1,253} repeat compiles to about 500 instructions, which overflows a WebKit
+// worker's call stack at package init and stops the WASM demo loading (pkg/contract TestPatternsStayShallow).
+var mismatchPath = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]+$`)
 
 // credentialURL matches a URL with userinfo, such as postgres://user:password@host.
 var credentialURL = regexp.MustCompile(`://[^/@]*@`)
@@ -477,7 +492,7 @@ func validProvisionLists(mismatches, composed []string) error {
 		}
 	}
 	for _, m := range mismatches {
-		if !mismatchPath.MatchString(m) {
+		if len(m) > 253 || !mismatchPath.MatchString(m) {
 			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
 		}
 	}

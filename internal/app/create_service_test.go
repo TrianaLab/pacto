@@ -771,7 +771,7 @@ func (e *createEnv) agentDraft(t *testing.T, who string, picks ...OfferingPick) 
 	return e.declare(t, req)
 }
 
-const reviewURL = "https://dash.example/#/fleet/services/go-http"
+const reviewURL = "https://dash.example/#/golden-paths/go-http/create"
 
 // accept is who's request accepting the created draft tag.
 func (e *createEnv) accept(t *testing.T, who, tag string) DeclareRequest {
@@ -1799,5 +1799,21 @@ func TestCreatePreview(t *testing.T) {
 	}
 	if again, _ := e.plan(t, e.createReq(t)); again.IntentDigest != reviewed.IntentDigest || again.Version != firstDeclaration {
 		t.Fatalf("%+v", again)
+	}
+}
+
+func TestConfirmAllConfirms(t *testing.T) {
+	if !confirmAll([]string{"secret.yaml"}) {
+		t.Fatal("the block planner holds sensitive files for a person, so planning confirms them")
+	}
+}
+
+// TestCreateInitNamesWhatIsMissing: a create with no owner or registry
+// names placeholders the person fills in, and a local golden path reads as
+// the folder it is, never oci:///tmp/... --owner ” --registry / (flow audit B16).
+func TestCreateInitNamesWhatIsMissing(t *testing.T) {
+	req := DeclareRequest{Service: "svc", Create: &CreateFrom{Path: "oci:///tmp/gp"}}
+	if got, want := req.createInit(false), "pacto init svc --from /tmp/gp --owner '<team>' --registry '<registry>'"; got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }

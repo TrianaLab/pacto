@@ -1,0 +1,15 @@
+# How the openbao adapter implements the secrets-store interface: the
+# package that installs its Composition, the interface's composite kind it
+# writes, the Composition every provision picks (the interface has no class,
+# so default) and what it composes. Core fields land at spec.<field>. Its
+# extension ui lands on the field of that name the XRD keeps for starter
+# 1.0.0 composites.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/secrets-store-openbao:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: SecretsStore}
+classes:
+  default: secrets-store-openbao
+fields:
+  extensions.openbao.ui: spec.ui
+creates:
+  - {group: external-secrets.io, kind: SecretStore}
+  - {group: external-secrets.io, kind: ExternalSecret}

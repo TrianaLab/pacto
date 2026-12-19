@@ -10,6 +10,7 @@ VersionConflict
 SignerNotAllowed
 SignerUnverified
 DraftNotFound
+ExceptionNotFound
 ExecuteNeedsStdio
 BaselineNeedsMigration
 BundleRepoMismatch
@@ -264,6 +265,7 @@ WavesUnknown
 ErrorBudgetLow
 ErrorBudgetUnknown
 ForeignWriter
+GateRemoved
 NotForThisCluster
 RequestExpired
 AmbiguousStage

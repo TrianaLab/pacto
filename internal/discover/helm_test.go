@@ -285,3 +285,32 @@ func TestEmptyValuesFileNamesEnvironment(t *testing.T) {
 		field(t, r.Fields, name)
 	}
 }
+
+// A wrapper chart sets its dependencies' values under their key: the alias,
+// else the name. Each key's image, service.port and environment keys are
+// read; two keys with an image are two components, a finding.
+func TestValuesUnderDependencyKey(t *testing.T) {
+	chart := "apiVersion: v2\nname: wrap\nversion: 0.1.0\ndependencies:\n  - name: base-app\n    alias: api\n    version: 1.0.0\n    repository: oci://registry.example/charts\n"
+	r := readFixture(t, writeFiles(t, map[string]string{
+		"Chart.yaml":  chart,
+		"values.yaml": "api:\n  image:\n    repository: registry.example/api\n    tag: 2.1.0\n  service:\n    port: 8443\n  env:\n    FEATURE_FLAGS: \"on\"\n",
+	}))
+	if f := field(t, r.Fields, "image"); f.Value != "registry.example/api:2.1.0" || f.Source != "values.yaml:3" {
+		t.Errorf("image = %+v", f)
+	}
+	field(t, r.Fields, "ports[8443]")
+	field(t, r.Fields, "configuration.FEATURE_FLAGS")
+	if got := findingsOf(r, CodeAmbiguous); len(got) != 0 {
+		t.Errorf("one component is no finding: %+v", got)
+	}
+
+	two := chart + "  - name: worker\n    version: 1.0.0\n    repository: oci://registry.example/charts\n"
+	r = readFixture(t, writeFiles(t, map[string]string{
+		"Chart.yaml":  two,
+		"values.yaml": "api:\n  image: registry.example/api:2.1.0\nworker:\n  image: registry.example/worker:2.1.0\n",
+	}))
+	got := findingsOf(r, CodeAmbiguous)
+	if len(got) != 1 || !strings.Contains(got[0].Message, "2 components: one contract per component") || got[0].Source != "values.yaml" {
+		t.Errorf("findings = %+v", got)
+	}
+}

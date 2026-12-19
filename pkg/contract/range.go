@@ -2,6 +2,8 @@ package contract
 
 import (
 	"fmt"
+	"sync"
+	"sync/atomic"
 
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -13,13 +15,30 @@ type Range struct {
 }
 
 // ParseRange parses a semver range string (npm-style: ^, ~, exact, range).
+// A range parsed once is kept: a fleet's build checks the same few ranges against every revision of every provider,
+// and parsing one (regular expressions) was most of that check in the WASM demo. The constraint never leaves Range, so
+// the kept one is never changed.
+// ponytail: up to rangeMemoMax ranges, the rest parsed each time; an LRU if a host ever sees more distinct ranges.
 func ParseRange(s string) (Range, error) {
+	if c, ok := rangeMemo.Load(s); ok {
+		return Range{constraint: c.(*semver.Constraints), raw: s}, nil
+	}
 	c, err := semver.NewConstraint(s)
 	if err != nil {
 		return Range{}, fmt.Errorf("invalid semver range %q: %w", s, err)
 	}
+	if rangeMemoN.Add(1) <= rangeMemoMax {
+		rangeMemo.Store(s, c)
+	}
 	return Range{constraint: c, raw: s}, nil
 }
+
+const rangeMemoMax = 4096
+
+var (
+	rangeMemo  sync.Map
+	rangeMemoN atomic.Int64
+)
 
 // Contains returns true if the given version string satisfies this range.
 func (r Range) Contains(version string) bool {

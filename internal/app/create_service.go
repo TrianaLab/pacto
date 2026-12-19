@@ -66,7 +66,7 @@ type CreateFrom struct {
 	// scoped to it; nil opens it with the process's own credentials.
 	OpenIndex func(repo string) (*remote.Repository, error)
 	// ReviewURL is the dashboard page a created draft is reviewed and signed
-	// at (<dashboard URL>#/fleet/services/<golden path key>), set by a host
+	// at (<dashboard URL>#/golden-paths/<golden path name>/create), set by a host
 	// that serves one; a written draft's AcceptURL adds its name and tag.
 	ReviewURL string
 	// AllowedFor is the allowed lists of the installation an environment
@@ -205,7 +205,7 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	// The sensitive files go to the scratch folder: the plan lists them and
 	// the block planner holds them for a person.
 	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
-		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: func([]string) bool { return true }})
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: confirmAll})
 	if err != nil {
 		return err
 	}
@@ -849,9 +849,19 @@ func (req DeclareRequest) createCommand() string {
 // createInit is createCommand, naming the values file only when values.
 func (req DeclareRequest) createInit(values bool) string {
 	c := req.Create
-	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
-	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
-		"--registry", shellquote.Quote(path.Dir(repo))}
+	registry := "<registry>" // what the person fills in, never "/" (flow audit B16)
+	switch {
+	case c.Repository != "":
+		registry = path.Dir(c.Repository)
+	case req.Registry != "":
+		registry = strings.TrimSuffix(req.Registry, "/")
+	}
+	from := c.Path
+	if local := strings.TrimPrefix(from, contract.OCIScheme); strings.HasPrefix(local, "/") {
+		from = local // a golden path folder, which init reads as it is
+	}
+	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(from), "--owner", shellquote.Quote(cmp.Or(c.Owner, "<team>")),
+		"--registry", shellquote.Quote(registry)}
 	if c.Skeleton != "" {
 		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
 	}
@@ -1083,3 +1093,7 @@ func sameDocument(x, y []byte) bool {
 	var dx, dy any
 	return contract.DecodeYAML(x, &dx) == nil && contract.DecodeYAML(y, &dy) == nil && reflect.DeepEqual(dx, dy)
 }
+
+// confirmAll confirms every sensitive file: the block planner holds them for
+// a person instead.
+func confirmAll([]string) bool { return true }

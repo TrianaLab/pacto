@@ -180,7 +180,7 @@ func (w *dashMCPWorld) build(t *testing.T) (map[string]http.Handler, error) {
 	if q == nil {
 		q = viewFleet(t)
 	}
-	return newDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d)
+	return newDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return q, nil }, nil, nil, w.d, nil)
 }
 
 // mcp is the world's /mcp handler.
@@ -212,7 +212,7 @@ func TestDashboardMCPViewerTokenIsFleetOnly(t *testing.T) {
 	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_block_publish"),
 		"viewer tools: %v", names)
 	caller := remoteCapabilitiesCaller(t, h, "viewer")
-	expect(t, caller["fleetOnly"] == true && caller["writes"] == false && caller["user"] == viewerSA, "viewer caller: %v", caller)
+	expect(t, caller["fleetOnly"] == true && caller["writes"] == nil && caller["user"] == viewerSA, "viewer caller: %v", caller)
 	text, isErr := remoteCall(t, h, "viewer", "pacto_fleet_entities", "{}")
 	expect(t, !isErr && strings.Contains(text, "web"), "the viewer reads the fleet: %s", text)
 	// One client, for the token review's bearer check; its verdict is reused
@@ -427,7 +427,7 @@ func TestMCPOffInLocalAndOpenMode(t *testing.T) {
 	anon, err := newDashboardIdentity(open, "0.0.0.0", cluster, homeEntries(cluster), d, nil)
 	expect(t, err == nil, "open: %v", err)
 	for name, id := range map[string]*dashboardIdentity{"local": local, "open": anon} {
-		_, err := newDashboardMCP(viper.New(), app.NewService(nil, nil), "v", nil, id, nil, nil, nil, d)
+		_, err := newDashboardMCP(viper.New(), app.NewService(nil, nil), "v", nil, id, nil, nil, nil, d, nil)
 		expect(t, errors.Is(err, errMCPNeedsSignIn), "%s: %v", name, err)
 	}
 	signin := viper.New()
@@ -436,7 +436,7 @@ func TestMCPOffInLocalAndOpenMode(t *testing.T) {
 	signin.Set("dashboard.oidc-redirect-url", "https://pacto.example/auth/callback")
 	nocluster, err := newDashboardIdentity(signin, "0.0.0.0", nil, homeEntries(nil), d, nil)
 	expect(t, err == nil, "no cluster: %v", err)
-	_, err = newDashboardMCP(signin, app.NewService(nil, nil), "v", nil, nocluster, nil, nil, nil, d)
+	_, err = newDashboardMCP(signin, app.NewService(nil, nil), "v", nil, nocluster, nil, nil, nil, d, nil)
 	expect(t, errors.Is(err, errMCPNeedsCluster), "no cluster: %v", err)
 }
 
@@ -591,6 +591,18 @@ func TestDashboardCommandServesMCP(t *testing.T) {
 	_, err = runDashboard(t, app.NewService(nil, nil), viper.New(), svcDir, "--port", "0", "--mcp")
 	expect(t, errors.Is(err, errMCPNeedsSignIn), "local: %v", err)
 	expect(t, dualAuth{}.CanExchange(), "each verifier decides per caller")
+	_, err = runDashboard(t, app.NewService(nil, nil), viper.New(), svcDir, "--port", "0", "--audit-checkpoints", "ghcr.io/acme/pacto-checkpoints")
+	expect(t, err != nil && strings.Contains(err.Error(), "go together"), "checkpoints with no key: %v", err)
+}
+
+// TestDashboardMCPMountsOutsideSignIn: with no route outside sign-in yet,
+// --mcp starts the set with /mcp.
+func TestDashboardMCPMountsOutsideSignIn(t *testing.T) {
+	w := newDashMCPWorld(t, nil)
+	var opts dashboard.Options
+	_, err := mountDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return viewFleet(t), nil }, nil, w.d, &opts)
+	_, hasMCP := opts.Outside["/mcp"]
+	expect(t, err == nil && hasMCP, "outside routes: %v %v", opts.Outside, err)
 }
 
 // TestDashboardMCPKeepsMemberRoute: --mcp adds /mcp to the routes outside
@@ -619,6 +631,20 @@ func TestDashboardMCPServesSubscriptions(t *testing.T) {
 		expect(t, s.Subscribe(context.Background(), &mcpsdk.SubscribeParams{URI: "pacto://changes/fleet"}) == nil, "%s subscribes", token)
 		res, err := s.ListResources(context.Background(), nil)
 		expect(t, err == nil && len(res.Resources) >= 4, "%s resources: %v %+v", token, err, res)
+	}
+}
+
+func TestDashboardServesAgentContext(t *testing.T) {
+	out := withAgentContext(nil)
+	mux := http.NewServeMux()
+	for p, h := range out {
+		mux.Handle(p, h)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
+	served, _ := pactomcp.ServedOver("http")
+	if rec.Code != http.StatusOK || rec.Body.String() != pactomcp.AgentContext(served) {
+		t.Fatalf("GET /llms.txt: %d %.80q", rec.Code, rec.Body.String())
 	}
 }
 

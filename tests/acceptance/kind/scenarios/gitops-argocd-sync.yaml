@@ -141,6 +141,20 @@ macros:
         timeout: 3m
         check:
           all:
+            # A render the controller cancels (a second refresh landing on
+            # the hard one) is cached by the repo-server as "context
+            # canceled", which the controller treats as temporary: no
+            # ComparisonError is ever set and every later normal refresh
+            # hits that cache. With no error to read and no refresh pending,
+            # each round asks for another hard refresh, which skips it.
+            - any:
+                - not:
+                    get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                    expect:
+                      json:
+                        - {path: "${APP_ERROR}", empty: true}
+                        - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
             - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
               expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: BLOCKED\E'}]}
             - not:
@@ -164,9 +178,46 @@ macros:
     - wait:
         timeout: 3m
         check:
-          get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
-          expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: UNVERIFIED\E'}]}
+          all:
+            - any:
+                - not:
+                    get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                    expect:
+                      json:
+                        - {path: "${APP_ERROR}", empty: true}
+                        - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+            - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+              expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: UNVERIFIED\E'}]}
           because: the render fails UNVERIFIED
+  # gate_refreshed: the operator hard-refreshes the live Application once
+  # for its new gate (impact, then the operator's verdict) right after it
+  # pushes the statement that lists it. Retarget only after Argo CD consumed
+  # that refresh: a retarget that lands while it is pending loses its own
+  # hard refresh to it, and the spec change alone is served the cached
+  # undeclared render of breaking.
+  gate_refreshed:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+          expect:
+            json:
+              - {path: '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}', matches: '^impact(:.*)?$'}
+              - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+          because: ${what}
+  # gate_dropped: the operator saw the gate go and Argo CD consumed the
+  # refresh that dropped its mark.
+  gate_dropped:
+    - wait:
+        timeout: 3m
+        check:
+          get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+          expect:
+            json:
+              - {path: '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}', empty: true}
+              - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+          because: the operator's refresh for the removed gate settles on payments
   gate_scope:
     - run: [kubectl, -n, "${ARGO_NS}", set, env, deployment/argocd-repo-server, -c, pacto, "${env}"]
     - run: [kubectl, -n, "${ARGO_NS}", rollout, status, deploy/argocd-repo-server, --timeout=300s]
@@ -457,18 +508,8 @@ steps:
       - use: declare_gate
       - use: republish
       - use: listed_yes
-      # The operator hard-refreshes the Application once for the new gate as
-      # it publishes the statement: retarget only after Argo CD consumed it,
-      # or the retarget is served the cached undeclared render.
-      - wait:
-          timeout: 3m
-          check:
-            get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
-            expect:
-              json:
-                - {path: '{.metadata.annotations.pacto\.trianalab\.io/gate-refreshed}', equals: impact}
-                - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
-            because: the operator's refresh for gate impact reaches payments and Argo CD consumes it
+      - use: gate_refreshed
+        with: {what: the operator's refresh for gate impact reaches payments and Argo CD consumes it}
       - use: retarget
         with: {rev: breaking}
       # Blocking it also shows ARGOCD_APP_NAME is the bare name for an
@@ -483,8 +524,8 @@ steps:
       - adopt: {statement: "${ADOPTIONS}", timeout: 6m}
         expect:
           json:
-            - path: '{range .predicate.adoptions[*]}{.object.kind}/{.object.namespace}/{.object.name}/{.gate}/{.gateReason}{"\n"}{end}'
-              matches: '(?m)^Application/${ARGO_NS}/payments/unverified/GateRemoved:'
+            - path: '{range .predicate.adoptions[*]}{.object.kind}/{.object.namespace}/{.object.name}/{.gate}/{.gateReason}/{.refusal.code}{"\n"}{end}'
+              matches: '(?m)^Application/${ARGO_NS}/payments/unverified/unverified: GateRemoved/GateRemoved$'
         because: the next adoptions statement records the gate's removal
       - use: republish
       - use: listed_no
@@ -507,6 +548,10 @@ steps:
       - use: undeclare_gate
       - use: republish
       - use: listed_yes
+      # The selector match is a gate change of its own: the operator asks
+      # Argo CD to drop the render it cached while payments was undeclared.
+      - use: gate_refreshed
+        with: {what: the operator refreshes payments for its namespace's gate}
       - use: retarget
         with: {rev: breaking}
       - use: blocked
@@ -530,6 +575,8 @@ steps:
       - use: declare_gate
       - use: republish
       - use: listed_yes
+      - use: gate_refreshed
+        with: {what: the operator's refresh for gate impact settles on payments}
       - use: retarget
         with: {rev: breaking}
       - use: unverified
@@ -557,8 +604,17 @@ steps:
       - wait:
           timeout: 3m
           check:
-            get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
-            expect: {json: [{path: "${APP_ERROR}", matches: '\QERROR rendered contractRef\E'}]}
+            all:
+              - any:
+                  - not:
+                      get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                      expect:
+                        json:
+                          - {path: "${APP_ERROR}", empty: true}
+                          - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                  - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
+              - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                expect: {json: [{path: "${APP_ERROR}", matches: '\QERROR rendered contractRef\E'}]}
             because: a contractRef that disagrees with pacto.yaml is refused
       - pass: the render failed on the rendered contractRef
 
@@ -595,6 +651,9 @@ steps:
             expect: {json: [{path: "{.status.contractStatus}", equals: Compliant}]}
             because: ledger 1.0.1 reaches Compliant
       - use: republish
+      # The gate was undeclared after the last statement: this one drops its
+      # mark with a hard refresh, which must not swallow the retarget's own.
+      - use: gate_dropped
       - use: retarget
         with: {rev: breaking}
       - use: unverified
@@ -606,6 +665,14 @@ steps:
           for: 30s
           check:
             all:
+              - any:
+                  - not:
+                      get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
+                      expect:
+                        json:
+                          - {path: "${APP_ERROR}", empty: true}
+                          - {path: '{.metadata.annotations.argocd\.argoproj\.io/refresh}', empty: true}
+                  - run: [kubectl, -n, "${ARGO_NS}", annotate, application, payments, argocd.argoproj.io/refresh=hard, --overwrite]
               - get: {kind: application, name: payments, namespace: "${ARGO_NS}"}
                 expect: {json: [{path: "${APP_ERROR}", matches: '\Qpacto impact: UNVERIFIED\E'}]}
               - get: {kind: pacto, name: payments, namespace: "${APP_NS}"}
