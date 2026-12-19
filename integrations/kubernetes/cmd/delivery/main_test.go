@@ -48,8 +48,10 @@ func TestRunPromoterRefusesBadFlags(t *testing.T) {
 		"linked": {[]string{"--linked-configmap=nameonly"}, `"nameonly" is not namespace/name`},
 		"appliers": {[]string{"--environment-create-appliers"},
 			"--environment-create-appliers needs --environment-deployer-role"},
-		"offerings":       {[]string{"--environment-offerings=" + t.TempDir() + "/absent.yaml"}, "absent.yaml"},
-		"remote evidence": {[]string{"--remote-evidence-url=https://hub.example.io"}, "--remote-evidence-url needs --evidence-trust"},
+		"offerings": {[]string{"--environment-offerings=" + t.TempDir() + "/absent.yaml"}, "absent.yaml"},
+		"remote evidence": {
+			[]string{"--remote-evidence-url=https://hub.example.io"}, "--remote-evidence-url needs --evidence-trust",
+		},
 	} {
 		if err := runPromoter(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want %q", name, err, tc.want)
@@ -126,7 +128,8 @@ func TestEvidenceReader(t *testing.T) {
 	if evidenceReader(nil, nil, "", nil) != nil {
 		t.Fatal("no url reads reports")
 	}
-	targets := `{"schemaVersion":"` + evidenceingest.TargetsSchemaVersion + `","generatedAt":"2026-12-18T00:00:00Z","health":{"status":"ready"},"truncated":false,"targets":[]}`
+	targets := `{"schemaVersion":"` + evidenceingest.TargetsSchemaVersion +
+		`","generatedAt":"2026-12-18T00:00:00Z","health":{"status":"ready"},"truncated":false,"targets":[]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == evidenceingest.TargetsPath {
 			_, _ = rw.Write([]byte(targets))
@@ -137,7 +140,8 @@ func TestEvidenceReader(t *testing.T) {
 	defer srv.Close()
 	pub, _, _ := ed25519.GenerateKey(nil)
 	trust := t.TempDir()
-	if err := os.WriteFile(filepath.Join(trust, "hub.pub"), []byte(base64.StdEncoding.EncodeToString(pub)), 0o600); err != nil {
+	key := []byte(base64.StdEncoding.EncodeToString(pub))
+	if err := os.WriteFile(filepath.Join(trust, "hub.pub"), key, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for name, read := range map[string]func(context.Context) ([]fleet.RawProvisioning, string){
@@ -149,7 +153,8 @@ func TestEvidenceReader(t *testing.T) {
 		}
 	}
 	absent := evidenceReader([]string{srv.URL}, []string{srv.URL}, filepath.Join(t.TempDir(), "absent"), nil)
-	if _, why := absent(t.Context()); !strings.Contains(why, "evidence trust could not be read") || strings.HasPrefix(why, ";") {
+	_, why := absent(t.Context())
+	if !strings.Contains(why, "evidence trust could not be read") || strings.HasPrefix(why, ";") {
 		t.Fatalf("absent trust: %q", why)
 	}
 	if _, err := (ociContracts{oci.NewClient(nil)}).Resolve(t.Context(), "oci://::"); err == nil {

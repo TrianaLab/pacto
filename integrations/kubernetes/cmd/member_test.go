@@ -417,7 +417,8 @@ func TestMemberBaselineFromFlags(t *testing.T) {
 		"--registry=ghcr.io/acme", "--chart-version=7.0.0", "--registry-pull-secret=pacto-system/regcreds",
 		"--publishers-registry=ghcr.io/acme", "--publishers-policy=ghcr.io/acme/policy:current",
 		"--publishers-policy-signers=" + signers, "--trusted-root=/etc/root.json",
-		"--hub-evidence-url=http://evidence.acme.example:8686", "--hub-evidence-trust-secret=hub-evidence-trust"}); err != nil {
+		"--hub-evidence-url=http://evidence.acme.example:8686",
+		"--hub-evidence-trust-secret=hub-evidence-trust"}); err != nil {
 		t.Fatal(err)
 	}
 	b := memberBaseline(o)

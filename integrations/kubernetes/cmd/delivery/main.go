@@ -231,12 +231,10 @@ func runPromoter(args []string) error {
 	delivery.BindAllowed(fs, &allowed)
 	_ = fs.Parse(args)
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&zopts)))
-	linkedCM, rungs, err := preflight(*linked, *createAppliers, *deployerRole, *envOfferings)
+	linkedCM, rungs, err := preflight(*linked, *createAppliers, *deployerRole, *envOfferings,
+		len(remoteEvidenceURLs) > 0, *evidenceTrust)
 	if err != nil {
 		return err
-	}
-	if len(remoteEvidenceURLs) > 0 && *evidenceTrust == "" {
-		return errors.New("--remote-evidence-url needs --evidence-trust: another cluster's reports are verified here")
 	}
 
 	watches := &delivery.WatchHealth{Now: time.Now}
@@ -356,9 +354,14 @@ func runPromoter(args []string) error {
 
 // preflight checks the promoter's flags that need no cluster: the linked
 // ConfigMap reference, appliers with a deployer role and the environment
-// offerings file.
-func preflight(linked string, createAppliers bool, deployerRole, envOfferings string) (
-	types.NamespacedName, map[string]contract.EnvironmentOffering, error) {
+// offerings file, and a remote Evidence Server with the trust it is verified
+// under.
+func preflight(linked string, createAppliers bool, deployerRole, envOfferings string, remoteEvidence bool,
+	evidenceTrust string) (types.NamespacedName, map[string]contract.EnvironmentOffering, error) {
+	if remoteEvidence && evidenceTrust == "" {
+		return types.NamespacedName{}, nil,
+			errors.New("--remote-evidence-url needs --evidence-trust: another cluster's reports are verified here")
+	}
 	linkedCM, err := namespacedName(linked)
 	if err != nil {
 		return types.NamespacedName{}, nil, err
@@ -527,7 +530,8 @@ func namespacedName(s string) (types.NamespacedName, error) {
 // signatures judged by the registry watch, the adapters' conformance proofs
 // under the trust the operator's detection advertises, and the provisioning
 // reports provisioned reads (none when it is nil).
-func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, provisioned func(context.Context) ([]fleet.RawProvisioning, string)) {
+func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers,
+	provisioned func(context.Context) ([]fleet.RawProvisioning, string)) {
 	c.Offerings = pubs.Offerings
 	if c.Linked.Name != "" {
 		c.AdapterProofs = delivery.DetectedAdapterProofs(c.Client, c.Linked, pubs)
@@ -539,7 +543,8 @@ func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, provisione
 // Servers at urls by their targets projection, and those of other clusters'
 // at remote verified here under the trust at trust (read at every read) and
 // the contract contracts resolves for each; nil for no url.
-func evidenceReader(urls, remote []string, trust string, contracts *oci.Client) func(context.Context) ([]fleet.RawProvisioning, string) {
+func evidenceReader(urls, remote []string, trust string,
+	contracts *oci.Client) func(context.Context) ([]fleet.RawProvisioning, string) {
 	c := &http.Client{Timeout: 10 * time.Second}
 	own := evidenceingest.ProvisionedReader(c, urls...)
 	others := evidenceingest.VerifiedProvisionedReader(c, func() (evidenceenvelope.TrustStore, error) {
@@ -554,7 +559,8 @@ func evidenceReader(urls, remote []string, trust string, contracts *oci.Client) 
 	return func(ctx context.Context) ([]fleet.RawProvisioning, string) {
 		raws, why := own(ctx)
 		more, whyMore := others(ctx)
-		return append(raws, more...), strings.Join(slices.DeleteFunc([]string{why, whyMore}, func(s string) bool { return s == "" }), "; ")
+		whys := slices.DeleteFunc([]string{why, whyMore}, func(s string) bool { return s == "" })
+		return append(raws, more...), strings.Join(whys, "; ")
 	}
 }
 
