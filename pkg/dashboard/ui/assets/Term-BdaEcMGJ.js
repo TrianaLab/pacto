@@ -1,1 +1,0 @@
-import{Bo as e,Cs as t,Ss as n,Uo as r,Vo as i,bo as a,cs as o,kr as s,ts as c}from"./index-DtFtlXST.js";var l=r(`<dfn class="term" tabindex="0"> </dfn>`);function u(r,u){t(u,!0);var d=l(),f=o(d,!0);c(()=>{a(d,`data-term`,u.k),e(f,u.text||s[u.k][0])}),i(r,d),n()}export{u as t};
