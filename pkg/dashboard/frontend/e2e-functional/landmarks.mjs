@@ -84,7 +84,8 @@ for (const r0 of map.routes) {
     ok(!!A && !!Z && Math.abs(A.top - Z.top) < 30 && Z.left - A.left > 150, `${r.id}: ${rel}`);
   }
   for (const a of r.actions) {
-    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
+    // a menu item disabled for this person reads its reason after it ('Change owner · only team platform …'): the action is there
+    const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.some((t) => t === a || t.startsWith(`${a} · `));
     ok(hit, `${r.id}: action "${a}"`);
   }
   ok(!errs.length, `${r.id}: no page errors ${errs.slice(0, 1).join('')}`);

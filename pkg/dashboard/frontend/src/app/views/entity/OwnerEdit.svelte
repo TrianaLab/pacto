@@ -72,4 +72,4 @@
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if blocked && menu}<span class="more"> · {blocked}</span>{/if}</button>
+<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if blocked && menu}<span class="more">{' · '}{blocked}</span>{/if}</button>
