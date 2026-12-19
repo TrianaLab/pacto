@@ -613,10 +613,11 @@ func TestBlockRegistryList(t *testing.T) {
 		t.Fatalf("filled: %+v", page)
 	}
 	// a page stops reading at maxListScan entries and says so
-	defer func(n int) { maxListScan = n }(maxListScan)
+	n := maxListScan
 	maxListScan = 1
-	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering}); len(page.Blocks) != 0 || page.Next != "1" ||
-		!strings.Contains(page.Partial, "read 1 index entries and none is listed yet") {
+	page, _ = k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering})
+	maxListScan = n
+	if len(page.Blocks) != 0 || page.Next != "1" || !strings.Contains(page.Partial, "read 1 index entries and none is listed yet") {
 		t.Fatalf("scan cap: %+v", page)
 	}
 	testBlockRegistryListFailures(t, e, k)

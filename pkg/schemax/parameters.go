@@ -250,19 +250,19 @@ func WithDefaults(doc any, values any) any {
 	}
 	for _, p := range Parameters(doc) {
 		segs := strings.Split(p.Path, ".")
-		if !p.Required || p.Default == nil || leafAt(m, segs) != nil {
+		if !p.Required || p.Default == nil || ValueAt(m, segs) != nil {
 			continue
 		}
 		// a default fills an object that is there, never one the values leave out
-		if at, ok := leafAt(m, segs[:len(segs)-1]).(map[string]any); ok {
+		if at, ok := ValueAt(m, segs[:len(segs)-1]).(map[string]any); ok {
 			at[segs[len(segs)-1]] = p.Default
 		}
 	}
 	return m
 }
 
-// leafAt is the value at segs in m, nil when any step is missing.
-func leafAt(m map[string]any, segs []string) any {
+// ValueAt is the value at segs in m, nil when any step is missing.
+func ValueAt(m map[string]any, segs []string) any {
 	var v any = m
 	for _, s := range segs {
 		o, ok := v.(map[string]any)
