@@ -172,6 +172,13 @@ describe('the entity pages', () => {
     expect(serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code).contactsTruncated).toBe(true);
   });
 
+  // cold test 11 C14: a published version that runs is delivered, whatever revision key the newest one in use carries
+  it('service: a published version is undelivered only while the version in use is another one', () => {
+    const at = (pub: string, cur: string, pk = 'a', ck = 'b') => serviceModel({ ...svcDetail, service: { ...svcDetail.service, publishedRevision: { kind: 'revision', key: pk, label: '', version: pub }, currentRevision: { kind: 'revision', key: ck, label: '', version: cur } } } as never, undefined, { list: [], total: 0 }, code).undelivered;
+    expect(at('1.0.0', '1.0.0')).toBe('');
+    expect(at('1.1.0', '1.0.0')).toBe('1.1.0');
+  });
+
   it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
     const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
