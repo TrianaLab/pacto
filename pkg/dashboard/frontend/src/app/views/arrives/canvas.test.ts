@@ -496,7 +496,7 @@ describe('the canvas model (#452 Lane M)', () => {
     c.nodes = c.nodes.filter((n) => n.id !== other.id && n.id !== theirs.id); c.edges = c.edges.filter((e) => e.from !== other.id);
     // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
     expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
-    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'BlockNotConnected', message: 'No service uses edge yet: select it and choose Use it, or remove it.' });
+    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'ParameterRequired', message: 'No service uses edge yet: select it and choose Use it, or remove it.' });
     edge(connect(c, shop.id, gw.id, PAIRS));
     expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: select it and choose Attach to, then pick one of gateway, postgresql or service.');
     edge(connect(c, cert.id, db.id, PAIRS));

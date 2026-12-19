@@ -51,7 +51,9 @@ var (
 		modRoot + "examples/story", modRoot + "examples/demo", modRoot + "tests/acceptance/kind/storybeats",
 		modRoot + "tests/acceptance/scenario", modRoot + "tests/acceptance/scenario/project", modRoot + "tests/acceptance/kind/productready", modRoot + "tests/acceptance/kind/storystats",
 		modRoot + "tests/acceptance/kind/joinsign", modRoot + "tests/acceptance/kind/laddersign",
-		modRoot + "tests/provideradapter"}
+		modRoot + "tests/provideradapter",
+		// The seeded registry imports the starter catalog through the CLI, as pacto block starter does.
+		modRoot + "cmd/seedregistry"}
 )
 
 // operatorRunRecordEmitters may import pkg/runrecord/... from the operator

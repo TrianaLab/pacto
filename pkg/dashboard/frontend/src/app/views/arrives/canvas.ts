@@ -515,7 +515,8 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
 }
 export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
   const loose = pairs ? unconnectedOf(c, pairs) : [];
-  if (loose.length) return { code: 'BlockNotConnected', message: unconnectedWords(loose[0], pairs!) };
+  // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
+  if (loose.length) return { code: 'ParameterRequired', message: unconnectedWords(loose[0], pairs!) };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
