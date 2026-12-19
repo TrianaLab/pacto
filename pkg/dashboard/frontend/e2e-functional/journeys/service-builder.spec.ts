@@ -591,7 +591,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
     await view(page).locator('[data-cb-choice="postgresql"]').click();
-    await named(page, 'certificate').click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <service>-<target>-<kind>
+    await named(page, `${SVC}-postgresql-certificate`).click();
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
@@ -600,7 +601,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item, with no parts (cold test 11 C17)
-    await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
+    await expect(named(page, `${SVC}-postgresql-certificate`).locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
     const grouped = view(page).locator('[data-cb-changes] li', { hasText: 'postgresql gets a certificate' });
     await expect(grouped).toHaveCount(1);
@@ -797,12 +798,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
     await view(page).locator('[data-cb-choice="postgresql"]').click();
-    await named(page, 'certificate').click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <service>-<target>-<kind>
+    await named(page, `${SVC}-postgresql-certificate`).click();
     await expect(view(page).locator('[data-cb-attaches]')).toContainText('It goes on postgresql');
     await expect(view(page).locator('[data-cb-attaches]'), 'never usually gateway').not.toContainText('usually');
     const lines = await room(page).locator('.iso-e[data-key]').evaluateAll((g) => g.map((x) => x.getAttribute('aria-label')));
     expect(lines, 'no line from the service to the certificate').not.toContain(`Connection: ${SVC} uses certificate`);
-    expect(lines).toContain('Connection: certificate is attached to postgresql');
+    expect(lines).toContain(`Connection: ${SVC}-postgresql-certificate is attached to postgresql`);
     // the allowed issuers are a dropdown (the native select is drawn as the app's own combobox right after it)
     await expect(view(page).locator('.cb-side select[name="p.issuer"] + .dd [role="combobox"]'), 'C4: the issuer is a choice of the allowed ones').toBeVisible();
     // cold test 3 C4: an in-cluster target gets the internal issuer, each option says when it fits, and the host says why

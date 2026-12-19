@@ -171,7 +171,8 @@ test.describe('cold-test regressions', () => {
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
     await view(page).locator('[data-cb-choice="postgresql"]').click();
-    await named(page, 'certificate').click();
+    // cold test 12 C3: once on the database it takes the one naming rule, <service>-<target>-<kind>
+    await named(page, `${SVC}-postgresql-certificate`).click();
     const host = view(page).locator('.cb-side input[name="p.host"]');
     if (await host.count()) { await host.fill('webhooks.apps.example.io'); await host.press('Tab'); }
     await view(page).locator('[data-cf-review]').click();

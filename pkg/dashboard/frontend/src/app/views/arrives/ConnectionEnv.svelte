@@ -6,7 +6,8 @@
   import { untrack } from 'svelte';
   import { api } from '../../../lib/api.ts';
   import { refusalOf } from '../../data/errors.ts';
-  import { node, secretName, envSuggest, type Canvas, type CEdge } from './canvas.ts';
+  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippet, type Canvas, type CEdge } from './canvas.ts';
+  import { copyText } from '../../ui.svelte.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   let { c, edge, offering, env, fam = '', disabled = false, onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; fam?: string; disabled?: boolean; onchange: (m: Record<string, string>) => void } = $props();
@@ -33,7 +34,8 @@
   const gets = $derived((conn?.keys ?? []).map((k) => edge.env?.[k.key] || k.env));
   // cold test 3 C4: what attaches to the claimed block and names a host (a certificate, whatever its offering is called)
   // changes the connection: it is encrypted, for that host, signed by its issuer
-  const tls = $derived(c.edges.filter((e) => e.kind === 'attach' && e.to === edge.to).map((e) => node(c, e.from)).filter((n) => n?.values?.host));
+  // (cold test 12 C2: the one TLS record Review reads too, tlsOf)
+  const tls = $derived(tlsOf(c, edge.to));
   // one example value for each key, so the app's author knows what arrives (cold test 4 C4); a key this does not know
   // gets none rather than a made-up one
   // ponytail: by the key's name; an example in the offering's outputs when a catalog declares one
@@ -50,8 +52,8 @@
     if (/^(uri|url|dsn)$/.test(k)) return `${offering}://app:…@${cfgName || offering}${port ? ':' + port : ''}${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}`;
     return '';
   }
-  // what a certificate on the claimed block changes for the app: the client setting that checks the server, by family
-  const CLIENT: Record<string, string> = { relational: 'sslmode=verify-full', keyValue: 'tls=true' };
+  // what a certificate on the claimed block gives the app: the TLS variables and the snippet that adds them with the mount
+  const varsOf = (t: (typeof tls)[number]) => tlsVars(t, { offering, fam, port, db });
   // the plan judges each name (the kernel refuses one that is no environment variable name)
   function set(key: string, v: string) {
     const t = v.trim();
@@ -73,13 +75,17 @@
   <p class="more" data-cb-conn-how>Each arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span> in {env}. Every environment has its own Secret with its own values; the variable names stay the same in each.</p>
   <!-- cold test 8 C6: what the certificate changes, from this connection's own values, split into what Pacto does and what
        the person changes in the workload, each with its snippet -->
-  {#each tls as t (t!.id)}{@const host = t!.values!.host}{@const mount = `/etc/tls/${t!.name}/ca.crt`}<div class="callout info" data-cb-conn-tls><p>{t!.name} protects this connection for <code class="mono">{host}</code>. Once you publish, the connection is encrypted.</p>
+  <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
+       the connection gains, where the host resolves, and the workload change as a snippet to copy -->
+  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const snip = tlsSnippet(t, vs)}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. Once you publish, the connection is encrypted.</p>
+    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. Pacto creates no DNS record for it: inside the cluster {t.target} answers at <code class="mono">{t.target}</code>, so the host must resolve to {t.target} where your app runs. Ask your platform team if it does not.</p>
     <p class="h4" data-cb-tls-pacto>Pacto does this</p><ul>
-      <li>Issues the certificate for <code class="mono">{host}</code>{t!.values!.issuer ? `, signed by ${t!.values!.issuer}` : ''}, into the Secret <code class="mono">{t!.name}-tls</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li>
-      <li>Keeps the variables above as they are: <code class="mono">{gets[(conn.keys ?? []).findIndex((k) => /^(host|hostname|address)$/i.test(k.key))] ?? 'host'}</code> still reads <code class="mono">{cfgName || offering}</code>, the name inside the cluster.</li></ul>
-    <p class="h4" data-cb-tls-you>You change your workload</p><ul>
-      <li>Mount the key <code class="mono">ca.crt</code> of the Secret <code class="mono">{t!.name}-tls</code> at <code class="mono">{mount}</code>.</li>
-      <li>Connect to <code class="mono">{host}</code> with the client setting that checks the server certificate{CLIENT[fam] ? ':' : '.'}{#if CLIENT[fam]} <code class="mono cb-ex" data-cb-tls-snippet>{fam === 'relational' ? `${offering}://app:…@${host}${port ? ':' + port : ''}/${db}?${CLIENT[fam]}&sslrootcert=${mount}` : `${host}${port ? ':' + port : ''} ${CLIENT[fam]}`}</code>{/if}</li></ul></div>{/each}
+      <li>Issues the certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, into the Secret <code class="mono" data-cb-tls-secret>{t.secret}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
+    <p class="h4" data-cb-tls-vars>The connection gains</p>
+    <ul class="rows cb-vars" aria-label="TLS variables the app reads">{#each vs as v (v.name)}<li><code class="mono">{v.name}={v.value}</code></li>{/each}</ul>
+    <p class="h4" data-cb-tls-you>You change your workload</p>
+    <p class="more">Add this to {t.app}'s workload: it sets the variables above and mounts <code class="mono">ca.crt</code> of <code class="mono">{t.secret}</code> at <code class="mono">{t.mount}</code>. The password stays in its own variable.</p>
+    <pre class="code" data-cb-tls-snippet>{snip}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(snip, 'Copied the workload snippet')}>Copy the snippet</button></p></div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>
     <p class="more" data-cb-rename-why>{disabled ? 'Only a person who may change this service renames them.' : 'Only when your app reads a key under a different variable; leave a field empty to keep its name.'}</p>
     {#if todo.length && !disabled}<p><button type="button" class="btn sm" data-cb-envsuggest="1" onclick={useAll}>Use {prefix}* names</button></p>{:else if prefix && !todo.length && (conn.keys ?? []).length}<p class="more" data-cb-envsuggest-done>Every key already has its own name.</p>{/if}

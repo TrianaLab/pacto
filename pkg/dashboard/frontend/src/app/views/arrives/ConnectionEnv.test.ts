@@ -75,8 +75,15 @@ it('cold test 8 C6: a certificate splits what Pacto does from what you change in
   const t = document.querySelector('[data-cb-conn-tls]')!;
   expect(t.querySelector('[data-cb-tls-pacto]')?.textContent).toBe('Pacto does this');
   expect(t.querySelector('[data-cb-tls-you]')?.textContent).toBe('You change your workload');
-  expect(t.textContent).toContain('host still reads postgresql');
-  expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toBe('postgresql://app:…@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
+  // cold test 12 C2: the connection gains its TLS variables and the workload change is a snippet to copy, mount included
+  expect(t.textContent).toContain('POSTGRESQL_TLS_URI=postgresql://app@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
+  expect(t.textContent).toContain('POSTGRESQL_SSLROOTCERT=/etc/tls/certificate/ca.crt');
+  const snip = t.querySelector('[data-cb-tls-snippet]')?.textContent ?? '';
+  expect(snip).toContain('secretName: certificate-tls');
+  expect(snip).toContain('mountPath: /etc/tls/certificate');
+  expect(t.querySelector('[data-cb-tls-copy]')).not.toBeNull();
+  // cold test 12 C3: it says where the host resolves
+  expect(t.querySelector('[data-cb-tls-dns]')?.textContent).toContain('Pacto creates no DNS record');
 });
 
 it('cold test 11 C3: a new connection reads its keys under names prefixed by its block from the start; a published one keeps its names', async () => {
