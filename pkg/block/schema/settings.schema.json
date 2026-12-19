@@ -2953,6 +2953,28 @@
           },
           "type": "object"
         },
+        "evidenceTrust": {
+          "additionalProperties": false,
+          "properties": {
+            "configKey": {
+              "description": "A key of the trust Secret holding a structured trust config; the server reads it as one by its .yaml or .yml extension.",
+              "pattern": "^$|^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(yaml|yml)$",
+              "type": "string"
+            },
+            "existingSecret": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "x-pacto-tier": "sensitive-person"
+        },
+        "evidenceURLs": {
+          "items": {
+            "pattern": "^https?://[^\\s]+$",
+            "type": "string"
+          },
+          "type": "array"
+        },
         "flux": {
           "additionalProperties": false,
           "properties": {
@@ -4990,6 +5012,16 @@
           "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to.",
           "type": "string",
           "x-pacto-tier": "sensitive-person"
+        },
+        "evidenceTrustSecret": {
+          "description": "The name of a Secret the organization provisions in pacto-environments holding this hub's provider adapter trust (trust.yaml and the key it names).",
+          "type": "string",
+          "x-pacto-tier": "sensitive-person"
+        },
+        "evidenceURL": {
+          "description": "The URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter verifies each report under evidenceTrustSecret.",
+          "pattern": "^(https?://.+)?$",
+          "type": "string"
         },
         "memberEvidenceTrustSecret": {
           "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server.",
