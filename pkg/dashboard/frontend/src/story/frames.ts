@@ -107,7 +107,9 @@ const waits = () => { const t = verdict()?.textContent ?? ''; return !!facts.pub
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
 const where = () => q<HTMLElement>('#app section.svc-lad');
 export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
-export const approved = () => /^(Approved by|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
+// the reader approved: inside the Undo window the page says the approval sends when it closes (sendingSaid), then the
+// operation runs, verifies and is done
+export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
 // the decision page's own link, never the Audit log's own links to itself (Chain view)
 const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : null);
 

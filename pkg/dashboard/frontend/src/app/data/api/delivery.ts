@@ -454,7 +454,7 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 200, ...sq }).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
   // plans each one)
@@ -543,8 +543,9 @@ export const PUB_PER = 15;
 // It follows the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
 const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
 // what reached each environment today (Delivery Now's 'passed' under each environment): today's promotions, not a page of them
-// ponytail: up to 500 a day; past that the count reads the newest 500
-export const readToday = () => { const sq = scopeQuery(); const d = new Date(); d.setHours(0, 0, 0, 0); return cached(`dlv:today:${sqKey(sq)}:${d.toISOString()}`, () => api.deliveryHistory('', '', { changes: true, since: d.toISOString(), limit: 500, ...sq })); };
+// ponytail: up to 200 a day, the history page's most (a larger limit is refused and asked again on every load); past that
+// the count reads the newest 200
+export const readToday = () => { const sq = scopeQuery(); const d = new Date(); d.setHours(0, 0, 0, 0); return cached(`dlv:today:${sqKey(sq)}:${d.toISOString()}`, () => api.deliveryHistory('', '', { changes: true, since: d.toISOString(), limit: 200, ...sq })); };
 export const readPublished = (pg = 1) => { const sq = scopeQuery(); return cached(`dlv:published:${sqKey(sq)}:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER, ...sq })); };
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
