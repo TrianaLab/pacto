@@ -531,10 +531,11 @@ func TestWriteCheckoutRefusesAnUnwritableFolder(t *testing.T) {
 // and never read as a folder.
 func TestRevisionEditResolvesOfferingNames(t *testing.T) {
 	e := newRevisionEnv(t)
-	set := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": "invoices"}, map[string]any{"ref": "oci://x/y@sha256:1"}}, "summary": "x"}
+	set := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": "invoices"}, map[string]any{"ref": "oci://x/y@sha256:1"},
+		map[string]any{"ref": "reg.io/acme/backup:1.0.0@sha256:2"}, map[string]any{"ref": "../pg"}}, "summary": "x"}
 	got, err := e.svc.offeringNames(t.Context(), e.registry, set)
 	refs, _ := got["add_configuration_refs"].([]any)
-	if err != nil || len(refs) != 2 || !strings.HasPrefix(refs[0].(map[string]any)["ref"].(string), "oci://"+e.registry+"/invoices@sha256:") ||
+	if err != nil || len(refs) != 4 || refs[2].(map[string]any)["ref"] != "oci://reg.io/acme/backup:1.0.0@sha256:2" || refs[3].(map[string]any)["ref"] != "../pg" || !strings.HasPrefix(refs[0].(map[string]any)["ref"].(string), "oci://"+e.registry+"/invoices@sha256:") ||
 		refs[1].(map[string]any)["ref"] != "oci://x/y@sha256:1" || set["add_configuration_refs"].([]any)[0].(map[string]any)["ref"] != "invoices" {
 		t.Fatalf("%v %v", got, err)
 	}

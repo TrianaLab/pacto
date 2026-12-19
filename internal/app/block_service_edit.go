@@ -327,8 +327,9 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 
 // offeringNames is set with every configuration reference that names an
 // offering by its bare name (no scheme and no path) pinned to the newest
-// version registry publishes under that name (cold test r12 C25): a bare
-// name is never read as a folder. A name registry does not publish, or no
+// version registry publishes under that name (cold test r12 C25), and every
+// registry reference with no scheme, as pacto_block_list answers it, given
+// oci:// (r11 C25): a bare name is never read as a folder. A name registry does not publish, or no
 // registry, is refused with the listing that names the offerings.
 func (s *Service) offeringNames(ctx context.Context, registry string, set map[string]any) (map[string]any, error) {
 	refs, _ := set["add_configuration_refs"].([]any)
@@ -336,24 +337,29 @@ func (s *Service) offeringNames(ctx context.Context, registry string, set map[st
 	for i, raw := range refs {
 		m, _ := raw.(map[string]any)
 		ref, _ := m["ref"].(string)
-		if ref == "" || strings.ContainsAny(ref, "/:.") {
-			continue
-		}
 		at := fmt.Sprintf("edit.add_configuration_refs[%d].ref", i)
-		d := ""
-		if registry != "" {
-			d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
-		}
-		if d == "" {
-			return nil, refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
-				" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
-				WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(`pacto_block_list {"kind":"offering"}`)
+		pinned := maps.Clone(m)
+		switch {
+		case ref == "" || strings.Contains(ref, "://") || strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/"):
+			continue // an oci:// reference, or a folder, which localRef judges
+		case strings.Contains(ref, "/"):
+			// a reference as pacto_block_list answers it, with no scheme (cold test r11 C25)
+			pinned["ref"] = contract.OCIScheme + ref
+		default:
+			d := ""
+			if registry != "" {
+				d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
+			}
+			if d == "" {
+				return nil, refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
+					" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
+					WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(`pacto_block_list {"kind":"offering"}`)
+			}
+			pinned["ref"] = contract.OCIScheme + registry + "/" + ref + "@" + d
 		}
 		if out == nil {
 			out = slices.Clone(refs)
 		}
-		pinned := maps.Clone(m)
-		pinned["ref"] = contract.OCIScheme + registry + "/" + ref + "@" + d
 		out[i] = pinned
 	}
 	if out == nil {
