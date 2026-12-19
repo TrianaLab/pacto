@@ -268,7 +268,7 @@ describe('the Delivery data layer', () => {
     try {
       setHeld(INBOX.held!);
       const M0 = modelOf(ENV, INBOX);
-      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
+      const a = confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       const say = vi.fn();
       leftBoard(M0, [], say);
       expect(say, 'still on the board').not.toHaveBeenCalled();
@@ -276,6 +276,7 @@ describe('the Delivery data layer', () => {
       expect(say).toHaveBeenCalledWith('payments-service 1.5.0 runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
       leftBoard({ toks: [], needs: [] }, [], say);
       expect(say, 'said once').toHaveBeenCalledTimes(1);
+      await a.undo!();
     } finally { vi.useRealTimers(); }
   });
 
@@ -375,6 +376,11 @@ describe('a decision and a Stage', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('draws a change on its way with its own mark, never the unknown ? (cold test 11 m4)', () => {
+    const moving = { ...OP, actions: [], operation: { ...OPO, status: { ...OPO.status, phase: 'Running', question: '' } } } as unknown as DeliveryOperation;
+    const D = decisionOf(moving, modelOf(ENV, INBOX), ENV, null);
+    expect(D.where.find((x) => x.name === 'prod')).toMatchObject({ state: 'run', sub: 'running' });
+  });
   it('a finished decision keeps its version and says where it runs, in plain words (r4 M7, r4 M12)', () => {
     const plan = { ...OPO.status.plan, toVersion: undefined };
     const done = { ...OP, versions: { 'sha256:f42680967ff6aa': '1.5.0' }, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded', plan, pointer: { after: 'sha256:f42680967ff6aa' } } } } as unknown as DeliveryOperation;
