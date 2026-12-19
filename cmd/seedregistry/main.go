@@ -97,7 +97,7 @@ func run(ctx context.Context, o opts, w io.Writer) error {
 	}
 	srv := &http.Server{Handler: registry.New(registry.Logger(log.New(io.Discard, "", 0)), registry.WithReferrersSupport(true)), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	defer srv.Close()
+	defer srv.Close() //nolint:errcheck // the registry stops with the command
 	s, err := seed(ctx, ln.Addr().String(), o)
 	if err != nil {
 		return err
