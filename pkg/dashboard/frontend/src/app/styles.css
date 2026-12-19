@@ -1123,6 +1123,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .dec-facts { margin: 0; }
 .dlg .dlg-facts { margin: 6px 0; }
 /* the confirm stays at the foot of its dialog: what it confirms scrolls above it, never the button out of sight */
+#dlg-root .dlg { scroll-padding-block-end: calc(var(--sp-4) * 4); } /* a control scrolled into view stops above the sticky last row, never under it */
 #dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); }
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
 @media (max-width: 900px) { .gates { grid-template-columns: minmax(0, 1fr); } .gates > .rg:not(.tmp):not(.last)::after, .gates > .rg:not(.tmp):not(.last)::before { display: none; } .au > li { grid-template-columns: minmax(0, 1fr); } }
