@@ -87,3 +87,23 @@ func TestFloor(t *testing.T) {
 		t.Error("a non-semver base must fail")
 	}
 }
+
+// TestSuggestedBump: an addition of function that breaks nothing derives a
+// minor; a non-breaking change that adds none, or only describes the
+// service, a patch; and a breaking one keeps
+// the bump it needs.
+func TestSuggestedBump(t *testing.T) {
+	for _, tc := range []struct {
+		r    Result
+		want Bump
+	}{
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "configurations[db]"}}}, BumpMinor},
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "service.summary"}}}, BumpPatch},
+		{Result{Classification: NonBreaking, Changes: []Change{{Type: Modified}}}, BumpPatch},
+		{Result{Classification: Breaking, Changes: []Change{{Type: Added}}}, BumpMajor},
+	} {
+		if got := SuggestedBump(&tc.r, "1.2.3"); got != tc.want {
+			t.Errorf("%+v: %s, want %s", tc.r, got, tc.want)
+		}
+	}
+}

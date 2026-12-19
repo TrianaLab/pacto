@@ -283,7 +283,8 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 }
 
 // raise sets d's version: the one the edit sets, checked against the bump
-// d's grade needs over newest, else the smallest version that bump allows.
+// d's grade needs over newest, else the smallest version the suggested bump
+// allows (a minor when the edit adds something).
 func (d *revisionDraft) raise(newest string, set any) error {
 	need := diff.RequiredBump(d.diff.Classification, newest)
 	if v, ok := set.(string); ok {
@@ -293,7 +294,7 @@ func (d *revisionDraft) raise(newest string, set any) error {
 		d.version = v
 		return nil
 	}
-	d.version, _ = diff.Floor(newest, need) // newest passed semver.Filter, so it parses
+	d.version, _ = diff.Floor(newest, diff.SuggestedBump(&d.diff, newest)) // newest passed semver.Filter, so it parses
 	// The edited contract parsed, so its service is a mapping producer.SetYAML sets.
 	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return nil
