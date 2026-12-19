@@ -478,18 +478,26 @@ type demoBlockWriter struct {
 // demoPlatformTeam is the group whose people remove platform objects.
 const demoPlatformTeam = "team-platform"
 
-// mayRemove refuses a person who is not on the platform team a delete or
-// retire of a platform object (every kind but a service), as the dashboard
-// hides those items from them (canChange): a plan forged past the page is
-// refused here too. An agent's change stays a draft a person publishes.
+// MayPublish implements dashboard.BlockPermissions, the one check of who
+// publishes a change (cold test 12 B8): a person who is not on the platform
+// team publishes no platform object (every kind but a service), as the
+// dashboard turns those controls into a proposal for them (canChange); a
+// publish forged past the page is refused here too. An agent's change stays
+// a draft a person publishes, and a test's writer (no groups) checks no team.
+func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
+	if w.groups == nil || c.Kind == block.KindService || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
+		return nil
+	}
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes a "+string(c.Kind)+": your change goes to them as a draft they review")
+}
+
+// mayRemove is MayPublish for a delete or retire, checked when it is
+// planned: a person off team platform asks for it instead.
 func (w demoBlockWriter) mayRemove(r *http.Request, c block.Change) error {
-	if w.groups == nil || c.Kind == block.KindService || (c.Action != block.ActionDelete && c.Action != block.ActionRetire) || !w.person(r) {
+	if c.Action != block.ActionDelete && c.Action != block.ActionRetire {
 		return nil
 	}
-	if slices.Contains(w.groups(r), demoPlatformTeam) {
-		return nil
-	}
-	return refusal.New(refusal.NotAllowed, "kind", "only the platform team removes a "+string(c.Kind)+": ask for this change, and a person on team platform publishes it")
+	return w.MayPublish(r, c)
 }
 
 // fixesRange says c sets only dependency ranges of a published service:

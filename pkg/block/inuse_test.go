@@ -420,3 +420,20 @@ func TestLadderAndPlacementDeleteInUse(t *testing.T) {
 		}
 	}
 }
+
+// TestBase: the block a plan was planned on is its repository at the plan's
+// base digest; a plan that read no head has none, and an unreadable base is
+// the registry's refusal.
+func TestBase(t *testing.T) {
+	k, reg, _, p := servicePlanAt(t)
+	if b, err := k.Base(t.Context(), p); err != nil || b.Ref.Digest != "sha256:1" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if _, err := k.Base(t.Context(), Plan{Kind: KindService, Name: "new"}); codeOf(err) != refusal.NotPublished {
+		t.Fatal(err)
+	}
+	reg.err = errors.New("down")
+	if _, err := k.Base(t.Context(), p); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatal(err)
+	}
+}

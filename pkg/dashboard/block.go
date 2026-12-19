@@ -327,6 +327,7 @@ type BlockPlan struct {
 	Refusals       []refusal.Refusal `json:"refusals,omitempty"`
 	Notes          []block.Note      `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
 	Grade          string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
 }
 
 // BlockLevelChange is a settings change of profile: from and to on the

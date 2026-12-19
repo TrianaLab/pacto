@@ -198,6 +198,20 @@ func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) 
 	return head, nil
 }
 
+// Base is the published block plan p was planned on, its repository at
+// p.BaseDigest: what a review of p diffs against. A plan that read no head
+// (a new block, or a change named under no registry) has none, NotPublished.
+func (k *Kernel) Base(ctx context.Context, p Plan) (Block, error) {
+	if p.BaseDigest == "" {
+		return Block{}, refusal.New(refusal.NotPublished, "base", "the plan of "+string(p.Kind)+" "+p.Name+" read no published revision, so there is nothing to compare it with")
+	}
+	b, r := k.resolve(ctx, Ref{Repo: repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name), Digest: p.BaseDigest})
+	if r != nil {
+		return Block{}, r
+	}
+	return b, nil
+}
+
 // folded is the kernel's intent digest: the planner's own, bound to the
 // head the plan read and the digest of the facts it was decided from; the
 // planner's alone when it read neither (a new block that checked no facts).

@@ -191,6 +191,8 @@ func main() {
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
 	opts.Drafts = newDemoDrafts(writer)
+	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
+	opts.BlockRegistry = demoDeclareRegistry
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.

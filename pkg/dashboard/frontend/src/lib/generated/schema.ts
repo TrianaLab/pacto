@@ -2917,6 +2917,8 @@ export interface components {
              * @enum {string}
              */
             authorSource: "reviewed" | "token" | "local";
+            /** @description The head of the block's repository the draft was planned on, absent for a new block: its review diffs against this revision, and a draft whose block moved since is refused as stale */
+            baseDigest?: string;
             /** Format: date-time */
             createdAt: string;
             /**
@@ -2924,14 +2926,20 @@ export interface components {
              * @description After it the draft is no longer pending
              */
             expiresAt: string;
+            /** @description The fields the draft changes, by dotted path, sorted: what its title says it changes */
+            fields?: string[] | null;
             /** @description The draft's id */
             id: string;
             /** @description The plan's intent digest: publishing plans the change again and refuses one that moved */
             intentDigest: string;
+            /** @description On an ask: the id of your open draft on the same block this change joined; that draft is closed and this one holds both changes */
+            joined?: string;
             /** @description The block's kind */
             kind: string;
             /** @description The block's name */
             name?: string;
+            /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
+            notPublishable?: string;
         };
         BlockDraftWithdrawInput: {
             /** @description The draft's id */
@@ -2983,6 +2991,8 @@ export interface components {
             name: string;
         };
         BlockPlan: {
+            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            base?: string;
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
             /** @description The exact declarations the change would publish */
@@ -5659,6 +5669,8 @@ export interface components {
             name: string;
         };
         DeliveryError: {
+            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            base?: string;
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
             cli: string;

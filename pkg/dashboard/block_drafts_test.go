@@ -3,8 +3,11 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -231,4 +234,141 @@ func TestBlockDraftAskEdges(t *testing.T) {
 	local := o
 	local.Auth, local.View = viewerAuth(true, AuthState{}), nil
 	expect(t, ask(local, seen, http.StatusOK).Author == "local", "a local dashboard asks as local")
+}
+
+// joinDrafts keeps asks under increasing ids, listing them newest first.
+type joinDrafts struct {
+	fakeDrafts
+	putErr error
+}
+
+func (j *joinDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
+	if j.putErr != nil {
+		return d, j.putErr
+	}
+	d.ID = "ask-" + strconv.Itoa(len(j.closed)+len(j.pending)+1)
+	j.pending = append([]blockdraft.Draft{d}, j.pending...)
+	return d, nil
+}
+
+// TestBlockDraftAskJoinsOpenDraft: the one draft rule (cold test 12 B4). An
+// adapter change then an accounts change of one offering end in one draft
+// holding both, recording the revision it was planned on, and the first is
+// closed into it; a change that cannot join it, and a draft whose block was
+// published again since, are refused with the draft's id.
+func TestBlockDraftAskJoinsOpenDraft(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen"}}}
+	st := &joinDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}
+	o.Drafts, o.BlockRegistry = st, "reg.io/acme"
+	o.Blocks = block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})
+	base := serveOptions(t, o)
+	var first, second BlockDraftView
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "on aws"}}, http.StatusOK, &first)
+	expect(t, first.ID == "ask-1" && first.BaseDigest == "sha256:1" && first.Joined == "" && slices.Equal(first.Fields, []string{"service.summary"}), "first = %+v", first)
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.owner.dri": "ana"}}, http.StatusOK, &second)
+	expect(t, second.Joined == "ask-1" && slices.Equal(second.Fields, []string{"service.owner.dri", "service.summary"}), "second = %+v", second)
+	expect(t, len(st.pending) == 1 && st.pending[0].ID == second.ID && st.closed["ask-1"].State == blockdraft.StateWithdrawn && st.closed["ask-1"].Ref == "joined into "+second.ID,
+		"pending = %+v closed = %+v", st.pending, st.closed)
+	set := st.pending[0].Change.Edit.Set
+	expect(t, set["service.summary"] == "on aws" && set["service.owner.dri"] == "ana", "the joined draft holds %+v", set)
+	var bad map[string]any
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Action: "delete"}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "conflicts with "+second.ID+", your open draft on it: this change cannot join it. Add to it or withdraw it"), "%v", bad)
+	reg.blocks = append(reg.blocks, block.Block{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:2"}})
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since it was planned"), "%v", bad)
+	st.err = errors.New("store down")
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusServiceUnavailable, nil)
+	st.err, st.putErr = nil, errors.New("put refused")
+	st.pending[0].BaseDigest = "sha256:2"
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusServiceUnavailable, nil)
+	st.putErr, st.closeErr = nil, errors.New("close refused")
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusServiceUnavailable, nil)
+}
+
+// TestBlockDraftPlanBase: a draft's review diffs against the revision it was
+// planned on (cold test 12 B5): the plan answers that revision's
+// declarations, a one-field draft differs from it in that field alone, a
+// draft whose block moved since is refused as stale and an edit whose base
+// cannot be read is refused rather than compared with nothing.
+func TestBlockDraftPlanBase(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen",
+		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: seen\n")}}}}
+	_, st, _, o := draftHost(t)
+	o.Blocks = block.NewKernel(block.Options{Registry: reg})
+	o.BlockWrites = baseWriter{o.BlockWrites.(*fakeBlockWriter)}
+	base := serveOptions(t, o)
+	st.pending[0].BaseDigest = "sha256:1"
+	var plan BlockPlan
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusOK, &plan)
+	expect(t, plan.Base == "service:\n  name: seen\n", "base = %q", plan.Base)
+	st.pending[0].BaseDigest = "sha256:0"
+	var bad map[string]any
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since 3 was planned"), "%v", bad)
+	reg.blocks = nil
+	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "1"}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "Pacto cannot read the revision 1 changes"), "%v", bad)
+}
+
+// baseWriter plans every change at the head sha256:1.
+type baseWriter struct{ *fakeBlockWriter }
+
+func (b baseWriter) PlanPending(r *http.Request, c block.Change) (block.Plan, string, error) {
+	p, t, err := b.fakeBlockWriter.PlanPending(r, c)
+	p.BaseDigest, p.Change = "sha256:1", c
+	return p, t, err
+}
+
+// permWriter refuses every publish but a service's.
+type permWriter struct{ *fakeBlockWriter }
+
+func (permWriter) MayPublish(_ *http.Request, c block.Change) error {
+	if c.Kind == block.KindService {
+		return nil
+	}
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes a "+string(c.Kind))
+}
+
+// TestBlockDraftPublishPermission: one check decides who publishes a draft
+// (cold test 12 B8): its author may not approve their own, the writer's
+// permission refuses a person who may not publish its block, and the
+// listing says why for each draft, as the publish refuses it.
+func TestBlockDraftPublishPermission(t *testing.T) {
+	_, st, w, o := draftHost(t)
+	o.BlockWrites = permWriter{w}
+	st.pending = append(st.pending, blockdraft.Draft{ID: "0", Kind: block.KindService, Name: "seen", Author: "ana", ActorClass: "person", Change: block.Change{Kind: block.KindService, Name: "seen", Registry: "reg.io/acme"}},
+		blockdraft.Draft{ID: "00", Kind: block.KindOffering, Name: "seen", Author: "bob", ActorClass: "person", Change: block.Change{Kind: block.KindOffering, Name: "seen", Registry: "reg.io/acme"}})
+	base := serveOptions(t, o)
+	var l BlockDraftList
+	getJSON(t, base+"/api/block/drafts", http.StatusOK, &l)
+	why := map[string]string{}
+	for _, d := range l.Drafts {
+		why[d.ID] = d.NotPublishable
+	}
+	expect(t, why["3"] == "" && strings.HasPrefix(why["0"], "you planned this draft yourself") && why["00"] == "only team platform publishes a offering", "why = %v", why)
+	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "0"}, http.StatusForbidden, nil)
+	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "00"}, http.StatusForbidden, nil)
+	expect(t, len(w.pending) == 0, "a refused draft was published: %+v", w.pending)
+	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "3"}, http.StatusOK, nil)
+	o.BlockWrites = errPermWriter{w}
+	getJSON(t, serveOptions(t, o)+"/api/block/drafts", http.StatusOK, &l)
+	expect(t, l.Drafts[0].NotPublishable == "cannot tell", "%+v", l.Drafts[0])
+}
+
+// errPermWriter cannot tell who may publish.
+type errPermWriter struct{ *fakeBlockWriter }
+
+func (errPermWriter) MayPublish(*http.Request, block.Change) error { return errors.New("cannot tell") }
+
+// TestChangedFields: a draft's fields are every path it sets or resets, the
+// values and per-environment values it fills and the ranges it accepts,
+// sorted once each; a change with no edit names none.
+func TestChangedFields(t *testing.T) {
+	c := block.Change{Edit: &block.Edit{Set: map[string]any{"b": 1}, Reset: []string{"a", "b"}, Values: map[string]any{"v": 1},
+		Environments: map[string]map[string]any{"prod": {"w": 2}}, Accept: []block.AcceptRange{{Field: "dependencies.x"}}}}
+	got := changedFields(c)
+	expect(t, slices.Equal(got, []string{"a", "b", "dependencies.x", "environments.prod.w", "values.v"}), "fields = %v", got)
+	expect(t, changedFields(block.Change{}) == nil, "a change with no edit names fields")
 }
