@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { att } from '../../data/attention.svelte.ts';
-import ViewDataBox from './ViewDataBox.svelte';
+import ViewDataBox, { REFRESH_MS } from './ViewDataBox.svelte';
 import { api } from '../../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -87,5 +87,29 @@ describe('a data box\'s page', () => {
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({}, ['prod']);
     expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('keeps no write-ahead log');
+  });
+  it('cold test 11 C10: a backup asked for is a run until it is done, and the page reads itself again while it moves', () => {
+    vi.useFakeTimers();
+    try {
+      const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
+      const t = page({ pending: [{ namespace: 'prod', name: 'pw-backup', type: 'backup', phase: 'Running', by: 'alice@example.com', created: '2026-12-14T12:00:00Z' }] }, ['prod']);
+      const run = t.querySelector('[data-db-run="pending"]')!;
+      expect(run.textContent).toContain('Back up now by alice, running');
+      expect(t.textContent, 'a pending backup is a run').not.toContain('No run yet');
+      expect(t.querySelector('[data-db-asked]'), 'restores stay apart').toBeNull();
+      vi.advanceTimersByTime(REFRESH_MS);
+      expect(seen).toHaveBeenCalledTimes(1);
+      window.removeEventListener('pacto:refresh', seen);
+    } finally { vi.useRealTimers(); }
+  });
+  it('cold test 11 C10: a settled page does not read itself again', () => {
+    vi.useFakeTimers();
+    try {
+      const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
+      page({}, ['prod']);
+      vi.advanceTimersByTime(REFRESH_MS * 3);
+      expect(seen).not.toHaveBeenCalled();
+      window.removeEventListener('pacto:refresh', seen);
+    } finally { vi.useRealTimers(); }
   });
 });

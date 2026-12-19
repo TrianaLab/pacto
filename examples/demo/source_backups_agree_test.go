@@ -175,3 +175,28 @@ func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoBackUpNowListsWhereTheBoxRuns (cold test 11 C10): a Back up now
+// recorded on the service's Stage is a run in the namespace the box runs
+// in too, so the data page shows it once it is done and the restore dialog
+// offers it.
+func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "pw-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "payments-webhooks"}}
+	o.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{{Name: "payments-webhooks-postgresql-prod"}}}}
+	o.Status.Outcome, o.Status.Times.Finished = delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
+	d.mu.Lock()
+	d.ops = append(d.ops, o)
+	d.mu.Unlock()
+	bs, _ := d.Backups(t.Context(), "payments")
+	runs := make([]fleet.BackupRun, len(bs))
+	for i, b := range bs {
+		runs[i] = fleet.BackupRun{Name: b.Name, At: b.Taken, Status: fleet.BackupSucceeded}
+	}
+	if mine := fleet.BoxRuns(runs, "payments-webhooks", "prod", "postgresql"); len(mine) != 1 {
+		t.Fatalf("the box's runs in its own namespace: %+v", mine)
+	}
+}

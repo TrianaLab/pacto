@@ -2031,8 +2031,11 @@ func (d *demoDelivery) startLogs(st *delivery.StageObject, next delivery.Revisio
 // backupsIn is Backups with d.mu held.
 func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 	var taken []delivery.Backup
+	// a Back up now is recorded on the service's Stage, whose namespace is often not the one the box runs in (Stage
+	// prod/payments-webhooks, box in payments), so every namespace lists it: it is named by its claim, which is how a
+	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10)
 	for _, o := range d.ops {
-		if o.Metadata.Namespace != ns || o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
+		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
 			continue
 		}
 		for _, c := range o.Status.Plan.Provision.Changes {
