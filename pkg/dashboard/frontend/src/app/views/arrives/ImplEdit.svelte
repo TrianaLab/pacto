@@ -17,6 +17,7 @@
   import { forget } from '../../data/core.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
   import { changeBlocked, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { proposalOf, propose, proposeVerb, proposedSaid, PROPOSE } from '../../kit/propose.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';
   import { adapterChoices, bindingEdit, bindingValues, platformFields, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
@@ -30,7 +31,9 @@
   // environment (#600 M15l D6): the one binding editor, whichever page the row is on. owner: the offering's owner, read
   // through the one ownership rule (changeBlocked): who may not change it sees each control disabled with the reason
   let { impl, name, bind = '', asks = '', owner = PLATFORM }: { impl: Implementation; name: string; bind?: string | null; asks?: string; owner?: string } = $props();
-  const blocked = $derived(changeBlocked(owner || PLATFORM, 'how this offering is built'));
+  // cold test 11 B5: who may not change it proposes the change instead (kit/propose.ts); only an agent sees them disabled
+  const prop = $derived(proposalOf(owner || PLATFORM, 'how this offering is built'));
+  const blocked = $derived(prop ? '' : changeBlocked(owner || PLATFORM, 'how this offering is built'));
   // the interface's adapters to pick from, read when the editor opens; a reference can still be typed
   let choices = $state<AdapterChoice[]>([]);
 
@@ -99,7 +102,9 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)); }
+    try {
+      if (prop) { await propose([{ kind: 'offering', name, edit: $state.snapshot(edit) }]); done = { ref: name, draft: true }; toast(proposedSaid(prop)); return; }
+      const p = plan; done = await publishSigned([p], () => api.blockPublish({ kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)); }
     catch (e) { refusals = refusalsOf(null, refusalOf(e)); plan = null; } finally { busy = false; }
   }
   const what = $derived(mode === 'accounts' ? 'cloud accounts' : 'adapter binding');
@@ -121,19 +126,20 @@
   {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
   <PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />
   {#each loose as r, i (i)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
-  {#if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}</p>
-  {:else if plan}<p class="more" role="status">Pacto planned it with no refusal.{personLine(plan) ? ` ${personLine(plan)}` : ''}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} Publishing signs it as you.</p>
+  {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
+  {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}</p>
+  {:else if plan}<p class="more" role="status">Pacto found no problem with it.{personLine(plan) ? ` ${personLine(plan)}` : ''}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} {prop ? `Sending it puts it in team ${prop.team}'s Review; they publish it.` : 'Publishing signs it as you.'}</p>
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     <details class="md"><summary>The producers file</summary><pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre></details>{/if}
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>Publish the {what}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || (mode === 'adapter' && !env && !ref.trim())} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {#if mode === 'adapter' && !env && !ref.trim()}<p class="more" data-why-disabled>Pick an adapter to plan the change.</p>{/if}
 {/snippet}
 
 <Impl {impl} {name} {asks}>
-  {#snippet act(a)}{#each a.envs as e (e)}<button type="button" class="btn sm" data-bind-edit={e || 'default'} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>Change adapter{a.envs.length > 1 ? ` (${e || 'every environment'})` : ''}</button>{' '}{/each}{#if a.adapter}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
-  {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>Change adapter</button>{/snippet}
-  {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>Change allowed cloud accounts</button>{/snippet}
-  {#snippet foot()}{#if blocked}<span class="more" data-blocked>{blocked}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
+  {#snippet act(a)}{#each a.envs as e (e)}{@const l = `Change adapter${a.envs.length > 1 ? ` (${e || 'every environment'})` : ''}`}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} aria-label={prop ? `${PROPOSE}: ${l}` : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{prop ? PROPOSE : l}</button>{' '}{/each}{#if a.adapter}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
+  {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} aria-label={prop ? `${PROPOSE}: Change adapter` : undefined} disabled={!!blocked} title={blocked || undefined} onclick={() => open('')}>{prop ? PROPOSE : 'Change adapter'}</button>{/snippet}
+  {#snippet accounts()}<button type="button" class="btn sm" data-accounts-edit="1" data-propose={prop ? '1' : undefined} aria-label={prop ? `${PROPOSE}: Change allowed cloud accounts` : undefined} disabled={!!blocked} title={blocked || undefined} onclick={openAccounts}>{prop ? PROPOSE : 'Change allowed cloud accounts'}</button>{/snippet}
+  {#snippet foot()}{#if blocked}<span class="more" data-blocked>{blocked}</span> {/if}{#if prop}<span class="more" data-propose-why>{prop.why}</span> {/if}<CanonEdit kind="interface" name={impl.interface.name} />{/snippet}
 </Impl>

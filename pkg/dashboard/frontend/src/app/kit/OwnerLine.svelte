@@ -2,8 +2,9 @@
   // The owner line (#600 M16 phase 4): who owns what the page shows and whether who acts may change it, read from the
   // session once (lib/session.svelte.ts canChange). An agent reads that agents propose and a person publishes. A person
   // without the right reads 'view only' and asks for the change: each ask is planned and kept as a pending draft
-  // (POST /api/block/drafts/ask), which waits in the Review group of a person who may publish it.
-  import { api, type BlockChangeBody } from '../../lib/api.ts';
+  // (POST /api/block/drafts/ask, through kit/propose.ts), which waits in the Review group of a person who may publish it.
+  import type { BlockChangeBody } from '../../lib/api.ts';
+  import { propose } from './propose.ts';
   import { actor, canChange } from '../../lib/session.svelte.ts';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
@@ -26,9 +27,8 @@
     busy = true;
     let ok = false;
     try {
-      for (const c of typeof a.change === 'function' ? a.change() : [a.change]) await api.blockDraftAsk(c);
+      await propose(typeof a.change === 'function' ? a.change() : [a.change]);
       said = `Asked. It waits in the ${team} team's Review.`; ok = true;
-      window.dispatchEvent(new Event('pacto:refresh'));
     } catch (err) {
       const r = refusalOf(err);
       said = `Not asked: ${r.message}`;

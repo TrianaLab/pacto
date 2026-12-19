@@ -171,17 +171,35 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
 });
 
 // builder round 10 C23: one ownership rule; who may not change the offering sees every editor disabled with the reason
-it('disables every How it is built editor with the reason when the person may not change the offering', async () => {
+it('turns every How it is built editor into Propose this change with the reason when the person may not change the offering (cold test 11 B5)', async () => {
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'sha256:p', refusals: [] } as never);
+  const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
+  const pub = vi.spyOn(api, 'blockPublish');
   try {
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     const bs = [...t.querySelectorAll<HTMLButtonElement>('[data-bind-edit], [data-accounts-edit]')];
     expect(bs.length).toBeGreaterThan(1);
-    expect(bs.every((b) => b.disabled && b.title === 'Only team infra-data changes how this offering is built.')).toBe(true);
-    expect(t.querySelector('[data-blocked]')!.textContent).toBe('Only team infra-data changes how this offering is built.');
-  } finally { session.data = was; }
+    expect(bs.every((b) => !b.disabled && b.textContent === 'Propose this change' && b.dataset.propose === '1')).toBe(true);
+    expect(t.querySelector('[data-propose-why]')!.textContent).toBe('Only team infra-data changes how this offering is built: your change goes to them as a draft they review.');
+    expect(t.querySelector('[data-blocked]')).toBeNull();
+    // the same form, sent to the owning team as a draft, never published
+    t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
+    const dlg = document.querySelector('[role=dialog]')!;
+    dlg.querySelector<HTMLButtonElement>('[data-bind-plan]')!.click();
+    for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+    expect(plan).toHaveBeenCalled();
+    const send = dlg.querySelector<HTMLButtonElement>('[data-bind-pub]')!;
+    expect(send.textContent).toBe('Send to team infra-data for review');
+    send.click();
+    for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' }));
+    expect(pub).not.toHaveBeenCalled();
+    expect(dlg.querySelector('[data-bind-done]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
+  } finally { session.data = was; vi.restoreAllMocks(); }
 });
 
 // builder round 10 C26: one row per environment override, each box opening its detail, the status in plain words

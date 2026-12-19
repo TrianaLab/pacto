@@ -6,6 +6,19 @@ const plan = (d: string) => ({ intentDigest: d, declarations: d, refusals: [] })
 describe('the block flow (frontend-07)', () => {
   beforeEach(() => vi.restoreAllMocks());
 
+  it('a flow that proposes sends each planned change to the owning team as a draft and never publishes it (cold test 11 B5)', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:p'));
+    const pub = vi.spyOn(api, 'blockPublish');
+    const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
+    const f = createBlockFlow(() => [{ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } }] as never, { propose: () => 'platform' });
+    expect(f.proposeTo).toBe('platform');
+    await f.preview();
+    expect(await f.publish()).toBe(true);
+    expect(ask).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } });
+    expect(pub).not.toHaveBeenCalled();
+    expect(f.proposed).toBe('platform');
+  });
+
   it('a preview for the old input that answers after an edit is dropped, and publish sends the changes it planned', async () => {
     let name = 'a';
     let release!: (v: unknown) => void;

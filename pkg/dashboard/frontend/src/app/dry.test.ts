@@ -109,8 +109,8 @@ describe('one rendering per concept', () => {
     expect(files.filter((f) => f.rel !== 'kit/WhyLink.svelte' && /<a [^>]*>Why\?<\/a>/.test(f.src)).map((f) => f.rel)).toEqual([]);
     expect(files.filter((f) => f.rel !== 'kit/Acts.svelte' && /\{#each [^}]*\bacts\b[^}]* as \[a, l\]/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
-  it('asks for a change only through kit/OwnerLine.svelte, which says who reviews it', () => {
-    expect(files.filter((f) => f.rel !== 'kit/OwnerLine.svelte' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  it('asks for a change only through kit/propose.ts, the one Propose this change rule (cold test 11 B5)', () => {
+    expect(files.filter((f) => f.rel !== 'kit/propose.ts' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
 });
 

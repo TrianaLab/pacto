@@ -46,7 +46,9 @@ export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Ref
 // names one action; a failed step keeps the set, and publish() again resumes from it.
 // then: with set, the changes that wait for the set's blocks (a new service's edges): planned once the set published, against
 // what it published, and published in the same change set right after, in the one Review and publish.
-export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[] } = {}) {
+// propose: the owning team when the person may not change it (kit/propose.ts): publish sends each planned change to that
+// team as a draft they review instead, and proposed says which team (cold test 11 B5)
+export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string } = {}) {
   let seq = 0;
   const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null });
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; };
@@ -61,6 +63,10 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     get published() { return s.published; },
     // an ordered publish's answer: the change set and each step's outcome
     get steps() { return s.steps; },
+    // the team the change goes to as a proposal ('' when the person publishes it), and once sent, that it went there
+    get proposeTo() { return o.propose?.() ?? ''; },
+    // the team a publish sent the change to as a proposal ('' before, or when it published)
+    get proposed() { return s.published.length && o.propose?.() ? o.propose() : ''; },
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
@@ -85,6 +91,10 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       const ps = s.plans;
       if (!ps.length || ps.some((p) => !p.plan?.intentDigest)) return false;
       s.busy = true; const out: BlockPublished[] = [];
+      if (o.propose?.()) {
+        try { await (await import('../kit/propose.ts')).propose(ps.map((p) => p.c)); s.published = ps.map((p) => ({ ref: p.c.name ?? p.c.kind, draft: true }) as BlockPublished); return true; }
+        catch (e) { s.refused = refusalOf(e); s.error = e; return false; } finally { s.busy = false; }
+      }
       // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
       if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan), ps.every((p) => p.c.action === 'delete' || p.c.action === 'retire') ? 'this removal' : 'this revision'), () => false))) return (s.busy = false);
       // the ordered publish loads with the one page that uses it (the service builder), never on first load
