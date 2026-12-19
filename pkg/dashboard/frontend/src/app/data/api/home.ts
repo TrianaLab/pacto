@@ -4,7 +4,6 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS, svcCommands, offCommands, asksRestore, restoreTarget } from '../../palette.ts';
 import { canChange, actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
@@ -346,8 +345,11 @@ export async function placeItems(text: string): Promise<PaletteItem[]> {
   return [...(env?.environmentNames ?? []).map((n): PaletteItem => ({ k: 'Environment', t: n, s: 'environment', h: `#/delivery?focus=${encodeURIComponent('env:' + n)}` })),
     ...(env?.ladders ?? []).map((l): PaletteItem => ({ k: 'Ladder', t: l.name, s: `ladder · ${(l.stations ?? []).join(' → ')}`, h: `#/delivery?focus=${encodeURIComponent('ladder:' + l.id)}` }))].filter((x) => ok(x.t)).slice(0, 20);
 }
+// the palette's commands and terms load with the palette's first search, never in the first load (its budget)
+const palMod = () => import('../../palette.ts');
 export function installPalette(wait = 200) {
-  palette.items = [...PAL_ACTIONS, ...PAL_TERMS];
+  palette.items = [];
+  const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_TERMS, ...palette.items]; });
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
   void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {
@@ -361,6 +363,7 @@ export function installPalette(wait = 200) {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
+        const [{ asksRestore, restoreTarget, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
         const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
         const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
         const ents = raw.map(paletteItem);

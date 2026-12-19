@@ -1,7 +1,7 @@
 // A draft's words, one rule for every surface that lists one (Needs you, Home's Review, Pending drafts, the review dialog).
 import type { BlockDraftList } from '../../lib/api.ts';
 import { andList } from '../kit/kit.ts';
-import { labelOf, inSentence } from '../kit/SchemaForm.svelte';
+import { labelOf, inSentence } from '../kit/labels.ts';
 import { whoSaid } from '../../lib/session.svelte.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
