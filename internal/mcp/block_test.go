@@ -565,6 +565,12 @@ func TestRefusalMarksUnservedTools(t *testing.T) {
 	if r.MCP != "pacto_delivery_status" {
 		t.Fatalf("the refusal built is changed in place: %q", r.MCP)
 	}
+	odd := &mcpsdk.CallToolResult{StructuredContent: map[string]any{"refusal": "not a refusal"}}
+	markRefusal(odd, func(string) bool { return false }) // left as it is
+	failing := func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) { return nil, errors.New("down") }
+	if _, ok := sessionTools(t.Context(), failing, &mcpsdk.CallToolRequest{}); ok {
+		t.Fatal("a failed tools/list read as served")
+	}
 	served := refusalResult(refusal.New(refusal.NotFound, "x", "gone"), nil)
 	markRefusal(served, func(string) bool { return true })
 	if strings.Contains(contentText(served), notServedHere) {
