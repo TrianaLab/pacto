@@ -7,7 +7,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import { detailHref, withQ } from '../../kit/kit.ts';
-  import { REQUEST_STATES, requestAt, type RequestStatus } from '../../data/api/offerings.ts';
+  import { REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
   import { boxesOf, routesOf } from '../../data/api/databox.ts';
   import { loadIso } from '../../data/api/entity.ts';
@@ -16,7 +16,10 @@
   let { svc, offering, st, route }: { svc: string; offering: string; st: RequestStatus | null; route: Route } = $props();
   const ref = $derived(route.query.get('ref') ?? '');
   const draft = $derived(route.query.get('draft') === '1');
-  const at = $derived(requestAt(draft, !!ref && !draft, st));
+  const at = $derived(requestAt(draft, !!ref && !draft, st, !!me?.undelivered));
+  // whether its offering's family produces a connection Secret (read from the catalog); true until read
+  let secret = $state(true);
+  $effect(() => { const o = offering; secret = true; void familyOf(o).then((f) => { if (offering === o) secret = producesSecret(f); }, () => {}); });
   const failed = $derived(st?.provisioning.find((p) => p.phase === 'Failed'));
   // the version that asks for it: the one the publish named (?ref), else (a reload, a link) the service's newest published one
   let me = $state<{ version?: string; undelivered?: string } | null>(null);
@@ -47,9 +50,9 @@
   <NotFound kind="Request" name={route.seg[2] ?? ''} back={['Offerings', '#/offerings']} />
 {:else}
   <Crumb parts={[['Offerings', '#/offerings'], [offering, detailHref('off', offering)], ['Request']]} />
-  <PageHeader title="{offering} for {svc}{route.query.get('settings') === '1' ? ': changing settings' : ''}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for ${st?.owner || 'team platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? `Creating: ${waits}. Pacto shows Ready once the provider reports it.` : 'Requested.'} />
+  <PageHeader title="{offering} for {svc}{route.query.get('settings') === '1' ? ': changing settings' : ''}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for ${st?.owner || 'team platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? `Creating: ${waits}. Pacto shows Ready once the provider reports it.` : at === 1 ? `Published in ${svc} ${me?.undelivered}: it is created once that version is approved into an environment and delivered there.` : 'Requested.'} />
   <div data-rq-status><ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
-  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd><dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/each}{#if version}<dt>Revision</dt><dd>version {version} of {svc}'s contract</dd>{/if}</dl></div>
+  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd>{#if secret}<dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/if}{/each}{#if version}<dt>Revision</dt><dd>version {version} of {svc}'s contract</dd>{/if}</dl></div>
   {#each addr as a (a)}<p data-rq-route>{a}</p>{/each}
   <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={withQ('#/audit', { q: svc })} data-rq-audit="1">See in Audit log</a></p>
 {/if}
