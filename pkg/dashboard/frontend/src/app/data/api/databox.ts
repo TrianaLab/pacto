@@ -217,7 +217,7 @@ export const addBackupHref = (service: string, name: string, env = '') => withQ(
 const RESTORE_KW = 'restore a database recover point in time snapshot backup rollback earlier';
 export function boxCommands(svc: string, stores: readonly Store[], backedOnly = false): PaletteItem[] {
   return stores.flatMap((b) => {
-    const what = `the ${b.offering} ${b.name} of ${svc}`;
+    const what = `the ${boxLabel(b)} of ${svc}`;
     if (b.backed) return [A(`Restore ${what}`, restoreHref(svc, b.name), RESTORE_KW), A(`Backups of ${what}`, boxHref(svc, b.name), 'backup backups last backup runs database snapshot')];
     return backedOnly ? [] : [A(`Add a backup to ${what}`, addBackupHref(svc, b.name), 'add a backup protect database snapshot restore')];
   });
@@ -228,8 +228,16 @@ export function boxCommands(svc: string, stores: readonly Store[], backedOnly = 
 const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // backup: the backup configuration attached to it and its offering, listed with it (null: none)
 // attached: what attaches to it (its values name another configuration), listed on it; live: where it stands as its provider
-// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string };
+// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12); kind: what it is in words, from its
+// offering's family (the postgresql database, the cache bucket), the one word every label of it uses (cold test 12 C9);
+// envs: where it stands in each environment it runs in (cold test 12 C7), one status per environment
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone'] }[] };
+// the word a data offering's family reads as
+const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
+export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
+// how a box is named in a label: "postgresql database" for a box named after its offering or its kind, else
+// "postgresql database reports": never "postgresql postgresql"
+export const boxLabel = (b: Pick<Store, 'name' | 'offering' | 'kind'>) => [...new Set([b.offering, b.kind, b.name].filter(Boolean))].join(' ');
 export async function storesOf(service: string): Promise<Store[] | null> {
   const cfgs = await boxesOf(service);
   if (!cfgs) return null;
@@ -237,14 +245,30 @@ export async function storesOf(service: string): Promise<Store[] | null> {
   const { familyOf, requestStatus } = await import('./offerings.ts');
   // each offering looked up by its name, never off the catalog's first page
   const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
+  // cold test 12 C8: the environments it runs in, each read as its data page reads it, so the summary never says "no run
+  // yet" for a backup the page lists in another environment
+  const dlv = await readEnvironments({ service }).catch(() => null);
+  const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];
   return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
-    // ponytail: one offering-detail read per store for its provider's report; a per-service provisioning read if stores grow many
-    const [b, st] = await Promise.all([api.fleetBackups(service, c.name).catch(() => null), requestStatus(c.offering, service).catch(() => null)]);
-    const live = liveWord((st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name).map((p) => p.phase));
-    const bs = storeStatus(b);
-    return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
-      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · '), tone: live === 'Problem' ? 'err' : bs.tone };
+    // ponytail: one backups read per store and environment, and one offering-detail read per store; a per-service read if stores grow many
+    const [per, st] = await Promise.all([Promise.all((envs.length ? envs : ['']).map((e) => api.fleetBackups(service, c.name, e).catch(() => null))), requestStatus(c.offering, service).catch(() => null)]);
+    const phases = (st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name);
+    const live = liveWord(phases.map((p) => p.phase));
+    const b = per.find((x) => x?.policy) ?? per[0] ?? null;
+    const bs = backupStatus(per.map((x, i) => [envs[i] ?? '', x] as const));
+    const toneOf = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' ? 'err' : s.status ? s.tone : lw === 'Ready' ? 'ok' : 'wait');
+    const byEnv = envs.map((e, i) => { const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]); return { env: e, status: [lw, s.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(lw, s) }; });
+    return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(live, bs), envs: byEnv };
   }));
+}
+// The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
+// speaks first, then a failed one, then what the first says; with several environments it names the one it is about.
+export function backupStatus(per: readonly (readonly [string, Backups | null])[], now = new Date()): Pick<Store, 'status' | 'tone'> {
+  const all = per.map(([e, b]) => ({ e, b, s: storeStatus(b, now), at: b?.runs?.find((r) => r.status === 'succeeded')?.at ?? '' }));
+  const pick = all.filter((x) => x.s.tone === 'ok').sort((x, y) => y.at.localeCompare(x.at))[0] ?? all.find((x) => x.s.tone === 'err') ?? all[0];
+  if (!pick) return { status: '', tone: 'wait' };
+  return { ...pick.s, status: pick.s.status && per.length > 1 && pick.e ? `${pick.s.status} in ${pick.e}` : pick.s.status };
 }
 // The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
 // each store with where it stands and its backup, worst tone first; null while unread or with no store.
@@ -265,11 +289,15 @@ export function liveWord(phases: readonly string[]): string {
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
-  const r = b?.runs?.[0];
-  if (b?.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
+  if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
+  const r = b.runs?.[0];
+  if (b.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
   // the recovery record speaks first (cold test 11 B3): a box with its own write-ahead log is never "no backup"
-  if (!b?.policy) { const rv = recoveryOf(b?.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : { status: 'no backup', tone: 'wait' }; }
-  if (!r) return { status: 'backup policy, no run yet', tone: 'wait' };
+  // cold test 12 C7: "no backup" only for a box whose offering says it keeps backups (x-pacto-restore); a cache that keeps
+  // none says nothing about backups
+  if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : b.restore?.length ? { status: 'no backup', tone: 'wait' } : { status: '', tone: 'ok' }; }
+  // a Back up now asked for is a run on its way (cold test 11 C10), never "no run yet"
+  if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'backup policy, no run yet', tone: 'wait' };
   return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's

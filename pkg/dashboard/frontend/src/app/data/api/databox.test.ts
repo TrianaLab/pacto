@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups } from './databox.ts';
+import { storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord } from './databox.ts';
 import { localStamp } from '../../kit/kit.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
@@ -10,10 +10,33 @@ describe('storeStatus', () => {
     expect(storeStatus({ policy, environment: 'test', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never)).toEqual({ status: 'in 1.9.0, not delivered to test yet', tone: 'wait' });
   });
   it('words the backup of a box that runs', () => {
-    expect(storeStatus(null)).toEqual({ status: 'no backup', tone: 'wait' });
+    expect(storeStatus(null), 'unread: unknown, never "no backup"').toEqual({ status: '', tone: 'wait' });
+    expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [] } as never)).toEqual({ status: 'no backup', tone: 'wait' });
+    expect(storeStatus({ policy: null, restore: [], runs: [] } as never), 'cold test 12 C7: a cache that keeps no backup says nothing of one').toEqual({ status: '', tone: 'ok' });
     expect(storeStatus({ policy, runs: [] } as never)).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
+    expect(storeStatus({ policy, runs: [], pending: [{ type: 'backup' }] } as never), 'a backup asked for is on its way').toEqual({ status: 'backup asked for, not done yet', tone: 'wait' });
     expect(storeStatus({ policy, runs: [{ status: 'failed' }] } as never)).toEqual({ status: 'last backup failed', tone: 'err' });
     expect(storeStatus({ policy, runs: [{ status: 'succeeded', at: '2026-12-14T02:00:00Z' }] } as never).tone).toBe('ok');
+  });
+});
+
+// cold test 12 C8: the summary reads every environment the box runs in, so a backup the page lists in prod is never "no
+// run yet" because test has none; with several environments it names the one it is about
+describe('backupStatus', () => {
+  const policy = { offering: 'backup', configuration: 'nightly' };
+  it('lets the newest backup of any environment speak, then a failed one', () => {
+    const none = { policy, runs: [] } as never, done = (at: string) => ({ policy, runs: [{ status: 'succeeded', at }] }) as never;
+    expect(backupStatus([['test', none], ['prod', done('2026-12-14T13:02:00Z')]])).toEqual({ status: `backed up ${localStamp('2026-12-14T13:02:00Z')} in prod`, tone: 'ok' });
+    expect(backupStatus([['test', done('2026-12-14T10:00:00Z')], ['prod', done('2026-12-14T13:02:00Z')]]).status).toContain('in prod');
+    expect(backupStatus([['test', none], ['prod', { policy, runs: [{ status: 'failed' }] } as never]])).toEqual({ status: 'last backup failed in prod', tone: 'err' });
+    expect(backupStatus([['', none]])).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
+    expect(backupStatus([])).toEqual({ status: '', tone: 'wait' });
+  });
+  it('names a box once in a label, never "postgresql postgresql" (cold test 12 C9)', () => {
+    expect(boxLabel({ name: 'postgresql', offering: 'postgresql', kind: 'database' })).toBe('postgresql database');
+    expect(boxLabel({ name: 'database', offering: 'postgresql', kind: 'database' })).toBe('postgresql database');
+    expect(boxLabel({ name: 'reports', offering: 'postgresql', kind: 'database' })).toBe('postgresql database reports');
+    expect(kindWord('keyValue')).toBe('cache');
   });
 });
 

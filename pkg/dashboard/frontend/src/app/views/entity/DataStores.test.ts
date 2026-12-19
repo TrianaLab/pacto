@@ -21,4 +21,12 @@ describe('DataStores', () => {
     expect(links).toEqual([['postgresql', '#/services/pw/data/postgresql'], ['the postgresql offering', '#/offerings/postgresql']]);
     expect(t.querySelector('[data-svc-data-add]')!.className).toBe('linkb'); // one style with Uses' Add resource, a link: actions live in the rail
   });
+  it('cold test 12 C7: one status per environment, each with its own mark, a Ready one checked', () => {
+    const t = document.createElement('div'); document.body.append(t);
+    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: [{ name: 'postgresql', offering: 'postgresql', status: 'Ready', tone: 'ok', backed: true,
+      envs: [{ env: 'test', status: 'Ready · backed up 2026-12-14 13:02', tone: 'ok' }, { env: 'prod', status: 'Creating', tone: 'wait' }] }] } }));
+    flushSync();
+    const rows = [...t.querySelectorAll('[data-svc-box-env]')].map((e) => [e.getAttribute('data-svc-box-env'), e.textContent!.trim()]);
+    expect(rows).toEqual([['test', '✓ test: Ready · backed up 2026-12-14 13:02'], ['prod', '○ prod: Creating']]);
+  });
 });
