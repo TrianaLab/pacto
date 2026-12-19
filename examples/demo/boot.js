@@ -289,9 +289,13 @@
     // POST body must be read from the Request itself (its text() is async). Reading it
     // here is what lets POST operations (e.g. the product Impact analysis) work in the
     // in-browser demo, not only query-param GETs.
-    var bodyPromise;
+    // The dashboard's own Request carries its body as text too (sentBody, lib/transport.ts), so a write is known, and kept,
+    // the moment it is sent (cold test 12 C14): a person who closes the tab right after an Undo window ends still finds it.
+    var bodyPromise, known = false;
     if (init.body != null) {
-      bodyPromise = Promise.resolve(String(init.body));
+      bodyPromise = Promise.resolve(String(init.body)); known = true;
+    } else if (isRequest && typeof input.sentBody === "string") {
+      bodyPromise = Promise.resolve(input.sentBody); known = true;
     } else if (isRequest && method !== "GET" && method !== "HEAD") {
       bodyPromise = input.clone().text();
     } else {
@@ -305,12 +309,14 @@
     // x-pacto-at: when the person made a write, kept with it, so its replay leaves the same stamps (cold test 5 B3, M10)
     if (method !== "GET" && method !== "HEAD") { headers["x-pacto-at"] = String(Date.now()); }
     if (down) { restartEngine(); }
+    var write = method !== "GET" && method !== "HEAD";
+    var keep = function (body) { return write ? keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: body && body.length ? body : null, headers: Object.assign({}, headers) }) : null; };
+    var keptNow = known ? keep(isRequest && typeof input.sentBody === "string" ? input.sentBody : init.body != null ? String(init.body) : null) : null;
     return window.__pactoReady
       .then(function () { return bodyPromise; })
       .then(function (body) {
         var b = body && body.length ? body : null;
-        var write = method !== "GET" && method !== "HEAD";
-        var keptId = write ? keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: Object.assign({}, headers) }) : null;
+        var keptId = known ? keptNow : keep(b);
         return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
           if (write && res && res.status >= 200 && res.status < 300) {
             // x-pacto-name: the operation it proposed, so its replay names it the same (cold test 7 B1: a link to it, its

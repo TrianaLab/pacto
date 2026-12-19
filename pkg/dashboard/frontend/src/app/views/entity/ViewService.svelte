@@ -182,11 +182,13 @@
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
 <SvcLadder {m} title="Where it runs" />
+<!-- cold test 12 C12: a service that keeps data shows its data and backups near the top, beside where it runs -->
+{#if stores?.length}<DataStores svc={m.name} add={mayEdit} given={stores} />{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
-  <DataStores svc={m.name} add={mayEdit} />
+  {#if !stores?.length}<DataStores svc={m.name} add={mayEdit} />{/if}
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{callers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">

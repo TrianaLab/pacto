@@ -6393,6 +6393,8 @@ export interface components {
         };
         "Fleet.BackupsView": {
             configuration: string;
+            /** @description The restores and backups of the data box that ended without succeeding (superseded, expired, withdrawn, refused, failed), newest first, at most 5, each with its outcome and why */
+            ended?: components["schemas"]["Fleet.PendingOperation"][] | null;
             /** @description The environment the runs were read in */
             environment?: string;
             /** @description The namespace the runs were read in */
@@ -9743,14 +9745,20 @@ export interface components {
             by?: string;
             /** @description When it was asked for, RFC 3339 */
             created?: string;
+            /** @description When it ended, RFC 3339, for an ended one */
+            finished?: string;
             /** @description The operation record's name */
             name: string;
             /** @description The namespace of the operation record */
             namespace: string;
+            /** @description How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored */
+            outcome?: string;
             /** @description Where it is: Held when it waits for a person */
             phase: string;
             /** @description What a person is asked, and of whom, when it waits */
             question?: string;
+            /** @description Why it ended, for an ended one */
+            reason?: string;
             /**
              * @description What was asked
              * @enum {string}

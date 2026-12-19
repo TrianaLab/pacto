@@ -4,6 +4,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 const boxes = vi.fn(), routes = vi.fn(async () => [] as unknown[]);
 vi.mock('../../data/api/databox.ts', () => ({ boxesOf: (s: string) => boxes(s), routesOf: () => routes() }));
 let svcEnvs = ['prod'];
+vi.mock('../../data/api/offerings.ts', async (orig) => ({ ...(await orig<typeof import('../../data/api/offerings.ts')>()), familyOf: async (o: string) => (o === 'backup' ? 'backup' : 'relational') }));
 vi.mock('../../data/api/entity.ts', () => ({ loadIso: async (s: string) => (s === 'edge-gateway' ? { team: 'platform', stages: ['prod'] } : { team: 'payments', stages: svcEnvs, version: '1.8.0', undelivered: '1.9.0' }) }));
 const { default: ViewRequestResult } = await import('./ViewRequestResult.svelte');
 
@@ -40,10 +41,12 @@ describe('a request that is creating', () => {
     const c = mount(ViewRequestResult, { target: el, props: { svc: 'payments-webhooks', offering: 'backup', st: { uses: true, provisioning: [], owner: 'team platform' }, route: { path: '', seg: [], query: new URLSearchParams() } } });
     for (let i = 0; i < 5; i++) { await tick(); await new Promise((r) => setTimeout(r, 0)); }
     flushSync();
-    expect(el.querySelector('.ph-verdict')?.textContent).toMatch(/payments-webhooks 1\.9\.0 .*delivered/);
+    // cold test 12 C13: published and delivered nowhere yet, it waits at Approved, never at Creating
+    expect(el.querySelector('.ph-verdict')?.textContent).toMatch(/payments-webhooks 1\.9\.0: .*approved into an environment and delivered/);
+    expect(el.querySelector('[data-rq-at]')!.getAttribute('data-rq-at')).toBe('Approved');
     expect(el.querySelector('.rq-facts')?.textContent).toContain("version 1.9.0 of payments-webhooks's contract");
     expect(el.querySelector('[data-rq-name]')!.classList.contains('mono')).toBe(false);
-    expect(el.querySelector('[data-rq-secret]')!.classList.contains('mono')).toBe(false);
+    expect(el.querySelector('[data-rq-secret]'), 'a backup produces no connection Secret').toBeNull();
     unmount(c); el.remove();
   });
 });

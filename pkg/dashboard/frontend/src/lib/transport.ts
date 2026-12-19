@@ -188,6 +188,25 @@ export async function assetReachable(url: string): Promise<boolean> {
   try { await fetch(url, { method: 'HEAD', cache: 'no-store' }); return true; } catch { return false; }
 }
 
+/**
+ * SentRequest is the Request every generated call builds: the same Request, carrying its body as the text it was built
+ * from (sentBody), so the WASM demo keeps a write the moment it is sent instead of after an asynchronous read (cold test
+ * 12 C14).
+ */
+export class SentRequest extends Request {
+  readonly sentBody: string | null;
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, init);
+    this.sentBody = typeof init?.body === 'string' ? init.body : null;
+  }
+}
+
+/**
+ * leaving is set while the tab goes away (kit/acting.ts commitOnLeave): a write sent then is a keepalive request, which
+ * the browser finishes after the page is gone, so a held write committed as a person leaves is never dropped.
+ */
+export const leaving = { now: false };
+
 /** dashboardFetch is the single transport seam (see file header). */
 export async function dashboardFetch(input: Request): Promise<Response> {
   const data = staticExport();
@@ -196,7 +215,7 @@ export async function dashboardFetch(input: Request): Promise<Response> {
     const body = method === 'GET' || method === 'HEAD' ? '' : await input.clone().text();
     return staticResponse(data, input, body);
   }
-  if (input.method.toUpperCase() !== 'GET') return fetch(input);
+  if (input.method.toUpperCase() !== 'GET') return leaving.now ? fetch(input, { keepalive: true }) : fetch(input);
   return sharedGet(input);
 }
 
@@ -223,5 +242,6 @@ function baseUrl(): string {
 export const client = createClient<paths>({
   baseUrl: baseUrl(),
   fetch: dashboardFetch,
+  Request: SentRequest,
   querySerializer: { array: { style: 'form', explode: false } },
 });

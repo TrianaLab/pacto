@@ -7,7 +7,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import OpsGroup, { backupLabel } from './OpsGroup.svelte';
-import { ui } from '../../ui.svelte.ts';
+import { opBlocked } from '../../data/api/databox.ts';
+import { ui, closeDialog } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
 
@@ -151,7 +152,7 @@ describe('the day-2 operations dialog', () => {
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     expect(propose).not.toHaveBeenCalled();
-    expect(document.querySelector('[role=dialog]')!.textContent).toContain('policy check');
+    expect(document.querySelector('[role=dialog]')!.textContent, 'the gate by its name, the result in words (cold test 12 C11)').toContain('Policy check');
   });
 
   it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
@@ -252,7 +253,10 @@ describe('the day-2 operations dialog', () => {
       dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
       await settle();
       expect(plan.mock.calls.at(-1)![0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
-      expect([...document.querySelectorAll('[role=dialog] .kv b.mono')].map((b) => b.textContent)).toContain(code);
+      // cold test 12 C11: the check is named and its result said in words, never its code
+      const kv = [...document.querySelectorAll('[role=dialog] .kv')].map((b) => b.textContent).join(' ');
+      expect(kv).toContain(code === 'RestoreNotAllowed' ? 'Problem: refused' : "Can't tell: refused");
+      expect(kv).not.toContain(code);
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });
   }
@@ -282,10 +286,10 @@ describe('the day-2 operations dialog', () => {
 describe('backupLabel', () => {
   it("names a backup as the Snapshot options do", () => {
     const now = new Date(2026, 11, 6, 9, 0);
-    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (VolumeSnapshot p-data-0600)');
-    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (Velero backup p-daily)');
-    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (CNPG backup p-base)');
-    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(Other x)');
+    expect(backupLabel({ name: 'p-data-0600', kind: 'VolumeSnapshot', taken: new Date(2026, 11, 6, 6, 0).toISOString() }, now)).toBe('today 06:00 (volume snapshot p-data-0600)');
+    expect(backupLabel({ name: 'p-daily', kind: 'Backup.velero.io', taken: new Date(2026, 11, 5, 6, 0).toISOString() }, now)).toBe('yesterday 06:00 (objects backup p-daily)');
+    expect(backupLabel({ name: 'p-base', kind: 'Backup.postgresql.cnpg.io', taken: new Date(2026, 11, 3, 6, 0).toISOString() }, now)).toBe('3 days ago 06:00 (database backup p-base)');
+    expect(backupLabel({ name: 'x', kind: 'Other' }, now)).toBe('(backup x)');
   });
 });
 
@@ -351,7 +355,10 @@ describe('a data box\'s restore and backup dialogs', () => {
     const t = [...d.querySelectorAll(':scope > *:not(details)')].map((e) => e.textContent).join(' '); // the Code block keeps the command
     for (const jargon of ['govern', 'delivery.pacto.trianalab.io', 'restore gate', 'Cluster.postgresql.cnpg.io', 'retentionPolicy']) expect(t, jargon).not.toContain(jargon);
     expect(t).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(t, 'the recovery record in words (cold test 11 B3)').toMatch(/any moment from .+ \(7 days ago, as far back as its write-ahead log keeps\) to now/i);
+    expect(t, 'the option names the window once (cold test 12 C11)').toMatch(/A point in time from \d{4}-\d\d-\d\d \d\d:\d\d to now /);
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    const w = d.querySelector('[data-pit-window]')!.textContent!;
+    expect(w, 'the recovery record in words (cold test 11 B3)').toMatch(/any moment from .+ \(7 days ago, as far back as its write-ahead log keeps\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(/i);
   });
 
   it('names the button by what happens, and says when a person approves it as it is proposed (C6)', async () => {
@@ -374,6 +381,78 @@ describe('a data box\'s restore and backup dialogs', () => {
     d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
     expect(plan, 'a moment the gate refuses is never planned').not.toHaveBeenCalled();
     expect(d.querySelector('.ferr')!.textContent).toMatch(/^The earliest moment it can return to is .+: its write-ahead log keeps 7 days\.$/);
+  });
+
+  it('cold test 12 B1: judges the moment as it is typed, accepts both ends of the window and says the impact only for a moment it accepts', async () => {
+    const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    expect(d.querySelector('.kv')!.textContent, 'no moment yet: the moment you pick, never the newest backup').toContain('from the moment you pick');
+    const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
+    const type = (v: string) => { at.value = v; at.dispatchEvent(new Event('input')); flushSync(); };
+    type('2026-11-20T00:00');
+    expect(d.querySelector('[data-pit-check]')!.textContent, 'said as it is typed, before Restore').toMatch(/^The earliest moment it can return to is /);
+    expect(d.querySelector('.kv')!.textContent, 'a refused moment is never repeated in the impact').not.toContain('2026-11-20');
+    for (const edge of [at.min, at.max]) {
+      type(edge);
+      expect(d.querySelector('[data-pit-check]'), `${edge} is inside the window`).toBeNull();
+    }
+    expect(d.querySelector('.kv')!.textContent).toContain(`from the moment ${at.max.replace('T', ' ')}`);
+    expect(plan).not.toHaveBeenCalledWith(expect.objectContaining({ restore: expect.objectContaining({ pointInTime: new Date('2026-11-20T00:00').toISOString() }) }));
+  });
+  it('cold test 12 B1: a database with no whole minute to return to yet offers no point in time, and says so', async () => {
+    const { open } = await box([]);
+    const t = new Date(Date.now() - 5000).toISOString();
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs: [], range: { from: t, to: t, continuous: true, since: 'created', days: 7 } } as never);
+    const d = await open('restore');
+    const pit = d.querySelector<HTMLInputElement>('input[value=pitr]')!;
+    // ponytail: a run in the first seconds of a minute can see a whole minute already; the rule itself is in databox.test.ts
+    if (new Date(t).getSeconds() < new Date(Date.now()).getSeconds()) {
+      expect(pit.disabled).toBe(true);
+      expect(d.querySelector('[data-pit-option]')!.textContent).toBe('nothing to return to yet');
+    }
+  });
+  it('cold test 12 C10 and C11: one approval line for every source, and no approver named when nobody else approves', async () => {
+    const held = { intentDigest: 'sha256:r', predicted: 'Held', floor: { human: true, owners: ['payments'] }, question: 'Restore? Asked of: payments', verdicts: [{ gate: 'pacto.destructive', result: 'Unknown', message: 'replaces the data payments reads', citation: { code: 'DestructiveNeedsPerson' } }] };
+    vi.spyOn(await import('../../data/api/delivery.ts'), 'readCaller').mockResolvedValue({ class: 'human', user: 'alice@example.com' } as never);
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], held);
+    const d = await open('restore');
+    await settle();
+    const btn = () => d.querySelector('.dlg-foot .btn.primary')!.textContent;
+    expect(btn(), 'from a backup').toBe('Send for approval');
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync(); await settle();
+    expect(btn(), 'from a point in time, no moment typed yet: the same approval').toBe('Send for approval');
+    expect(d.textContent).not.toContain('DestructiveNeedsPerson');
+    closeDialog(); await settle();
+    // a backup nobody else approves names nobody who could
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:b', predicted: 'Proceeds', floor: { human: false }, verdicts: [] } as never);
+    const b = await open('backup');
+    await settle();
+    expect(b.querySelector('.kv')!.textContent).toContain('nobody else approves');
+    expect(b.querySelector('.kv [data-approvers]'), 'no "Who can approve" under "nobody else approves"').toBeNull();
+  });
+
+  it('cold test 12 C9: opened with no environment chosen, it asks where first, reads nothing for any, and gives the reason the page gives', async () => {
+    envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
+    const read = vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never);
+    const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: '', box: 'postgresql', backup: 'backup' } }); apps.push(app);
+    flushSync(); await settle();
+    (app as unknown as { openOp: (id: string) => void }).openOp('restore'); await settle();
+    const d = document.querySelector('[role=dialog]')!;
+    expect(d.querySelector('h2')!.textContent, 'no environment named').toBe('Restore payments');
+    expect(read, 'nothing is read for an environment nobody chose').not.toHaveBeenCalled();
+    const why = opBlocked({ svc: 'payments', box: 'postgresql', where: ['test', 'prod'], env: '', backups: null, op: 'restore' });
+    expect(d.querySelector('[data-why-disabled]')!.textContent, 'the page\'s own reason').toBe(why);
+    expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled).toBe(true);
+    // prod is chosen: it reads prod, and says what the page says for prod
+    const sel = d.querySelector<HTMLSelectElement>('select[data-opf=stage]')!;
+    sel.value = String([...sel.options].findIndex((o) => o.text.startsWith('prod')) - 1); sel.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+    expect(read).toHaveBeenCalledWith('payments', 'postgresql', 'prod');
+    expect(d.querySelector('[data-why-disabled]')!.textContent).toBe(opBlocked({ svc: 'payments', box: 'postgresql', where: ['prod'], env: 'prod', backups: { notDelivered: { version: '1.9.0', running: '1.8.0' } } as never, op: 'restore' }));
+    expect(d.querySelector('[data-why-disabled]')!.textContent).toBe('Deliver payments 1.9.0 to prod first: prod runs payments 1.8.0, which does not have postgresql yet.');
   });
 
   it('clears the prediction once the restore\'s inputs change (M9)', async () => {

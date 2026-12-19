@@ -66,8 +66,8 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r4 B6: on a database not delivered yet, Back up now and Restore are disabled and say why beside them', async ({ page }) => {
     const b = await undelivered(page);
-    await disabledWithWhy(page, b.locator('[data-db-backup-now]'), /waits? until payments-webhooks \S+ runs in \w+/);
-    await disabledWithWhy(page, b.locator('[data-db-restore]'), /waits? until payments-webhooks \S+ runs in \w+/);
+    await disabledWithWhy(page, b.locator('[data-db-backup-now]'), /Deliver payments-webhooks \S+ to \w+ first: \w+ runs payments-webhooks \S+, which does not have \S+ yet\./);
+    await disabledWithWhy(page, b.locator('[data-db-restore]'), /Deliver payments-webhooks \S+ to \w+ first: \w+ runs payments-webhooks \S+, which does not have \S+ yet\./);
   });
 
   test('r5 C13: Remove service words every code plainly, asks to confirm and then lands on Home', async ({ page }) => {

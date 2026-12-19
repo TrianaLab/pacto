@@ -161,7 +161,10 @@ func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 	for _, c := range []struct {
 		at      time.Time
 		refused bool
-	}{{since.Add(-48 * time.Hour), true}, {time.Now().Add(time.Hour), true}, {since.Add(5 * time.Minute), false}} {
+	}{{since.Add(-48 * time.Hour), true}, {time.Now().Add(time.Hour), true}, {since.Add(5 * time.Minute), false},
+		// cold test 12 B1: inclusive at both ends, and the whole minutes the dialog's field offers (the earliest rounded
+		// up, now rounded down) are inside it
+		{since, false}, {since.Add(-time.Second), true}, {since.Add(time.Minute - 1).Truncate(time.Minute), false}, {time.Now().Truncate(time.Minute), false}} {
 		p, err := d.Plan(t.Context(), delivery.Request{Namespace: backupsNamespace, Stage: backupsService, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: stamp(c.at)}})
 		if err != nil {
 			t.Fatal(err)

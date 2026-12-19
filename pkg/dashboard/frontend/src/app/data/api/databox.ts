@@ -6,7 +6,7 @@ import { api } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
 import { pageRevision, loadIso, type Revs } from './entity.ts';
-import { withQ, localStamp, plural } from '../../kit/kit.ts';
+import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
@@ -122,39 +122,89 @@ export type Recovery = NonNullable<Backups['range']>;
 // restore gate also reads (fleet.BoxRuns, fleet.Recovery): a backup only when one succeeded, a point in time only when
 // the record keeps a continuous log; from: the default choice, '' when neither is possible (why says so). runs null:
 // not read yet, so nothing is offered.
-export function restoreChoices(box: string, runs: readonly { status?: string }[] | null, range: Recovery | null | undefined): { backup: boolean; pit: boolean; from: 'snapshot' | 'pitr' | ''; why: string } {
+export function restoreChoices(box: string, runs: readonly { status?: string }[] | null, range: Recovery | null | undefined, now?: Date): { backup: boolean; pit: boolean; from: 'snapshot' | 'pitr' | ''; why: string } {
   if (!runs) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
-  const backup = runs.some((r) => r.status === 'succeeded'), pit = !!range?.continuous;
-  return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : `There is no backup to restore from: ${box} has no backup yet and keeps no write-ahead log to return to a moment. Back it up first.` };
+  const rv = recoveryOf(range, now);
+  const backup = runs.some((r) => r.status === 'succeeded'), pit = rv.kind === 'moments' && !rv.empty;
+  const why = rv.kind === 'moments' ? `There is no backup to restore from yet, and ${rv.words.charAt(0).toLowerCase()}${rv.words.slice(1)}` : `There is no backup to restore from: ${box} has no backup yet and keeps no write-ahead log to return to a moment. Back it up first.`;
+  return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : why };
 }
-// Why a restore to the moment at cannot be done from the record, '' when it can: the rule the restore gate judges by
-// (fleet.BackupRange.Refusal), in the dialog's words and the reader's time zone.
-export function recoveryRefusal(r: Recovery | null | undefined, at: Date): string {
-  if (!r) return 'There is nothing to restore from: no backup and no write-ahead log.';
-  if (!r.continuous) return 'It keeps no write-ahead log, so it can return only to one of its backups.';
-  if (Number.isNaN(+at)) return 'Pick a moment.';
-  if (r.from && at < new Date(r.from)) return `The earliest moment it can return to is ${localStamp(r.from)}: ${r.since === 'created' ? 'the database did not exist before then' : `its write-ahead log keeps ${plural(r.days ?? 0, 'day')}`}.`;
-  if (r.to && at > new Date(r.to)) return `The latest moment it can return to is ${localStamp(r.to)}.`;
-  return '';
-}
-// The record in one sentence, read by the data page and the dialog (cold test 11 B3): what it can return to and why
-// it starts where it does; '' with no record.
-export function recoveryWords(r: Recovery | null | undefined): string {
-  if (!r) return '';
-  if (!r.continuous) return `You can return to one of its backups, from ${localStamp(r.from) || 'the oldest'} to ${localStamp(r.to) || 'the newest'}.`;
+// The one recovery record as every surface reads it (cold test 12 B1): the data page's card, the store summary and the
+// header, the restore dialog's option, field and check. It is the fleet's record (fleet.Recovery) read at now: with a
+// continuous log the latest moment is now, never the moment the record was read, and the window is inclusive at both
+// ends at the field's precision (whole minutes): first is the record's earliest moment rounded up to its minute, last is
+// now rounded down. Every time reads in the time zone of the field it is typed into (tz). empty: a continuous log with no
+// whole minute to return to yet (a database created seconds ago). refusal(at) is the rule the restore gate refuses by
+// (fleet.BackupRange.Refusal) in the dialog's words.
+export type RecoveryView = {
+  kind: 'none' | 'backups' | 'moments'; first: Date | null; last: Date | null; empty: boolean; tz: string;
+  // the field's bounds (datetime-local values), the sentence the page and the dialog say, the short status and why the
+  // point in time cannot be picked ('' when it can)
+  min?: string; max?: string; words: string; summary: string; pitWhy: string;
+  refusal: (at: Date) => string;
+};
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const MIN = 6e4;
+const stampOf = (d: Date) => localStamp(d.toISOString());
+export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date()): RecoveryView {
+  const tz = timeZone();
+  if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: 'it keeps no write-ahead log, so it cannot return to a moment', refusal: () => 'There is nothing to restore from: no backup and no write-ahead log.' };
+  const from = r.from ? new Date(r.from) : null, to = r.to ? new Date(r.to) : null;
+  if (!r.continuous) {
+    return { kind: 'backups', first: from, last: to, empty: !from, tz, words: `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
+      summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: 'it keeps no write-ahead log, so it can return only to one of its backups', refusal: () => 'It keeps no write-ahead log, so it can return only to one of its backups.' };
+  }
+  const end = new Date(Math.max(+now, to ? +to : 0)); // a continuous log reaches now
+  const first = from ? new Date(Math.ceil(+from / MIN) * MIN) : null, last = new Date(Math.floor(+end / MIN) * MIN);
+  const empty = !first || +first > +last;
   const since = r.since === 'created' ? 'when it was created' : `${plural(r.days ?? 0, 'day')} ago, as far back as its write-ahead log keeps`;
-  return `You can return to any moment from ${localStamp(r.from)} (${since}) to now.`;
+  const why = r.since === 'created' ? 'the database did not exist before then' : `its write-ahead log keeps ${plural(r.days ?? 0, 'day')}`;
+  const nothing = `Nothing to return to yet: it was created at ${from ? stampOf(from) : 'a moment Pacto does not know'}, and the first whole minute it can return to is ${first ? stampOf(first) : 'unknown'} (${tz}).`;
+  return {
+    kind: 'moments', first, last, empty, tz, min: first ? stampOf(first).replace(' ', 'T') : undefined, max: stampOf(last).replace(' ', 'T'),
+    words: empty ? nothing : `You can return to any moment from ${stampOf(first!)} (${since}) to now, ${stampOf(last)} (${tz}).`,
+    summary: empty ? 'nothing to return to yet' : `returns to any moment since ${stampOf(first!)}`,
+    pitWhy: empty ? 'nothing to return to yet' : '',
+    refusal: (at) => {
+      if (Number.isNaN(+at)) return 'Pick a moment.';
+      if (empty) return nothing;
+      if (from && +at < +from) return `The earliest moment it can return to is ${stampOf(first!)} (${tz}): ${why}.`;
+      if (+at > +end) return `The latest moment it can return to is now, ${stampOf(last)} (${tz}).`;
+      return '';
+    },
+  };
 }
+// Why a restore to the moment at cannot be done from the record, '' when it can (recoveryOf)
+export const recoveryRefusal = (r: Recovery | null | undefined, at: Date, now?: Date) => recoveryOf(r, now).refusal(at);
+// The record in one sentence, read by the data page and the dialog (recoveryOf); '' with no record
+export const recoveryWords = (r: Recovery | null | undefined, now?: Date) => recoveryOf(r, now).words;
 // What a restore changes (cold test 11 C11), built from its target and mode as the restore gate words it
 // (delivery.restoreReplaces): into the namespace the data came from it replaces the data the service reads there, the
 // current data snapshotted first; into a new namespace a copy lands there and nothing that runs is touched.
 // consumers: who reads the service, as the dialog counts them ("3 consumers"), told they see the data as it was then
-export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string }): string {
-  const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : 'the newest backup';
+// pick: a point in time is chosen and no valid moment is typed yet, so it says "the moment you pick", never a backup or
+// a moment the record refuses (cold test 12 C11)
+export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
+  const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the newest backup';
   const box = o.box || 'the data';
   if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
   const sees = o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
   return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
+}
+// What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as
+// Kind.group; an unknown kind reads as a backup
+const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
+export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+// Why Back up now or Restore cannot act on a box yet, '' when it can (cold test 12 C9): the one availability check the
+// data page's buttons, the palette's Restore and the dialog all read, so every entry point gives the same reason. where:
+// the environments it runs in; env: the one chosen ('' when none is: Pacto never picks one for a destructive action);
+// backups: the box as read in env.
+export function opBlocked(o: { svc: string; box: string; where: readonly string[]; env: string; backups: Backups | null; op: 'restore' | 'backup' }): string {
+  if (!o.where.length) return `${o.svc} runs in no environment yet: back up and restore act on what runs.`;
+  if (!o.env) return `Choose where first: ${o.svc} runs in ${andList([...o.where])}, and Pacto never picks one for a backup or a restore.`;
+  const nd = o.backups?.notDelivered;
+  if (nd) return `Deliver ${o.svc} ${nd.version} to ${o.env} first: ${o.env} runs ${o.svc} ${nd.running}, which does not have ${o.box} yet.`;
+  return '';
 }
 // Where a box runs (cold test 10 C9, C16): the environments its service's Stages deliver where the version that has the
 // box actually runs, never one that still runs an older version (blocked). Every environment list of the box reads this.
@@ -178,7 +228,7 @@ export const addBackupHref = (service: string, name: string, env = '') => withQ(
 const RESTORE_KW = 'restore a database recover point in time snapshot backup rollback earlier';
 export function boxCommands(svc: string, stores: readonly Store[], backedOnly = false): PaletteItem[] {
   return stores.flatMap((b) => {
-    const what = `the ${b.offering} ${b.name} of ${svc}`;
+    const what = `the ${boxLabel(b)} of ${svc}`;
     if (b.backed) return [A(`Restore ${what}`, restoreHref(svc, b.name), RESTORE_KW), A(`Backups of ${what}`, boxHref(svc, b.name), 'backup backups last backup runs database snapshot')];
     return backedOnly ? [] : [A(`Add a backup to ${what}`, addBackupHref(svc, b.name), 'add a backup protect database snapshot restore')];
   });
@@ -189,8 +239,16 @@ export function boxCommands(svc: string, stores: readonly Store[], backedOnly = 
 const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // backup: the backup configuration attached to it and its offering, listed with it (null: none)
 // attached: what attaches to it (its values name another configuration), listed on it; live: where it stands as its provider
-// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string };
+// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12); kind: what it is in words, from its
+// offering's family (the postgresql database, the cache bucket), the one word every label of it uses (cold test 12 C9);
+// envs: where it stands in each environment it runs in (cold test 12 C7), one status per environment
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone'] }[] };
+// the word a data offering's family reads as
+const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
+export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
+// how a box is named in a label: "postgresql database" for a box named after its offering or its kind, else
+// "postgresql database reports": never "postgresql postgresql"
+export const boxLabel = (b: Pick<Store, 'name' | 'offering' | 'kind'>) => [...new Set([b.offering, b.kind, b.name].filter(Boolean))].join(' ');
 export async function storesOf(service: string): Promise<Store[] | null> {
   const cfgs = await boxesOf(service);
   if (!cfgs) return null;
@@ -198,14 +256,30 @@ export async function storesOf(service: string): Promise<Store[] | null> {
   const { familyOf, requestStatus } = await import('./offerings.ts');
   // each offering looked up by its name, never off the catalog's first page
   const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
+  // cold test 12 C8: the environments it runs in, each read as its data page reads it, so the summary never says "no run
+  // yet" for a backup the page lists in another environment
+  const dlv = await readEnvironments({ service }).catch(() => null);
+  const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];
   return Promise.all(cfgs.filter((c) => DATA.includes(fams.get(c.offering) ?? '')).map(async (c): Promise<Store> => {
-    // ponytail: one offering-detail read per store for its provider's report; a per-service provisioning read if stores grow many
-    const [b, st] = await Promise.all([api.fleetBackups(service, c.name).catch(() => null), requestStatus(c.offering, service).catch(() => null)]);
-    const live = liveWord((st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name).map((p) => p.phase));
-    const bs = storeStatus(b);
-    return { name: c.name, offering: c.offering, backed: showsBackups(b), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
-      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · '), tone: live === 'Problem' ? 'err' : bs.tone };
+    // ponytail: one backups read per store and environment, and one offering-detail read per store; a per-service read if stores grow many
+    const [per, st] = await Promise.all([Promise.all((envs.length ? envs : ['']).map((e) => api.fleetBackups(service, c.name, e).catch(() => null))), requestStatus(c.offering, service).catch(() => null)]);
+    const phases = (st?.provisioning ?? []).filter((p) => !p.entry || p.entry === c.name);
+    const live = liveWord(phases.map((p) => p.phase));
+    const b = per.find((x) => x?.policy) ?? per[0] ?? null;
+    const bs = backupStatus(per.map((x, i) => [envs[i] ?? '', x] as const));
+    const toneOf = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' ? 'err' : s.status ? s.tone : lw === 'Ready' ? 'ok' : 'wait');
+    const byEnv = envs.map((e, i) => { const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]); return { env: e, status: [lw, s.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(lw, s) }; });
+    return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(live, bs), envs: byEnv };
   }));
+}
+// The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
+// speaks first, then a failed one, then what the first says; with several environments it names the one it is about.
+export function backupStatus(per: readonly (readonly [string, Backups | null])[], now = new Date()): Pick<Store, 'status' | 'tone'> {
+  const all = per.map(([e, b]) => ({ e, b, s: storeStatus(b, now), at: b?.runs?.find((r) => r.status === 'succeeded')?.at ?? '' }));
+  const pick = all.filter((x) => x.s.tone === 'ok').sort((x, y) => y.at.localeCompare(x.at))[0] ?? all.find((x) => x.s.tone === 'err') ?? all[0];
+  if (!pick) return { status: '', tone: 'wait' };
+  return { ...pick.s, status: pick.s.status && per.length > 1 && pick.e ? `${pick.s.status} in ${pick.e}` : pick.s.status };
 }
 // The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
 // each store with where it stands and its backup, worst tone first; null while unread or with no store.
@@ -225,12 +299,16 @@ export function liveWord(phases: readonly string[]): string {
 }
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
-export function storeStatus(b: Backups | null): Pick<Store, 'status' | 'tone'> {
-  const r = b?.runs?.[0];
-  if (b?.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
+export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
+  if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
+  const r = b.runs?.[0];
+  if (b.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
   // the recovery record speaks first (cold test 11 B3): a box with its own write-ahead log is never "no backup"
-  if (!b?.policy) return b?.range?.continuous ? { status: `returns to any moment since ${localStamp(b.range.from)}`, tone: 'ok' } : { status: 'no backup', tone: 'wait' };
-  if (!r) return { status: 'backup policy, no run yet', tone: 'wait' };
+  // cold test 12 C7: "no backup" only for a box whose offering says it keeps backups (x-pacto-restore); a cache that keeps
+  // none says nothing about backups
+  if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : b.restore?.length ? { status: 'no backup', tone: 'wait' } : { status: '', tone: 'ok' }; }
+  // a Back up now asked for is a run on its way (cold test 11 C10), never "no run yet"
+  if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'backup policy, no run yet', tone: 'wait' };
   return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's

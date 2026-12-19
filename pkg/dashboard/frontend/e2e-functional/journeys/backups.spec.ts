@@ -45,6 +45,35 @@ test.describe('UC-BACKUP', () => {
     await expect(d.locator('.ferr'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
   });
 
+  test('[UC-BACKUP] edge: cold test 12 B1 and B3 the window is inclusive at both ends, judged as typed, and a request outlives a reload', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    const b = view(page).locator('[data-db-backups]');
+    await b.locator('[data-db-restore]').click();
+    const d = page.locator('[role=dialog]');
+    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await d.locator('input[data-opf=from][value=pitr]').check();
+    await expect(d.locator('[data-pit-window]'), 'the range in the field\'s time zone').toContainText(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+    const at = d.locator('input[data-opf=pitr]');
+    const [min, max] = [await at.getAttribute('min'), await at.getAttribute('max')];
+    expect(min && max, 'the field is bounded by the record').toBeTruthy();
+    for (const edge of [min!, max!]) {
+      await at.fill(edge);
+      await expect(d.locator('[data-pit-check]'), `${edge} is inside the window`).toHaveCount(0);
+    }
+    const before = new Date(new Date(min!).getTime() - 864e5), pad = (n: number) => String(n).padStart(2, '0');
+    await at.fill(`${before.getFullYear()}-${pad(before.getMonth() + 1)}-${pad(before.getDate())}T${pad(before.getHours())}:${pad(before.getMinutes())}`);
+    await expect(d.locator('[data-pit-check]'), 'refused as it is typed, before anything is pressed').toContainText('The earliest moment it can return to is');
+    await at.fill(max!);
+    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
+    await expect(page.locator('#toast')).toContainText(/Restore of subscriptions/, { timeout: 20_000 });
+    const asked = view(page).locator('[data-db-asked] li').first();
+    await expect(asked, 'the request is listed on its page').toContainText('Restore asked for', { timeout: 30_000 });
+    const said = (await asked.textContent())!.trim();
+    // a reload replays it at the time it was made: the same request, at the same time, still waiting
+    await open(page, '#/services/subscriptions/data/database');
+    await expect(view(page).locator('[data-db-asked] li').first()).toHaveText(said, { timeout: 30_000 });
+  });
+
   test('[UC-BACKUP] happy: find the last backup of the database from search in two clicks', async ({ page }) => {
     await open(page, '#/');
     await page.locator('#top-search').click();

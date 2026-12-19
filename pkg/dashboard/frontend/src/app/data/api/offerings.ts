@@ -226,11 +226,18 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
 export const REQUEST_STATES = ['Requested', 'Approved', 'Creating', 'Ready'] as const;
-export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null): number {
+// cold test 12 C13: the step follows delivery: a published version no environment runs yet, with nothing created, waits at
+// Approved (its approval into an environment), never at Creating
+export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null, undelivered = false): number {
   if (st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
   if (draft && !st?.uses) return 0;
-  return published || st?.uses ? 2 : 0;
+  if (!(published || st?.uses)) return 0;
+  return undelivered && !st?.provisioning.length ? 1 : 2;
 }
+// cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has
+// no connection Secret, so none is listed as unknown
+const NO_SECRET = ['backup', 'route'];
+export const producesSecret = (family: string) => !NO_SECRET.includes(family);
 
 
 // The signature of a golden path in its words: only a verified one is signed; anything else is not fine.

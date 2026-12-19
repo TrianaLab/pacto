@@ -32,7 +32,7 @@ describe('a data box\'s page', () => {
     expect(a.getAttribute('href')).toBe('#/stages/payments/prod');
     expect(t.querySelector('[data-db-notdelivered]')!.textContent).toContain('prod runs payments 1.7.0, which does not have database yet');
     expect(t.querySelector('[data-db-range]'), 'no range belongs to a box that does not run').toBeNull();
-    expect(t.querySelector('[data-act-why]')!.textContent, 'the reason stands beside the closed buttons').toBe('Both wait until payments 1.9.0 runs in prod.');
+    expect(t.querySelector('[data-act-why]')!.textContent, 'the reason stands beside the closed buttons').toBe('Deliver payments 1.9.0 to prod first: prod runs payments 1.7.0, which does not have database yet.');
     for (const s of ['[data-db-backup-now]', '[data-db-restore]']) expect(t.querySelector(s)!.getAttribute('aria-describedby'), 'each names it (kit/Act)').toBe(t.querySelector('[data-act-why]')!.id);
   });
   it('r4 C1: Deliver … first opens the decision waiting for that version, wherever it waits now', () => {
@@ -85,7 +85,7 @@ describe('a data box\'s page', () => {
   it('cold test 11 B3: reads the recovery record: a database created minutes ago offers no week, and one with its own log and no policy offers Add a backup', () => {
     const range = { from: '2026-12-14T11:55:00Z', to: '2026-12-14T12:00:00Z', continuous: true, since: 'created', days: 7 };
     let t = page({ range }, ['prod']);
-    expect(t.querySelector('[data-db-range]')!.textContent).toMatch(/\(when it was created\) to now\.$/);
+    expect(t.querySelector('[data-db-range]')!.textContent).toMatch(/\(when it was created\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(.+\)\.$/);
     expect(t.querySelector('[data-db-backup-now]')).not.toBeNull();
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({ range, policy: null, restore: ['pointInTime'] }, ['prod']);
@@ -95,6 +95,22 @@ describe('a data box\'s page', () => {
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({}, ['prod']);
     expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('keeps no write-ahead log');
+  });
+  it('cold test 12 B3: a request that ended without running stays listed with how and why it ended', () => {
+    const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);
+    const li = t.querySelector('[data-db-ended-op="Superseded"]')!;
+    expect(li.textContent).toMatch(/^– Restore asked for by alice at .+ replaced at .+: a newer restore replaces it$/);
+    expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
+  });
+  it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', () => {
+    let t = page({ restore: ['snapshot', 'pointInTime'], runs: [{ name: 'db-1302', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['prod']);
+    const said = t.querySelector('[data-db-restore-from]')!;
+    expect(said.textContent).toBe('Restores from a backup (1 backup kept) or a point in time once a backup bucket is set on database.');
+    expect(said.querySelector('a[data-db-pit-fix]')!.getAttribute('href')).toContain('focus=database');
+    expect(t.querySelector('[data-db-run="succeeded"]')!.textContent, 'kinds in words').toContain('database backup db-1302');
+    apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
+    t = page({ restore: ['snapshot', 'pointInTime'], range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } }, ['prod']);
+    expect(t.querySelector('[data-db-restore-from]')!.textContent).toBe('Restores from a backup (none has finished yet) or a point in time.');
   });
   it('cold test 11 C10: a backup asked for is a run until it is done, and the page reads itself again while it moves', () => {
     vi.useFakeTimers();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, restoreImpact, showsBackups } from './databox.ts';
+import { storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord } from './databox.ts';
 import { localStamp } from '../../kit/kit.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
@@ -10,10 +10,33 @@ describe('storeStatus', () => {
     expect(storeStatus({ policy, environment: 'test', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never)).toEqual({ status: 'in 1.9.0, not delivered to test yet', tone: 'wait' });
   });
   it('words the backup of a box that runs', () => {
-    expect(storeStatus(null)).toEqual({ status: 'no backup', tone: 'wait' });
+    expect(storeStatus(null), 'unread: unknown, never "no backup"').toEqual({ status: '', tone: 'wait' });
+    expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [] } as never)).toEqual({ status: 'no backup', tone: 'wait' });
+    expect(storeStatus({ policy: null, restore: [], runs: [] } as never), 'cold test 12 C7: a cache that keeps no backup says nothing of one').toEqual({ status: '', tone: 'ok' });
     expect(storeStatus({ policy, runs: [] } as never)).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
+    expect(storeStatus({ policy, runs: [], pending: [{ type: 'backup' }] } as never), 'a backup asked for is on its way').toEqual({ status: 'backup asked for, not done yet', tone: 'wait' });
     expect(storeStatus({ policy, runs: [{ status: 'failed' }] } as never)).toEqual({ status: 'last backup failed', tone: 'err' });
     expect(storeStatus({ policy, runs: [{ status: 'succeeded', at: '2026-12-14T02:00:00Z' }] } as never).tone).toBe('ok');
+  });
+});
+
+// cold test 12 C8: the summary reads every environment the box runs in, so a backup the page lists in prod is never "no
+// run yet" because test has none; with several environments it names the one it is about
+describe('backupStatus', () => {
+  const policy = { offering: 'backup', configuration: 'nightly' };
+  it('lets the newest backup of any environment speak, then a failed one', () => {
+    const none = { policy, runs: [] } as never, done = (at: string) => ({ policy, runs: [{ status: 'succeeded', at }] }) as never;
+    expect(backupStatus([['test', none], ['prod', done('2026-12-14T13:02:00Z')]])).toEqual({ status: `backed up ${localStamp('2026-12-14T13:02:00Z')} in prod`, tone: 'ok' });
+    expect(backupStatus([['test', done('2026-12-14T10:00:00Z')], ['prod', done('2026-12-14T13:02:00Z')]]).status).toContain('in prod');
+    expect(backupStatus([['test', none], ['prod', { policy, runs: [{ status: 'failed' }] } as never]])).toEqual({ status: 'last backup failed in prod', tone: 'err' });
+    expect(backupStatus([['', none]])).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
+    expect(backupStatus([])).toEqual({ status: '', tone: 'wait' });
+  });
+  it('names a box once in a label, never "postgresql postgresql" (cold test 12 C9)', () => {
+    expect(boxLabel({ name: 'postgresql', offering: 'postgresql', kind: 'database' })).toBe('postgresql database');
+    expect(boxLabel({ name: 'database', offering: 'postgresql', kind: 'database' })).toBe('postgresql database');
+    expect(boxLabel({ name: 'reports', offering: 'postgresql', kind: 'database' })).toBe('postgresql database reports');
+    expect(kindWord('keyValue')).toBe('cache');
   });
 });
 
@@ -80,21 +103,57 @@ describe('the data box rules', () => {
     expect(restoreChoices('db', [], { ...log, continuous: false }).why).toMatch(/no backup to restore from/);
   });
   // the cases pkg/fleet TestRecoveryRefusesMomentsOutsideTheRecord judges, so the dialog and the gate refuse the same moments
-  it('refuses a moment outside the record as the restore gate does (cold test 11 B3)', () => {
+  const now = new Date('2026-12-14T12:00:40Z'), tz = timeZone();
+  it('refuses a moment outside the record as the restore gate does, inclusive at both ends (cold test 11 B3, 12 B1)', () => {
     const at = (s: string) => new Date(s);
-    expect(recoveryRefusal(log, at('2026-12-14T11:30:00Z'))).toBe('');
-    expect(recoveryRefusal(log, at('2026-12-08T12:00:00Z'))).toBe(`The earliest moment it can return to is ${localStamp(log.from)}: the database did not exist before then.`);
-    expect(recoveryRefusal(log, at('2026-12-14T12:30:00Z'))).toBe(`The latest moment it can return to is ${localStamp(log.to)}.`);
-    expect(recoveryRefusal({ ...log, since: 'retention', days: 2 }, at('2026-12-01T00:00:00Z'))).toMatch(/its write-ahead log keeps 2 days\.$/);
+    expect(recoveryRefusal(log, at('2026-12-14T11:30:00Z'), now)).toBe('');
+    expect(recoveryRefusal(log, at(log.from), now), 'the earliest moment itself').toBe('');
+    expect(recoveryRefusal(log, at('2026-12-14T12:00:00Z'), now), 'now, to the minute').toBe('');
+    expect(recoveryRefusal(log, at('2026-12-08T12:00:00Z'), now)).toBe(`The earliest moment it can return to is ${localStamp(log.from)} (${tz}): the database did not exist before then.`);
+    expect(recoveryRefusal(log, at('2026-12-14T12:30:00Z'), now)).toBe(`The latest moment it can return to is now, ${localStamp('2026-12-14T12:00:00Z')} (${tz}).`);
+    expect(recoveryRefusal({ ...log, since: 'retention', days: 2 }, at('2026-12-01T00:00:00Z'), now)).toMatch(/its write-ahead log keeps 2 days\.$/);
     expect(recoveryRefusal({ ...log, continuous: false }, at('2026-12-14T11:30:00Z'))).toMatch(/only to one of its backups/);
     expect(recoveryRefusal(null, at('2026-12-14T11:30:00Z'))).toMatch(/nothing to restore from/);
-    expect(recoveryRefusal(log, at(''))).toBe('Pick a moment.');
+    expect(recoveryRefusal(log, at(''), now)).toBe('Pick a moment.');
   });
-  it('says the record in one sentence for the page and the dialog (cold test 11 B3)', () => {
+  it('says the record in one sentence for the page and the dialog, in the field\'s time zone (cold test 11 B3, 12 B1)', () => {
     expect(recoveryWords(null)).toBe('');
-    expect(recoveryWords(log)).toBe(`You can return to any moment from ${localStamp(log.from)} (when it was created) to now.`);
-    expect(recoveryWords({ ...log, since: 'retention' })).toContain('7 days ago, as far back as its write-ahead log keeps');
+    expect(recoveryWords(log, now)).toBe(`You can return to any moment from ${localStamp(log.from)} (when it was created) to now, ${localStamp('2026-12-14T12:00:00Z')} (${tz}).`);
+    expect(recoveryWords({ ...log, since: 'retention' }, now)).toContain('7 days ago, as far back as its write-ahead log keeps');
     expect(recoveryWords({ from: '2026-12-12T02:00:00Z', to: '2026-12-14T02:00:00Z', continuous: false, since: 'backup' })).toMatch(/^You can return to one of its backups, from /);
+  });
+  it('cold test 12 B1: the record reaches now while it is read, and a database created seconds ago has nothing to return to yet', () => {
+    // read at 12:00 with to = 12:00, looked at again at 12:20: the latest moment is 12:20, never the moment it was read
+    const later = new Date('2026-12-14T12:20:10Z');
+    expect(recoveryOf(log, later).max).toBe(localStamp('2026-12-14T12:20:00Z').replace(' ', 'T'));
+    expect(recoveryRefusal(log, new Date('2026-12-14T12:15:00Z'), later)).toBe('');
+    const young = { ...log, from: '2026-12-14T12:00:05Z', to: '2026-12-14T12:00:40Z' };
+    const rv = recoveryOf(young, now);
+    expect([rv.empty, rv.pitWhy, rv.summary]).toEqual([true, 'nothing to return to yet', 'nothing to return to yet']);
+    expect(rv.words).toMatch(/^Nothing to return to yet: /);
+    expect(restoreChoices('db', [], young, now)).toMatchObject({ pit: false, from: '' });
+    // a minute later the first whole minute is there, and both ends of it are accepted
+    const minute = new Date('2026-12-14T12:01:00Z'), r2 = recoveryOf(young, minute);
+    expect([r2.empty, r2.min, r2.max]).toEqual([false, localStamp('2026-12-14T12:01:00Z').replace(' ', 'T'), localStamp('2026-12-14T12:01:00Z').replace(' ', 'T')]);
+    expect(r2.refusal(minute)).toBe('');
+  });
+  it('cold test 12 B1: every surface reads the one record and agrees (card, summary, header, dialog option, field bounds and check)', () => {
+    for (const [r, at] of [[log, now], [{ ...log, from: '2026-12-14T12:00:05Z' }, now], [{ ...log, continuous: false, since: 'backup' }, now], [null, now]] as const) {
+      const rv = recoveryOf(r, at), b = { restore: ['pointInTime', 'snapshot'], policy: null, runs: [], range: r } as never;
+      const store = storeStatus(b, at), choice = restoreChoices('db', [], r, at);
+      // the option is offered exactly when the field has a minute to accept, and the summary says the same thing
+      expect(choice.pit, JSON.stringify(r)).toBe(rv.kind === 'moments' && !rv.empty);
+      if (rv.kind === 'moments') expect(store.status).toBe(rv.summary);
+      const head = dataSummary([{ name: 'db', offering: 'postgresql', backed: true, ...store }]);
+      expect(head?.text).toBe(`db ${store.status}`);
+      // the field's own bounds are accepted by the check, a minute past either end is refused
+      if (choice.pit) {
+        const lo = new Date(rv.min!), hi = new Date(rv.max!);
+        expect([rv.refusal(lo), rv.refusal(hi)]).toEqual(['', '']);
+        expect(rv.refusal(new Date(+lo - 6e4))).not.toBe('');
+        expect(rv.refusal(new Date(+hi + 2 * 6e4))).not.toBe('');
+      }
+    }
   });
   it('a database with its own write-ahead log shows its record and is never "no backup" (cold test 11 B3)', () => {
     const own = { restore: ['pointInTime'], policy: null, runs: [], range: log } as never;
