@@ -541,6 +541,12 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
   const offered = new Set(offs.map((o) => o.n));
   return names.filter((n) => n !== scope && !placed.includes(n) && !offered.has(n) && !/[:/]/.test(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
 }
+// cold test 12 C4: the Other services count says what it counts against the fleet's, the one total Build and Home read
+// (serviceNames): the services listed, of the fleet's, and what is left out
+export function otherSvcNote(shown: number, total: number, scope: string, more: boolean): string {
+  const t = total.toLocaleString('en-US');
+  return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
+}
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
 export function withGateways(s: Sch, gws: readonly string[]): Sch {

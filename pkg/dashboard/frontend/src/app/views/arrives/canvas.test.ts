@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, tlsOf, tlsVars, tlsSnippet, tlsSecret, resourceName, attachName, boxRunWords, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, tlsOf, tlsVars, tlsSnippet, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -768,6 +768,10 @@ describe('seedRevision', () => {
     expect(boxRunWords({ owner: 'svc', where: ['test', 'prod'], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test and prod');
     expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test');
     expect(boxRunWords({ owner: 'svc', where: ['test'], undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: test still runs an earlier version');
+  });
+  it('cold test 12 C4: the Other services count says what it counts against the fleet\'s total', () => {
+    expect(otherSvcNote(120, 157, 'payments-webhooks', false)).toBe("120 of the fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
+    expect(otherSvcNote(200, 1500, 'svc', true)).toBe('200 of 1,500: type a name to find the rest.');
   });
   it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
     expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');
