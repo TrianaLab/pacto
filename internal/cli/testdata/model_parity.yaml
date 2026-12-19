@@ -197,10 +197,9 @@ enums:
 distinct:
   "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
   "api Fleet.PendingOperation.type": "which of a data box's own operations waits (restore, backup): the two operation types a data box lists as pending on its page, never the whole operation type list"
-  "api Delivery.ProvisionChange.action": "what one resource change does (create, update, replace, delete, restore, backup); a restore or a backup operation carries one change of its own name"
+  "api Delivery.ProvisionChange.action": "what happens to one resource of a provision plan (create, update, replace, delete, restore, backup, delete-data); restore, backup and delete-data are the one change of the operation of that name, not the operation type"
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
-  "api Delivery.ProvisionChange.action": "what happens to one resource of a provision plan (create, update, replace, delete, restore, delete-data); restore and delete-data are the one change of the operation of that name, not the operation type"
   "api Delivery.Offer.action": "the actions a Stage offers its caller (promote, unfreeze, freeze, undo); each plans an operation of that type, and undo plans the one that reverses the last"
   "api Fleet.AffectedItem.severity": "a finding's severity band (critical, high, medium, low, unknown), not the settings threshold a gate compares it with"
   "api Fleet.AffectedItem.status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"

@@ -19,6 +19,6 @@ describe('DataStores', () => {
     flushSync();
     const links = [...t.querySelectorAll('[data-svc-box] a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([['postgresql', '#/services/pw/data/postgresql'], ['the postgresql offering', '#/offerings/postgresql']]);
-    expect(t.querySelector('[data-svc-data-add]')!.className).toBe('btn sm');
+    expect(t.querySelector('[data-svc-data-add]')!.className).toBe('linkb'); // one style with Uses' Add resource, a link: actions live in the rail
   });
 });
