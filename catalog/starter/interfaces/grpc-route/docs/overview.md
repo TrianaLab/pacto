@@ -17,7 +17,7 @@ catalog.
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `host` | contract | a host under one of the allowed domains |
+| `host` | tunable | a host under one of the allowed domains; an environment may set its own |
 | `visibility` | contract | `public` or `internal` |
 | `tls.certificate` | contract | the name of another configuration of the service that provisions a `certificate` for the host |
 | `dns.record` | contract | the name of another configuration of the service that provisions a `dns-record` with the host as its name and no target |
@@ -29,6 +29,11 @@ A public route needs `tls.certificate` or a `gateway` with a certificate;
 otherwise the change is refused with `PublicRouteWithoutTLS`. An `interface`
 that is none of the service's interfaces with a port is refused with
 `RoutePortNotAnInterface`.
+
+Every Gateway of a class shares one proxy, so two environments that share a
+cluster each set a host of their own in their environment file. A route
+whose host another route already serves on the same proxy composes nothing
+and reads `Ready` False with the reason `HostClaimed`, naming that route.
 
 ## What the service gets
 

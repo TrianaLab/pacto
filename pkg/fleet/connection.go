@@ -25,7 +25,7 @@ type OfferingConnection struct {
 type OfferingConnectionKey struct {
 	Key       string `json:"key" doc:"The connection key, as the offering's outputs.keys names it: the key configurations[].env maps"`
 	SecretKey string `json:"secretKey" doc:"The key of the Secret it is read from"`
-	Env       string `json:"env" doc:"The environment variable the workload reads it as when configurations[].env maps no other name"`
+	Env       string `json:"env" doc:"The environment variable the workload reads it as when configurations[].env maps no other name: the configuration and the key in upper snake case when the request names the configuration, else the key"`
 }
 
 // OfferingConnection is what a claim of the offering named gives the

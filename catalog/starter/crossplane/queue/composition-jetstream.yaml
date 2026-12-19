@@ -3,7 +3,8 @@
 # retentionHours. It composes the server's configuration, a 10 GiB volume,
 # a Deployment, a Service, a NetworkPolicy that admits only pods of the
 # same namespace, a Job that creates the stream (creating a stream with the
-# same configuration again succeeds) and the ConfigMap a service reads to
+# same configuration again succeeds) and the ConfigMap and the connection
+# Secret, both <name>-nats with the same keys, a service reads to
 # connect. Images are pinned by digest; each tag names the release the
 # digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
@@ -173,6 +174,21 @@ spec:
               NATS_URL: {{ $url }}
               NATS_STREAM: {{ $name }}
               NATS_SUBJECTS: {{ $name }}.>
+            ---
+            {{- /* the same keys as the connection Secret its outputs declare, which Pacto wires into the workload */}}
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-nats
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: connection-secret
+                gotemplating.fn.crossplane.io/ready: "True"
+            type: Opaque
+            data:
+              NATS_URL: {{ $url | b64enc }}
+              NATS_STREAM: {{ $name | b64enc }}
+              NATS_SUBJECTS: {{ printf "%s.>" $name | b64enc }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
             kind: Queue

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -367,5 +368,35 @@ func TestRestoreUnreadOfferingIsPlainWords(t *testing.T) {
 		if v.Result != Unknown || !strings.HasPrefix(v.Message, "Pacto could not read") || strings.Contains(v.Message, "embedded") || !strings.Contains(v.Cause, "no embedded bundle") {
 			t.Errorf("%q: restore = %+v", conf, v)
 		}
+	}
+}
+
+// TestRestoreThroughABoundAdapterHandsOff: a restore of a configuration whose
+// offering implements an interface carries the adapter and Composition the
+// offering binds in the environment, so the intent of the approved restore
+// renders as planned and the adapter is handed it (no "another adapter"
+// refusal for an approval that named none).
+func TestRestoreThroughABoundAdapterHandsOff(t *testing.T) {
+	ref := cnpgByDefault(t, c3, cnpgFixture(t))
+	fsys := ref.OfferingFS.(fstest.MapFS)
+	schema := strings.Replace(string(fsys["configuration/schema.json"].Data), `"additionalProperties": false,`,
+		`"additionalProperties": false, "x-pacto-restore": ["snapshot"],`, 1)
+	fsys["configuration/schema.json"] = &fstest.MapFile{Data: []byte(schema)}
+	to := consumer(c2, "", ref)
+	in := restoreIn(pgRestoreSchema, RestoreParams{Snapshot: "nightly"}, NamespaceView{Exists: true})
+	in.To, in.Spec.Params.To, in.Running = to, to.ContractRef, to.ContractRef
+	p := planOf(in)
+	if p.Provision == nil || len(p.Provision.Changes) != 1 {
+		t.Fatalf("plan = %+v", p)
+	}
+	c := p.Provision.Changes[0]
+	if c.Adapter != cnpgRepo || c.AdapterDigest != cnpgDigest || c.Class != "postgresql-cloudnativepg-small" {
+		t.Fatalf("restore change = %+v", c)
+	}
+	op := OperationObject{Metadata: ObjectMeta{Name: "r1", Namespace: "team-billing"},
+		Spec:   OperationSpec{Type: TypeRestore, Stage: "invoices-staging", Params: Params{To: to.ContractRef, PlanDigest: ProvisionPlanDigest(p.Provision.Changes)}},
+		Status: OperationStatus{Plan: &p}}
+	if _, err := ProvisionIntentOf("c1", ServiceRef{Name: "invoices"}, op, to, ""); err != nil {
+		t.Fatalf("the approved restore owes no intent: %v", err)
 	}
 }

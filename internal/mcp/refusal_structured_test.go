@@ -327,9 +327,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // brings it to 536.2 KB. Cold test round 9 (pacto_edit's set_publish, which
 // sets the publish.deploy pacto init --delivery needs) brings it to 536.9
 // KB. The gate-removed reason's refusal code (GateRemoved, in the code enum
-// every tool repeats) brings it to 537.7 KB; the ceiling keeps about 0.5 KB of
-// headroom.
-const toolsListCeiling = 538_200
+// every tool repeats) brings it to 537.7 KB. The starter-catalog end-to-end
+// codes (DataKept and the delete-data arguments) add about 0.5 KB; the
+// ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 538_700
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

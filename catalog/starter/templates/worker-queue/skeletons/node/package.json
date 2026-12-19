@@ -1,11 +1,14 @@
 {
-  "name": "service",
+  "name": "worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "nats": "^2.29.3"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

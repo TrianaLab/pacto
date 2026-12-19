@@ -18,7 +18,12 @@
 # is listed on WHERE (member, both or none) and only then does it sign. Its
 # output is in $WORK/joinsign-RUN.log.
 joinsign_person() {
-  local run="$1" where="$2" cmd="$3"; shift 3
+  local run="$1" base="$1" where="$2" cmd="$3" n=1; shift 3
+  # Every joinsign has a Sigstore of its own, so a RUN taken before (two holds
+  # decided in one pass) gets a fresh name: its old root and ready files would
+  # let joinsign sign before its new root is listed, and the record would
+  # never verify.
+  while [ -e "$WORK/root-$run.json" ]; do n=$((n + 1)); run="$base-$n"; done
   local root="$WORK/root-$run.json" ready="$WORK/ready-$run" log="$WORK/joinsign-$run.log" iss="https://idp-$run.acme.test" pid
   joinsign_run "$cmd" -root "$root" -ready "$ready" -issuer "$iss" "$@" > "$log" 2>&1 &
   pid=$!

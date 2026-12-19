@@ -865,7 +865,8 @@ func TestBlockConnectionRoute(t *testing.T) {
 // TestBlockConnectionRouteNamesTheSecret (B2/C2): with the service and its
 // configuration, the Secret answers the name the promoter gives the claim,
 // known before anything is created, never the {name} placeholder; a service
-// the fleet does not hold yet (a new one) is named with no domain.
+// the fleet does not hold yet (a new one) is named with no domain. Each key
+// answers the variable the promoter names it (delivery.EnvName).
 func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
 	col := testutil.CanonicalCollection(t)
 	aws := col.Revisions[testutil.CanonicalAwsRdsRev].Bundle
@@ -878,11 +879,14 @@ func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
 	if !strings.Contains(want.Secret, "{name}") {
 		t.Fatalf("the fixture's Secret names no claim: %q", want.Secret)
 	}
+	for i := range want.Keys {
+		want.Keys[i].Env = delivery.EnvName("database", want.Keys[i].Key)
+	}
 	for name, domain := range map[string]string{svc.Name: svc.Domain, "brand-new": ""} {
 		var got fleet.OfferingConnection
 		getJSON(t, base+"/api/block/connection?offering=postgresql&service="+url.QueryEscape(name)+"&configuration=database", http.StatusOK, &got)
 		if w := strings.ReplaceAll(want.Secret, "{name}", delivery.ResourceName(domain, name, "database", "")); got.Secret != w || !reflect.DeepEqual(got.Keys, want.Keys) {
-			t.Errorf("%s: secret %q, want %q", name, got.Secret, w)
+			t.Errorf("%s: secret %q keys %+v, want %q %+v", name, got.Secret, got.Keys, w, want.Keys)
 		}
 	}
 }

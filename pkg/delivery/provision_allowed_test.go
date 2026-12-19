@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -122,6 +123,36 @@ func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
 	}())
 	if v := parametersOf(t, in); v.Result != Pass {
 		t.Fatalf("free host: %+v", v)
+	}
+}
+
+// TestGateHeldHostReadsTheHoldersEnvironment: host is tunable, so billing's
+// staging file may serve its own host there: the gate holds the host billing
+// serves in staging, read from its revision's bundle, and leaves its
+// contract default free in staging.
+func TestGateHeldHostReadsTheHoldersEnvironment(t *testing.T) {
+	b := bundle("billing", "1.0.0")
+	b.Contract.PactoVersion = "2.6"
+	b.Contract.Configurations = []contract.Configuration{{Name: "route", Ref: "oci://reg.example/offerings/http-route@" + c3, Values: map[string]any{"host": "billing.apps.acme.io"}}}
+	b.Contract.Environments = []contract.Environment{{Name: "staging", File: "environments/staging.yaml"}}
+	b.FS = fstest.MapFS{"environments/staging.yaml": {Data: []byte("route:\n  host: billing-staging.apps.acme.io\n")}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }},
+		fleet.NewMemorySource("test", "memory", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: b, Digest: c1}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The report names the revision the snapshot holds, or an earlier one no
+	// later provision changed: the revision held sets its values.
+	for _, reported := range []string{c1, c2} {
+		for host, held := range map[string]bool{"billing-staging.apps.acme.io": true, "billing.apps.acme.io": false} {
+			in := exposureIn(map[string]any{"host": host}, acmeLists)
+			holder(&in, nil)
+			in.Snapshot.Revisions, in.Snapshot.Provisioning[0].Digest = snap.Revisions, reported
+			v := parametersOf(t, in)
+			if got := v.Result == Fail && strings.Contains(v.Message, "host "+host+" is held by billing in staging"); got != held || !held && v.Result != Pass {
+				t.Errorf("%s reported under %s: held %v, got %+v", host, reported, held, v)
+			}
+		}
 	}
 }
 

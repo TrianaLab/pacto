@@ -180,7 +180,7 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 	}
 	reqs, unknown := provisionRequests(to, plan.Environment)
 	p := ProvisionIntent{Cluster: cluster, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace, Environment: plan.Environment,
-		Service: svc, Revision: cmp.Or(op.Spec.Params.To, to.ContractRef), PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+		Service: svc, Revision: cmp.Or(op.Spec.Params.To, to.ContractRef, plan.Revision), PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	for _, c := range plan.Changes {
 		ic := ProvisionIntentChange{ProvisionChange: c}
 		switch {
@@ -189,14 +189,14 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		case c.RendersOn != "" && c.RendersOn != producer.RendersOnControlPlane && c.Cluster != cluster:
 			return ProvisionIntent{}, fmt.Errorf("configuration %s renders on the workload's cluster %q, and this recorder runs on %q", c.Configuration, c.Cluster, cluster)
 		}
-		if c.Action != ProvisionDelete {
+		if c.Action != ProvisionDelete && c.Action != ProvisionDeleteData {
 			r := reqs[c.Configuration]
 			if err := rendersAsPlanned(r, c); err != nil {
 				return ProvisionIntent{}, fmt.Errorf("%s %w: %s", short(p.Revision), err, strings.Join(unknown, "; "))
 			}
 			ic.Values = r.values
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
-			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment), nil); conn != nil {
+			if conn := connectionOf(r.binding, ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment), c.Configuration, nil); conn != nil {
 				ic.ConnectionSecret = conn.Secret
 			}
 		}

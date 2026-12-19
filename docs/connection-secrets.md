@@ -25,9 +25,9 @@ outputs:
 A file that declares only `outputs` names no producer: a catalog package the
 platform team installs makes the offering. An offering that implements an
 interface declares no `outputs`; its adapters do. The adapters of the
-starter `postgresql`, `oidc-auth`, `cache`, `bucket` and `vcluster`
+starter `postgresql`, `oidc-auth`, `cache`, `bucket`, `queue` and `vcluster`
 interfaces declare `<resource>-app`, `<resource>-oidc-client`,
-`<resource>-valkey-auth`, `<resource>-s3` and `<resource>-kubeconfig`. A hosted producer
+`<resource>-valkey-auth`, `<resource>-s3`, `<resource>-nats` and `<resource>-kubeconfig`. A hosted producer
 composes the Secret named from the composite's `metadata.name`, so its
 offering declares `secret: "{name}"`.
 
@@ -54,12 +54,11 @@ each bound adapter that declares none. The starter `http-route` and
 ## How Pacto wires a connection
 
 In platform mode Pacto adds one patch to the Kustomization it created for a
-managed Stage, and mediation accepts no other patch there. The patch gives
-an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys, or
-the consuming configuration's `env` names the variable the app reads a key as
-(see [Name what the app reads](#name-what-the-app-reads)),
-it gives an `env` entry per key and a pod volume named like the Secret that
-projects each key at the name the app reads it as.
+managed Stage, and mediation accepts no other patch there. For each
+connection the patch gives an `env` entry per key and a pod volume named like
+the Secret that projects each key at its own name, for a workload that mounts
+it. The consuming configuration's `env` can rename the variable a key lands
+in (see [Name what the app reads](#name-what-the-app-reads)).
 
 The patch goes to the workload's only container, whatever its name, at the
 pod template of its kind (a CronJob's under `jobTemplate`). When the workload
@@ -75,12 +74,31 @@ Anywhere else `pacto delivery plan` prints the snippet to add, and Resources
 reads `wired: yes`, `no` or `unknown` from whether the workload references
 the Secret.
 
+## How the variables are named
+
+Pacto names each variable by the configuration and the key, each in upper
+snake case (upper case, each run of other characters one `_`), joined by
+`_`:
+
+| Configuration | Key | Variable |
+|---|---|---|
+| `database` | `uri` | `DATABASE_URI` |
+| `cache` | `password` | `CACHE_PASSWORD` |
+| `backups` | `AWS_ENDPOINT_URL` | `BACKUPS_AWS_ENDPOINT_URL` |
+| `jobs` | `NATS_URL` | `JOBS_NATS_URL` |
+
+The prefix is the configuration's name, which a contract gives once, so two
+databases never share a variable, and a key two offerings both give, such as
+`password`, lands in two variables. The patch reads each key by name with
+`secretKeyRef`: an `envFrom` entry would give every key of the Secret
+unprefixed, and its `prefix` keeps a key such as `uri` in lower case.
+
 ## Name what the app reads
 
 A claim of an offering gives the workload the connection keys its outputs
-declare, in the Secret they land in. The workload reads each key as an
-environment variable of the same name. `env` gives a key another name, the
-one the app expects:
+declare, in the Secret they land in. The workload reads each key as the
+environment variable [named above](#how-the-variables-are-named). `env`
+gives a key another name, the one the app expects:
 
 ```yaml
 configurations:
@@ -96,7 +114,7 @@ the interface the ref names or the offering implements, else the keys and
 `keyMap` of the offering's `producers.yaml`. Each name must be a valid
 environment variable name that no other key is read as. A key the offering
 does not give, or a name another key already has, is
-`ConnectionEnvInvalid`. A key left out keeps its own name. The promoter's
+`ConnectionEnvInvalid`. A key left out keeps the name Pacto gives it. The promoter's
 connection patch then gives the workload's container one `env` entry per
 key, each a `secretKeyRef` to the Secret's key. `env` needs pactoVersion 2.6
 (`NEEDS_PACTO_2_6` otherwise).

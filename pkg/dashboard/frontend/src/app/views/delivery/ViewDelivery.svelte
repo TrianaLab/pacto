@@ -10,6 +10,7 @@
   import { ladderCode, passedOn } from './delivery.ts';
   import { readTeams } from '../../data/api/fleet.ts';
   import { loadIso } from '../../data/api/entity.ts';
+  import { readMap } from '../../data/api/arrives.ts';
   import type { Route } from '../../router.ts';
 
   export async function load(r: Route): Promise<Record<string, unknown>> {
@@ -30,8 +31,9 @@
       return { sub, P, refused, code: m ? ladderCode(m.model) : null, teams };
     }
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage
-    const [{ model }, h, teams] = await Promise.all([readModel(!sub), readToday().catch(() => null), sub ? null : readTeams()]);
-    return { sub: '', M: model, teams, passed: passedOn(h ? historyOf(h) : [], model.asOf) };
+    // the platform map's ladder count reads with the page, so the ladders' heading never grows a Show all after it draws
+    const [{ model }, h, teams, map] = await Promise.all([readModel(!sub), readToday().catch(() => null), sub ? null : readTeams(), readMap()]);
+    return { sub: '', M: model, teams, passed: passedOn(h ? historyOf(h) : [], model.asOf), total: map?.ladders.length ?? null };
   }
 </script>
 
@@ -43,4 +45,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} route={props.route} teams={props.teams} passed={props.passed} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} team={props.team} />{:else if props.sub === 'history'}<DlvHistoryView page={props.page} asOf={props.asOf} code={props.code} route={props.route} teams={props.teams} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} teams={props.teams} />{:else}<DlvNow M={props.M} route={props.route} teams={props.teams} passed={props.passed} total={props.total} />{/if}

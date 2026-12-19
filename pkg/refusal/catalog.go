@@ -485,6 +485,10 @@ const (
 	// no base domain in an environment the route serves, so it has no
 	// public address there.
 	GatewayHasNoBaseDomain Code = "GatewayHasNoBaseDomain"
+	// DataKept: a retire deletes the resource of a stateful offering and
+	// keeps its data on purpose (deletionPolicy Orphan); the note lists
+	// what it keeps and the delete-data operation that removes it.
+	DataKept Code = "DATA_KEPT"
 	// SecretInBlock: a building block carries what reads as a credential
 	// (a private key, a cloud key, a token, a password in a connection
 	// string or on a secret-named field). The refusal names the file, line,
@@ -858,4 +862,5 @@ var catalog = []Entry{
 	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
 	{Code: VersionOutOfRange, Family: FamilyInfo, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
 	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
+	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
 }

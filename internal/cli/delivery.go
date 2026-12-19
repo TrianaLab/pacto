@@ -281,7 +281,8 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("type", delivery.TypePromote, "operation type ("+strings.Join(types, ", ")+"; see pacto delivery types); "+
 		"provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; "+
 		"restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace); "+
-		"backup takes one now (--configuration)")
+		"backup takes one now (--configuration); "+
+		"delete-data deletes what a retire of a configuration kept on purpose (--configuration), once a person approves it")
 	_ = cmd.RegisterFlagCompletionFunc("type", staticCompletions(types...))
 	cmd.Flags().String("to", "", "where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), "+
 		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); "+
@@ -291,7 +292,8 @@ func addRequestFlags(cmd *cobra.Command) {
 		" (defaults to its pointer, its current level or the revision the last provision handed off)")
 	cmd.Flags().String("undoes", "", "for a rollback: the name of the operation it undoes")
 	cmd.Flags().String("record", "", "for "+delivery.TypeAcknowledge+": the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it")
-	cmd.Flags().String("configuration", "", "for "+delivery.TypeRestore+" and "+delivery.TypeBackup+": the configuration whose offering keeps the backup (backup or postgresql)")
+	cmd.Flags().String("configuration", "", "for "+delivery.TypeRestore+" and "+delivery.TypeBackup+": the configuration whose offering keeps the backup (backup or postgresql); "+
+		"for "+delivery.TypeDeleteData+": the retired configuration whose kept data to delete")
 	cmd.Flags().String("snapshot", "", "for "+delivery.TypeRestore+": the backup or snapshot to restore (default the newest)")
 	cmd.Flags().String("point-in-time", "", "for "+delivery.TypeRestore+": the moment to restore to (RFC 3339), for an offering that keeps a continuous log")
 	cmd.Flags().String("target-namespace", "", "for "+delivery.TypeRestore+": where to restore; default the namespace the backup came from, or a new namespace a person names")
@@ -343,6 +345,9 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	if typ == delivery.TypeRestore || typ == delivery.TypeBackup {
 		req.Restore = &delivery.RestoreParams{Configuration: get("configuration"), Snapshot: get("snapshot"),
 			PointInTime: get("point-in-time"), TargetNamespace: get("target-namespace")}
+	}
+	if typ == delivery.TypeDeleteData {
+		req.DeleteData = &delivery.DeleteDataParams{Configuration: get("configuration")}
 	}
 	if err := delivery.CheckRequestMode(req, get("registry")); err != nil {
 		return req, err
@@ -615,6 +620,13 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 		if c.Destructive {
 			parts = append(parts, "destructive")
 		}
+		if len(c.Kept) > 0 {
+			verb := "keeps "
+			if c.Action == delivery.ProvisionDeleteData {
+				verb = "deletes "
+			}
+			parts = append(parts, verb+strings.Join(c.Kept, ", "))
+		}
 		_, _ = fmt.Fprintf(w, "provision: %s\n", strings.Join(parts, "  "))
 		printConnectionSnippet(w, c)
 	}
@@ -628,23 +640,20 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 
 // printConnectionSnippet prints, for a resource the plan creates whose
 // offering's outputs declare a connection, what the workload adds to read
-// it: an envFrom entry for the Secret, or an env entry per key its keyMap
-// renames. Pacto writes that patch itself only on a Kustomization it
-// created in platform mode; anywhere else the plan prints it.
+// it: an env entry per key, named as delivery.EnvName names it, the same
+// entries delivery.ConnectionPatch writes. Pacto writes that patch itself
+// only on a Kustomization it created in platform mode; anywhere else the
+// plan prints it.
 func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
 	if c.Action != delivery.ProvisionCreate || c.Connection == nil {
 		return
 	}
-	wire := "envFrom: [{secretRef: {name: " + c.Connection.Secret + "}}]"
-	if c.Connection.Keys != nil {
-		env := make([]string, len(c.Connection.Keys))
-		for i, k := range c.Connection.Keys {
-			env[i] = "{name: " + k.Name + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
-		}
-		wire = "env: [" + strings.Join(env, ", ") + "]"
+	env := make([]string, len(c.Connection.Keys))
+	for i, k := range c.Connection.Keys {
+		env[i] = "{name: " + k.Env + ", valueFrom: {secretKeyRef: {name: " + c.Connection.Secret + ", key: " + k.Key + "}}}"
 	}
-	_, _ = fmt.Fprintf(w, "provision: wire: %s on the workload's container in %s "+
-		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", wire, c.Namespace)
+	_, _ = fmt.Fprintf(w, "provision: wire: env: [%s] on the workload's container in %s "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", strings.Join(env, ", "), c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened
@@ -746,6 +755,9 @@ func newDeliveryGetCommand(v *viper.Viper, d deps) *cobra.Command {
 				}
 				for _, v := range s.Verdicts {
 					printVerdict(w, "  ", v)
+				}
+				if s.Plan != nil {
+					printPlanProvision(w, s.Plan.Provision)
 				}
 				if s.Question != "" {
 					_, _ = fmt.Fprintf(w, "question:  %s\n", s.Question)

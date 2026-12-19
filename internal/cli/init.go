@@ -123,8 +123,10 @@ node or dotnet in the starter catalog): its files are copied into the service
 and service.origin.skeleton records it. --without leaves out an offering the
 path requests (its dependency, configurations and environment values); one
 the path does not request is refused. A file that changes CI, code owners, a Dockerfile or a
-secret reference is listed under Sensitive and written only once you confirm
-it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
+secret reference is listed under Sensitive. When a template key of --trust verified the path's
+signature, the path's own files are written with no prompt; otherwise, and for a file a plugin
+returns, it is written only once you confirm it at the prompt or pass --confirm-sensitive
+(TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
 under publish.deploy; otherwise the delivery step says why none was planned.
 
@@ -214,7 +216,7 @@ changes nothing.`,
 	f.StringVar(&variables, "variables", "", "with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&language, "language", "", "with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)")
 	f.StringSliceVar(&without, "without", nil, "with --from: an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more")
-	f.BoolVar(&confirm, "confirm-sensitive", false, "with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking")
+	f.BoolVar(&confirm, "confirm-sensitive", false, "with --from: write the sensitive files an unverified golden path or a plugin gives (CI, code owners, a Dockerfile or a secret reference) without asking")
 	f.StringSliceVar(&runPlugins, "run-plugins", nil, "run these plugins the golden path names, by name (see the plan's plugin steps); each step prints the binary it runs")
 	f.String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)")
 	_ = v.BindPFlag(externalCatalogKey, f.Lookup("external-catalog"))

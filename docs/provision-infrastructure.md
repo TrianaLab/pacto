@@ -307,4 +307,4 @@ also when it declares a dependency, so a breaking change never clears on its
 behalf and values the new schema rejects block it where the consumer runs. Pacto
 shows the declared lifecycle and the provider's latest report.
 
-See [Restore a backup](restore-a-backup.md).
+See [Restore a backup](restore-a-backup.md) and [Delete the data a retire kept](delete-kept-data.md).

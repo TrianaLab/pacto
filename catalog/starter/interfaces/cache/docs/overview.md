@@ -28,13 +28,17 @@ persistence runs one server.
 ## What the service reads
 
 The resource status names `host`, `port` and `passwordSecretName`, the
-Secret whose key `password` holds the password. Pacto shows the Secret name,
-never the password. Only pods in the same namespace reach the cache.
+Secret whose keys `host`, `port` and `password` hold the server's address
+and the password. Pacto shows the Secret name, never the password. Only pods
+in the same namespace reach the cache.
 
 ## Outputs
 
-Every adapter writes the connection Secret keys `password` and the status
-`host`, `port` and `passwordSecretName`.
+Every adapter writes the connection Secret keys `host`, `port` and
+`password` and the status `host`, `port` and `passwordSecretName`. Pacto
+wires each key into the workload as an environment variable named by the
+configuration and the key in upper snake case, joined by `_`: a
+configuration `cache` reads `CACHE_HOST`, `CACHE_PORT` and `CACHE_PASSWORD`.
 
 ## Guarantees
 

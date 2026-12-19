@@ -11,3 +11,26 @@ paths:
       responses:
         "200": {description: Healthy}
         "503": {description: Not ready}
+  /items/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      operationId: putItem
+      summary: Store the request body as the item
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: {type: string}
+      responses:
+        "204": {description: Stored}
+    get:
+      operationId: getItem
+      summary: Read the item
+      responses:
+        "200":
+          description: The item
+          content:
+            text/plain:
+              schema: {type: string}
+        "404": {description: No such item}

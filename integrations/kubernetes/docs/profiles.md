@@ -109,7 +109,7 @@ It adds:
   pinned chart and bound only to that product's own ServiceAccounts, and its
   namespace; each HelmRelease drops them from what Flux installs. `platform.gateway.install` also lets the
   operator create and patch EnvoyProxies there and only the GatewayClasses
-  `pacto` and `pacto-internal`.
+  `pacto`, `pacto-internal` and `pacto-models`.
 
 ### The packaged Flux
 
@@ -307,7 +307,7 @@ digest and is refused over a running install. See
 
 | Value | What it does |
 |---|---|
-| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
+| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service), which merge their Gateways, and `pacto-models` (a ClusterIP Service per Gateway), which does not. Off, Flux removes the release, keeps the CRDs and the operator keeps the classes |
 | `platform.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
 | `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; static keys are refused, so grant the zone through `platform.externalDNS.serviceAccountAnnotations` |
 | `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders`, `platform.allowed.models`, `platform.allowed.storageLocations` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |

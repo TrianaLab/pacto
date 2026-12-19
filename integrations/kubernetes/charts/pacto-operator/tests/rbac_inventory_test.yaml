@@ -38,7 +38,10 @@
 # wherever profile platform turns the recorder on (`platform with registry`): its own
 # ServiceAccount, a ClusterRole aggregating only Crossplane's per-XRD
 # aggregate-to-edit roles, XRD and Composition read, get and update by name on
-# its key and state, and in the delivery namespace the recorder's identity
+# its key and state, a ClusterRole aggregating only the roles labelled
+# pacto.trianalab.io/aggregate-to-crossplane-adapter-data (get and delete on
+# what a retire kept, which the platform team grants), bound only by RoleBindings
+# in crossplane.adapter.dataNamespaces, and in the delivery namespace the recorder's identity
 # ConfigMap (recorder create and get/update by name, operator get by name).
 # The producer installer (idp/producer-installer.yaml) renders wherever profile
 # platform has a registry: its own ServiceAccount, a ClusterRole on exactly six
@@ -85,8 +88,8 @@
 # the installer ServiceAccount those HelmReleases run as: it installs the
 # upstream charts' CRDs, webhooks, RBAC and workloads, touches Secrets only in
 # the release namespace (Helm's release storage), and the operator gets
-# EnvoyProxies there and patches only the GatewayClasses pacto and
-# pacto-internal.
+# EnvoyProxies there and patches only the GatewayClasses pacto,
+# pacto-internal and pacto-models.
 suite: rbac inventory
 templates:
   - templates/clusterrole.yaml
@@ -6094,6 +6097,9 @@ tests:
         - apiGroups: ['']
           resources: [persistentvolumeclaims]
           verbs: [list]
+        - apiGroups: [catalog.pacto.trianalab.io]
+          resources: [vclusters]
+          verbs: [get]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
@@ -8070,6 +8076,9 @@ tests:
         - apiGroups: ['']
           resources: [persistentvolumeclaims]
           verbs: [list]
+        - apiGroups: [catalog.pacto.trianalab.io]
+          resources: [vclusters]
+          verbs: [get]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2
@@ -9502,7 +9511,7 @@ tests:
     template: templates/idp/crossplane-adapter-rbac.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
     asserts:
-    - hasDocuments: {count: 15}
+    - hasDocuments: {count: 16}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter}
@@ -9740,6 +9749,48 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
       documentIndex: 14
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 15
+    - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter-data}
+      documentIndex: 15
+    - equal:
+        path: aggregationRule
+        value:
+          clusterRoleSelectors:
+          - matchLabels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: 'true'}
+      documentIndex: 15
+    - notExists: {path: rules}
+      documentIndex: 15
+  - it: 'platform with dataNamespaces: the adapter-data ClusterRole is bound by a RoleBinding in each listed namespace, never cluster-wide'
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder', crossplane.adapter.dataNamespaces: [team-a, team-prod]}
+    asserts:
+    - hasDocuments: {count: 18}
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 15
+    - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter-data}
+      documentIndex: 15
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 16
+    - equal: {path: metadata.namespace, value: team-a}
+      documentIndex: 16
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-crossplane-adapter-data}
+      documentIndex: 16
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-crossplane-adapter, namespace: pacto-operator-system}
+      documentIndex: 16
+    - equal: {path: metadata.namespace, value: team-prod}
+      documentIndex: 17
+  - it: 'platform with dataNamespaces: an environment namespace is refused'
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder', crossplane.adapter.dataNamespaces: [pacto-env-qa]}
+    asserts:
+    - failedTemplate:
+        errorPattern: "crossplane.adapter.dataNamespaces pacto-env-qa: an environment's own namespace"
   - it: 'platform namespace guard: the ClusterRole gains get on the guard policy and binding by name only'
     template: templates/clusterrole.yaml
     set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder', platform.crossplane.install: true,
@@ -9887,6 +9938,23 @@ tests:
         path: subjects
         value:
         - {kind: ServiceAccount, name: pacto-composition-installer, namespace: payments}
+      documentIndex: 3
+  - it: 'platform with createNamespaces: a missing listed namespace is created, kept and labelled as Pacto creates one'
+    template: templates/idp/composition-installer.yaml
+    set: {profile: platform, platform.compositionInstaller.namespaces: [qa], delivery.environments.createNamespaces: true}
+    asserts:
+    - hasDocuments: {count: 5}
+    - equal: {path: kind, value: Namespace}
+      documentIndex: 2
+    - equal: {path: metadata.name, value: qa}
+      documentIndex: 2
+    - equal: {path: 'metadata.annotations["helm.sh/resource-policy"]', value: keep}
+      documentIndex: 2
+    - equal: {path: 'metadata.labels["delivery.pacto.trianalab.io/managed-by"]', value: pacto}
+      documentIndex: 2
+    - equal: {path: kind, value: ServiceAccount}
+      documentIndex: 3
+    - equal: {path: metadata.namespace, value: qa}
       documentIndex: 3
   - it: 'platform: pacto-environments listed in compositionInstaller.namespaces fails'
     template: templates/idp/composition-installer.yaml
@@ -10060,7 +10128,7 @@ tests:
           verbs: [create]
         - apiGroups: [gateway.networking.k8s.io]
           resources: [gatewayclasses]
-          resourceNames: [pacto, pacto-internal]
+          resourceNames: [pacto, pacto-internal, pacto-models]
           verbs: [get, patch]
       documentIndex: 7
     - equal: {path: kind, value: ClusterRoleBinding}

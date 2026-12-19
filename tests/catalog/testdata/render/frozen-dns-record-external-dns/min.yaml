@@ -1,0 +1,56 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: DNSRecord
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: externaldns.k8s.io/v1alpha1
+              kind: DNSEndpoint
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: endpoint'
+          reason: Creating
+          status: "False"
+          type: Ready
+    record: app.conformance.test CNAME a
+---
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: endpoint
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: DNSRecord
+          name: fixture
+          uid: cc964618-d37a-554e-b0ab-f01008772be0
+spec:
+    endpoints:
+        - dnsName: app.conformance.test
+          recordType: CNAME
+          targets:
+            - a

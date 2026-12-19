@@ -8,6 +8,7 @@ See LICENSE file in the project root for full license text.
 package delivery
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -602,7 +603,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 			reason: "Overridden: the Stage stays frozen until a person unfreezes it"})
 	}
 	op.Status.Phase, op.Status.Message = delivery.PhaseVerifying, ""
-	op.Status.Times.VerifyDeadline = ts(now.Add(delivery.VerifyWindow(stage.Spec)))
+	verifyOrWait(op, stage, now)
 	if err := r.Status().Update(ctx, op); err != nil {
 		return reconcile.Result{}, err
 	}
@@ -635,7 +636,7 @@ func (r *OperationReconciler) writeDigest(ctx context.Context, op *dv1.Operation
 // verdicts runs the verify gates on the applied version, over the time since
 // Flux applied it.
 func (r *OperationReconciler) verdicts(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) []delivery.Verdict {
-	applied, _ := time.Parse(time.RFC3339, op.Status.Times.Applied)
+	applied, _ := time.Parse(time.RFC3339, cmp.Or(op.Status.Times.VerifyStarted, op.Status.Times.Applied))
 	return delivery.RunChecks(ctx, r.Gates, verifyChecks(stage), inProduction(gateInput(op, stage, applied, r.now()), stage, r.Environments.withProduction(ctx, r.Policy)))
 }
 
@@ -686,6 +687,9 @@ func (r *OperationReconciler) verifying(ctx context.Context, op *dv1.Operation, 
 			return reconcile.Result{}, err
 		}
 		return r.finish(ctx, op, stage, c)
+	}
+	if op.Status.Times.VerifyDeadline == "" {
+		return r.provisionsSettled(ctx, op, stage)
 	}
 	vs := r.verdicts(ctx, op, stage)
 	op.Status.Verdicts = slices.DeleteFunc(op.Status.Verdicts, func(x delivery.Verdict) bool { return x.Phase == "verify" })

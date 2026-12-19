@@ -54,6 +54,8 @@ var upstreamValues = []string{
 	// Crossplane provider API groups the chart refuses as a member grant.
 	"secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io",
 	"OCIRepository", "Application", "HelmRelease", // the applier kinds a Stage block's applyRef names
+	// Envoy Gateway's rate limit backend type (platform.gateway.rateLimit).
+	"Redis",
 }
 
 // releasedValues shipped in a released pactoVersion (2.4 or older) before

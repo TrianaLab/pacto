@@ -60,6 +60,25 @@ rules:
     resources: ["*"]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]
 {{- range $ns := $namespaces }}
+{{- if and (include "pacto-operator.delivery.createNamespaces" $) (not (lookup "v1" "Namespace" "" $ns)) }}
+{{- /* With delivery.environments.createNamespaces Pacto creates the
+namespaces it places services in, so a listed one may not exist yet: on a
+produced member the vcluster composition installs this chart before any
+request names the environment. The chart creates a missing one as the
+promoter would (labelled as Pacto's, kept), and only when it is missing,
+so a namespace that exists, a joined member's, stays its owner's. */}}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $ns }}
+  annotations:
+    helm.sh/resource-policy: keep
+    delivery.pacto.trianalab.io/keep: "true"
+  labels:
+    {{- $labels | nindent 4 }}
+    delivery.pacto.trianalab.io/managed-by: pacto
+{{- end }}
 ---
 {{ include "pacto-operator.serviceAccount" (dict "name" $name "namespace" $ns "labels" $labels "sa" dict) }}
 ---

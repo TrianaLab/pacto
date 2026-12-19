@@ -15,7 +15,8 @@ import (
 )
 
 // Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
-// trust, the service-wide autonomy ramp, provision, restore, adopt and release.
+// trust, the service-wide autonomy ramp, provision, restore, delete-data, adopt
+// and release.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -47,6 +48,11 @@ const (
 	// configuration's backup to take one now, beside its schedule. It
 	// replaces no data and moves no pointer.
 	TypeBackup = "delivery.pacto.trianalab.io/backup"
+	// TypeDeleteData asks the Crossplane adapter to delete the objects a
+	// retire of one configuration kept (deletionPolicy Orphan), exactly as
+	// the adapter's signed report of that retire lists them. Only a person
+	// approves it. It moves no pointer.
+	TypeDeleteData = "delivery.pacto.trianalab.io/delete-data"
 	// TypeAdopt switches a declared applier's source from Git to the signed
 	// OCI bundle of the version it runs. Only the promoter raises it, and
 	// always for a person to approve.
@@ -126,6 +132,9 @@ const (
 	// GateBackup admits a backup only of the running revision's
 	// configuration, through an offering that keeps a backup.
 	GateBackup = "pacto.backup"
+	// GateDeleteData admits a delete-data only of the objects the newest
+	// signed report of the configuration says its retire kept.
+	GateDeleteData = "pacto.deleteData"
 )
 
 // OperationType is a type descriptor: what an operation of this type changes,
@@ -337,6 +346,18 @@ var tier0 = []OperationType{
 		PreGates:          []string{GateBackup},
 		VerifyGates:       []string{},
 		ApprovalFloor:     "none of its own: a backup replaces no data, so the Stage's policy decides who may run it; a person decides when Pacto cannot tell the revision running or the configuration's offering. A backup of a revision that is not the running one, or of a configuration whose offering keeps no backup, is rejected and nobody can accept it",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeDeleteData, Version: "1.0.0", Facet: FacetRestore,
+		Description:       "Hand the Crossplane adapter the delete of the objects a retire of one configuration kept on purpose (deletionPolicy Orphan): the volume, its workload, its Secrets and claims, exactly as the adapter's signed report of that retire lists them. It moves no pointer, and Succeeded means the signed intent was recorded for the adapter. It cannot be undone.",
+		Params:            []string{"deleteData", "planDigest"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent},
+		PreGates:          []string{GateDeleteData, GateDestructive},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "always a person (DestructiveNeedsPerson: the plan lists every object it deletes); an agent may propose it, never approve it, and no autonomy level lifts it. A configuration whose newest signed report kept nothing, or that is not retired, is rejected and nobody can accept it",
 		Cancellable:       "until approved",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,

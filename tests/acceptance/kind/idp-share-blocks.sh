@@ -335,31 +335,39 @@ helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file de
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
 approver carol
 flux orders
-deliver orders 0.1.0
-P_ORDERS="$(provisioned orders 0.1.0)"
 cache_xr() { kubectl -n "$APP_NS" get "$CACHE_XR" orders-cache-staging -o json 2>/dev/null; }
 cache_ready() { cache_xr | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
 has_cache_xr() { [ -n "$(cache_xr)" ]; }
-eventually 120 has_cache_xr || fail "$P_ORDERS wrote no TeamCache orders-cache-staging in $APP_NS"
 cache_not_ready() { ! cache_ready; }
-always 10 cache_not_ready || fail "orders-cache-staging read Ready before B created the Secret team-cache-access"
 NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md" | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g')"
-if out="$(kubectl -n "$APP_NS" apply -f - 2>&1 <<YAML
+# The promote verifies once orders-cache-staging reads Ready, which needs
+# B's Secret: while it waits, the composite is not Ready, a hand-applied
+# claim is refused and B sets the requirement up (cache_setup, run on each
+# pass of settle).
+CACHE_SETUP=""
+cache_setup() {
+  [ -z "$CACHE_SETUP" ] && has_cache_xr || return 0
+  always 10 cache_not_ready || fail "orders-cache-staging read Ready before B created the Secret team-cache-access"
+  if out="$(kubectl -n "$APP_NS" apply -f - 2>&1 <<YAML
 apiVersion: cache.a.example/v1
 kind: TeamCache
 metadata: {name: hand-cache}
 spec: {sizeGi: 5}
 YAML
 )"; then fail "a hand-applied TeamCache in $APP_NS was admitted: $out"; fi
-{ grep -qF NamespaceNotOwned <<<"$out" && grep -qF -- "$NEXT" <<<"$out"; } || fail "the hand-applied TeamCache was not refused with NamespaceNotOwned and its next step: $out"
-pass "$P_ORDERS wrote orders-cache-staging in $APP_NS, not Ready while the requirement is missing; a hand-applied claim is refused: $(grep -oE 'NamespaceNotOwned.*' <<<"$out" | head -1 | cut -c1-120)"
-
-section "STEP 8 (setup): B sets the requirement up with its own credentials"
-TIMING_PHASE=setup
-steps="$(reg "$PACTO" block get "$B_REF" --setup generic 2>&1)" || fail "pacto block get --setup generic failed: $steps"
-grep -q 'team-cache-access' <<<"$steps" || fail "the setup steps do not name the Secret team-cache-access: $steps"
-kubectl -n "$APP_NS" create secret generic team-cache-access --from-literal=key="$(openssl rand -hex 16)" >/dev/null \
-  || fail "B could not create team-cache-access"
+  { grep -qF NamespaceNotOwned <<<"$out" && grep -qF -- "$NEXT" <<<"$out"; } || fail "the hand-applied TeamCache was not refused with NamespaceNotOwned and its next step: $out"
+  pass "orders-cache-staging is in $APP_NS, not Ready while the requirement is missing; a hand-applied claim is refused: $(grep -oE 'NamespaceNotOwned.*' <<<"$out" | head -1 | cut -c1-120)"
+  section "STEP 8 (setup): B sets the requirement up with its own credentials"
+  TIMING_PHASE=setup
+  steps="$(reg "$PACTO" block get "$B_REF" --setup generic 2>&1)" || fail "pacto block get --setup generic failed: $steps"
+  grep -q 'team-cache-access' <<<"$steps" || fail "the setup steps do not name the Secret team-cache-access: $steps"
+  kubectl -n "$APP_NS" create secret generic team-cache-access --from-literal=key="$(openssl rand -hex 16)" >/dev/null \
+    || fail "B could not create team-cache-access"
+  CACHE_SETUP=1
+}
+SETTLE_EACH=cache_setup deliver orders 0.1.0
+[ -n "$CACHE_SETUP" ] || fail "orders 0.1.0 concluded before its promote wrote orders-cache-staging in $APP_NS"
+provisioned orders 0.1.0 >/dev/null
 eventually 120 cache_ready || fail "orders-cache-staging never read Ready after the setup: $(cache_xr | jq -c .status)"
 rm -rf "$WORK/b-copy"
 pulled="$(reg "$PACTO" pull "$B_REF" -o "$WORK/b-copy" --verify-key "$KEYS/a.pub" 2>&1)" || fail "A's signature does not verify on B's copy: $pulled"

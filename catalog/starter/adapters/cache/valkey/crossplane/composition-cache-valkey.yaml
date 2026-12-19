@@ -8,7 +8,8 @@
 # names no account, so every HelmRelease names its own; the composition
 # composes no RBAC). It composes a generated password in the Secret
 # <name>-valkey-auth (key password) that the chart reads for the ACL user
-# default, and the chart's NetworkPolicy, which admits only pods of the same
+# default, beside the server's host and port a workload reads with it, and
+# the chart's NetworkPolicy, which admits only pods of the same
 # namespace. With tls.certificate the cache serves TLS with the key pair in
 # the Secret <tls.certificate>-tls (keys tls.crt, tls.key and ca.crt), which
 # the certificate configuration of that name writes. The chart and the image
@@ -69,6 +70,8 @@ spec:
               {{- else }}
               {{ $key }}: {{ randAlphaNum 32 | b64enc }}
               {{- end }}
+              host: {{ printf "%s.%s.svc" $name $ns | b64enc }}
+              port: {{ "6379" | b64enc }}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
@@ -98,6 +101,10 @@ spec:
               releaseName: {{ $name }}
               interval: 10m
               chartRef: {kind: OCIRepository, name: pacto-installer-{{ $name }}-valkey}
+              # The chart's objects carry the service's labels too (not managed-by, which
+              # Helm owns): a workload it runs is the service's own, never an unknown
+              # owner of the namespace.
+              commonMetadata: {labels: {{ toJson (omit $pactoLabels "app.kubernetes.io/managed-by") }}}
               # A cold image pull can outlast Helm's default wait, so each attempt
               # gets 10m and a failed install or upgrade retries instead of
               # leaving the release Failed for good.

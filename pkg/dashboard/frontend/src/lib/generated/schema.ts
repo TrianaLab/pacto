@@ -4345,6 +4345,7 @@ export interface components {
             signer?: components["schemas"]["Delivery.ApprovalSigner"];
         };
         "Delivery.ApprovalRecordRef": {
+            approvals?: string;
             digest: string;
             ref: string;
         };
@@ -4501,15 +4502,17 @@ export interface components {
             uid: string;
         };
         "Delivery.Connection": {
-            /** @description Each key the workload reads and the Secret key it is read from, when outputs.keyMap or the configuration's env renames any; empty reads the Secret whole */
+            /** @description Each key the workload reads, the Secret key it is read from and the environment variable it lands in, which the configuration's env may rename */
             keys?: components["schemas"]["Delivery.ConnectionKey"][] | null;
             /** @description The Secret, in the Stage's namespace, the offering's outputs declare */
             secret: string;
         };
         "Delivery.ConnectionKey": {
+            /** @description The environment variable the key lands in: the configuration's env for it, else the configuration name and the key in upper snake case, joined by _ */
+            env?: string;
             /** @description The key of the Secret it is read from */
             key: string;
-            /** @description The name the workload reads the key as: the configuration's env for it, else the key as outputs.keys names it */
+            /** @description The key the workload reads, as outputs.keys names it */
             name: string;
         };
         "Delivery.Deadlines": {
@@ -4520,6 +4523,10 @@ export interface components {
             kind: string;
             name: string;
             namespace: string;
+        };
+        "Delivery.DeleteDataParams": {
+            /** @description The retired consumer configuration whose kept objects the operation deletes */
+            configuration: string;
         };
         "Delivery.EnvironmentApplied": {
             /**
@@ -4938,6 +4945,7 @@ export interface components {
         };
         "Delivery.Params": {
             claim?: string;
+            deleteData?: components["schemas"]["Delivery.DeleteDataParams"];
             expiresAt?: string;
             from?: string;
             key?: string;
@@ -5086,10 +5094,10 @@ export interface components {
         };
         "Delivery.ProvisionChange": {
             /**
-             * @description What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's) or backup (a backup operation's)
+             * @description What happens to the resource: create, update, replace (a class or contract-tier change), delete, restore (a restore operation's), backup (a backup operation's) or delete-data (a delete-data operation's)
              * @enum {string}
              */
-            action: "create" | "update" | "replace" | "delete" | "restore" | "backup";
+            action: "create" | "update" | "replace" | "delete" | "restore" | "backup" | "delete-data";
             /** @description The repository of the adapter the offering binds for this environment and class; empty for an offering that implements no interface */
             adapter?: string;
             /** @description The digest of the adapter the change renders through; an existing resource keeps it until a person approves a move */
@@ -5120,6 +5128,8 @@ export interface components {
             expires?: string;
             /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
             fields?: string[] | null;
+            /** @description On a delete with deletionPolicy Orphan, the objects the resource composed that the delete keeps on purpose; on a delete-data, the objects the retire kept that it deletes. Each is Kind[.group]/name in the namespace */
+            kept?: string[] | null;
             /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
             kind?: string;
             /** @description The name of the resource and of its connection Secret */
@@ -5303,6 +5313,7 @@ export interface components {
         "Delivery.Request": {
             cause?: components["schemas"]["Delivery.Cause"];
             correlationID?: string;
+            deleteData?: components["schemas"]["Delivery.DeleteDataParams"];
             /** @description member mode: the environment to promote it in */
             environment?: string;
             from?: string;
@@ -5534,8 +5545,10 @@ export interface components {
             executionDeadline?: string;
             finished?: string;
             held?: string;
+            provisionDeadline?: string;
             started?: string;
             verifyDeadline?: string;
+            verifyStarted?: string;
         };
         "Delivery.TrustedKey": {
             identity?: string;
@@ -9234,7 +9247,7 @@ export interface components {
             unread?: string;
         };
         "Fleet.OfferingConnectionKey": {
-            /** @description The environment variable the workload reads it as when configurations[].env maps no other name */
+            /** @description The environment variable the workload reads it as when configurations[].env maps no other name: the configuration and the key in upper snake case when the request names the configuration, else the key */
             env: string;
             /** @description The connection key, as the offering's outputs.keys names it: the key configurations[].env maps */
             key: string;
@@ -9974,6 +9987,7 @@ export interface components {
             /** Format: date-time */
             acceptedAt?: string;
             cluster?: components["schemas"]["Evidence.ProducedCluster"];
+            composed?: string[] | null;
             connectionSecret?: string;
             digest: string;
             domain?: string;
@@ -15881,7 +15895,7 @@ export interface operations {
                 environment?: string;
                 /** @description The consuming service; with configuration, the Secret answers the name its claim gets */
                 service?: string;
-                /** @description The service's configuration that claims the offering; with service, the Secret answers the name its claim gets */
+                /** @description The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in */
                 configuration?: string;
             };
             header?: never;

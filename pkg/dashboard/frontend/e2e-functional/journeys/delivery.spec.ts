@@ -2,7 +2,7 @@
 // (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
 // UC-REFUSALS, UC-PUBLISH).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, LIVE, acceptGates } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, nodeAt, LIVE, acceptGates } from './lib';
 // unfoldGates opens the first step marker that folds the gates named like name (a step with many gates folds them so
 // none overlap, one fold open at a time; a closed fold hides them from the accessibility tree)
 const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
@@ -318,9 +318,8 @@ test.describe('UC-APPROVE rebuilt', () => {
     const decide0 = +(await view(page).locator('#mq-n').innerText());
     await open(page, '#/');
     const home0 = +(await page.locator('#home-n').innerText());
-    const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('payments-service'));
-    expect(at, 'the drawing draws payments-service').not.toBeNull();
-    await page.mouse.click(at!.x, at!.y); // 1
+    const at = await nodeAt(page, 'payments-service');
+    await page.mouse.click(at.x, at.y); // 1
     await view(page).getByRole('link', { name: 'Open payments-service' }).first().click(); // 2
     await view(page).getByRole('link', { name: /^Approve .+ into \S+$/ }).click(); // 3
     await expect(title(page)).toHaveText('payments-service 2.2.0 to prod');

@@ -965,6 +965,10 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		}
 	case t.Facet == delivery.FacetProvision:
 		return d.provisionParams(ctx, req, stage)
+	case t.ID == delivery.TypeDeleteData:
+		// What the retire kept comes from the provider's report, never from
+		// the revision that runs now: a delete-data names no revision.
+		p = delivery.Params{DeleteData: req.DeleteData}
 	case t.Facet == delivery.FacetRestore:
 		p, err := d.runningParams(ctx, delivery.Request{To: req.To}, stage)
 		p.Restore = req.Restore

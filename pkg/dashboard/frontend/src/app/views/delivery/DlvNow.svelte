@@ -17,13 +17,13 @@
   import { PV0, lmTick, ladderCode, mFocus, movesOn, PATH_HREF, type MapX } from './delivery.ts';
   import { plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { readMap } from '../../data/api/arrives.ts';
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import { attention, partOf, type AttItem } from '../../data/attention.svelte.ts';
   import { takeFocus, pactoLine, type DlvModel, type Gate, type Rung, type Tok } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
-  let { M, route, teams = null, passed = {} }: { M: DlvModel; route: Route; teams?: string[] | null; passed?: Record<string, number> } = $props();
+  // total: how many ladders the published platform map has (the page reads it with the model), null when unread
+  let { M, route, teams = null, passed = {}, total = null }: { M: DlvModel; route: Route; teams?: string[] | null; passed?: Record<string, number>; total?: number | null } = $props();
   // To decide is the Decide part of the one attention answer (Home's): promotions only, each with Approve and Reject.
   // Until that answer is read (and for an agent, who has none), the promotions this person may decide.
   const A = $derived(attention());
@@ -36,9 +36,6 @@
   const moving = $derived(M.toks.filter((t) => t.st === 'running' || t.st === 'moving'));
   const envOf = (t: Tok) => M.rungs[t.k]?.name ?? '';
   const ask = $derived(promptOf({ kind: 'Delivery', name: 'To decide', goal: 'Explain each promotion waiting for a person and what approving it does', ev: decide.map((d) => `${d.title}: ${d.why}`), codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox, pacto_delivery_explain', steps: ['Read each waiting promotion with pacto_delivery_explain.', 'Say who it breaks, if anyone, and who is asked.', 'Stop there: a person approves or rejects.'] }));
-  // the ladders: how many of the published platform map's the Showing team follows
-  let total = $state<number | null>(null);
-  $effect(() => { void readMap().then((m) => (total = m?.ladders.length ?? null)); });
   const scoped = $derived.by(() => { void route; return showParam() !== 'all'; });
   const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat, passed });
   const ladder = $derived(route.query.get('ladder') || '');

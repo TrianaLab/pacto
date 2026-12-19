@@ -115,13 +115,14 @@ type blockConnectionInput struct {
 	Offering      string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
 	Environment   string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
 	Service       string `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
-	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets"`
+	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in"`
 }
 
 // connectionFor is what a claim of the offering in gives the workload,
 // with the Secret named as the promoter names the claim of in.Configuration
-// by in.Service (delivery.ResourceName), known before anything is created.
-// A service the fleet does not hold yet is named with no domain.
+// by in.Service (delivery.ResourceName), known before anything is created,
+// and each key's variable as the promoter names it (delivery.EnvName). A
+// service the fleet does not hold yet is named with no domain.
 func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConnection {
 	c := q.OfferingConnection(in.Offering, in.Environment)
 	if in.Service == "" || in.Configuration == "" {
@@ -132,6 +133,9 @@ func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConne
 		domain = s.Domain
 	}
 	c.Secret = strings.ReplaceAll(c.Secret, producer.SecretNamePlaceholder, delivery.ResourceName(domain, in.Service, in.Configuration, in.Environment))
+	for i := range c.Keys {
+		c.Keys[i].Env = delivery.EnvName(in.Configuration, c.Keys[i].Key)
+	}
 	return c
 }
 

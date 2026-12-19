@@ -98,7 +98,7 @@ func (r *Runner) observeWraps(ctx context.Context) {
 	}
 	for i := range xrds {
 		f, err := formOfXRD(&xrds[i])
-		if err != nil || !slices.Equal(f.compositionRef, xrCompositionRef) {
+		if err != nil || !slices.Equal(f.compositionRef, xrCompositionRef) || f.cluster {
 			continue // a wrap composes from a namespaced XR only
 		}
 		list, err := r.Dynamic.Resource(f.gvr).List(ctx, metav1.ListOptions{LabelSelector: LabelService})

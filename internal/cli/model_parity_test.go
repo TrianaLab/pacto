@@ -415,6 +415,18 @@ func sizingProblems(pattern *regexp.Regexp, schemas map[string][]byte) []string 
 // ResourceRequirements of a Pacto pod, no size a person picks for an item.
 var upstreamResources = regexp.MustCompile(`"\$ref":"#/\$defs/(cpuMemory|resources)"`)
 
+// kindList is a list of Kubernetes kinds (group, version, kind), such as
+// Envoy Gateway's extensionManager.resources: API resources, no size.
+func kindList(v any) bool {
+	m, _ := v.(map[string]any)
+	items, _ := m["items"].(map[string]any)
+	props, _ := items["properties"].(map[string]any)
+	_, g := props["group"]
+	_, ver := props["version"]
+	_, k := props["kind"]
+	return m["type"] == "array" && len(props) == 3 && g && ver && k
+}
+
 func sizingFields(at string, v any, pattern *regexp.Regexp) []string {
 	m, ok := v.(map[string]any)
 	if !ok {
@@ -424,7 +436,7 @@ func sizingFields(at string, v any, pattern *regexp.Regexp) []string {
 	props, _ := m["properties"].(map[string]any)
 	for k, c := range props {
 		raw, _ := json.Marshal(c)
-		if pattern.MatchString(k) && !upstreamResources.Match(raw) {
+		if pattern.MatchString(k) && !upstreamResources.Match(raw) && !kindList(c) {
 			out = append(out, at+"."+k+": a sizing field outside an offering")
 		}
 		out = append(out, sizingFields(at+"."+k, c, pattern)...)

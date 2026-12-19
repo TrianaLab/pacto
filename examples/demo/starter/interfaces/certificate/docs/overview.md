@@ -20,7 +20,7 @@ chart renders when installed as release `pacto-operator` in that namespace.
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `host` | contract | a host under one of the allowed domains |
+| `host` | tunable | a host under one of the allowed domains; an environment may set its own |
 | `issuer` | contract | one of the allowed issuers |
 | `durationDays` | tunable | 2 to 397, default 90 |
 | `renewBeforeDays` | tunable | 1 to 60, default 30, below `durationDays` |
