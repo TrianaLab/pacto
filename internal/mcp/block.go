@@ -462,7 +462,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
 			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed. " +
 			"To change one service as the dashboard's service builder does, read it with pacto_fleet_get {service: \"payments-webhooks\"}, then plan kind service " +
-			"with edit add_configuration_refs (use an offering), attach [{attachable, target}] (put one configuration on another), add_dependencies " +
+			"with edit add_configuration_refs (use an offering), edit.attach [{attachable, target}] (inside edit, never beside it) (put one configuration on another), add_dependencies " +
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
 			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; " +
 			"ask the person for storageLocation and hosts): a database, a nightly backup on it and a route through the shared gateway edge-gateway is edit " +

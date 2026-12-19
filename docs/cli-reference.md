@@ -481,35 +481,36 @@ A backup attaches to the database it protects: add a configuration of the
 backup offering, {name: nightly, ref: &lt;backup&gt;, values: {schedule:
 "0 2 * * *", storageLocation: &lt;location&gt;}} (the schedule runs in UTC; ask
 the platform team for the storage location), and attach it to the database
-configuration db. pacto_block_plan attaches with attach [{attachable:
-nightly, target: db}]; pacto_edit, which has no attach, sets what attach
-sets, values {backup: nightly} on db. The postgresql offering's backupBucket
-and backupRetentionDays are no second backup: they keep the write-ahead log
-a point-in-time restore needs. Each attachable goes on the block it
-protects, named by target: a certificate on a route, attach [{attachable:
-tls, target: web}], serves the route's host over TLS (it sets web's
-tls.certificate); a certificate on the service itself, attach [{attachable:
-tls, target: ""}], hands the app the certificate's Secret to serve TLS on
-its own; a backup on a database, attach [{attachable: nightly, target: db}].
-A target that does not take the attachable is refused AttachmentNotAccepted,
-naming the targets that do. A route's gateway value names the service that
-owns the shared gateway (edge-gateway), never a Gateway resource: the plan
-pins that service at its newest digest and lists it in impact, so routing
-through it declares no dependency (add_dependencies is for calling a
-service). A route's visibility is public or internal; there is no private. A
-public route through a shared gateway serves the gateway's certificate, so
-it needs none of its own: a gateway that serves none is refused
-PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the
-route; a public route with no gateway takes a certificate on the route,
-attach [{attachable: tls, target: web}]; an internal route is reached inside
-the cluster only and takes no certificate. An installation that imported the
-starter catalog offers agent-sandbox, backup, bucket, cache, certificate,
-dns-record, gateway, grpc-route, http-route, model, observability,
-oidc-auth, pacto, postgresql, queue, secrets-store and vcluster. Read an
-offering's parameters, their enums and defaults with pacto_block_get detail
-input_schema (pacto block get &lt;ref&gt; --detail input_schema); a value with no
-default and no enum, such as a backup's storageLocation or a certificate's
-issuer, is the platform team's: ask the person for it.
+configuration db. pacto_block_plan attaches with edit.attach [{attachable:
+nightly, target: db}]; pacto_edit, which has no attach, sets what
+edit.attach sets, values {backup: nightly} on db. The postgresql offering's
+backupBucket and backupRetentionDays are no second backup: they keep the
+write-ahead log a point-in-time restore needs. Each attachable goes on the
+block it protects, named by target: a certificate on a route, edit.attach
+[{attachable: tls, target: web}], serves the route's host over TLS (it sets
+web's tls.certificate); a certificate on the service itself, edit.attach
+[{attachable: tls, target: ""}], hands the app the certificate's Secret to
+serve TLS on its own; a backup on a database, edit.attach [{attachable:
+nightly, target: db}]. A target that does not take the attachable is refused
+AttachmentNotAccepted, naming the targets that do. A route's gateway value
+names the service that owns the shared gateway (edge-gateway), never a
+Gateway resource: the plan pins that service at its newest digest and lists
+it in impact, so routing through it declares no dependency (add_dependencies
+is for calling a service). A route's visibility is public or internal; there
+is no private. A public route through a shared gateway serves the gateway's
+certificate, so it needs none of its own: a gateway that serves none is
+refused PublicRouteWithoutTLS, and its owner attaches one to the gateway,
+not to the route; a public route with no gateway takes a certificate on the
+route, edit.attach [{attachable: tls, target: web}]; an internal route is
+reached inside the cluster only and takes no certificate. An installation
+that imported the starter catalog offers agent-sandbox, backup, bucket,
+cache, certificate, dns-record, gateway, grpc-route, http-route, model,
+observability, oidc-auth, pacto, postgresql, queue, secrets-store and
+vcluster. Read an offering's parameters, their enums and defaults with
+pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
+input_schema); a value with no default and no enum, such as a backup's
+storageLocation or a certificate's issuer, is the platform team's: ask the
+person for it.
 
 The example below is the one pacto_block_plan shows. In the example, class
 and version (x-pacto-tier contract) are set once for every environment and
@@ -518,9 +519,9 @@ set_environment_values; pacto_block_get detail input_schema (pacto block get
 &lt;ref&gt; --detail input_schema) shows each field's tier, enum and default. Only
 when the app serves TLS itself and the person says so, add
 {"name":"tls","ref":"&lt;certificate&gt;","values":{"host":"&lt;app-host&gt;","issuer":"&lt;issuer&gt;"}}
-and attach it to the service itself (attach {attachable: tls, target: ""},
---attach tls= on the CLI); its host is the name clients reach the app on
-directly, never the route's host.
+and attach it to the service itself (edit.attach [{attachable: tls, target:
+""}], --attach tls= on the CLI); its host is the name clients reach the app
+on directly, never the route's host.
 
 upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin

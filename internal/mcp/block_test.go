@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -1434,5 +1435,21 @@ func TestCallerNextKeepsAnotherBlocksCall(t *testing.T) {
 	}
 	if got := callerNext(gw, map[string]any{"kind": "service", "name": "edge"}); got.MCP != `pacto_block_plan {"kind":"service","name":"edge"}` {
 		t.Fatal(got.MCP)
+	}
+}
+
+// TestHelpPutsAttachInsideEdit (cold test r12 M15): every tool description,
+// prompt rule and block rule shows attach as edit.attach, where
+// pacto_block_plan takes it, never at the top level.
+func TestHelpPutsAttachInsideEdit(t *testing.T) {
+	top := regexp.MustCompile(`(^|[^.])attach \[`)
+	texts := []string{several, block.RuleBackup, block.RuleAttach, block.RuleRouteTLS, block.RuleSharedTLS}
+	for _, tl := range listTools(t, mustNew("test", Authoring{}, composedModes(t, true))) {
+		texts = append(texts, tl.Description)
+	}
+	for _, s := range texts {
+		if m := top.FindString(s); m != "" {
+			t.Errorf("attach at the top level: …%s…", s[max(0, strings.Index(s, m)-60):min(len(s), strings.Index(s, m)+40)])
+		}
 	}
 }

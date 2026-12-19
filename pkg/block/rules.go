@@ -73,15 +73,15 @@ const (
 	// RuleBackup is the one way a database gets a backup.
 	RuleBackup = "A backup attaches to the database it protects: add a configuration of the backup offering, {name: nightly, ref: <backup>, " +
 		"values: {schedule: \"0 2 * * *\", storageLocation: <location>}} (the schedule runs in UTC; ask the platform team for the storage location), " +
-		"and attach it to the database configuration db. pacto_block_plan attaches with attach [{attachable: nightly, target: db}]; pacto_edit, " +
-		"which has no attach, sets what attach sets, values {backup: nightly} on db. The postgresql offering's backupBucket and backupRetentionDays " +
+		"and attach it to the database configuration db. pacto_block_plan attaches with edit.attach [{attachable: nightly, target: db}]; pacto_edit, " +
+		"which has no attach, sets what edit.attach sets, values {backup: nightly} on db. The postgresql offering's backupBucket and backupRetentionDays " +
 		"are no second backup: they keep the write-ahead log a point-in-time restore needs."
 
 	// RuleAttach is what each attachment target means, with one example
 	// each.
-	RuleAttach = "Each attachable goes on the block it protects, named by target: a certificate on a route, attach [{attachable: tls, target: web}], " +
-		"serves the route's host over TLS (it sets web's tls.certificate); a certificate on the service itself, attach [{attachable: tls, target: \"\"}], " +
-		"hands the app the certificate's Secret to serve TLS on its own; a backup on a database, attach [{attachable: nightly, target: db}]. " +
+	RuleAttach = "Each attachable goes on the block it protects, named by target: a certificate on a route, edit.attach [{attachable: tls, target: web}], " +
+		"serves the route's host over TLS (it sets web's tls.certificate); a certificate on the service itself, edit.attach [{attachable: tls, target: \"\"}], " +
+		"hands the app the certificate's Secret to serve TLS on its own; a backup on a database, edit.attach [{attachable: nightly, target: db}]. " +
 		"A target that does not take the attachable is refused AttachmentNotAccepted, naming the targets that do."
 
 	// RuleGateway is what a route's gateway value names and what routing
@@ -94,12 +94,12 @@ const (
 	// test 5, C20).
 	RuleRouteTLS = "A route's visibility is public or internal; there is no private. A public route through a shared gateway serves " +
 		"the gateway's certificate, so it needs none of its own: a gateway that serves none is refused PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the route; a public route with no gateway takes a certificate on the route, " +
-		"attach [{attachable: tls, target: web}]; an internal route is reached inside the cluster only and takes no certificate."
+		"edit.attach [{attachable: tls, target: web}]; an internal route is reached inside the cluster only and takes no certificate."
 
 	// RuleSharedTLS is when a service takes a certificate of its own, the
 	// one addition to the example every surface shows.
 	RuleSharedTLS = "Only when the app serves TLS itself and the person says so, add " + tlsRef + " and attach it to the service itself " +
-		"(attach {attachable: tls, target: \"\"}, --attach tls= on the CLI); its host is the name clients reach the app on directly, " +
+		"(edit.attach [{attachable: tls, target: \"\"}], --attach tls= on the CLI); its host is the name clients reach the app on directly, " +
 		"never the route's host."
 
 	// RuleExampleTiers is what the example's values are (cold test 5,
