@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -478,6 +478,31 @@ describe('the canvas model (#452 Lane M)', () => {
     const at = scopeLayout(c, a.id), up = (id: string) => at[id].x + at[id].y;
     expect(up(cert.id), 'below its database').toBeGreaterThan(up(db.id));
     expect(Math.max(Math.abs(at[cert.id].x - at[db.id].x), Math.abs(at[cert.id].y - at[db.id].y)), 'a whole block cell away').toBeGreaterThanOrEqual(CELL);
+  });
+
+  it('cold test 12 C1: one attach rule ranks the targets on the drawing, the likeliest first, and a loose block blocks publishing', () => {
+    const c = empty();
+    const shop = svc(c, 'shop'), gw = offering(c, 'edge', 'gateway'), db = offering(c, 'orders-db', 'postgresql');
+    edge(connect(c, shop.id, db.id, PAIRS));
+    const cert = offering(c, 'tls', 'certificate');
+    // the database before the catalog's hint (the gateway), the service last; the block a person selected comes first
+    expect(rankedTargets(c, 'certificate', PAIRS, OFFS, '', cert.id)).toEqual([db.id, gw.id, shop.id]);
+    expect(rankedTargets(c, 'certificate', PAIRS, OFFS, shop.id, cert.id)[0]).toBe(shop.id);
+    expect(rankedTargets(c, 'backup', PAIRS, OFFS)).toEqual([db.id, 'env']);
+    // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
+    expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
+    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'BlockNotConnected', message: 'No service uses edge yet: select it and choose Use it, or remove it.' });
+    edge(connect(c, shop.id, gw.id, PAIRS));
+    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: select it and choose Attach to, then pick one of gateway, postgresql or service.');
+    edge(connect(c, cert.id, db.id, PAIRS));
+    expect(unconnectedOf(c, PAIRS)).toEqual([]);
+    // published blocks and what a golden path brings never count
+    addNode(c, { kind: 'offering', name: 'old', offering: 'certificate', pub: true });
+    addNode(c, { kind: 'offering', name: 'tpl', offering: 'postgresql', tmpl: 'gp' });
+    expect(unconnectedOf(c, PAIRS)).toEqual([]);
+    // Find searches every target the instruction names
+    const p = paletteOf(OFFS, []);
+    expect(p.filter((x) => paletteMatch(x, 'gateway, postgresql or service')).map((x) => x.label).sort()).toEqual(['gateway', 'postgresql']);
   });
 
   it('B5: the Add list search matches categories and synonyms, never only names', () => {

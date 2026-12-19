@@ -120,7 +120,32 @@ test.describe('UC-SERVICE-BUILD', () => {
     // with the database selected, a certificate from the list goes on it
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
+    // cold test 12 C1: it asks what it goes on, the selected database first
+    await expect(view(page).locator('[data-cb-choice]').first()).toBeFocused();
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(/certificate is attached to postgresql|does not attach/);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: cold test 12 C1 an attachable asks what it goes on, by keyboard, and a loose one blocks publishing with one instruction', async ({ page }) => {
+    await open(page, BUILD); await ready(page);
+    await pal(page, 'postgresql');
+    // nothing selected: the certificate never lands on the service by itself, the picker asks with the database first
+    await pal(page, 'certificate');
+    const picker = view(page).locator('[data-cb-picker]');
+    await expect(picker).toContainText('Attach certificate to');
+    await expect(picker.locator('[data-cb-choice]').first(), 'the likeliest first').toHaveAttribute('data-cb-choice', 'postgresql');
+    // Not now leaves it unattached: the panel and the review say the same one instruction
+    await picker.locator('[data-cb-pickcancel]').click();
+    await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet');
+    await named(page, 'certificate').click();
+    await expect(view(page).locator('[data-cb-attaches]')).toContainText('goes on nothing yet');
+    // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
+    await view(page).locator('[data-cb-attachpick]').click();
+    await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
   });
 
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
@@ -565,6 +590,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
     await named(page, 'certificate').click();
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
@@ -770,6 +796,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
     await named(page, 'certificate').click();
     await expect(view(page).locator('[data-cb-attaches]')).toContainText('It goes on postgresql');
     await expect(view(page).locator('[data-cb-attaches]'), 'never usually gateway').not.toContainText('usually');

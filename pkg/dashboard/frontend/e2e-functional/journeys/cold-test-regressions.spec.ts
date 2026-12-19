@@ -170,6 +170,7 @@ test.describe('cold-test regressions', () => {
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
     await pal(page, 'certificate');
+    await view(page).locator('[data-cb-choice="postgresql"]').click();
     await named(page, 'certificate').click();
     const host = view(page).locator('.cb-side input[name="p.host"]');
     if (await host.count()) { await host.fill('webhooks.apps.example.io'); await host.press('Tab'); }

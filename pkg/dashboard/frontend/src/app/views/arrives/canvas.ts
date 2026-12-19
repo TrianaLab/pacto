@@ -127,6 +127,30 @@ export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[],
     .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
 export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
+// cold test 12 C1, the one attach rule (moldable attachments): the blocks on the drawing an attachable may go on, the most
+// likely first. The block a person selected, then what holds data (a database, then a cache, queue or bucket: what a
+// certificate or a backup protects), then the catalog's hint, then any other block, a service and last the environment.
+// From catalog data (the kernel's pairs and each block's family), the same for every attachable.
+const LIKELY: Record<string, number> = { 'offering-database': 1, 'offering-cache': 2, 'offering-queue': 2, 'offering-bucket': 2 };
+export function rankedTargets(c: Canvas, offering: string, pairs: readonly AttachPair[], offs: readonly Off[], selected = '', except = ''): string[] {
+  const hint = hintOf(offering, pairs);
+  const score = (id: string) => {
+    if (id === selected) return 0;
+    const n = node(c, id);
+    if (!n) return 7;
+    if (n.kind === 'service') return 5;
+    return LIKELY[modelOf(n, offs)] ?? (n.offering === hint ? 3 : 4);
+  };
+  return targetsOf(c, offering, pairs, except).map((id, i) => ({ id, i, s: score(id) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.id);
+}
+// cold test 12 C1: a draft block connected to nothing, which publishing refuses with one instruction: an attachable that
+// goes on no block, or another offering no service uses. A block a golden path brings, and one published, never count.
+export function unconnectedOf(c: Canvas, pairs: readonly AttachPair[]): CNode[] {
+  return c.nodes.filter((n) => n.kind === 'offering' && !n.pub && !n.tmpl && (attachable(n.offering, pairs) ? !c.edges.some((e) => e.kind === 'attach' && e.from === n.id) : !ownerOf(c, n.id)));
+}
+export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[]) => attachable(n.offering, pairs)
+  ? `${n.name} goes on nothing yet: select it and choose Attach to, then pick one of ${attachesTo(n.offering, pairs)}.`
+  : `No service uses ${n.name} yet: select it and choose Use it, or remove it.`;
 
 // connect two blocks, in either order: the kinds of the two ends say who consumes and who provides, never the drag
 // direction. An attachable lands on what accepts it (a backup dropped on a service lands on the one data store of that
@@ -448,7 +472,9 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-export function blockedOf(c: Canvas, offs: readonly Off[]): Refusal | null {
+export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
+  const loose = pairs ? unconnectedOf(c, pairs) : [];
+  if (loose.length) return { code: 'BlockNotConnected', message: unconnectedWords(loose[0], pairs!) };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
@@ -581,7 +607,9 @@ export function nameRank(name: string, q: string): number {
 // group whose best match is as good, so the offering of the kind being added comes first ('postgres' finds the
 // postgresql offering above postgresql-ha, a service), and before a worse one. null with no search.
 export const svcGroupOrder = (names: readonly string[], q: string) => (q.trim() && names.length ? Math.min(...names.map((n) => nameRank(n, q))) + 0.5 : null);
-export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((w) => (it.words ?? it.label.toLowerCase()).includes(w));
+// cold test 12 C1: "bucket or postgresql" (what Find searches for an attachable's targets) finds either: each part split
+// on "or" and commas is a search of its own, every word of one part found in the item
+export const paletteMatch = (it: PaletteItem, q: string) => q.trim().toLowerCase().split(/\s*(?:,|\bor\b)\s*/).map((p) => p.split(/\s+/).filter(Boolean)).filter((p) => p.length).some((p) => p.every((w) => (it.words ?? it.label.toLowerCase()).includes(w))) || !q.trim();
 const GROUP: Record<string, string> = { network: 'Traffic', networking: 'Traffic', security: 'Security', identity: 'Security', database: 'Data', cache: 'Data', messaging: 'Data', storage: 'Data', data: 'Data', observability: 'Operations', platform: 'Platform', compute: 'Platform', ai: 'AI' };
 // an offering's group: its interface's category, else what its name says it is (a catalog entry with no interface yet)
 const BY_NAME: [RegExp, string][] = [[/postgres|mysql|database|db$|redis|cache|messag|queue|kafka|nats|object|bucket|store|backup/, 'Data'], [/route|gateway|dns|ingress/, 'Traffic'], [/secur|scan|policy|secret|cert|auth|identity/, 'Security'], [/observ|metric|log|trace/, 'Operations'], [/model|agent|ai/, 'AI']];
