@@ -142,7 +142,10 @@ test.describe('cold test round 6', () => {
     const id = (await view(page).locator('[data-cb-pv]').innerText()).match(/preview-[0-9a-f]+/)![0];
     await go(page, '#/delivery');
     await view(page).getByText(/^Temporary$/).first().click();
-    await page.locator(`[role=dialog] [data-tmp-discard="${id}"]`).click();
+    // the list shows the environment once the platform has created it, a promoter step after Try answered
+    const discard = page.locator(`[role=dialog] [data-tmp-discard="${id}"]`);
+    await expect(discard, 'the new temporary environment is listed').toBeVisible({ timeout: 30_000 });
+    await discard.click();
     await expect(page.locator('#toast')).toContainText(`${id} discarded: nothing runs there now`, { timeout: 30_000 });
   });
 });
