@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,6 +57,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	url := ""
+	var failed error
 	pv, err := block.RunPreview(ps, o, time.Duration(a.Preview.TTLMinutes)*time.Minute, approval.ChangeSet, time.Now(),
 		func(_ int, c block.Change) (block.Plan, error) {
 			ctx, err := b.withCaller(ctx, c, block.Approval{})
@@ -67,7 +70,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			}
 			url = cmp.Or(url, appURL(p))
 			return p, err
-		}, b.publishDraft(ctx, approval))
+		}, firstFailure(b.publishDraft(ctx, approval), &failed))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -75,9 +78,37 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if url != "" {
 		ans["url"] = url
 	}
-	r, err := jsonResult(ans)
-	return r, nil, err
+	return setResult(ans, failed, a.digestArg, ps, func(files string) string {
+		return a.Preview.command(files, cmp.Or(ps[0].Change.Registry, b.Registry), approval.ChangeSet)
+	})
 }
+
+// command is the pacto block preview a person runs for this preview over
+// files, the --plan flags of the reviewed plans: the same offering, values
+// and lifetime, the registry and the change set.
+func (a blockPreviewArgs) command(files, registry, set string) string {
+	cmd := "pacto block preview " + files
+	if registry != "" {
+		cmd += " --registry " + registry
+	}
+	if a.Offering != "" {
+		cmd += " --offering " + a.Offering
+	}
+	if a.Compatibility != "" {
+		cmd += " --compatibility " + shellQuote(a.Compatibility)
+	}
+	if len(a.Values) > 0 {
+		v, _ := json.Marshal(a.Values) // decoded from JSON, so it encodes
+		cmd += " --values " + shellQuote(string(v))
+	}
+	if a.TTLMinutes > 0 {
+		cmd += " --ttl " + strconv.Itoa(a.TTLMinutes) + "m"
+	}
+	return cmd + " --change-set " + set
+}
+
+// shellQuote is s single-quoted for a POSIX shell.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // appURL is the address the first route of plan p's contract serves, empty
 // when it declares none.
@@ -113,13 +144,16 @@ func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) 
 		return b.Kernel.PlanChange(ctx, c)
 	}
 	ans := map[string]any{"changeSet": approval.ChangeSet, "draft": true, "onBehalfOf": a.OnBehalfOf}
-	var err error
+	var err, failed error
+	publish := firstFailure(b.publishDraft(ctx, approval), &failed)
+	flag, refs, ttl, path := "--discard ", a.DiscardPreview, "", "discard_preview"
 	if len(a.ExtendPreview) > 0 {
 		var x block.Extended
-		x, err = block.ExtendPreview(a.ExtendPreview, time.Duration(a.ExtendMinutes)*time.Minute, time.Now(), plan, b.publishDraft(ctx, approval))
+		x, err = block.ExtendPreview(a.ExtendPreview, time.Duration(a.ExtendMinutes)*time.Minute, time.Now(), plan, publish)
 		ans["steps"], ans["expires"] = x.Steps, x.Expires
+		flag, refs, ttl, path = "--extend ", a.ExtendPreview, " --ttl "+strconv.Itoa(a.ExtendMinutes)+"m", "extend_preview"
 	} else {
-		ans["steps"], err = block.DiscardPreview(a.DiscardPreview, plan, b.publishDraft(ctx, approval))
+		ans["steps"], err = block.DiscardPreview(a.DiscardPreview, plan, publish)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -127,6 +161,7 @@ func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) 
 	if n := noteFrom(ctx); n != nil {
 		n.changeSet = approval.ChangeSet
 	}
-	r, err := jsonResult(ans)
-	return r, nil, err
+	return setResult(ans, failed, path, nil, func(string) string {
+		return "pacto block preview " + flag + strings.Join(refs, " "+flag) + ttl + " --change-set " + approval.ChangeSet
+	})
 }

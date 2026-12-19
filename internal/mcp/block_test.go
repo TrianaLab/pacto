@@ -410,9 +410,9 @@ func TestBlockPublishUnsignedAgent(t *testing.T) {
 		!strings.Contains(string(sc), `"intentDigest":"sha256:orders"`) {
 		t.Fatalf("%s", sc)
 	}
-	m := blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana"}))
-	if steps, _ := m["steps"].([]any); !strings.Contains(fmt.Sprint(steps), "SignerUnavailable") {
-		t.Fatalf("%v", m)
+	res = blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:orders"}, "on_behalf_of": "ana"})
+	if m, _ := res.StructuredContent.(map[string]any); !res.IsError || !strings.Contains(fmt.Sprint(m["steps"]), "SignerUnavailable") {
+		t.Fatalf("a set refuses as one plan does: %v", res.StructuredContent)
 	}
 	if _, ok := unsignedAgent(errors.New("boom"), block.Plan{}); ok {
 		t.Fatal("a plain error is no unsigned agent")
@@ -1141,9 +1141,10 @@ func TestBlockPublishSet(t *testing.T) {
 	publish := func(args map[string]any) *mcpsdk.CallToolResult { return blockCall(t, s, "pacto_block_publish", args) }
 	publishSetInOrder(t, publish, pl, buf)
 	failOn = "web"
-	m := blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "on_behalf_of": "ana"}))
+	res := publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "on_behalf_of": "ana"})
+	m, _ := res.StructuredContent.(map[string]any)
 	steps, _ := m["steps"].([]any)
-	if !strings.HasPrefix(m["changeSet"].(string), "cs-") || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.HasPrefix(m["changeSet"].(string), "cs-") || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
 		t.Fatalf("%v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}))
