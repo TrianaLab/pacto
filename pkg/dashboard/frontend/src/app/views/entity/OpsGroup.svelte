@@ -85,6 +85,7 @@
   let agent = $state(false);
   // who is signed in, so the approvers listed are the others
   let me = $state('');
+  let callerRead = $state(false);
   // the service's owner team, read with its consumers: whom a request is asked of until its plan names the teams
   let owner = $state('');
   // the service's Stages in other environments, to pick from when it has none in env; at is the environment the dialog acts in
@@ -127,7 +128,7 @@
   // a prediction stands for the inputs it was planned with: any change clears it (cold test 3, M9)
   $effect(() => { void [f.from, f.snap, f.pitr, f.tns, f.replicas, f.expires, f.restart, f.dur, f.role, f.behalf]; untrack(() => (plan = null)); });
   // the button says what happens: the operation itself (a person approving it, where the plan asks one, is said as it is proposed)
-  const actLabel = (o: Op) => (o[0] === 'break-glass' ? 'Send for approval' : o[1]);
+  const actLabel = (o: Op) => (o[0] === 'break-glass' || (plan && asks(o)) ? 'Send for approval' : o[1]);
   // a refused verdict in full: what Pacto found, then the fix the gate names
   const fixOf = (v: { message?: string; citation?: Record<string, string> | null }) => `${v.message ?? ''}${v.citation?.next ? `. To fix: ${v.citation.next}` : ''}`;
 
@@ -159,7 +160,7 @@
   // own request runs at once unless its plan asks a person
   const teams = $derived(plan ? teamsOf(plan.floor?.owners, plan.question) : owner ? [owner] : []);
   const asks = (o: Op) => (plan ? !!(plan.floor?.human || plan.question) : agent || o[0] === 'break-glass');
-  const policy = (o: Op) => `operation policy: ${asks(o) ? approvalLine(teams, { agent }) : plan ? 'nobody else approves; it runs once sent' : `you run it at once, unless its plan asks a person: then ${approvalLine(teams)}${prod ? '. Production waits for an approval where the Stage asks for one' : ''}`}`;
+  const policy = (o: Op) => `operation policy: ${asks(o) ? approvalLine(teams, { agent }) : plan ? 'nobody else approves; it runs once sent' : 'Pacto reads who must approve from its plan before anything is sent'}`;
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
     cmd: cmdOf(o), mcp: 'pacto_delivery_operation_plan',
@@ -178,9 +179,10 @@
     const u = r?.offers?.find((x) => x.action === 'undo');
     const pr = r?.offers?.find((x) => x.action === 'promote');
     cand = r && pr ? { to: r.candidate ?? '', version: r.candidateVersion ?? '', ok: pr.available && !!r.candidate, why: pr.reason } : null;
-    void readCaller().then((c) => { agent = c?.class === 'agent'; me = c?.user ?? ''; });
     undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
+    // who is signed in is read before the dialog plans anything: an agent's request needs the person it acts for first
+    void readCaller().then((c) => { agent = c?.class === 'agent'; me = c?.user ?? ''; callerRead = true; });
     looked = true;
   }
   async function readFacts(ns: string, st: string) {
@@ -217,6 +219,10 @@
 
   // the field checks, before anything is asked of the server
   function check(o: Op): boolean {
+    err = errorsOf(o);
+    return !Object.keys(err).length;
+  }
+  function errorsOf(o: Op): Record<string, string> {
     const e: Record<string, string> = {};
     if (o[0] === 'scale-override' && (f.replicas === '' || +f.replicas < REPLICAS[0] || +f.replicas > top)) e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${top}.`;
     if (!stage) e.stage = others.length ? `Pick one of the Stages of ${svc}: Pacto plans the operation on one.` : `Pacto plans the operation on a Stage, and it sees none of ${svc}.`;
@@ -225,9 +231,17 @@
     if ((o[0] === 'scale-override' || o[0] === 'break-glass') && !f.reason.trim()) e.reason = 'A temporary override needs a reason.';
     if (o[0] === 'promote' && !cand?.ok) e.to = cand?.why || `The Stage of ${svc} offers no candidate to promote.`;
     if (o[0] === 'promote' && agent && !f.behalf.trim()) e.behalf = 'An agent names the person who asked it for this change.';
-    err = e;
-    return !Object.keys(e).length;
+    return e;
   }
+  // cold test 11 B4: the dialog evaluates the approval rule before anything is sent. Once the Stage is read and the inputs
+  // hold, Pacto plans the operation quietly, so who must approve (and who that is) shows before the button is pressed
+  let preSeq = 0;
+  $effect(() => {
+    const o = op;
+    if (!o || o[0] === 'rollback' || !looked || !callerRead || !stage || plan || level === 'observe' || Object.keys(errorsOf(o)).length) return;
+    const body = req(o), seq = ++preSeq;
+    void api.deliveryPlan(body as never).then((p) => { if (seq === preSeq && op === o && !plan && JSON.stringify(req(o)) === JSON.stringify(body)) plan = p; }, () => {});
+  });
   const params = (o: Op) => ({
     'scale-override': { replicas: +f.replicas, expiresAt: expiresAt(f.expires) },
     'break-glass': { namespace: stage!.namespace, role: f.role, minutes: BG_MIN[f.dur] ?? 60 },
@@ -299,6 +313,7 @@
   {:else if op[0] === 'break-glass'}<div class="form"><label class="fld"><span>For</span><select data-opf="dur" bind:value={f.dur}><option>15 min</option><option>1 hour</option><option>4 hours</option></select></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="the incident and why Pacto operations are not enough" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div><p class="more">Needs breakGlass.enabled in <a href="#/settings#breakglass">Settings</a>; open grants are listed there.</p>{/if}
   {#if plan}<dl class="kv"><dt>predicted</dt><dd>{plan.predicted || 'unknown'}</dd>{#if plan.question}<dt>a person decides</dt><dd>{plan.question}</dd>{/if}{#each plan.conflicts ?? [] as c, i (i)}<dt>{i ? '' : 'refused'}</dt><dd>{c}</dd>{/each}{#each plan.verdicts ?? [] as v, i (i)}<dt>{v.gate.replace(/^pacto\./, '')} check</dt><dd>{#if v.citation?.code}<b class="mono">{v.citation.code}</b> {/if}{v.result}{v.message ? ': ' + v.message : ''}{v.cause ? ` (cause: ${v.cause})` : ''}{#if v.result !== 'Pass' && v.citation?.meaning}<br><span class="more">{v.citation.meaning}.</span>{/if}{#if v.result !== 'Pass' && v.citation?.next}<br><b>To fix:</b> {v.citation.next}{/if}</dd>{/each}{#each plan.next ?? [] as n, i (i)}<dt>{i ? '' : 'next'}</dt><dd>{n}</dd>{/each}</dl>{/if}
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
+  {#if plan && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
   <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || (op[0] === 'restore' && !!choice && !choice.from)} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}

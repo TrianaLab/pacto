@@ -3,6 +3,7 @@
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
+  import { hostPeople } from './data/approvalRule.ts';
   import { ui, palette, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
@@ -91,7 +92,8 @@
   // a toast closes as soon as what it is about changes
   $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
   // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
-  const people = () => (window as unknown as { __pactoPeople?: [string, string, string][] }).__pactoPeople ?? [];
+  // (the one people directory: the approvers a request names come from it too, data/approvalRule.ts)
+  const people = hostPeople;
   const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
   function setPerson(id: string) {
     menuOpen = false;

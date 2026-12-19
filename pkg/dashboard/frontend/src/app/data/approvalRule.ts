@@ -19,9 +19,18 @@ export function approvalLine(teams: readonly string[], o: { agent?: boolean; ask
   const who = teams.length ? `someone in team ${teams.join(' or ')}` : 'a person';
   return `${who} other than ${o.agent ? 'the agent and the person it acts for' : o.asker || 'you'} approves`;
 }
-export type Approver = { name: string; email?: string };
-// who can approve: every member Pacto reads of the teams asked, but the person asking (me)
+// id: the person's id in the host's people directory, when they come from it (the browser demo's Switch person)
+export type Approver = { name: string; email?: string; id?: string };
+// The people directory of a host that signs people in itself (the browser demo): [id, name, who they are, email, teams].
+// Switch person lists it and the approvers come from it, so every approver named is someone a person can reach (cold
+// test 11 B4). Empty on a cluster, where the team's members are the directory.
+export type HostPerson = [id: string, name: string, who: string, email?: string, teams?: string[]];
+export const hostPeople = (): HostPerson[] => (globalThis as unknown as { __pactoPeople?: HostPerson[] }).__pactoPeople ?? [];
+// who can approve: the people of the teams asked, but the person asking (me): from the host's people directory when it has
+// one, else every member Pacto reads of those teams
 export async function approversOf(teams: readonly string[], me = ''): Promise<Approver[]> {
+  const dir = hostPeople().filter((p) => p[3]);
+  if (dir.length) return dir.filter(([id, , , email, ts]) => id !== me && email !== me && (ts ?? []).some((t) => teams.includes(t))).map(([id, name, , email]) => ({ name, email, id }));
   const seen = new Map<string, Approver>();
   for (const t of teams) {
     const r = await resolve('owner', t).catch(() => null);
@@ -31,6 +40,6 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
   }
   return [...seen.values()];
 }
-// Ask them: a message to every approver with an address, naming what waits and linking its decision
-export const askHref = (people: readonly Approver[], what: string, link: string) =>
-  `mailto:${people.map((p) => p.email).filter(Boolean).join(',')}?subject=${encodeURIComponent(`Please approve: ${what}`)}&body=${encodeURIComponent(`${what} waits for your approval in Pacto: ${link}`)}`;
+// Ask them, in the product (cold test 11 B4): the request already waits in each approver's To decide; the link to its
+// decision is copied so it can be sent, and the toast says both. Never a mail client that may not open.
+export const askSaid = (people: readonly Approver[]) => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}: send them the link.`;

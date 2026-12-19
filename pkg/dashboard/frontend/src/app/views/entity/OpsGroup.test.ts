@@ -75,13 +75,13 @@ describe('the day-2 operations dialog', () => {
     expect(dlg.querySelector('[data-opf=snap]')!.closest('label')!.textContent).toContain('Backup');
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
-    expect(plan.mock.calls[0][0]).toMatchObject({ restore: { configuration: 'database', snapshot: 'db-0200' } });
+    expect(plan.mock.calls.at(-1)![0]).toMatchObject({ restore: { configuration: 'database', snapshot: 'db-0200' } });
     ui.dialog = null; flushSync();
     (app as unknown as { openOp: (id: string) => void }).openOp('backup');
     await settle();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
-    expect(plan.mock.calls[1][0], 'Back up now runs the policy attached to the box').toMatchObject({ restore: { configuration: 'nightly' } });
+    expect(plan.mock.calls.at(-1)![0], 'Back up now runs the policy attached to the box').toMatchObject({ restore: { configuration: 'nightly' } });
   });
 
   it('picks the prod-tier Stage among several and offers the rest only when none fits', async () => {
@@ -175,7 +175,7 @@ describe('the day-2 operations dialog', () => {
     expect(dlg.querySelector<HTMLSelectElement>('select[data-opf=snap]')!.value).toBe('payments-data-1205');
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
-    expect(plan.mock.calls[0][0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
+    expect(plan.mock.calls.at(-1)![0]).toMatchObject({ restore: { snapshot: 'payments-data-1205' } });
   });
 
   // The conformance table's form column for the restore rows (pkg/block/testdata/conformance.yaml, #600 M15r): the
@@ -192,6 +192,26 @@ describe('the day-2 operations dialog', () => {
     await settle();
     expect(ui.act?.msg).toMatch(/, then someone else approves it$/);
     expect(ui.act?.msg, 'never the code (cold test 7 m1)').not.toContain('DestructiveNeedsPerson');
+  });
+  it('evaluates the approval rule before anything is sent and names who must approve (cold test 11 B4)', async () => {
+    envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'alice@example.com', class: 'person' } as never);
+    vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', snapshots: [{ name: 'payments-data-1205', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
+    const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:r', predicted: 'Held', floor: { human: true, owners: ['payments'] }, verdicts: [] } as never);
+    const propose = vi.spyOn(api, 'deliveryPropose');
+    (globalThis as { __pactoPeople?: unknown }).__pactoPeople = [['alice', 'Alice', '', 'alice@example.com', ['payments']], ['sam', 'Sam', '', 'sam@example.com', ['payments']]];
+    try {
+      frame();
+      await settle();
+      (apps.at(-1) as unknown as { openOp: (id: string) => void }).openOp('restore');
+      await settle(); await settle();
+      const dlg = document.querySelector('[role=dialog]')!;
+      expect(plan).toHaveBeenCalled();
+      expect(propose).not.toHaveBeenCalled();
+      expect(dlg.querySelector('[data-must-approve]')!.textContent).toBe('Before it runs, someone in team payments other than you approves. Sending it puts it in their To decide.Who can approve: Sam.');
+      expect(dlg.querySelector('.actions .btn.primary')!.textContent).toBe('Send for approval');
+      expect(dlg.textContent).not.toContain('you run it at once');
+    } finally { delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; }
   });
   // cold test 7 B1: the record is written first, the toast links to it; no record, no success toast
   for (const [row, op] of [['links the toast to the written record', { metadata: { name: 'restore-7', namespace: 'payments' }, status: { phase: 'Held', question: 'Restore? Asked of: billing' } }], ['says it was not proposed when no record came back', {}]] as const) {
@@ -230,7 +250,7 @@ describe('the day-2 operations dialog', () => {
       ns.value = tns; ns.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
       dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
       await settle();
-      expect(plan.mock.calls[0][0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
+      expect(plan.mock.calls.at(-1)![0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
       expect([...document.querySelectorAll('[role=dialog] .kv b.mono')].map((b) => b.textContent)).toContain(code);
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });

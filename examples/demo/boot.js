@@ -211,14 +211,15 @@
             }, function (e) { return String(e && e.message || e); });
           };
           // The people of the demo: each is already signed in, so Switch person picks one instead of leaving for a login.
+          // [id, name, who, email, teams]: the approvers a request names come from this same list (cold test 11 B4).
           var PEOPLE = [
-            ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
-            ["sam", "Sam", "team payments; approves a restore or a backup alice asked for"],
-            ["lena", "Lena", "team billing; approves a restore of subscriptions somebody else asked for"],
-            ["carol", "Carol", "team orders; asked when a change breaks orders"],
-            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters"],
-            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
-            ["val", "Val", "view only; on no team, reads every page and changes nothing"]
+            ["alice", "Alice", "team payments; changes that break other teams go to those teams", "alice@example.com", ["payments", "payments-leads"]],
+            ["sam", "Sam", "team payments; approves a restore or a backup alice asked for", "sam@example.com", ["payments"]],
+            ["lena", "Lena", "team billing; approves a restore of subscriptions somebody else asked for", "lena@example.com", ["billing"]],
+            ["carol", "Carol", "team orders; asked when a change breaks orders", "carol@example.com", ["orders"]],
+            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters", "pat@example.com", ["platform"]],
+            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them", "", []],
+            ["val", "Val", "view only; on no team, reads every page and changes nothing", "val@example.com", []]
           ];
           // The User menu lists them under Switch person, so switching is one click from the menu.
           window.__pactoPeople = PEOPLE;

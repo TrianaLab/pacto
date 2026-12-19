@@ -5,13 +5,14 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 
 vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: `team:${name}` }) }));
 import { api } from '../../lib/api.ts';
-import { approvalLine, teamsOf, approversOf, askHref } from './approvalRule.ts';
+import { approvalLine, teamsOf, approversOf, askSaid } from './approvalRule.ts';
+import { ui } from '../ui.svelte.ts';
 import { decisionOf } from './api/decision.ts';
 import { modelOf } from './api/delivery.ts';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
 
 let app: ReturnType<typeof mount> | undefined;
-afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; });
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const team = () => vi.spyOn(api, 'fleetTeam').mockImplementation(async (k: string) => ({ members: k === 'team:payments' ? [{ identity: 'alice@example.com', email: 'alice@example.com' }, { identity: 'sam@example.com', email: 'sam@example.com' }] : [] }) as never);
 
@@ -24,11 +25,17 @@ describe('the approval rule in words', () => {
     expect(approvalLine(['payments'], { agent: true })).toBe('someone in team payments other than the agent and the person it acts for approves');
     expect(approvalLine([], { asker: 'alice' })).toBe('a person other than alice approves');
   });
-  it('lists every member of the teams asked but the asker, and Ask them mails them a link to the decision', async () => {
+  it('lists every member of the teams asked but the asker, and Ask them says the request waits in their To decide (cold test 11 B4)', async () => {
     team();
     const who = await approversOf(['payments'], 'alice@example.com');
     expect(who).toEqual([{ name: 'sam@example.com', email: 'sam@example.com' }]);
-    expect(askHref(who, 'Restore hooks in prod', 'https://x/#/d')).toBe('mailto:sam@example.com?subject=Please%20approve%3A%20Restore%20hooks%20in%20prod&body=Restore%20hooks%20in%20prod%20waits%20for%20your%20approval%20in%20Pacto%3A%20https%3A%2F%2Fx%2F%23%2Fd');
+    expect(askSaid(who)).toBe('Link copied. The request waits in To decide for sam@example.com: send them the link.');
+  });
+  it('reads the approvers from the people directory Switch person uses when the host has one (cold test 11 B4)', async () => {
+    const fleet = team();
+    (globalThis as { __pactoPeople?: unknown }).__pactoPeople = [['alice', 'Alice', 'team payments', 'alice@example.com', ['payments']], ['sam', 'Sam', 'team payments', 'sam@example.com', ['payments']], ['carol', 'Carol', 'team orders', 'carol@example.com', ['orders']], ['pay-agent', 'pay-agent', 'an agent', '', []]];
+    expect(await approversOf(['payments'], 'alice@example.com')).toEqual([{ name: 'Sam', email: 'sam@example.com', id: 'sam' }]);
+    expect(fleet).not.toHaveBeenCalled();
   });
   it('the decision of a request its asker may not decide says the rule, lists the approvers and offers Ask them', async () => {
     team();
@@ -44,7 +51,12 @@ describe('the approval rule in words', () => {
     await settle();
     expect(d.querySelector('[data-rule]')!.textContent).toBe('Someone in team payments other than you approves.');
     expect(d.querySelector('[data-approvers]')!.textContent).toMatch(/^Who can approve: sam@example\.com\. Ask them$/);
-    expect(d.querySelector<HTMLAnchorElement>('[data-ask-them]')!.href).toMatch(/^mailto:sam@example\.com\?subject=Please%20approve%3A%20Restore%20hooks%20in%20prod&body=.*hooks-restore-1/);
+    // Ask them never opens a mail client: it copies the decision link and says where the request waits
+    const write = vi.fn(async () => {}); Object.assign(navigator, { clipboard: { writeText: write } });
+    d.querySelector<HTMLButtonElement>('[data-ask-them]')!.click();
+    await settle();
+    expect(write).toHaveBeenCalledWith(expect.stringMatching(/hooks-restore-1/));
+    expect(ui.toast).toBe('Link copied. The request waits in To decide for sam@example.com: send them the link.');
     expect(d.textContent).not.toMatch(/agents may prepare/);
   });
 });
