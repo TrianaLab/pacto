@@ -20,6 +20,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
   A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
+  // cold test 11 m10: changing how an offering is built has a command: the catalog, where each offering opens How it is built
+  A('Change the adapter of an offering', '#/build/catalog', 'change adapter switch adapter binding implementation cloud accounts how it is built'),
   A('Install a producer', G.producer[1], 'add producer crossplane provider package'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
@@ -45,6 +47,9 @@ export function svcCommands(n: string, may = true): PaletteItem[] {
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
     A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
+// The commands one offering answers to (cold test 11 m10): change how it is built (its adapter per environment and the
+// cloud accounts it may reach), on its How it is built tab, for each offering a search names
+export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, `#/build/offer/${encodeURIComponent(n)}?tab=built`, 'change adapter switch adapter binding implementation cloud accounts how it is built')];
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back)\w*/gi;
 export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').test(text);

@@ -4,7 +4,7 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS, svcCommands, asksRestore, restoreTarget } from '../../palette.ts';
+import { PAL_ACTIONS, PAL_TERMS, svcCommands, offCommands, asksRestore, restoreTarget } from '../../palette.ts';
 import { canChange, actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
@@ -390,7 +390,9 @@ export function installPalette(wait = 200) {
         const noData = restore && !wide ? stores.filter(([, st]) => !st.some((b) => b.backed)).map(([n, st]): PaletteItem => (st.length
           ? { k: 'Action', t: `Restore ${n}: add a backup to its data first`, h: boxHref(n, st[0].name), s: 'restore backup' }
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
-        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
+        const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }

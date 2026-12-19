@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, asksRestore, restoreTarget } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget } from './palette.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
@@ -49,6 +49,10 @@ describe('paletteGroups', () => {
       { k: 'Service', t: 'payments-webhooks', h: '#/services/payments-webhooks' },
     ];
     expect(paletteGroups('payments-webhooks', its, [], () => []).groups[0].list.map((r) => r.h)).toEqual(['#/services/payments-webhooks', '#/pinned', 'act:approve:x']);
+  });
+  it('finds a command to change an offering\'s adapter (cold test 11 m10)', () => {
+    expect(paletteGroups('change adapter', PAL_ACTIONS, [], () => []).groups[0].list[0]).toMatchObject({ t: 'Change the adapter of an offering', h: '#/build/catalog' });
+    expect(offCommands('postgresql')).toEqual([{ k: 'Action', t: 'Change the adapter of postgresql', h: '#/build/offer/postgresql?tab=built', s: expect.any(String) }]);
   });
   it('answers name@major from the versions callback', () => {
     const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
