@@ -259,6 +259,10 @@ asymmetry:
   - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^offering extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
   # the List fold's table numbers its pages only past 50 services: the baseline's fleet passes one page, the demo's fits one,
   # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
+  # cold test 12 B8 and C4: only team platform publishes an offering's draft, so Home's reader (alice) is offered no Review and publish
+  # there; the List fold names whom its count is over
+  - { spec: UC-OFFER-AUTHOR, asserts: 'only the platform team may publish it', match: '^(home(-[a-z]+)?|graph|x-home-[a-z-]+|me) missing button:Review and publish( > button:(Approve and publish|Cancel))?$' }
+  - { spec: UC-HOME, asserts: 'the list says whom it searches over', match: '^(home(-[a-z]+)?|x-home-[a-z-]+|me) copy button:⌕Listfine search over # services => button:⌕Listfine search over # services in .+$' }
   - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }
   # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the baseline's second service is drawn flat
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }

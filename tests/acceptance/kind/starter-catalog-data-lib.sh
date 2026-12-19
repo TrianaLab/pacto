@@ -340,6 +340,15 @@ scd_check_secrets() {
 # Velero reads it, named as XR. A Schedule found in NS instead was composed
 # by a namespaced composite (Crossplane v2 composes one only into its own
 # namespace), an XRD of an earlier backup package.
+# scd_selects XR — what the Velero Schedule of the Backup XR selects, as the
+# velero Composition reads it: the objects labelled pacto.trianalab.io/backup
+# with the XR's pacto.trianalab.io/configuration label, else its name.
+scd_selects() {
+  local c
+  c="$(scd_k get "backups.$GROUP" "$1" -o jsonpath='{.metadata.labels.pacto\.trianalab\.io/configuration}' 2>/dev/null)"
+  echo "${c:-$1}"
+}
+
 scd_schedule() {
   local s="$2"
   if ! scd_k -n velero get schedules.velero.io "$s" >/dev/null 2>&1; then
@@ -428,7 +437,8 @@ scd_check_backup_restore() {
   local ns="$1" xr="$2" stage="$3" env="$4" t b out op r
   sc_ctx backup "$env" backup
   t="$(scd_token)"
-  scd_volume "$ns" "$(scd_schedule "$ns" "$xr")"
+  scd_schedule "$ns" "$xr" >/dev/null
+  scd_volume "$ns" "$(scd_selects "$xr")"
   scd_k -n "$ns" exec e2e-volume -- sh -c "echo $t > /data/token" || sc_fail "writing to the volume e2e-volume in $ns failed"
   b="$(scd_backup_now "$ns" "$xr")"
   copied() { scd_k -n velero get podvolumebackups.velero.io -l "velero.io/backup-name=$b" -o json | jq -e 'any(.items[]; .spec.pod.name == "e2e-volume" and .status.phase == "Completed")' >/dev/null; }

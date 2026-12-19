@@ -31,7 +31,7 @@
   type PreviewState = Awaited<ReturnType<typeof api.blockPreviewState>>;
   import { plural, withQ, q, andList, localStamp, offWhy } from '../../kit/kit.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
-  import { soft, cached, ask } from '../../data/core.ts';
+  import { soft, cached, ask, forget } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
@@ -770,6 +770,7 @@
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await api.blockPreview({ changes: pvChanges as never });
+      forget(); // a new temporary environment: Delivery's list reads it at once, never a cached answer from before it
       // cold test 12 C16: what it runs is said in the temporary environment's own name, never the service's environments
       pvRuns = changeItemsOf(c, [pv.environment], pubVals).map((x) => routeNote(x.text));
       keepPv();

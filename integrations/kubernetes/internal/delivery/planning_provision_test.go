@@ -124,6 +124,23 @@ func TestPlanSourcesNamespace(t *testing.T) {
 // delivery.ListContinuousLogs): a completed snapshot and a CloudNativePG
 // cluster's WAL archive with its first point; a kind the cluster does not
 // serve lists none, and one the promoter may not list is the error.
+// inventoryReads: the backups, the continuous logs and the gate's inventory
+// read what the cluster holds.
+func inventoryReads(t *testing.T, src planSources) {
+	t.Helper()
+	bs, err := src.Backups(context.Background(), ns)
+	if err != nil || len(bs) != 1 || bs[0] != (delivery.Backup{Name: "payments-db-prod-0600", Kind: "VolumeSnapshot", Taken: "2026-12-18T06:00:00Z"}) {
+		t.Fatalf("backups: %+v %v", bs, err)
+	}
+	logs, err := src.ContinuousLogs(context.Background(), ns)
+	if err != nil || len(logs) != 1 || logs[0].Name != "payments-db-prod" || logs[0].Days != 7 || logs[0].Since != "2026-12-18T05:00:00Z" {
+		t.Fatalf("logs: %+v %v", logs, err)
+	}
+	if inv := delivery.ReadBackups(context.Background(), src, ns); inv == nil || len(inv.Runs) != 1 || len(inv.Logs) != 1 || inv.Why != "" {
+		t.Fatalf("the gate's inventory: %+v", inv)
+	}
+}
+
 func TestPlanSourcesBackupInventory(t *testing.T) {
 	e := baseEnv(t, nil)
 	src := planSources{e.op.Cluster}
@@ -137,22 +154,16 @@ func TestPlanSourcesBackupInventory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bs, err := src.Backups(context.Background(), ns)
-	if err != nil || len(bs) != 1 || bs[0] != (delivery.Backup{Name: "payments-db-prod-0600", Kind: "VolumeSnapshot", Taken: "2026-12-18T06:00:00Z"}) {
-		t.Fatalf("backups: %+v %v", bs, err)
-	}
-	logs, err := src.ContinuousLogs(context.Background(), ns)
-	if err != nil || len(logs) != 1 || logs[0].Name != "payments-db-prod" || logs[0].Days != 7 || logs[0].Since != "2026-12-18T05:00:00Z" {
-		t.Fatalf("logs: %+v %v", logs, err)
-	}
-	if inv := delivery.ReadBackups(context.Background(), src, ns); inv == nil || len(inv.Runs) != 1 || len(inv.Logs) != 1 || inv.Why != "" {
-		t.Fatalf("the gate's inventory: %+v", inv)
-	}
+	inventoryReads(t, src)
 	e.fails["list/Cluster"] = true
 	if _, err := src.ContinuousLogs(context.Background(), ns); err == nil {
 		t.Error("an unlistable cluster kind reads as no log")
 	}
-	// a cluster that serves none of the kinds lists none, without error
+}
+
+// TestPlanSourcesBackupInventoryUnserved: a cluster that serves none of the
+// inventory kinds lists none, without error.
+func TestPlanSourcesBackupInventoryUnserved(t *testing.T) {
 	unserved := fake.NewClientBuilder().WithInterceptorFuncs(interceptor.Funcs{List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
 		return &meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: "postgresql.cnpg.io", Kind: "Cluster"}}
 	}}).Build()

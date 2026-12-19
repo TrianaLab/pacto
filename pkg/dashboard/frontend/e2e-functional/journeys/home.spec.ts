@@ -153,6 +153,11 @@ test.describe('UC-HOME unowned', () => {
     await expect(fold.locator('> summary')).toContainText(/\d+ services? in this view/);
     await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
   });
+  // cold test 12 C4: the List fold says whom its count is over
+  test('[UC-HOME] edge: the list says whom it searches over', async ({ page }) => {
+    await open(page, '#/');
+    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over \d+ services? in \S/);
+  });
 });
 
 test.describe('UC-MAP', () => {
