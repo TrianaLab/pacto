@@ -481,6 +481,11 @@ steps:
         cluster: member
         expect: {json: [{path: '{.installation.snapshotKeyID}', equals: "${K1}"}]}
         because: the restored member publishes sha256:${K1}
+      # The hub reads the snapshot from the registry, which can still serve
+      # the swapped one for a moment after the member's ConfigMap names K1:
+      # approve only once the hub reads K1 again.
+      - use: row
+        with: {row: 'pending\|[^|\n]*\|${K1}\|', what: "pending with key sha256:${K1} again"}
       - pass: a swapped snapshot is refused with ClusterKeyMismatch and no join stream exists; the member publishes sha256:${K1} again
 
   - name: approve
