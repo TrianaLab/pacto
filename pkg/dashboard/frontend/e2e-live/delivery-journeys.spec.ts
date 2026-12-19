@@ -45,8 +45,8 @@ async function decide(page: Page, choice: string): Promise<void> {
   const confirm = page.locator('[data-confirm]').first();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
-  // the decision reads "Approved by alice, starting once the Undo window closes" while the counting Undo toast runs
-  await expect(view(page)).toContainText(/by .+, (starting|signing|signed) (in 10 s|once the Undo window closes)/, { timeout: T });
+  // the decision says it is on its way while the counting Undo toast runs: nothing is signed yet (sendingSaid)
+  await expect(view(page)).toContainText(/Your (approval|rejection|acceptance|withdrawal) sends when the Undo window closes/, { timeout: T });
   // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
   // 10 s", and a test that ends then closes the page before anything is written)
   await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
@@ -64,7 +64,8 @@ async function api<T = any>(page: Page, path: string): Promise<{ status: number;
 test('B7: the agent sees the held change and the refused publish, and may not decide', async ({ page }) => {
   await signIn(page, 'pay-agent', CHANGE);
   // the decision page (#600 M16) says in one line why it waits, and an agent reads that it proposes and a person publishes
-  await expect(view(page)).toContainText('Waiting until someone in team orders other than', { timeout: T });
+  // Pacto raised it, so the rule excludes nobody: someone in team orders approves (cold test r11, lane agent)
+  await expect(view(page)).toContainText(/Waiting until someone in team orders (other than .+ )?approves/, { timeout: T });
   await expect(view(page)).toContainText('Agents propose; a person publishes');
   await expect(actions(page).getByRole('button', { name: /^Approve/ })).toHaveCount(0);
   // the change names the version it moves to, read from the artifact
