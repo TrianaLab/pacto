@@ -246,6 +246,9 @@ type Retired struct {
 	Service     string `yaml:"service"`
 	Environment string `yaml:"environment"`
 	Operation   string `yaml:"operation"`
+	// Also are earlier Operations of Service whose Orphan deletes keep what
+	// they list too, such as a head removed before the retire.
+	Also []string `yaml:"also,omitempty"`
 }
 
 // DeleteKept: for each configuration, Proposer plans and proposes the

@@ -524,7 +524,10 @@ steps:
         with: {ver: 2.0.1}
       - use: deliver
         with: {svc: "${STACK}", ver: 2.0.1, ns: "${APP_NS}", env: staging}
+      # lgtm is stateful: its removal deletes it Orphan with DATA_KEPT, and
+      # what it composed stays until a person approves its delete-data.
       - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_2.0.1}", approver: carol}
+        save: DROP_OP
       - check:
           all:
             - get: {kind: "postgresqls.${GROUP}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=${STACK},pacto.trianalab.io/configuration=grafana-db"}
@@ -593,8 +596,8 @@ steps:
             ([.status.plan.provision.changes[] | select(.action == "delete" and .deletionPolicy == "Orphan") | .configuration] | sort) == ["backups", "grafana-db", "telemetry"]
             and ([.status.plan.provision.notes[] | select(.code == "DATA_KEPT") | .configuration] | sort) == ["backups", "grafana-db", "telemetry"]
         because: the retire plans grafana-db, backups and telemetry Orphan, each with DATA_KEPT
-      - retired: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, operation: "${RETIRE_OP}"}
-      - deleteKept: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, configurations: [grafana-db, backups, telemetry],
+      - retired: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, operation: "${RETIRE_OP}", also: ["${DROP_OP}"]}
+      - deleteKept: {namespace: "${APP_NS}", service: "${STACK}", environment: staging, configurations: [lgtm, grafana-db, backups, telemetry],
           proposer: dave, approver: carol, evidenceURL: "http://127.0.0.1:${LOCAL_EV_PORT}"}
       - pass: once checkout drops backend lgtm goes and grafana-db stays, restores and its data goes only on a person's approval
 

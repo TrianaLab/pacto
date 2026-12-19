@@ -566,6 +566,21 @@ func (r *Runner) retired(ctx context.Context, s *scope, rt *Retired) error {
 	if err != nil {
 		return err
 	}
+	also, err := s.expandAll(rt.Also)
+	if err != nil {
+		return err
+	}
+	for _, name := range also {
+		earlier, err := r.getOp(ctx, s, ns, name)
+		if err != nil {
+			return err
+		}
+		k, o, err := keptBy(earlier, ns+"/"+name)
+		if err != nil {
+			return err
+		}
+		kept, orphaned = append(kept, k...), append(orphaned, o...)
+	}
 	err = r.poll(ctx, 5*time.Minute, 3*time.Second, fmt.Sprintf("retiring %s in %s leaves nothing but what its result lists as kept (%s)", svc, env, strings.Join(kept, " ")), func() (bool, string, error) {
 		rest, err := r.notKept(ctx, s, ns, svc, env, kept)
 		return len(rest) == 0, strings.Join(rest, " "), err

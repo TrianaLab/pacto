@@ -401,6 +401,43 @@ func TestRetired(t *testing.T) {
 	}
 }
 
+// TestRetiredAlso: what an earlier Operation's Orphan delete kept is kept
+// too, and that Operation is read and checked like the retire.
+func TestRetiredAlso(t *testing.T) {
+	const r0 = `{"status":{"plan":{"provision":{"changes":[{"action":"delete","deletionPolicy":"Orphan","name":"shop-cache-staging","configuration":"cache","kept":["Secret/shop-cache-creds"]}],` +
+		`"notes":[{"code":"DATA_KEPT","configuration":"cache","next":"pacto delivery plan --type delete-data --configuration cache"}]}}}}`
+	action := strings.Replace(retiredAction, "operation: r1}", "operation: r1, also: [r0]}", 1)
+	alsoFake := func() *fake {
+		return retireFake().
+			first("get operation r0 ", ok(r0)).
+			first("ingresses -n team-a -l", ok(`{"items":[{"kind":"Secret","metadata":{"name":"shop-cache-creds"}},{"kind":"Secret","metadata":{"name":"shop-jobs-creds"}}]}`)).
+			first("crossplane.io/composite=shop-cache-staging", ok(`{"items":[]}`))
+	}
+	tr := newRawRunner(t, strings.Replace(steps(action), "steps:", deliveryVars+"steps:", 1), alsoFake(), nil)
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	if !strings.Contains(tr.out.String(), "kept: Secret/shop-jobs-creds StatefulSet/shop-jobs-nats Secret/shop-cache-creds") {
+		t.Errorf("out %s", tr.out.String())
+	}
+	for name, tc := range map[string]struct {
+		action string
+		f      *fake
+		want   string
+	}{
+		"unread":   {action, retireFake(), "the Operation team-a/r0 can be read"},
+		"no note":  {action, alsoFake().first("get operation r0 ", ok(strings.Replace(r0, `"DATA_KEPT"`, `"X"`, 1))), "names the delete-data for what cache keeps"},
+		"variable": {strings.Replace(action, "[r0]", "[\"${NOPE}\"]", 1), alsoFake(), "undefined variable NOPE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fl := newRawRunner(t, strings.Replace(steps(tc.action), "steps:", deliveryVars+"steps:", 1), tc.f, nil).failure(t)
+			if fl == nil || !strings.Contains(fl.Error(), tc.want) {
+				t.Fatalf("%v, want %q", fl, tc.want)
+			}
+		})
+	}
+}
+
 func TestRetiredFailures(t *testing.T) {
 	for name, tc := range map[string]struct {
 		override func(*fake)
