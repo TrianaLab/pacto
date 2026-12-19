@@ -39,7 +39,8 @@ test.describe('UC-AGENT', () => {
       await agentsPanel(page);
       const d = dialog(page);
       await expect(d).toBeVisible();
-      if (!/pacto_[a-z_]+/.test(await d.innerText())) missing.push(h);
+      // the panel lists the server's tools once /api/agent-tools answers
+      if (!(await d.getByText(/pacto_[a-z_]+/).first().waitFor({ timeout: 10_000 }).then(() => true, () => false))) missing.push(h);
       await page.keyboard.press('Escape');
     }
     expect(missing, 'pages whose Agents panel names no pacto_* tool').toEqual([]);

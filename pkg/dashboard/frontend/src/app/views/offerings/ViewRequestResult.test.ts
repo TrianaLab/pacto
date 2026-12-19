@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-const boxes = vi.fn();
-vi.mock('../../data/api/databox.ts', () => ({ boxesOf: (s: string) => boxes(s) }));
-vi.mock('../../data/api/entity.ts', () => ({ loadIso: async (s: string) => (s === 'edge-gateway' ? { team: 'platform', stages: ['prod'] } : { team: 'payments', stages: ['prod'], version: '1.8.0', undelivered: '1.9.0' }) }));
+const boxes = vi.fn(), routes = vi.fn(async () => [] as unknown[]);
+vi.mock('../../data/api/databox.ts', () => ({ boxesOf: (s: string) => boxes(s), routesOf: () => routes() }));
+let svcEnvs = ['prod'];
+vi.mock('../../data/api/entity.ts', () => ({ loadIso: async (s: string) => (s === 'edge-gateway' ? { team: 'platform', stages: ['prod'] } : { team: 'payments', stages: svcEnvs, version: '1.8.0', undelivered: '1.9.0' }) }));
 const { default: ViewRequestResult } = await import('./ViewRequestResult.svelte');
 
 const page = async (offering: string) => {
@@ -18,6 +19,12 @@ describe('the request page', () => {
   it('C8: a route shows its address, the gateway it goes through and whether that gateway\'s owner must accept it', async () => {
     boxes.mockResolvedValue([{ name: 'web', ref: 'r', offering: 'http-route', uses: [], gateway: 'edge-gateway', values: { host: 'webhooks.apps.example.io', path: '/hooks', gateway: 'edge-gateway' } }]);
     expect(await page('http-route')).toBe('web answers at https://webhooks.apps.example.io/hooks through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: routes are owned by the service that calls the gateway.');
+  });
+  it('a route whose environments each set a host says each one', async () => {
+    svcEnvs = ['test', 'prod'];
+    routes.mockResolvedValueOnce([{ gateway: 'edge-gateway', route: 'web', iface: 'api', host: 'webhooks.apps.example.io', byEnv: { prod: 'webhooks.prod.apps.example.io' } }]);
+    boxes.mockResolvedValue([{ name: 'web', ref: 'r', offering: 'http-route', uses: [], gateway: 'edge-gateway', values: { host: 'webhooks.apps.example.io', path: '/', gateway: 'edge-gateway' } }]);
+    try { expect(await page('http-route')).toMatch(/^web answers at https:\/\/webhooks\.apps\.example\.io\/ in test and https:\/\/webhooks\.prod\.apps\.example\.io\/ in prod through edge-gateway\./); } finally { svcEnvs = ['prod']; }
   });
   it('an offering with no address shows none', async () => {
     boxes.mockResolvedValue([{ name: 'db', ref: 'r', offering: 'postgresql', uses: [], gateway: '', values: { size: 'm' } }]);

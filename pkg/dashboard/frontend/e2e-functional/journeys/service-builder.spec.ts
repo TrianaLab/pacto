@@ -167,16 +167,16 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
     await side.locator('select[name="p.visibility"]').selectOption('public', { force: true });
-    // a route through a shared gateway takes its address under Public address (r5 B4): one line, the host is set once in the contract
-    { const a = side.locator('[data-cb-addr] input'); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
+    // a route through a shared gateway takes its address under Public address (r5 B4), one per environment: host is tunable
+    { const a = side.locator('[data-cb-addr="test"] input'); await expect(a).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 }); await a.fill('webhooks.apps.example.io'); await a.press('Tab'); }
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await expect(d).toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway');
+    await expect(d).toContainText(/http-route answers at https:\/\/webhooks\.apps\.example\.io\/ in test and \S+ in prod through edge-gateway/);
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
     await publishes(page, d.locator('[data-cf-publish]'));
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
-    await expect(r, 'the words of the review').toContainText('http-route answers at https://webhooks.apps.example.io/ through edge-gateway.', { timeout: 20_000 });
+    await expect(r, 'the words of the review').toContainText(/http-route answers at https:\/\/webhooks\.apps\.example\.io\/ in test and \S+ in prod through edge-gateway\./, { timeout: 20_000 });
     await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: routes are owned by the service that calls the gateway|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
@@ -507,6 +507,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app gets \d+ environment variables, named exactly as the container sees them/);
     // cold test 11 C3: NAME=example as the container sees it, prefixed by its block from the start
     await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^POSTGRESQL_[A-Z_]+=.+$/);
+    // Pacto names each variable by its configuration already (POSTGRESQL_URI), so renaming stays folded until asked for
+    await view(page).locator('[data-cb-rename] summary').click();
     await expect(view(page).locator('[data-cb-envmap]').first()).toBeEditable();
     await expect(view(page).locator('[data-cb-envmap]').first()).not.toHaveAttribute('placeholder', /.+/);
     await expect(view(page).locator('[data-cb-envsuggest-done]')).toBeVisible();

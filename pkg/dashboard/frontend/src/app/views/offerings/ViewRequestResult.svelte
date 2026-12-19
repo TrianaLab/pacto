@@ -9,7 +9,7 @@
   import { detailHref, withQ } from '../../kit/kit.ts';
   import { REQUEST_STATES, requestAt, type RequestStatus } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
-  import { boxesOf } from '../../data/api/databox.ts';
+  import { boxesOf, routesOf } from '../../data/api/databox.ts';
   import { loadIso } from '../../data/api/entity.ts';
   import { routeWords } from '../arrives/canvas.ts';
 
@@ -34,7 +34,10 @@
     void boxesOf(s).then(async (cs) => {
       const rs = (cs ?? []).filter((c) => c.offering === o && (c.values.host || c.gateway)); if (!rs.length) return;
       const facts = async (n: string) => { const m = await loadIso(n); return { owner: m?.team ?? '', envs: m?.stages ?? [] }; };
-      const me = await facts(s), out = await Promise.all(rs.map(async (c) => routeWords(c.name, c.values, c.gateway ? await facts(c.gateway) : undefined, { name: s, envs: me.envs })));
+      // each environment's own host where its values file sets one (host is tunable), else the one set once
+      const me = await facts(s), routes = (await routesOf(s).catch(() => null)) ?? [];
+      const hosts = (c: (typeof rs)[number]) => { const r = routes.find((x) => x.route === c.name); return r && Object.keys(r.byEnv).length ? me.envs.map((env) => ({ env, host: r.byEnv[env] || r.host })) : ''; };
+      const out = await Promise.all(rs.map(async (c) => routeWords(c.name, c.values, c.gateway ? await facts(c.gateway) : undefined, { name: s, envs: me.envs }, hosts(c))));
       if (svc === s && offering === o) addr = out;
     }, () => {});
   });
