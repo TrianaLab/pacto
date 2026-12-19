@@ -1,0 +1,94 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: SecretsStore
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: external-secrets.io/v1
+              kind: ExternalSecret
+              name: fixture
+            - apiVersion: external-secrets.io/v1
+              kind: SecretStore
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: secrets, store'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-secrets
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: secrets
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: SecretsStore
+          name: fixture
+          uid: c68e9d95-4e58-50ae-9a7b-564f4c22e40a
+spec:
+    data:
+        - remoteRef:
+            key: fixture/api-key
+          secretKey: API_KEY
+    refreshInterval: 60m
+    secretStoreRef:
+        kind: SecretStore
+        name: fixture
+    target:
+        creationPolicy: Owner
+        name: fixture-secrets
+        template:
+            engineVersion: v2
+            mergePolicy: Merge
+            metadata:
+                labels:
+                    pacto.trianalab.io/service: fixture
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: store
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: SecretsStore
+          name: fixture
+          uid: c68e9d95-4e58-50ae-9a7b-564f4c22e40a
+spec:
+    provider:
+        aws:
+            auth:
+                jwt:
+                    serviceAccountRef:
+                        name: fixture
+            region: eu-west-1
+            service: SecretsManager

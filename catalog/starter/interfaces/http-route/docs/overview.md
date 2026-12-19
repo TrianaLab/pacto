@@ -21,7 +21,7 @@ chart renders when installed as release `pacto-operator` in that namespace.
 
 | Parameter | Tier | Values |
 |---|---|---|
-| `host` | contract | a host under one of the allowed domains |
+| `host` | tunable | a host under one of the allowed domains; an environment may set its own |
 | `visibility` | contract | `public` or `internal` |
 | `tls.certificate` | contract | the name of another configuration of the service that provisions a `certificate` for the host |
 | `auth.policy` | contract | the name of another configuration of the service that provisions an `oidc-auth` login for this route |
@@ -38,6 +38,11 @@ anything is applied. An `interface` that is none of the service's
 interfaces with a port is refused with `RoutePortNotAnInterface`. A host outside the
 allowed domains is refused with `HostNotAllowed`, and so is a host another
 service already holds.
+
+Every Gateway of a class shares one proxy, so two environments that share a
+cluster each set a host of their own in their environment file. A route
+whose host another route already serves on the same proxy composes nothing
+and reads `Ready` False with the reason `HostClaimed`, naming that route.
 
 ## What the service gets
 

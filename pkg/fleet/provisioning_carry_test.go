@@ -234,6 +234,24 @@ func TestRunningNamespaceEdges(t *testing.T) {
 	}
 }
 
+// TestConfigurationValuesReadTheEnvironment: a revision whose files were
+// read gives a configuration's values with the environment's file over
+// them; one whose files were not, or a configuration it does not declare,
+// gives none.
+func TestConfigurationValuesReadTheEnvironment(t *testing.T) {
+	raw := ordersRev("1.2.0", "db:\n  storageGi: 20\n")
+	rev := &ContractRevision{Contract: raw.Bundle.Contract, bundle: raw.Bundle}
+	if v, ok := rev.ConfigurationValues("db", "production"); !ok || fmt.Sprint(v["storageGi"]) != "20" {
+		t.Errorf("production: %v %v", v, ok)
+	}
+	if _, ok := rev.ConfigurationValues("cache", "production"); ok {
+		t.Error("an undeclared configuration has values")
+	}
+	if _, ok := (&ContractRevision{Contract: raw.Bundle.Contract}).ConfigurationValues("db", "production"); ok {
+		t.Error("a revision whose files were not read has values")
+	}
+}
+
 // observed is how a carry test reads an observation: "Observed <phase>" or
 // "Insufficient <detail>".
 func observed(o evidence.Observation) string {

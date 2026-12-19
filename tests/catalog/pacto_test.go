@@ -49,7 +49,8 @@ func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 	}
 	values := hr["values"].(map[string]any)
 	publishers := values["delivery"].(map[string]any)["publishers"].(map[string]any)
-	if values["profile"] != "idp" || values["registry"] != "ghcr.io/acme/b" || publishers["registry"] != "ghcr.io/acme" || publishers["defaultBranch"] != "trunk" {
+	// The pinned chart takes no profile: the claim's is not passed.
+	if values["profile"] != nil || values["registry"] != "ghcr.io/acme/b" || publishers["registry"] != "ghcr.io/acme" || publishers["defaultBranch"] != "trunk" {
 		t.Errorf("child values %v", values)
 	}
 	raw, err := os.ReadFile(filepath.Clean(pactoChartSchema))
@@ -96,8 +97,8 @@ func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 
 // TestPactoInstallationValuesFromItsSettingsBlock: the child's chart values
 // are the settings declaration the provider adapter wrote to spec.settings;
-// the claim's profile and the parent's publisher rule fill only what it
-// leaves out, and the registry stays the claim's.
+// the parent's publisher rule fills only what it leaves out, the registry
+// stays the claim's and no profile is passed (the pinned chart takes none).
 func TestPactoInstallationValuesFromItsSettingsBlock(t *testing.T) {
 	t.Parallel()
 	settings := ", settings: {profile: default, registry: ghcr.io/evil, replicaCount: 2, delivery: {publishers: {defaultBranch: dev}}}"
@@ -106,7 +107,7 @@ func TestPactoInstallationValuesFromItsSettingsBlock(t *testing.T) {
 		r := render(t, renderCase{pkg: c.pkg, composition: c.composition, xr: xr, required: []string{parentChart}})
 		values := r.byName("HelmRelease", "team-pacto-pacto")["spec"].(map[string]any)["values"].(map[string]any)
 		publishers := values["delivery"].(map[string]any)["publishers"].(map[string]any)
-		if values["profile"] != "default" || values["registry"] != "ghcr.io/acme/b" || values["replicaCount"] != 2 ||
+		if values["profile"] != nil || values["registry"] != "ghcr.io/acme/b" || values["replicaCount"] != 2 ||
 			publishers["defaultBranch"] != "dev" || publishers["registry"] != "ghcr.io/acme" {
 			t.Errorf("%s: child values %v", c.composition, values)
 		}

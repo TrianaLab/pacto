@@ -8,6 +8,12 @@ classes:
   default: oidc-auth-envoy-gateway
 creates:
   - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
+  # For an identity provider behind a private CA (caConfigMapRef): the CA's
+  # copy, the Backend the provider is reached through and the policy that
+  # trusts it.
+  - {group: "", kind: ConfigMap}
+  - {group: gateway.envoyproxy.io, kind: Backend}
+  - {group: gateway.networking.k8s.io, kind: BackendTLSPolicy}
 outputs:
   keys: [client-secret]
   # The identity provider's client secret the Composition copies into the

@@ -205,7 +205,7 @@ spec:
   matchConditions:
     - name: composed-or-guarded-provider
       expression: >-
-        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels)
+        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels && request.userInfo.username == 'system:serviceaccount:crossplane-system:crossplane')
   validations:
     - expression: "false"
       reason: Forbidden

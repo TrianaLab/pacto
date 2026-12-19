@@ -84,9 +84,10 @@ func ContractVerdict(in ContractCheck) Verdict {
 }
 
 // citeContract cites what a Pacto that judged this version found: its fleet
-// target, its contract status, when it evaluated and the codes of its error
-// and warning findings (at most 10), so the verdict links to the compliance
-// findings behind it.
+// target, its contract status, when it evaluated and the codes of its error,
+// warning and unknown findings (at most 10), so the verdict links to the
+// compliance findings behind it, and a person asked to accept an unknown sees
+// what Pacto could not judge.
 func citeContract(p PactoView, c map[string]string) {
 	n := p.Metadata.Name
 	c[n+".target"] = string(fleet.NewTargetKey(p.Metadata.Namespace, fleet.SourceKindKubernetes, n))
@@ -94,7 +95,7 @@ func citeContract(p PactoView, c map[string]string) {
 	c[n+".evaluatedAt"] = p.Status.LastReconciledAt
 	var codes []string
 	for _, f := range p.Status.Findings {
-		if f.Severity == string(finding.SeverityError) || f.Severity == string(finding.SeverityWarning) {
+		if f.Severity == string(finding.SeverityError) || f.Severity == string(finding.SeverityWarning) || f.Severity == string(finding.SeverityUnknown) {
 			codes = append(codes, f.Code)
 		}
 	}

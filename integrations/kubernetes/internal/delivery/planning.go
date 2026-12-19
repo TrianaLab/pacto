@@ -10,6 +10,7 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -21,6 +22,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	ocidigest "github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -115,8 +117,35 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
 		in.Status.Applier = &st
 		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
+		// Every promote asks the placement question while it waits for a
+		// person, the automatic one included: only its approval confirms it.
+		q, err := r.Environments.question(ctx, stage, false)
+		if err != nil {
+			return delivery.Plan{}, err
+		}
+		p := delivery.PlanFor(ctx, in)
+		holdForPlacement(&p, q)
+		return p, nil
 	}
 	return delivery.PlanFor(ctx, in), nil
+}
+
+// holdForPlacement holds a promote of a Stage whose placement waits for a
+// person (q, the placement sentence) on every level and whoever raised it,
+// and starts its question with q: confirmPlacement counts only an approval
+// of a promote that asked it, so a promote that skipped it would wait out
+// its deadline. It only ever holds: a refused or waiting plan stays as it
+// is, and the gates in pkg/delivery never read a placement.
+func holdForPlacement(p *delivery.Plan, q string) {
+	if q == "" || strings.HasPrefix(p.Question, q) || p.Predicted == delivery.PredictRejected || p.Predicted == delivery.PredictWaits {
+		return
+	}
+	if p.Floor.Human {
+		p.Question = q + " " + p.Question
+	} else {
+		p.Question = q + " Approve " + ocidigest.Short(p.To) + "? Asked of: " + cmp.Or(strings.Join(p.Floor.Owners, ", "), "any person")
+	}
+	p.Floor.Human, p.Floor.Decision, p.Predicted = true, delivery.Approve, delivery.PredictHeld
 }
 
 // managedStage says Pacto created stage, as wireConnections requires before

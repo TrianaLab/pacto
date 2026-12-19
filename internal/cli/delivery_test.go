@@ -791,6 +791,20 @@ func TestRequestFromRestore(t *testing.T) {
 	}
 }
 
+// TestRequestFromDeleteData: a delete-data names the retired configuration
+// whose kept data it deletes with --configuration.
+func TestRequestFromDeleteData(t *testing.T) {
+	cmd := &cobra.Command{}
+	addRequestFlags(cmd)
+	for k, v := range map[string]string{"type": "delete-data", "stage": "orders-prod", "configuration": "database"} {
+		_ = cmd.Flags().Set(k, v)
+	}
+	req, err := requestFrom(cmd, "prod")
+	if err != nil || req.Type != delivery.TypeDeleteData || req.DeleteData == nil || req.DeleteData.Configuration != "database" || req.Restore != nil {
+		t.Fatalf("request %+v, err %v", req, err)
+	}
+}
+
 // mayUpdateWorkloads allows every SelfSubjectAccessReview that asks to
 // update a workload and leaves the rest to the next reactor.
 func mayUpdateWorkloads(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -1001,13 +1015,15 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{
 		Changes: []delivery.ProvisionChange{
 			{Action: "delete", Kind: "PostgreSQLInstance", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
-				OfferingDigest: "sha256:4b2a00000000000000000000000000000000000000000000000000000000ffff", Class: "small", Stateful: true, Destructive: true, DeletionPolicy: "Orphan"},
+				OfferingDigest: "sha256:4b2a00000000000000000000000000000000000000000000000000000000ffff", Class: "small", Stateful: true, Destructive: true, DeletionPolicy: "Orphan", Kept: []string{"Secret/a", "PersistentVolumeClaim/b"}},
+			{Action: "delete-data", Namespace: "team-billing", Name: "invoices-db-staging", Offering: "postgresql", DeletionPolicy: "Delete", Kept: []string{"Secret/c"}},
 			{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Fields: []string{"memoryMi"}, DeletionPolicy: "Delete"},
 		},
 		Unknown: []string{"ProvisionTooLarge: 22 changes"},
 	}}})
 	for _, want := range []string{
-		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000…  class small  stateful (deletionPolicy Orphan)  destructive\n",
+		"provision: delete  PostgreSQLInstance  team-billing/invoices-database-staging  offering postgresql@sha256:4b2a00000000…  class small  stateful (deletionPolicy Orphan)  destructive  keeps Secret/a, PersistentVolumeClaim/b\n",
+		"provision: delete-data  kind set by the provider's adapter  team-billing/invoices-db-staging  offering postgresql  deletes Secret/c\n",
 		"provision: update  kind set by the provider's adapter  team-billing/invoices-cache-staging  offering redis  fields memoryMi\n",
 		"provision: unknown: ProvisionTooLarge: 22 changes\n",
 	} {
@@ -1019,21 +1035,24 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 
 // TestSnippetOutsidePlatform: the plan prints what the workload adds to
 // read the connection a resource it creates gives (the Secret its offering's
-// outputs declare, key by key when a keyMap renames keys), and nothing for
-// one whose offering declares none or another action.
+// outputs declare, key by key, each in the variable its configuration
+// prefixes), and nothing for one whose offering declares none or another
+// action.
 func TestSnippetOutsidePlatform(t *testing.T) {
 	var b strings.Builder
 	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{
 		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql",
-			Connection: &delivery.Connection{Secret: "invoices-database-staging-app"}},
+			Connection: &delivery.Connection{Secret: "invoices-database-staging-app", Keys: []delivery.ConnectionKey{
+				{Name: "uri", Key: "uri", Env: "DATABASE_URI"}, {Name: "password", Key: "password", Env: "DATABASE_PASSWORD"}}}},
 		{Action: "create", Namespace: "team-billing", Name: "invoices-auth-staging", Offering: "oidc-auth",
-			Connection: &delivery.Connection{Secret: "a", Keys: []delivery.ConnectionKey{{Name: "secret", Key: "client-secret"}}}},
+			Connection: &delivery.Connection{Secret: "a", Keys: []delivery.ConnectionKey{{Name: "secret", Key: "client-secret", Env: "AUTH_SECRET"}}}},
 		{Action: "create", Namespace: "team-billing", Name: "invoices-route-staging", Offering: "http-route"},
 		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis", Connection: &delivery.Connection{Secret: "c"}},
 	}}}})
 	out := b.String()
-	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging-app}}] on the workload's container in team-billing") ||
-		!strings.Contains(out, "provision: wire: env: [{name: secret, valueFrom: {secretKeyRef: {name: a, key: client-secret}}}] on the workload's container") ||
+	if !strings.Contains(out, "provision: wire: env: [{name: DATABASE_URI, valueFrom: {secretKeyRef: {name: invoices-database-staging-app, key: uri}}}, "+
+		"{name: DATABASE_PASSWORD, valueFrom: {secretKeyRef: {name: invoices-database-staging-app, key: password}}}] on the workload's container in team-billing") ||
+		!strings.Contains(out, "provision: wire: env: [{name: AUTH_SECRET, valueFrom: {secretKeyRef: {name: a, key: client-secret}}}] on the workload's container") ||
 		strings.Count(out, "provision: wire:") != 2 {
 		t.Fatalf("got:\n%s", out)
 	}

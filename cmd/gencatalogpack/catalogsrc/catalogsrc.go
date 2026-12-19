@@ -114,6 +114,10 @@ func (s *Source) service(withStore bool) *app.Service {
 	return app.NewService(store{s}, nil)
 }
 
+// Service is a Service that resolves the tree's own coordinates, as one
+// that starts a service from the tree's golden paths would.
+func (s *Source) Service() *app.Service { return s.service(true) }
+
 // Bundle reads e's bundle as pacto push would.
 func (s *Source) Bundle(ctx context.Context, e Entry) (*contract.Bundle, error) {
 	return s.service(false).ResolveBundle(ctx, s.dir(e))

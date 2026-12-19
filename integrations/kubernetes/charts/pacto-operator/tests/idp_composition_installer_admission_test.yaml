@@ -31,11 +31,66 @@ tests:
           value:
             - {apiGroups: [catalog.pacto.trianalab.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: ["*"]}
       - matchRegex:
-          path: spec.validations[0].expression
+          path: spec.variables[0].expression
           pattern: "^request.userInfo.username in \\['system:serviceaccount:crossplane-system:crossplane', 'system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter', 'system:serviceaccount:pacto-delivery:pacto-operator-delivery'\\]"
       - matchRegex:
-          path: spec.validations[0].expression
+          path: spec.variables[0].expression
           pattern: "g == 'system:masters'"
+      - equal:
+          path: spec.validations[0].expression
+          value: variables.writer || variables.liveTest
+  - it: a person in crossplane.adapter.liveTestGroups (never an agent) writes only their own live test composite of the catalog
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+    documentSelector:
+      path: spec.variables[1].name
+      value: liveTest
+    asserts:
+      - equal:
+          path: spec.variables[2].name
+          value: liveTester
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "!request.userInfo.username.startsWith\\('system:'\\)"
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "g in \\['pacto:agents'\\]"
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "g in \\['pacto:live-testers'\\]\\)$"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "request.operation in \\['CREATE', 'DELETE'\\]"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "o.metadata.name.startsWith\\('pacto-live-'\\)"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "!\\('pacto.trianalab.io/block' in o.metadata.labels\\)"
+      - matchRegex:
+          path: spec.variables[3].expression
+          pattern: "o.metadata.annotations\\['pacto.trianalab.io/live-tester'\\] == request.userInfo.username\\)$"
+      - equal:
+          path: spec.validations[1].expression
+          value: "!variables.liveTest || variables.writer || variables.liveTester && variables.liveScope"
+      - matchRegex:
+          path: spec.validations[1].message
+          pattern: "^WrittenOutsideBlock: a live test composite of the Pacto catalog"
+  - it: crossplane.adapter.liveTestGroups narrows who runs a live test, and empty lets nobody but break-glass
+    set:
+      profile: platform
+      registry: ghcr.io/acme
+      delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
+      crossplane.adapter.liveTestGroups: []
+    documentSelector:
+      path: spec.variables[1].name
+      value: liveTest
+    asserts:
+      - matchRegex:
+          path: spec.variables[2].expression
+          pattern: "g in \\[\\]\\)$"
   - it: with the Crossplane provider adapter, a composite labelled as a block's output is held to the adapter whatever its group
     set:
       profile: platform
@@ -291,8 +346,16 @@ tests:
           value: "!(request.resource.resource in ['configmaps', 'secrets', 'helmreleases', 'kustomizations', 'serviceaccounts']) && (request.operation == 'DELETE' ? oldObject : object).metadata.name.startsWith('pacto-installer-')"
         documentIndex: 2
       - equal:
+          path: spec.variables[10].name
+          value: delegated
+        documentIndex: 2
+      - matchRegex:
           path: spec.variables[10].expression
-          value: "request.namespace.startsWith('pacto-env-') || variables.composed || variables.installs || variables.reserved"
+          pattern: "^!request.namespace.startsWith\\('pacto-env-'\\) && request.operation != 'DELETE' && .*!r.apiVersion.startsWith\\('catalog.pacto.trianalab.io/'\\)"
+        documentIndex: 2
+      - equal:
+          path: spec.variables[11].expression
+          value: "request.namespace.startsWith('pacto-env-') || variables.composed && !variables.delegated || variables.installs || variables.reserved"
         documentIndex: 2
       - matchRegex:
           path: spec.validations[1].expression
@@ -312,7 +375,7 @@ tests:
             resources: [serviceaccounts, serviceaccounts/token]
         documentIndex: 2
       - equal:
-          path: spec.variables[11].expression
+          path: spec.variables[12].expression
           value: "request.resource.resource == 'serviceaccounts' && (has(request.subResource) && request.subResource == 'token' ? request.userInfo.username.startsWith('system:node:') && 'system:nodes' in request.userInfo.groups : request.userInfo.username == 'system:serviceaccount:kube-system:service-account-controller')"
         documentIndex: 2
   - it: no installer policy reads a param, with Flux installed by the chart or not, so a cluster without the Flux CRDs keeps every write outside Pacto's namespaces

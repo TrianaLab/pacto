@@ -337,7 +337,17 @@ retarget() {
   kubectl -n "$ARGO_NS" patch application payments --type merge \
     -p "{\"metadata\":{\"annotations\":{\"argocd.argoproj.io/refresh\":\"hard\"}},\"spec\":{\"source\":{\"targetRevision\":\"$1\"}}}" >/dev/null
 }
-error_has() { grep -qF "$1" <<<"$(app_error)"; }
+# A render the controller cancels (a second refresh landing on the hard one)
+# is cached by the repo-server as "context canceled", which the controller
+# treats as temporary: no ComparisonError is ever set and every later normal
+# refresh hits that cache. With no error to read and no refresh pending,
+# error_has asks for another hard refresh, which skips the cache.
+error_has() {
+  local e
+  e="$(app_error)"
+  [ -n "$e" ] || [ -n "$(app_get payments '{.metadata.annotations.argocd\.argoproj\.io/refresh}')" ] || refresh payments
+  grep -qF "$1" <<<"$e"
+}
 
 section "clear: payments 1.1.0 renders and syncs"
 # No helm, kustomize or directory section: Argo CD discovers the plugin.

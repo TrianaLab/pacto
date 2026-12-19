@@ -25,9 +25,9 @@ outputs:
 A file that declares only `outputs` names no producer: a catalog package the
 platform team installs makes the offering. An offering that implements an
 interface declares no `outputs`; its adapters do. The adapters of the
-starter `postgresql`, `oidc-auth`, `cache`, `bucket` and `vcluster`
+starter `postgresql`, `oidc-auth`, `cache`, `bucket`, `queue` and `vcluster`
 interfaces declare `<resource>-app`, `<resource>-oidc-client`,
-`<resource>-valkey-auth`, `<resource>-s3` and `<resource>-kubeconfig`. A hosted producer
+`<resource>-valkey-auth`, `<resource>-s3`, `<resource>-nats` and `<resource>-kubeconfig`. A hosted producer
 composes the Secret named from the composite's `metadata.name`, so its
 offering declares `secret: "{name}"`.
 
@@ -54,10 +54,10 @@ each bound adapter that declares none. The starter `http-route` and
 ## How Pacto wires a connection
 
 In platform mode Pacto adds one patch to the Kustomization it created for a
-managed Stage, and mediation accepts no other patch there. The patch gives
-an `envFrom` entry for each Secret read whole. When a `keyMap` renames keys it
-gives an `env` entry per key and a pod volume named like the Secret that
-projects each key at its own name.
+managed Stage, and mediation accepts no other patch there. For each
+connection the patch gives an `env` entry per key and a pod volume named like
+the Secret that projects each key at its own name, for a workload that mounts
+it.
 
 The patch goes to the workload's only container, whatever its name, at the
 pod template of its kind (a CronJob's under `jobTemplate`). When the workload
@@ -72,3 +72,22 @@ connection Secret.
 Anywhere else `pacto delivery plan` prints the snippet to add, and Resources
 reads `wired: yes`, `no` or `unknown` from whether the workload references
 the Secret.
+
+## How the variables are named
+
+Pacto names each variable by the configuration and the key, each in upper
+snake case (upper case, each run of other characters one `_`), joined by
+`_`:
+
+| Configuration | Key | Variable |
+|---|---|---|
+| `database` | `uri` | `DATABASE_URI` |
+| `cache` | `password` | `CACHE_PASSWORD` |
+| `backups` | `AWS_ENDPOINT_URL` | `BACKUPS_AWS_ENDPOINT_URL` |
+| `jobs` | `NATS_URL` | `JOBS_NATS_URL` |
+
+The prefix is the configuration's name, which a contract gives once, so two
+databases never share a variable, and a key two offerings both give, such as
+`password`, lands in two variables. The patch reads each key by name with
+`secretKeyRef`: an `envFrom` entry would give every key of the Secret
+unprefixed, and its `prefix` keeps a key such as `uri` in lower case.

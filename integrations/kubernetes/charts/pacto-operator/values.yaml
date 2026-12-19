@@ -106,15 +106,31 @@ platform:
     crossplaneNamespace: ""
   gateway:
     # -- Install upstream Envoy Gateway (the chart pinned by digest in files/envoy-gateway/VERSION) through
-    # Flux, and create the two GatewayClasses the reference compositions target: `pacto` (public, a
+    # Flux, and create the three GatewayClasses the reference compositions target: `pacto` (public, a
     # LoadBalancer Service) and `pacto-internal` (a ClusterIP Service), each with an EnvoyProxy that
-    # merges its Gateways. The pinned chart creates no GatewayClass through its values, so the operator
-    # applies both once Envoy Gateway's API is served. Needs profile platform and Flux (platform.flux.install or
+    # merges its Gateways, and `pacto-models` (a ClusterIP Service per Gateway), whose EnvoyProxy merges
+    # none, since Envoy AI Gateway injects its extproc sidecar only into a proxy that belongs to one
+    # Gateway. The pinned chart creates no GatewayClass through its values, so the operator
+    # applies them once Envoy Gateway's API is served. Needs profile platform and Flux (platform.flux.install or
     # one already running); refused when Envoy Gateway is already installed. To bring another
-    # implementation, leave this off and create GatewayClasses `pacto` and `pacto-internal` for it: no
-    # contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, both
+    # implementation, leave this off and create GatewayClasses `pacto`, `pacto-internal` and `pacto-models`
+    # for it: no contract changes. Turning it off removes the Envoy Gateway release and keeps its CRDs, the
     # GatewayClasses and every Gateway and route.
     install: false
+    # -- Envoy Gateway's global rate limit, the `rateLimit` of its EnvoyGateway configuration
+    # (`config.envoyGateway` of the upstream chart), such as
+    # `{backend: {type: Redis, redis: {url: "redis.example.svc:6379"}}, failClosed: true}`. A
+    # BackendTrafficPolicy with a global limit needs it; the model offering's Envoy AI Gateway adapter
+    # needs it with `failClosed: true`. Needs install.
+    rateLimit: {}
+    # -- The extension server Envoy Gateway calls while it translates, the `extensionManager` of its
+    # EnvoyGateway configuration, such as the Envoy AI Gateway controller with its `hooks` and
+    # `service.fqdn`. Needs install.
+    extensionManager: {}
+    # -- The extension APIs Envoy Gateway serves, the `extensionApis` of its EnvoyGateway configuration,
+    # such as `{enableBackend: true, enableEnvoyPatchPolicy: true}`. Needs install. A change to
+    # rateLimit, extensionManager or extensionApis rolls the Envoy Gateway pod.
+    extensionApis: {}
   certManager:
     # -- Install upstream cert-manager (the chart pinned by digest in files/cert-manager/VERSION) through
     # Flux, with its CRDs. Needs profile platform and Flux (platform.flux.install or one already running); refused
@@ -141,6 +157,16 @@ platform:
     # -- A Secret of static DNS provider keys. Refused under profile platform: grant the zone through
     # `serviceAccountAnnotations` instead.
     credentialsSecret: ""
+    # -- Environment variables of the external-dns container (the upstream chart's `env`), the settings a
+    # provider reads from its environment, such as `[{name: ETCD_URLS, value: "http://etcd.dns:2379"}]`
+    # for provider `coredns`. A `valueFrom.secretKeyRef` is a static credential and is refused under
+    # profile platform. Needs install.
+    env: []
+    # -- Extra arguments of external-dns (the upstream chart's `extraArgs`), the settings a provider reads
+    # from its flags, such as `--rfc2136-host=dns.example` and `--rfc2136-zone=apps.example.com` for
+    # provider `rfc2136`. The flags the chart sets itself (provider, sources, domain filters, policy,
+    # registry and owner ID) are refused. Needs install.
+    extraArgs: []
   allowed:
     # -- DNS names a host an offering field closed with `x-pacto-allowed: domains`
     # may equal or sit under (no `*`). Needs profile platform. Empty allows no host.
@@ -153,12 +179,17 @@ platform:
     issuers: []
     # -- Identity providers an offering field closed with
     # `x-pacto-allowed: identity-providers` may name. Needs profile platform. Each
-    # entry is `{name, issuer, clientID, clientSecret: {name, key}, namespaces: [], jwksURI}`:
+    # entry is `{name, issuer, clientID, clientSecret: {name, key}, namespaces: [], jwksURI, caConfigMapRef: {name, key}}`:
     # `issuer` an https:// URL, the client Secret in the release namespace,
     # `namespaces` the namespaces the oidc-auth composition may copy that
-    # secret into (default none) and the optional `jwksURI` (https://) the
+    # secret into (default none), the optional `jwksURI` (https://) the
     # composition verifies ID tokens against when a route admits users by
-    # claims. Only the names leave the release namespace.
+    # claims, and the optional `caConfigMapRef`, a ConfigMap in the release
+    # namespace holding the PEM certificate authority the provider's TLS
+    # certificate chains to (a provider behind a private CA): the gateway's
+    # proxy trusts it for the token exchange (a Backend and a BackendTLSPolicy
+    # the oidc-auth composition writes), and the chart turns on Envoy
+    # Gateway's Backend API. Only the names leave the release namespace.
     identityProviders: []
     # -- Model classes an offering field closed with `x-pacto-allowed: models`
     # may take (the model starter's `class`): the models this installation's
@@ -204,7 +235,9 @@ platform:
     # <fullname>-composition-installer ClusterRole: the account the
     # HelmReleases of the cache and pacto-installation starter compositions
     # run as. List each namespace a Cache or PactoInstallation composite is
-    # written in; each must exist, and none may be pacto-environments. The
+    # written in; each must exist, unless delivery.environments.createNamespaces
+    # is set, where the chart creates a missing one as Pacto would (kept), and
+    # none may be pacto-environments. The
     # promoter binds the same account in each environment's own namespace
     # (pacto-env-<environment>) for the vcluster composition. Only Crossplane
     # core and Pacto's own identities make the account act: an admission
@@ -241,6 +274,25 @@ crossplane:
     # -- Provider repositories (registry/path prefixes, no trailing slash) the
     # adapter's key may report ResourceProvisioned about. Empty is `registry`.
     providerRepositories: []
+    # -- Groups whose people may run `pacto block test --live` against a Pacto
+    # catalog composite: an admission policy lets a person (never an agent) in
+    # one of them create a composite named `pacto-live-*`, labelled
+    # `pacto.trianalab.io/live-test` and `pacto.trianalab.io/expires` and
+    # annotated `pacto.trianalab.io/live-tester` with their own username, and
+    # delete only their own; nobody changes one. The adapter deletes it at its
+    # expires or an hour after it was created. Their RBAC still decides which
+    # composite kinds and namespaces they reach. Empty lets nobody but
+    # break-glass run a live test there (`WrittenOutsideBlock`).
+    liveTestGroups:
+      - pacto:live-testers
+    # -- Namespaces where the adapter may delete what a retire kept, once a person
+    # approves a delete-data: the ClusterRole that aggregates the roles labelled
+    # `pacto.trianalab.io/aggregate-to-crossplane-adapter-data` is bound there by a
+    # RoleBinding, never cluster-wide. List the namespaces your Stages run in; each
+    # must exist. An environment's own namespace (`pacto-env-*`) is refused: it
+    # holds its cluster's admin kubeconfig. Empty grants nothing, so a delete-data
+    # reports what it could not delete.
+    dataNamespaces: []
     # -- Resource requests and limits for the adapter container. Empty uses the
     # built-in defaults.
     resources: {}

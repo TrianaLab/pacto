@@ -24,6 +24,11 @@ The connection Secret holds `uri`, `host`, `port`, `dbname`, `user` and
 `password`. The resource status names it in `secretName` and, after a
 restore, names the new database in `restored`.
 
+Pacto wires each key into the workload as an environment variable named
+by the configuration and the key in upper snake case, joined by `_`: a
+configuration `database` reads `DATABASE_URI`, `DATABASE_HOST`,
+`DATABASE_PORT`, `DATABASE_DBNAME`, `DATABASE_USER` and `DATABASE_PASSWORD`.
+
 ## Guarantees
 
 Every adapter keeps the data (`state`: stateful, shared, persistent,

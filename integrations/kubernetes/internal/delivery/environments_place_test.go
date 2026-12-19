@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -332,6 +333,29 @@ func TestPlacementReadsInferredFromAndOccupants(t *testing.T) {
 	p := rowOf(t, pe.rows(t), "payments", "staging").Placement
 	if p.Placed() || p.Refused != "namespace payments-staging holds workloads of an unknown owner" {
 		t.Fatalf("placement %+v", p)
+	}
+}
+
+// TestPlacementCreditsTheServicesProvisionedWorkloads: a workload the
+// labelling contract names as the service's own (what its provisioned
+// resources composed, such as a cache's StatefulSet) does not hold the
+// namespace against the service; one labelled for another service does.
+func TestPlacementCreditsTheServicesProvisionedWorkloads(t *testing.T) {
+	labelled := func(name, svc string) *appsv1.StatefulSet {
+		return &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Namespace: "staging", Name: name,
+			Labels: map[string]string{block.LabelService: svc}}}
+	}
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), labelled("payments-cache-staging", "payments"))
+	pe.publish(t, "payments", delivered("payments"), nil)
+	pe.pass(t)
+	if p := rowOf(t, pe.rows(t), "payments", "staging").Placement; p.Refused != "" {
+		t.Fatalf("the service's own provisioned workload must not refuse its namespace: %+v", p)
+	}
+	pe = newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"), labelled("billing-cache-staging", "billing"))
+	pe.publish(t, "payments", delivered("payments"), nil)
+	pe.pass(t)
+	if p := rowOf(t, pe.rows(t), "payments", "staging").Placement; p.Refused != "namespace staging holds workloads of an unknown owner" {
+		t.Fatalf("another service's workload holds the namespace: %+v", p)
 	}
 }
 

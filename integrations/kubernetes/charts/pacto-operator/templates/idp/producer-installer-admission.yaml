@@ -8,11 +8,15 @@ resolution off and is one the operator wrote to the accepted ConfigMap from
 a verified producer naming this cluster. A stolen installer token can
 install nothing the operator did not see verified.
 
-composed-access: an object Crossplane composed (label crossplane.io/composite),
-or one a provider Pacto installed writes (its ServiceAccount pacto-<provider>
-in the Crossplane namespace), is never an RBAC, admission, CRD, certificate
-signing, Namespace or ServiceAccount object: a ClusterRole inside an Object
-composes nothing. The release's own ServiceAccounts (the operator's, the
+composed-access: an object Crossplane composed (label crossplane.io/composite,
+written by Crossplane core), or one a provider Pacto installed writes (its
+ServiceAccount pacto-<provider> in the Crossplane namespace), is never an
+RBAC, admission, CRD, certificate signing, Namespace or ServiceAccount
+object: a ClusterRole inside an Object composes nothing. An operator a
+composition drives (the OpenTelemetry Operator's collector ServiceAccount)
+copies its custom resource's labels, the composed one included, onto what it
+writes under its own account: that is the operator's write, which its own
+RBAC bounds, not a composed object. The release's own ServiceAccounts (the operator's, the
 producer installer's, the adapter's and the idp installer's, which installs
 Envoy Gateway and cert-manager, by exact name) are no provider: with
 platform.crossplane.install the Crossplane namespace is the release
@@ -25,6 +29,7 @@ guarded.
 {{- $name := include "pacto-operator.producerInstaller.serviceAccountName" . }}
 {{- $labels := include "pacto-operator.labels" . }}
 {{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
+{{- $core := printf "system:serviceaccount:%s:crossplane" ($crossplane | default "crossplane-system") }}
 {{- $own := list }}
 {{- range (list (include "pacto-operator.serviceAccountName" .) $name (include "pacto-operator.crossplaneAdapter.serviceAccountName" .) (printf "%s-idp-installer" (include "pacto-operator.fullname" .))) }}
 {{- $own = append $own (printf "'system:serviceaccount:%s:%s'" $.Release.Namespace .) }}
@@ -102,7 +107,7 @@ spec:
   matchConditions:
     - name: composed-or-guarded-provider
       expression: >-
-        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels)
+        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels && request.userInfo.username == '{{ $core }}')
         {{- if $crossplane }} ||
         (request.userInfo.username.startsWith('system:serviceaccount:{{ $crossplane }}:pacto-') &&
         !(request.userInfo.username in [{{ join ", " $own }}]))

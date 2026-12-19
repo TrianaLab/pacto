@@ -1802,6 +1802,12 @@ func TestCreatePreview(t *testing.T) {
 	}
 }
 
+func TestConfirmAllConfirms(t *testing.T) {
+	if !confirmAll([]string{"secret.yaml"}) {
+		t.Fatal("the block planner holds sensitive files for a person, so planning confirms them")
+	}
+}
+
 // TestCreateInitNamesWhatIsMissing: a create with no owner or registry
 // names placeholders the person fills in, and a local golden path reads as
 // the folder it is, never oci:///tmp/... --owner ” --registry / (flow audit B16).

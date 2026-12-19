@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -78,11 +79,14 @@ var admissionCases = map[string]func(t *testing.T) error{
 	"catalog composite written outside its block": func(t *testing.T) error {
 		return as("alice").Create(context.Background(), obj("catalog.pacto.trianalab.io/v1", "PostgreSQL", uniq("hand-db"), nil, map[string]any{"version": "17"}))
 	},
+	// Crossplane core composes an access kind; an operator that copies the
+	// composed label onto what it writes under its own account is not
+	// guarded (TestComposedAccessIsCrossplaneCoreOnly).
 	"producer resource not allowed": func(t *testing.T) error {
 		u := obj("rbac.authorization.k8s.io/v1", "ClusterRole", uniq("composed"), map[string]string{"crossplane.io/composite": "db-x1"}, nil)
 		delete(u.Object, "spec")
 		u.SetNamespace("")
-		return as("alice").Create(context.Background(), u)
+		return as(crossplaneCore).Create(context.Background(), u)
 	},
 }
 
@@ -129,4 +133,21 @@ func TestConformanceAdmission(t *testing.T) {
 	if ran == 0 {
 		t.Fatal("no conformance row reaches admission")
 	}
+}
+
+// crossplaneCore is Crossplane core's account in the rendered policies.
+const crossplaneCore = "system:serviceaccount:crossplane-system:crossplane"
+
+// TestComposedAccessIsCrossplaneCoreOnly: an access kind carrying the
+// composed label is refused when Crossplane core writes it; an operator that
+// copies its custom resource's labels onto the ServiceAccount it writes
+// under its own account (the OpenTelemetry Operator's collector) is admitted.
+func TestComposedAccessIsCrossplaneCoreOnly(t *testing.T) {
+	sa := func() *unstructured.Unstructured {
+		u := obj("v1", "ServiceAccount", uniq("collector"), map[string]string{"crossplane.io/composite": "otel-x1"}, nil)
+		delete(u.Object, "spec")
+		return u
+	}
+	denied(t, as(crossplaneCore).Create(context.Background(), sa()), "ProducerResourceNotAllowed: ")
+	allowed(t, as("system:serviceaccount:opentelemetry-operator-system:opentelemetry-operator").Create(context.Background(), sa()))
 }

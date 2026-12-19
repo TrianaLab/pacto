@@ -236,6 +236,10 @@ func UndoOf(op *OperationObject, gone bool, st *StageObject) (*Undo, *Request) {
 		u.Note = "a restore replaced data and moved no pointer: undo it by restoring the backup taken before it (pacto delivery plan --type restore --snapshot <backup>)"
 		return u, nil
 	}
+	if op.Spec.Type == TypeDeleteData {
+		u.Note = "a delete-data deleted the data a retire kept and moved no pointer: it cannot be undone; restore a backup of it if the offering kept one (pacto delivery plan --type restore)"
+		return u, nil
+	}
 	if ptr.After == "" {
 		u.Note = "it moved nothing, so there is nothing to undo"
 		return u, nil

@@ -216,9 +216,36 @@ type ProvisionedObservation struct {
 	// cluster, the identity that cluster exposes once Ready; nil until the
 	// provider read every field.
 	Cluster *ProducedCluster `json:"cluster,omitempty"`
+	// Composed is what the resource composed in its own namespace, each
+	// object as Kind[.group]/name, at most [MaxProvisionComposed]: on a
+	// Ready report what it composes now, and on the Deleting report of a
+	// delete that kept them (deletionPolicy Orphan) what the delete kept,
+	// which only a delete-data operation removes.
+	Composed []string `json:"composed,omitempty"`
 	// Objects are the native objects the resource composed, each with one
 	// condition, at most [MaxProvisionObjects].
 	Objects []ProvisionedObject `json:"objects,omitempty"`
+}
+
+// MaxProvisionComposed bounds the composed objects of one provisioning
+// report.
+const MaxProvisionComposed = 50
+
+// ComposedRef matches one composed object, Kind[.group]/name: a kind, an
+// optional API group and a Kubernetes object name.
+// The pattern holds the shape and the code the lengths (kind 63, group and
+// name 253), so the pattern stays shallow.
+var ComposedRef composedRef
+
+type composedRef struct{}
+
+var composedRefShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\.[a-z0-9]([-a-z0-9.]*[a-z0-9])?)?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+
+// MatchString reports whether s is one composed object, Kind[.group]/name.
+func (composedRef) MatchString(s string) bool {
+	head, name, _ := strings.Cut(s, "/")
+	kind, group, _ := strings.Cut(head, ".")
+	return len(kind) <= 63 && len(group) <= 253 && len(name) <= 253 && composedRefShape.MatchString(s)
 }
 
 // ProvisionedObject is one native object a provisioned resource composed, as
@@ -433,13 +460,13 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
 	}
+	if err := validProvisionLists(p.Mismatches, p.Composed); err != nil {
+		return err
+	}
 	if err := validProvisionedObjects(p.Objects); err != nil {
 		return err
 	}
 	if err := validProvisionReason(p.Reason); err != nil {
-		return err
-	}
-	if err := validProvisionMismatches(p.Mismatches); err != nil {
 		return err
 	}
 	if p.Cluster != nil {
@@ -450,13 +477,21 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 	return validResourceRef(p.ExternalRef, p.Environment)
 }
 
-// validProvisionMismatches bounds a provisioning report's mismatches: at most
-// MaxProvisionMismatches dot paths, with no value.
-func validProvisionMismatches(ms []string) error {
-	if len(ms) > MaxProvisionMismatches {
-		return fmt.Errorf("%d mismatches exceed the limit of %d", len(ms), MaxProvisionMismatches)
+// validProvisionLists bounds a provisioning report's mismatches and composed
+// objects and checks the shape of each.
+func validProvisionLists(mismatches, composed []string) error {
+	if len(mismatches) > MaxProvisionMismatches {
+		return fmt.Errorf("%d mismatches exceed the limit of %d", len(mismatches), MaxProvisionMismatches)
 	}
-	for _, m := range ms {
+	if len(composed) > MaxProvisionComposed {
+		return fmt.Errorf("%d composed objects exceed the limit of %d", len(composed), MaxProvisionComposed)
+	}
+	for _, c := range composed {
+		if !ComposedRef.MatchString(c) {
+			return fmt.Errorf("composed %q must be Kind[.group]/name", c)
+		}
+	}
+	for _, m := range mismatches {
 		if len(m) > 253 || !mismatchPath.MatchString(m) {
 			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
 		}

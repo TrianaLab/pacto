@@ -111,6 +111,20 @@ func TestResourceNameDashesNeverCollide(t *testing.T) {
 	}
 }
 
+// TestClusterResourceNameIsUniquePerNamespace: the cluster-scoped name of
+// a resource carries its namespace and a hash of namespace/name, so the
+// splits a-b/c and a/b-c never collide, and a long one fits a label value.
+func TestClusterResourceNameIsUniquePerNamespace(t *testing.T) {
+	a, b := ClusterResourceName("a-b", "c"), ClusterResourceName("a", "b-c")
+	if a == b || !strings.HasPrefix(a, "a-b-c-") || len(a) != len("a-b-c-")+8 || ClusterResourceName("a-b", "c") != a {
+		t.Fatalf("got %q and %q", a, b)
+	}
+	long := ClusterResourceName(strings.Repeat("n", 40), strings.Repeat("r", 40))
+	if len(long) != 63 || !strings.HasPrefix(long, strings.Repeat("n", 40)+"-") {
+		t.Fatalf("got %q (%d)", long, len(long))
+	}
+}
+
 func TestConnectionSecretNameIncludesEnvironment(t *testing.T) {
 	to := consumer(c2, "", offeringRef(c3, pgSchema, true))
 	staging := onlyChange(t, planProvision(Revision{}, to, nil))

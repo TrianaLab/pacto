@@ -179,4 +179,44 @@ rules:
     resourceNames: [{{ $recorderTrust }}]
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-reader" $recorderTrust) "namespace" $deliveryNS "labels" $labels "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
+---
+# A delete-data a person approved deletes what a retire kept on purpose:
+# the adapter needs get and delete on the kinds the offerings compose. The
+# platform team grants them, kind by kind, with ClusterRoles labelled
+# pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"; with none,
+# a delete-data fails and its report names what it could not delete. The
+# grant holds only in the namespaces crossplane.adapter.dataNamespaces lists,
+# each bound by a RoleBinding, never cluster-wide: an environment's own
+# namespace (pacto-env-<environment>) holds its cluster's admin kubeconfig,
+# which nothing of Pacto's but that namespace's composition installer reads
+# (S-18), so it is refused there.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-data
+  labels:
+    {{- $labels | nindent 4 }}
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"
+{{- range $ns := uniq (dig "adapter" "dataNamespaces" list ($.Values.crossplane | default dict)) }}
+{{- if hasPrefix "pacto-env-" $ns }}{{ fail (printf "crossplane.adapter.dataNamespaces %s: an environment's own namespace holds its cluster's admin kubeconfig, which the adapter never reads" $ns) }}{{ end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-data
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-data
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
 {{- end }}

@@ -14,7 +14,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -32,9 +32,21 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # the starter catalog's static checks (closed, tiered, pinned, no credential).
 # All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
-# gate.
+# gate. The golden-path skeleton smoke builds images and is its own leg
+# (test-skeleton-smoke), so ci-gates skips it. Every flag comes before the
+# packages: go test hands anything after the first flag that follows a
+# package to the test binary, so packages listed after -timeout never ran.
 ci-gates:
-	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
+	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
+
+# The golden-path skeleton smoke (tests/catalog TestSkeletonSmoke): builds a
+# skeleton's image from its Dockerfile and runs it against a real PostgreSQL or
+# JetStream server in Docker. SKELETON=<template>/<language> runs one, as each
+# leg of the skeleton-smoke CI job does; empty runs all ten. It needs a Docker
+# daemon and fails without one.
+SKELETON ?=
+test-skeleton-smoke:
+	go test ./tests/catalog/ -count=1 -timeout 30m -run 'TestSkeletonSmoke$(if $(SKELETON),/^$(subst /,$$/^,$(SKELETON))$$)' -v
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -155,6 +167,7 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
 	test-acceptance-kind-producer-install test-acceptance-kind-producer-member \
 	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks \
+	test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud \
 	test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost \
 	test-acceptance-kind-brownfield-crossplane \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
@@ -269,6 +282,64 @@ test-acceptance-kind-idp-starter:
 test-acceptance-kind-idp-starter-extend:
 	bash tests/acceptance/kind/idp-starter-extend.sh
 
+# The starter catalog end to end (#452 Lane J): each scenario requests
+# starter offerings through the one block path in every environment kind and
+# proves their data path (starter-catalog-lib.sh). recovery kills the
+# provisioners mid-provision, reconciles after Ready, runs a second consumer
+# beside the first, refuses invalid parameters before anything exists and
+# retires leaving nothing, on the bucket and queue offerings.
+test-acceptance-kind-starter-catalog-recovery:
+	bash tests/acceptance/kind/starter-catalog-recovery.sh
+
+# The data offerings (postgresql, cache, queue, bucket, backup, secrets-store)
+# with their data path, on the hub's staging and production, in a persistent
+# vcluster environment, in a temporary one and in an environment backed by a
+# joined member cluster; each phase on its own cluster.
+test-acceptance-kind-starter-catalog-data-hub:
+	SCD_PHASES=hub KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-hub} bash tests/acceptance/kind/starter-catalog-data.sh
+
+test-acceptance-kind-starter-catalog-data-vcluster:
+	SCD_PHASES=vcluster KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-vcluster} bash tests/acceptance/kind/starter-catalog-data.sh
+
+test-acceptance-kind-starter-catalog-data-temporary:
+	SCD_PHASES=temporary KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-temporary} bash tests/acceptance/kind/starter-catalog-data.sh
+
+test-acceptance-kind-starter-catalog-data-member:
+	SCD_PHASES=member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-member} bash tests/acceptance/kind/starter-catalog-data.sh
+
+# The network and runtime offerings: edge (certificate, http-route, oidc-auth,
+# dns-record) and runtime (observability, agent-sandbox, model, pacto), on the
+# hub's environments and in a joined member cluster's environment qa.
+test-acceptance-kind-starter-catalog-net-edge:
+	STARTER_NET_FAMILIES=edge KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-edge} bash tests/acceptance/kind/starter-catalog-net.sh
+
+test-acceptance-kind-starter-catalog-net-runtime:
+	STARTER_NET_FAMILIES=runtime KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-runtime} bash tests/acceptance/kind/starter-catalog-net.sh
+
+test-acceptance-kind-starter-catalog-net-edge-member:
+	STARTER_NET_FAMILIES=edge-member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-edge-member} bash tests/acceptance/kind/starter-catalog-net.sh
+
+test-acceptance-kind-starter-catalog-net-runtime-member:
+	STARTER_NET_FAMILIES=runtime-member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-runtime-member} bash tests/acceptance/kind/starter-catalog-net.sh
+
+# Everything together on the hub, then in a joined member cluster: a Go
+# service from http-postgres with a database, a cache, a queue, a route, its
+# certificate, telemetry and backups, promoted staging to production, its
+# HTTPS request proving each.
+test-acceptance-kind-starter-catalog-fullstack:
+	bash tests/acceptance/kind/starter-catalog-fullstack.sh
+
+test-acceptance-kind-starter-catalog-fullstack-member:
+	SC_FULLSTACK_ENV=member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-fullstack-member} bash tests/acceptance/kind/starter-catalog-fullstack.sh
+
+# The cloud-only adapters against a local provider emulator: LocalStack in
+# the cluster, with External Secrets Operator pointed at it, proves the
+# awsSecretsManager adapter's live leg, its block path and its data path.
+# awsRds, azureKeyVault and gcpSecretManager have no free emulator and keep
+# the static and render legs (tests/catalog).
+test-acceptance-kind-starter-catalog-cloud:
+	bash tests/acceptance/kind/starter-catalog-cloud.sh
+
 # Pacto on a platform that already runs its own Crossplane, XRD, Compositions
 # and XRs in use: profile observe infers the platform's XRD as an offering and
 # touches no Crossplane object, a person accepts it, profile platform with
@@ -292,7 +363,8 @@ test-acceptance-kind-brownfield-crossplane:
 # pull request into its declared preview and waits until it is ready.
 test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-offerings-create \
 	test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals \
-	test-acceptance-kind-environment-offerings-ci
+	test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle \
+	test-acceptance-kind-environment-offerings-fullstack
 
 test-acceptance-kind-environment-offerings-create:
 	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-create} bash tests/acceptance/kind/environment-offerings.sh
@@ -305,6 +377,12 @@ test-acceptance-kind-environment-offerings-refusals:
 
 test-acceptance-kind-environment-offerings-ci:
 	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-ci} bash tests/acceptance/kind/environment-offerings.sh
+
+test-acceptance-kind-environment-offerings-lifecycle:
+	ENV_OFFERINGS_PHASES=lifecycle KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-lifecycle} bash tests/acceptance/kind/environment-offerings.sh
+
+test-acceptance-kind-environment-offerings-fullstack:
+	ENV_OFFERINGS_PHASES=fullstack KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-fullstack} bash tests/acceptance/kind/environment-offerings.sh
 
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it

@@ -329,7 +329,7 @@ func TestContractVerdictCitesPactos(t *testing.T) {
 		judged.Status.Findings = append(judged.Status.Findings, FindingView{Code: fmt.Sprintf("CODE_%02d", 11-i), Severity: sev})
 	}
 	judged.Status.Findings = append(judged.Status.Findings, FindingView{Code: "CODE_00", Severity: "error"},
-		FindingView{Code: "AN_INFO", Severity: "info"})
+		FindingView{Code: "AN_INFO", Severity: "info"}, FindingView{Code: "AN_UNKNOWN", Severity: "unknown"})
 	stale := pactoAt("old", c1, "Compliant", 2)
 	v := ContractVerdict(ContractCheck{ContractRef: ref, Applied: true, Pactos: []PactoView{judged, stale}, Workload: live("w1", 2, 2)})
 	want := map[string]string{
@@ -337,7 +337,7 @@ func TestContractVerdictCitesPactos(t *testing.T) {
 		"p.target":         string(fleet.NewTargetKey("test", fleet.SourceKindKubernetes, "p")),
 		"p.contractStatus": "NonCompliant",
 		"p.evaluatedAt":    "2026-11-10T10:00:00Z",
-		"p.findings":       "CODE_00, CODE_01, CODE_02, CODE_03, CODE_04, CODE_05, CODE_06, CODE_07, CODE_08, CODE_09 and 2 more",
+		"p.findings":       "AN_UNKNOWN, CODE_00, CODE_01, CODE_02, CODE_03, CODE_04, CODE_05, CODE_06, CODE_07, CODE_08 and 3 more",
 	}
 	if !maps.Equal(v.Citation, want) {
 		t.Fatalf("citation: got %v, want %v", v.Citation, want)

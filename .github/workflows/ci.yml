@@ -544,7 +544,7 @@ jobs:
     needs: changes
     if: (needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.all == 'true') && needs.changes.outputs.dashboard_e2e != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 90 # the x1000 stress shard boots the story grown to 5000 services
+    timeout-minutes: 100 # the x1000 stress shard boots the story grown to 5000 services; 10 more for the Playwright system libraries
     strategy:
       fail-fast: false
       matrix:
@@ -561,6 +561,37 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # The .debs install-deps downloads, kept between runs so a slow mirror
+      # costs one run, not every run. Keyed on the lockfile that pins
+      # Playwright, so a Playwright bump fetches its own library set.
+      - name: Restore the Playwright system library packages
+        if: matrix.leg != 'layout'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: playwright-apt-${{ runner.os }}-${{ hashFiles('pkg/dashboard/frontend/package-lock.json') }}
+      # WebKit's system libraries (about 190 MB from the Ubuntu mirror) on their
+      # own 10-minute bound with retries: a stalled mirror fails here instead
+      # of eating the browser acceptance's 35. test-browser's
+      # --with-deps then finds them installed.
+      - name: Playwright system libraries
+        if: matrix.leg != 'layout'
+        timeout-minutes: 10
+        run: |
+          # apt downloads into, and keeps, the cached directory.
+          mkdir -p "$HOME/apt-archives/partial"
+          printf 'Dir::Cache::Archives "%s";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" |
+            sudo tee /etc/apt/apt.conf.d/99playwright-apt-cache >/dev/null
+          cd pkg/dashboard/frontend && npm ci --ignore-scripts
+          # No per-try timeout: killing npx leaves its apt-get holding the dpkg
+          # lock. A failed try waits for any apt-get to finish before the next.
+          for try in 1 2 3; do
+            # apt writes the packages as root; the cache saves them as the runner.
+            npx playwright install-deps chromium webkit && { sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"; exit 0; }
+            echo "attempt $try failed; retrying"
+            while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do sleep 5; done
+          done
+          exit 1
       - name: Deterministic browser acceptance over the built WASM demo
         timeout-minutes: 80
         env:
@@ -864,7 +895,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The daemon's own BuildKit: the docker-container driver pulls
+      # moby/buildkit from Docker Hub, anonymously, on every run.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
       - name: Build operator image (production context, no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -1281,7 +1316,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.targeted != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1297,6 +1332,41 @@ jobs:
         with:
           render-images: 'true'
       - run: make ci-gates
+        env:
+          RENDER_ACTUAL_DIR: ${{ runner.temp }}/render-actual
+      # A golden that differs leaves what CI rendered, at the golden's path,
+      # so a person reviews the real diff and commits it from CI's output.
+      - name: Upload the renders that differ from their goldens
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: render-actual
+          path: ${{ runner.temp }}/render-actual
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The golden-path skeletons teams start from: each one's image is built from
+  # its own Dockerfile and run against a real PostgreSQL (http-postgres) or
+  # JetStream server (worker-queue) in Docker, reading the environment Pacto
+  # wires (tests/catalog TestSkeletonSmoke). One leg per skeleton, so a slow
+  # Maven or .NET build never holds the others; the toolchains live in the
+  # images, so the runner needs only Go and Docker.
+  skeleton-smoke:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [http-postgres, worker-queue]
+        language: [go, python, java, node, dotnet]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - run: make test-skeleton-smoke SKELETON=${{ matrix.template }}/${{ matrix.language }}
 
   artifact-drift:
     needs: changes
@@ -1351,6 +1421,7 @@ jobs:
       - changes
       - ci-static
       - ci-gates
+      - skeleton-smoke
       - ci-engine
       - ci-dashboard
       # The seven journeys of coherence C4 on the CLI, MCP and the dashboard API.

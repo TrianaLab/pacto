@@ -5,11 +5,11 @@
    nodes.
 
 2. Install the agent-sandbox controller and its extensions from the
-   project's release manifests:
+   project's release manifest (the extensions serve the v1beta1 kinds the
+   adapter composes):
 
    ```bash
-   kubectl apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/latest/download/manifest.yaml
-   kubectl apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/latest/download/extensions.yaml
+   kubectl apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.14/sandbox-with-extensions.yaml
    ```
 
 ## Check the setup

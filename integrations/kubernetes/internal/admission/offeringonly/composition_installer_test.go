@@ -346,6 +346,19 @@ func TestCompositionInstallerListedNamespaceReads(t *testing.T) {
 	claimed := secretIn(cacheNS, uniq("values"))
 	claimed.Labels = map[string]string{"crossplane.io/composite": "sec"}
 	installerRefused(t, alice.Create(ctx, claimed))
+	// An operator a composition drives copies its custom resource's labels,
+	// the composed one included, onto the child it controls: Crossplane
+	// never adopts it, so it is that controller's write. A controller
+	// reference to a composite of the catalog stays guarded.
+	yes := true
+	child := secretIn(cacheNS, uniq("synced"))
+	child.Labels = map[string]string{"crossplane.io/composite": "sec"}
+	child.OwnerReferences = []metav1.OwnerReference{{APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret", Name: "sec", UID: "uid-es", Controller: &yes}}
+	allowed(t, alice.Create(ctx, child))
+	posing := secretIn(cacheNS, uniq("posing"))
+	posing.Labels = map[string]string{"crossplane.io/composite": "sec"}
+	posing.OwnerReferences = []metav1.OwnerReference{{APIVersion: "catalog.pacto.trianalab.io/v1", Kind: "Cache", Name: "sec", UID: "uid-xr", Controller: &yes}}
+	installerRefused(t, alice.Create(ctx, posing))
 	installerRefused(t, alice.Create(ctx, helmReleaseIn(cacheNS, installer)))
 	reserved := composedSource(cacheNS, "pacto-installer-"+uniq("cache"))
 	reserved.SetLabels(nil)
@@ -470,4 +483,71 @@ func TestBlockCompositeOutsideTheCatalogGroup(t *testing.T) {
 	allowed(t, alice.Create(ctx, blockComposite(false)))
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: free, Name: uniq("cm"), Labels: map[string]string{"pacto.trianalab.io/block": "payments"}}}
 	allowed(t, alice.Create(ctx, cm))
+}
+
+// catalogComposite is a SecretsStore of the Pacto catalog group named name,
+// with labels and annotations.
+func catalogComposite(name string, labels, annotations map[string]string) *unstructured.Unstructured {
+	u := object("catalog.pacto.trianalab.io/v1", "SecretsStore", free, name,
+		map[string]any{"crossplane": map[string]any{"compositionRef": map[string]any{"name": "aws-secrets-manager"}}})
+	u.SetLabels(labels)
+	u.SetAnnotations(annotations)
+	return u
+}
+
+// liveComposite is the composite pacto block test --live creates for tester:
+// in the live test scope, with change applied to its labels and
+// annotations first.
+func liveComposite(tester string, change func(labels, annotations map[string]string)) *unstructured.Unstructured {
+	labels := map[string]string{"pacto.trianalab.io/live-test": "true", "pacto.trianalab.io/expires": "20261212T130000Z"}
+	annotations := map[string]string{"pacto.trianalab.io/live-tester": tester}
+	if change != nil {
+		change(labels, annotations)
+	}
+	return catalogComposite(uniq("pacto-live-default"), labels, annotations)
+}
+
+// TestCatalogCompositeLiveTestScope: a person in
+// crossplane.adapter.liveTestGroups (pacto:live-testers by default) creates
+// a live test composite of the Pacto catalog in the live test scope and
+// deletes only their own; nobody changes one. Anyone else, an agent or a
+// service account in the group, an object outside the scope and every
+// other catalog composite a person writes are WrittenOutsideBlock;
+// break-glass and the adapter still write one.
+func TestCatalogCompositeLiveTestScope(t *testing.T) {
+	ctx := context.Background()
+	const testers = "pacto:live-testers"
+	dana, erin := as("dana@acme.com", testers), as("erin@acme.com", testers)
+	mine := liveComposite("dana@acme.com", nil)
+	allowed(t, dana.Create(ctx, mine))
+	writtenOutsideBlock(t, update(dana, mine, setSpec("refreshMinutes", int64(5))))
+	writtenOutsideBlock(t, update(dana, mine, annotate("pacto.trianalab.io/live-tester", "erin@acme.com")))
+	writtenOutsideBlock(t, erin.Delete(ctx, mine))
+	allowed(t, dana.Delete(ctx, mine))
+
+	writtenOutsideBlock(t, as("alice@acme.com").Create(ctx, liveComposite("alice@acme.com", nil)))
+	writtenOutsideBlock(t, as("bot@acme.com", testers, "pacto:agents").Create(ctx, liveComposite("bot@acme.com", nil)))
+	sa := "system:serviceaccount:team-free:ci"
+	writtenOutsideBlock(t, as(sa, testers).Create(ctx, liveComposite(sa, nil)))
+	for what, change := range map[string]func(l, a map[string]string){
+		"another tester's name": func(_, a map[string]string) { a["pacto.trianalab.io/live-tester"] = "erin@acme.com" },
+		"no tester":             func(_, a map[string]string) { delete(a, "pacto.trianalab.io/live-tester") },
+		"no expires":            func(l, _ map[string]string) { delete(l, "pacto.trianalab.io/expires") },
+		"an RFC 3339 expires":   func(l, _ map[string]string) { l["pacto.trianalab.io/expires"] = "2026-12-12T13.00.00Z" },
+		"live-test false":       func(l, _ map[string]string) { l["pacto.trianalab.io/live-test"] = "false" },
+		"a block's label":       func(l, _ map[string]string) { l["pacto.trianalab.io/block"] = "payments" },
+	} {
+		if err := dana.Create(ctx, liveComposite("dana@acme.com", change)); !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), "WrittenOutsideBlock: a live test composite") {
+			t.Errorf("%s: got %v, want the live test WrittenOutsideBlock refusal", what, err)
+		}
+	}
+	renamed := liveComposite("dana@acme.com", nil)
+	renamed.SetName(uniq("orders"))
+	writtenOutsideBlock(t, dana.Create(ctx, renamed))
+	writtenOutsideBlock(t, dana.Create(ctx, catalogComposite(uniq("orders"), nil, nil)))
+
+	glass := liveComposite("dana@acme.com", nil)
+	allowed(t, as("bob", breakGlass).Create(ctx, glass))
+	allowed(t, update(as(core), glass, setSpec("resourceRefs", []any{})))
+	allowed(t, as(adapter).Delete(ctx, glass))
 }

@@ -151,6 +151,10 @@ tests:
           apiVersion: gateway.networking.k8s.io/v1
           metadata: {name: pacto-internal}
           spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
+        - kind: GatewayClass
+          apiVersion: gateway.networking.k8s.io/v1
+          metadata: {name: pacto-models}
+          spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
         - kind: CustomResourceDefinition
           apiVersion: apiextensions.k8s.io/v1
           metadata:
@@ -265,6 +269,86 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "static DNS credentials (platform.externalDNS.credentialsSecret) are refused under profile platform: grant the zone through platform.externalDNS.serviceAccountAnnotations"
+
+  - it: gives external-dns its provider settings through env and extraArgs
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: coredns, env: [{name: ETCD_URLS, value: "http://etcd.dns:2379"}], extraArgs: [--coredns-prefix=/skydns/]}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--idp-external-dns-values={"domainFilters":["apps.acme.io"],"env":[{"name":"ETCD_URLS","value":"http://etcd.dns:2379"}],"extraArgs":["--coredns-prefix=/skydns/"],"policy":"sync","provider":{"name":"coredns"},"registry":"txt","sources":["gateway-httproute","crd"],"txtOwnerId":"pacto-operator"}'
+
+  - it: refuses a Secret in the external-dns env, a static credential
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: cloudflare, env: [{name: CF_API_TOKEN, valueFrom: {secretKeyRef: {name: cf-keys, key: token}}}]}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - failedTemplate:
+          errorMessage: "static DNS credentials (platform.externalDNS.env CF_API_TOKEN reads the Secret cf-keys) are refused under profile platform: grant the zone through platform.externalDNS.serviceAccountAnnotations"
+
+  - it: refuses an extra argument that widens the domain filters
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.externalDNS: {install: true, provider: aws, extraArgs: [--domain-filter=example.org]}
+      platform.allowed.domains: [apps.acme.io]
+    asserts:
+      - failedTemplate:
+          errorMessage: "platform.externalDNS.extraArgs --domain-filter=example.org: the chart sets that flag (provider, sources, platform.allowed.domains and ownerID)"
+
+  - it: refuses external-dns provider settings without its install
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.externalDNS.env: [{name: ETCD_URLS, value: "http://etcd.dns:2379"}]}
+    asserts:
+      - failedTemplate: {errorMessage: "platform.externalDNS.env and extraArgs configure the external-dns platform.externalDNS.install installs: set it"}
+
+  - it: gives Envoy Gateway its rate limit, extension server and extension APIs
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.gateway:
+        install: true
+        rateLimit: {backend: {type: Redis, redis: {url: "redis.ai:6379"}}, failClosed: true}
+        extensionManager: {service: {fqdn: {hostname: ai-gateway-controller.ai.svc.cluster.local, port: 1063}}}
+        extensionApis: {enableBackend: true}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: '--idp-gateway-values={"config":{"envoyGateway":{"extensionApis":{"enableBackend":true},"extensionManager":{"service":{"fqdn":{"hostname":"ai-gateway-controller.ai.svc.cluster.local","port":1063}}},"rateLimit":{"backend":{"redis":{"url":"redis.ai:6379"},"type":"Redis"},"failClosed":true}}},"deployment":{"pod":{"annotations":{"checksum/config":"1caa57d8eec19504ca5db7ac5fffcc19386add118bbba1d1b842461f18b12a73"}}}}'
+
+  - it: turns on Envoy Gateway's Backend API when an identity provider names a CA
+    template: templates/deployment.yaml
+    set:
+      profile: platform
+      platform.flux.install: true
+      platform.gateway.install: true
+      platform.allowed.identityProviders:
+        - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, caConfigMapRef: {name: corp-ca, key: ca.crt}}
+    asserts:
+      - matchRegex:
+          path: 'spec.template.spec.containers[0].args[?(@ =~ /^--idp-gateway-values/)]'
+          pattern: '"extensionApis":\{"enableBackend":true\}'
+
+  - it: passes no Envoy Gateway values when none is set
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.flux.install: true, platform.gateway.install: true}
+    asserts:
+      - notMatchRegex: {path: 'spec.template.spec.containers[0].args[*]', pattern: '^--idp-gateway-values'}
+
+  - it: refuses Envoy Gateway values without its install
+    template: templates/deployment.yaml
+    set: {profile: platform, platform.gateway.rateLimit: {failClosed: true}}
+    asserts:
+      - failedTemplate: {errorMessage: "platform.gateway.rateLimit, extensionManager and extensionApis configure the Envoy Gateway platform.gateway.install installs: set it"}
 
   - it: refuses external-dns without a provider
     template: templates/deployment.yaml

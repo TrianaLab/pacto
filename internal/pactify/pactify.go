@@ -207,6 +207,9 @@ type Result struct {
 	// Sensitive are the files a golden path or a plugin writes that only a
 	// person approves (block.SensitiveTemplateFile), listed apart.
 	Sensitive []string `json:"sensitive,omitempty"`
+	// pluginSensitive are the sensitive files a plugin writes: a person
+	// confirms them even when a trusted key signed the golden path.
+	pluginSensitive []string
 	// Ladder is the ladder the golden path assigns, and Bundles the
 	// offerings it bundles, by name.
 	Ladder  string   `json:"ladder,omitempty"`
@@ -470,11 +473,17 @@ func apply(r *Result, writeFile func(string, []byte, os.FileMode) error) error {
 }
 
 // confirmSensitive refuses writing the sensitive files a golden path gives
-// unless a person confirms them.
+// unless a person confirms them. A golden path whose signature a template
+// key of the trust config verified was reviewed by its trusted publisher,
+// so only the sensitive files a plugin writes still need a person.
 func confirmSensitive(r *Result, t *Template) error {
-	if len(r.Sensitive) == 0 || t.ConfirmSensitive != nil && t.ConfirmSensitive(r.Sensitive) {
+	files := r.Sensitive
+	if len(files) > 0 && t.Signature.Status == fleet.StepStatusDone {
+		files = r.pluginSensitive
+	}
+	if len(files) == 0 || t.ConfirmSensitive != nil && t.ConfirmSensitive(files) {
 		return nil
 	}
-	return refusal.New(refusal.TemplateFileSensitive, strings.Join(r.Sensitive, ", "),
-		"the golden path writes files only a person approves (CI, code owners, a Dockerfile or a secret reference): "+strings.Join(r.Sensitive, ", ")+"; nothing was written")
+	return refusal.New(refusal.TemplateFileSensitive, strings.Join(files, ", "),
+		"the golden path writes files only a person approves (CI, code owners, a Dockerfile or a secret reference): "+strings.Join(files, ", ")+"; nothing was written")
 }

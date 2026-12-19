@@ -449,6 +449,8 @@ type requestArgs struct {
 	RestoreSnapshot        string `json:"restore_snapshot"`
 	RestorePointInTime     string `json:"restore_point_in_time"`
 	RestoreTargetNamespace string `json:"restore_target_namespace"`
+	// The configuration of a delivery.pacto.trianalab.io/delete-data.
+	DeleteDataConfiguration string `json:"delete_data_configuration"`
 	// The day-2 parameters (AdmitDay2 checks each type's closed set).
 	Replicas       *int32 `json:"replicas"`
 	ExpiresAt      string `json:"expires_at"`
@@ -490,6 +492,9 @@ func (a requestArgs) request() (delivery.Request, error) {
 		req.Restore = &delivery.RestoreParams{Configuration: a.RestoreConfiguration, Snapshot: a.RestoreSnapshot,
 			PointInTime: a.RestorePointInTime, TargetNamespace: a.RestoreTargetNamespace}
 	}
+	if a.DeleteDataConfiguration != "" {
+		req.DeleteData = &delivery.DeleteDataParams{Configuration: a.DeleteDataConfiguration}
+	}
 	if a.CauseVerdict != "" {
 		var v delivery.Verdict
 		if err := json.Unmarshal([]byte(a.CauseVerdict), &v); err != nil {
@@ -524,7 +529,7 @@ func requestSchema(extra ...string) map[string]any {
 		"environment": {Type: "string", Description: "Member mode: the environment to promote the service in; the answer's members says which members it is " +
 			"placed on, where that placement came from (policy, advertised or unconfirmed) and what each member did with the newest request"},
 		"members": {Type: "array", Items: "string", Description: "Member mode: the member uids to plan for; empty is every placed member"},
-		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields)"},
+		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields); delete-data deletes what a retire kept (delete_data_configuration)"},
 		"to": {Type: "string", Description: "The version to move to: a version (3.0.0), a tag or an artifact digest (sha256:...). " +
 			"A version or tag must name exactly one version pacto publish published that this Stage may take, or it is refused; " +
 			"pacto_delivery_candidates lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
@@ -541,10 +546,11 @@ func requestSchema(extra ...string) map[string]any {
 		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
 		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +
 			"Only a person names a new namespace; an existing other namespace is refused (RestoreNotAllowed). A restore that replaces objects lists them and asks a person (DestructiveNeedsPerson)"},
-		"replicas":   {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
-		"expires_at": {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
-		"claim":      {Type: "string", Description: "rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service"},
-		"key":        {Type: "string", Description: "rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim"},
+		"delete_data_configuration": {Type: "string", Description: "For delete-data: the retired configuration whose kept objects to delete; only a person approves it"},
+		"replicas":                  {Type: "integer", Description: "scale-override: the temporary replica count (0 to 1000)"},
+		"expires_at":                {Type: "string", Description: "scale-override: when it is reverted (RFC 3339, at most 7 days ahead)"},
+		"claim":                     {Type: "string", Description: "rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service"},
+		"key":                       {Type: "string", Description: "rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim"},
 		// No enum: the core refuses a role outside the set with ParameterOutOfRange,
 		// as the CLI and the dashboard answer it; a schema enum would refuse it
 		// first with ArgumentInvalid, a second code for one mistake.

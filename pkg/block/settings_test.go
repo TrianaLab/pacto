@@ -330,6 +330,8 @@ var trustLists = []string{
 	"blocks.helmRepositories",
 	"blocks.publishers",
 	"blocks.requirePostQuantum",
+	"crossplane.adapter.dataNamespaces",
+	"crossplane.adapter.liveTestGroups",
 	"crossplane.adapter.providerRepositories",
 	"dashboard.auth",
 	"dashboard.delivery.trust",

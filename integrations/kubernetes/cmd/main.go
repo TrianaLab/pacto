@@ -1138,11 +1138,15 @@ func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
 	fs.Func("idp-external-dns-values",
 		"Profile platform: the external-dns chart values as a JSON object (provider, sources, the allowed domains as "+
-			"domain filters, the ServiceAccount's federated identity), rendered by the chart.",
+			"domain filters, the ServiceAccount's federated identity, the provider's env and extraArgs), rendered by the chart.",
 		func(s string) error { return json.Unmarshal([]byte(s), &i.ExternalDNSValues) })
+	fs.Func("idp-gateway-values",
+		"Profile platform: the Envoy Gateway chart values as a JSON object (the rate limit, extension server and "+
+			"extension APIs of its EnvoyGateway configuration), rendered by the chart.",
+		func(s string) error { return json.Unmarshal([]byte(s), &i.GatewayValues) })
 	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
 		"Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
-			"<name>-internal (ClusterIP); it never deletes either.")
+			"<name>-internal (ClusterIP) and <name>-models (ClusterIP, one proxy per Gateway); it never deletes any.")
 }
 
 // addFleetReadMinter keeps the fleet-read token a parent installation reads this fleet with in secret, when

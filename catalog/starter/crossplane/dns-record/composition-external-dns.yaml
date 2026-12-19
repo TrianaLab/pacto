@@ -78,6 +78,12 @@ spec:
             metadata:
               annotations:
                 gotemplating.fn.crossplane.io/ready: "False"
+            {{- else if not $spec.target }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: DNSRecord
+            status:
+              record: {{ printf "%s %s" $record $spec.type | quote }}
             {{- else }}
             {{- $ready := "False" }}
             {{- with index $observed "endpoint" }}

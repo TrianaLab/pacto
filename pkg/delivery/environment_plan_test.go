@@ -457,6 +457,20 @@ func TestExpiryDeleteOrphansStateful(t *testing.T) {
 	}
 }
 
+// TestPersistentStatefulRetireSaysItKeepsData: a person's retire of a
+// persistent environment on a stateful offering keeps what it composed and
+// says so plainly.
+func TestPersistentStatefulRetireSaysItKeepsData(t *testing.T) {
+	stateful := unattendedIn()
+	stateful.Environment.Created = created(later)
+	stateful.Environment.Created.Lifetime = contract.EnvironmentPersistent
+	stateful.Environment.Offering.Contract.State = &contract.State{Type: contract.StateStateful}
+	if c := envChange(t, planOf(stateful)); c.Action != ProvisionDelete || !c.Stateful || c.DeletionPolicy != DeletionOrphan ||
+		!strings.Contains(c.Reason, "the retire leaves retained data") {
+		t.Fatalf("persistent stateful retire: %+v", c)
+	}
+}
+
 // TestEnvironmentDeleteRemovesWhatItComposed: a person's retire of an
 // environment whose offering keeps no state deletes what it composed; an
 // expiry never does, so nothing composed goes unattended; and a retire

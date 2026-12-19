@@ -69,6 +69,13 @@ export async function open(page: Page, hash: string, { as = '' }: { as?: string 
 export async function settled(page: Page) {
   await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60_000, polling: 100 });
 }
+// nodeAt(page, name): where the fleet view draws name, in page pixels, once it does: the map lays out a frame or more
+// after the view settles, so a first read can find no node yet
+export async function nodeAt(page: Page, name: string): Promise<{ x: number; y: number }> {
+  let at: { x: number; y: number } | null = null;
+  await expect.poll(async () => (at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => { x: number; y: number } | null } }).__perf.nodeAt(n), name)), { message: `the drawing draws ${name}`, timeout: 15_000 }).not.toBeNull();
+  return at!;
+}
 export const view = (page: Page): Locator => page.locator('main .view.on').first();
 export const title = (page: Page) => view(page).locator('h1').first();
 export const pageErrors = (page: Page) => ((page as unknown as { __errs?: string[] }).__errs ?? []);

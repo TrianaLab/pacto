@@ -1,0 +1,61 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: cluster'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-app
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: cluster
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    bootstrap:
+        initdb:
+            database: app
+            owner: app
+    imageName: ghcr.io/cloudnative-pg/postgresql:16.15@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a
+    instances: 3
+    resources:
+        limits:
+            memory: 8Gi
+        requests:
+            cpu: "2"
+            memory: 8Gi
+    storage:
+        size: 10Gi

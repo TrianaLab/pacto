@@ -1,0 +1,96 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: rds.aws.m.upbound.io/v1beta1
+              kind: Instance
+              name: fixture
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-app
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: instance'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-app
+---
+apiVersion: rds.aws.m.upbound.io/v1beta1
+kind: Instance
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: instance
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    forProvider:
+        allocatedStorage: 10
+        backupRetentionPeriod: 7
+        dbName: app
+        dbSubnetGroupName: conformance-db
+        deletionProtection: true
+        engine: postgres
+        engineVersion: "17"
+        finalSnapshotIdentifier: fixture-fixture-final
+        instanceClass: db.m7g.xlarge
+        multiAz: true
+        passwordSecretRef:
+            key: password
+            name: fixture-app
+        publiclyAccessible: false
+        region: eu-west-1
+        skipFinalSnapshot: false
+        storageEncrypted: true
+        username: app
+        vpcSecurityGroupIds:
+            - sg-0123456789abcdef0
+---
+apiVersion: v1
+data:
+    dbname: <generated>
+    host: <generated>
+    password: <generated>
+    port: <generated>
+    uri: <generated>
+    user: <generated>
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: secret
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-app
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5

@@ -431,7 +431,7 @@ tests:
           value: "request.userInfo.username != 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery'"
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "'delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent'\\]\\.all\\(k,"
+          pattern: "'delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent', 'delivery.pacto.trianalab.io/provision-none'\\]\\.all\\(k,"
 
   - it: lets the recorder mark a provision it could not record
     capabilities:

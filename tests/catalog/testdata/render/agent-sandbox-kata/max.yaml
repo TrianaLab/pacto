@@ -1,0 +1,134 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: AgentSandbox
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: extensions.agents.x-k8s.io/v1beta1
+              kind: SandboxTemplate
+              name: fixture
+            - apiVersion: extensions.agents.x-k8s.io/v1beta1
+              kind: SandboxWarmPool
+              name: fixture
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture-egress
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: warm-pool'
+          reason: Creating
+          status: "False"
+          type: Ready
+    idleTimeoutMinutes: 1440
+    sandboxTemplate: fixture
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: egress
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-egress
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: AgentSandbox
+          name: fixture
+          uid: 660b43f2-f2e5-5035-b212-4feb15c11121
+spec:
+    egress: []
+    ingress: []
+    podSelector:
+        matchLabels:
+            pacto.trianalab.io/sandbox-template: fixture
+    policyTypes:
+        - Ingress
+        - Egress
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: template
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: AgentSandbox
+          name: fixture
+          uid: 660b43f2-f2e5-5035-b212-4feb15c11121
+spec:
+    podTemplate:
+        metadata:
+            labels:
+                pacto.trianalab.io/sandbox-template: fixture
+        spec:
+            automountServiceAccountToken: false
+            containers:
+                - command:
+                    - sleep
+                    - infinity
+                  image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+                  name: sandbox
+                  resources:
+                    limits:
+                        cpu: 4000m
+                        memory: 8192Mi
+                    requests:
+                        cpu: 4000m
+                        memory: 8192Mi
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                        drop:
+                            - ALL
+                    runAsNonRoot: true
+                    runAsUser: 65532
+            runtimeClassName: kata
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: warm-pool
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: AgentSandbox
+          name: fixture
+          uid: 660b43f2-f2e5-5035-b212-4feb15c11121
+spec:
+    replicas: 10
+    sandboxTemplateRef:
+        name: fixture

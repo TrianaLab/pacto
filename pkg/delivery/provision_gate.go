@@ -34,15 +34,18 @@ type OfferingRevision struct {
 // digest a provision operation's Params.PlanDigest carries so that every
 // approval covers the exact changes, offering digests included.
 func ProvisionPlanDigest(changes []ProvisionChange) string {
-	if slices.ContainsFunc(changes, func(c ProvisionChange) bool { return c.Action == ProvisionRestore }) {
-		// What a restore replaces is read with each reader's own view of the
-		// target namespace, so it is shown, never bound: a client and the
-		// promoter that see it differently still agree on the digest.
-		changes = slices.Clone(changes)
-		for i := range changes {
-			if changes[i].Action == ProvisionRestore {
-				changes[i].Replaces, changes[i].Destructive = nil, false
-			}
+	// What a restore replaces is read with each reader's own view of the
+	// target namespace, and what a delete keeps from the provider's newest
+	// report, so both are shown, never bound: a client and the promoter that
+	// see them differently still agree on the digest. What a delete-data
+	// deletes is bound.
+	changes = slices.Clone(changes)
+	for i := range changes {
+		switch changes[i].Action {
+		case ProvisionRestore:
+			changes[i].Replaces, changes[i].Destructive = nil, false
+		case ProvisionDelete:
+			changes[i].Kept = nil
 		}
 	}
 	b, _ := json.Marshal(changes) // ponytail: strings, bools and string slices only, Marshal cannot fail
@@ -100,7 +103,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, ReportsUnread: in.ProvisionedWhy, Place: in.Place, Stage: in.Spec.Stage})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -443,12 +446,19 @@ func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
 }
 
 // holderValues is the values the revision rep names sets for rep's
-// configuration: from the snapshot when it carries that revision's bundle,
-// else as the holder's Pacto status records them; false when neither does.
-// ponytail: the configuration's own values; an environment changes only
-// tunable fields, so a contract-tier host is exact and a tunable one is
-// read from its default until the snapshot carries environment values.
+// configuration in rep's environment: from the snapshot when it carries that
+// revision's bundle (the environment's file over the configuration's
+// values, so a tunable host an environment sets is the one held), else as
+// the holder's Pacto status records them, else the configuration's own
+// values; false when none does.
+// ponytail: status and contract values carry no environment file, so a
+// tunable host read from them is its default: exact for every environment
+// that sets none, and the http-route and grpc-route compositions refuse a
+// host another route serves on the same proxy whatever the plan read.
 func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, bool) {
+	if vals, ok := environmentValues(in, rep, rep.Digest); ok {
+		return vals, true
+	}
 	if vals, ok := in.StatusValues[rep.Digest][rep.Name]; ok {
 		return vals, true
 	}
@@ -459,10 +469,27 @@ func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, b
 	// later provision changed: the service's revision here sets its values.
 	for _, rev := range in.Snapshot.Revisions {
 		if rev.ServiceKey == rep.ServiceKey && rev.Digest != rep.Digest {
+			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
+				return vals, true
+			}
 			if vals, ok := in.StatusValues[rev.Digest][rep.Name]; ok {
 				return vals, true
 			}
 			if vals, ok := revisionValues(in, rep, rev.Digest); ok {
+				return vals, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// environmentValues is what rep's configuration sets in rep's environment in
+// the snapshot's revision digest of rep's service, read from its bundle;
+// false when the snapshot holds no such revision with its files read.
+func environmentValues(in PlanInput, rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
+	for _, rev := range in.Snapshot.Revisions {
+		if rev.ServiceKey == rep.ServiceKey && rev.Digest == digest {
+			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
 				return vals, true
 			}
 		}
@@ -553,7 +580,10 @@ func provisionImpactGate(in PlanInput, plan ProvisionPlan) Verdict {
 func changeImpact(in PlanInput, c ProvisionChange) []note {
 	object := c.Namespace + "/" + c.Name
 	own, others, stale, owners := false, []string{}, []string{}, []string{}
-	for _, r := range observedReports(in.Snapshot, object) {
+	// The adapter reports the cluster-scoped composite of a cluster-scoped
+	// offering by its own name (ClusterResourceName), with no namespace.
+	reps := append(observedReports(in.Snapshot, object), observedReports(in.Snapshot, ClusterResourceName(c.Namespace, c.Name))...)
+	for _, r := range reps {
 		current := !in.Snapshot.ReportStale(r.ObservedAt)
 		if ownReport(in, r) {
 			// Its own report shows reporting works only while its adapter still reports.
@@ -590,8 +620,11 @@ func destructiveGate(plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, c := range plan.Changes {
 		if c.Destructive {
-			notes = append(notes, note{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person",
-				changeText(c) + " (stateful, deletionPolicy " + c.DeletionPolicy + ")"})
+			msg := changeText(c) + " (stateful, deletionPolicy " + c.DeletionPolicy + ")"
+			if c.Action == ProvisionDelete && c.DeletionPolicy == DeletionOrphan {
+				msg += " keeps " + keptText(c)
+			}
+			notes = append(notes, note{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person", msg})
 		}
 	}
 	return gateVerdict(GateDestructive, "no change deletes, replaces or shrinks a stateful resource", notes)
