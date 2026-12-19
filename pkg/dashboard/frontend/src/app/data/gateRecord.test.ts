@@ -51,6 +51,8 @@ describe('cold test 10 B1: one gate evaluator for the page, the dialog, the stri
     expect(dialog.querySelector('[data-gates-said]')!.textContent).toBe(page.querySelector('[data-gates-said]')!.textContent);
     const chip = lad.querySelector('.lad-gate')!;
     expect(chipSaid(lad)).toBe(page.querySelector('[data-gates-said]')!.textContent);
+    // cold test 12 C4: the step's checks are named by the environment they guard
+    expect(lad.querySelector('[data-gate-into]')!.textContent).toBe('before prod');
     for (const [, , t] of p) expect(chip.getAttribute('title')).toContain(t);
     for (const d of [page, dialog, lad]) expect(d.textContent).not.toMatch(/does not pass/);
     expect(dialog.querySelector('[data-accept-gate]'), 'nothing to accept').toBeNull();
