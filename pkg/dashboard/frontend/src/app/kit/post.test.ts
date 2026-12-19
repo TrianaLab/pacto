@@ -32,6 +32,30 @@ describe('enhanceSelects', () => {
     sel.value = 'a'; expect(cb.textContent).toBe('Alpha');
   });
 
+  it('cold test 12 B2: the trigger always shows the selected option, whatever changed it', async () => {
+    document.body.innerHTML = '<fieldset><label>Backup <select id="s"><option value="">reading its backups…</option></select></label></fieldset>';
+    const sel = $<HTMLSelectElement>('#s');
+    enhanceSelects();
+    const cb = $('.dd-for-s .dd-btn');
+    expect(cb.textContent).toBe('reading its backups…');
+    // the list finishes loading: the page replaces the options and selects one in code, as a bound value does
+    sel.replaceChildren(new Option('today 13:02 (backup a)', 'a'), new Option('yesterday 06:00 (backup b)', 'b'));
+    await Promise.resolve();
+    expect(cb.textContent).toBe('today 13:02 (backup a)');
+    sel.options[1].selected = true;
+    expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    sel.selectedIndex = 0;
+    expect(cb.textContent).toBe('today 13:02 (backup a)');
+    // a person picks one: the trigger names it
+    cb.click(); key(cb, 'ArrowDown'); key(cb, 'Enter');
+    expect(sel.value).toBe('b'); expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    // a disabled field reads disabled, and enabled again once it is not
+    sel.closest('fieldset')!.disabled = true; await Promise.resolve();
+    expect(cb.getAttribute('aria-disabled')).toBe('true');
+    sel.closest('fieldset')!.disabled = false; await Promise.resolve();
+    expect(cb.hasAttribute('aria-disabled')).toBe(false);
+  });
+
   it('gives a text field with suggestions the same popup, filtering as you type', () => {
     document.body.innerHTML = '<input id="i" list="l" aria-label="Team"><datalist id="l"><option value="pay">Payments</option><option value="bill"></option></datalist>';
     enhanceDatalists();
