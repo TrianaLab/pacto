@@ -106,7 +106,7 @@ describe('the Delivery data layer', () => {
   it('names each decision in a few words by its type: a placement, an autonomy raise, a rollback and a new signer', () => {
     const h = (type: string, extra = {}) => ({ namespace: 'n', name: 'x', service: 'receipts', stage: 's', toVersion: '1.3.0', type: `delivery.pacto.trianalab.io/${type}`, ...extra }) as never;
     expect(needTitle(h('promote'), 'prod')).toBe('receipts 1.3.0 → prod');
-    expect(needTitle(h('autonomy-ramp'), 'test')).toBe('receipts: on its own to test');
+    expect(needTitle(h('autonomy-ramp'), 'test')).toBe('receipts: promotes automatically into test');
     expect(needTitle(h('rollback'), 'prod')).toBe('receipts → prod: roll back to 1.3.0');
     expect(needTitle(h('trust'), 'prod')).toBe('receipts: confirm a new signer');
     expect(needTitle(h('promote', { decision: 'accept-unknown' }), 'prod')).toBe('receipts 1.3.0 → prod: accept the unknown');
@@ -124,11 +124,11 @@ describe('the Delivery data layer', () => {
 
   it('reads how far a service goes on its own from its Stages levels, stopping at an environment it cannot read', () => {
     const r = (environment: string, level: string, stage = environment) => ({ environment, level, stage, namespace: 'n', service: 's' }) as never;
-    expect(reachOf('s', ['dev', 'staging', 'prod'], [r('dev', 'autonomous'), r('staging', 'auto-nonbreaking'), r('prod', 'advise')])).toEqual({ reach: 1, step: { id: 'raise:n/prod:auto-nonbreaking', label: 'Next step up: on its own to prod' } });
-    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Next step up: advise in dev' } });
+    expect(reachOf('s', ['dev', 'staging', 'prod'], [r('dev', 'autonomous'), r('staging', 'auto-nonbreaking'), r('prod', 'advise')])).toEqual({ reach: 1, step: { id: 'raise:n/prod:auto-nonbreaking', label: 'Ask to promote into prod automatically' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Ask for advice only in dev' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'autonomous')])).toEqual({ reach: 0, step: null });
     // with the autonomy read, the next step is the level it proposes for that Stage, and none when it proposes none
-    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', 'auto-nonbreaking']]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Next step up: on its own to dev' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', 'auto-nonbreaking']]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Ask to promote into dev automatically' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map())).toEqual({ reach: -1, step: null });
   });
 

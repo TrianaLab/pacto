@@ -198,7 +198,7 @@ const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // the step, inside it while it verifies. A change waiting for this person carries "needs you".
 export const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
 // an autonomy level in words, never the enum
-const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advise', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
+const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advice only', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
 export const levelWords = (l: string) => LEVEL_W[l] ?? l;
 const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
@@ -213,7 +213,7 @@ export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Ma
   if (!r) return { reach, step: null };
   const to = proposals ? proposals.get(`${r.namespace}/${r.stage}`) : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
   if (!to) return { reach, step: null };
-  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Next step up: on its own to ${next}` : `Next step up: ${to} in ${next}` } };
+  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Ask to promote into ${next} automatically` : `Ask for ${levelWords(to)} in ${next}` } };
 }
 
 export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
@@ -251,7 +251,7 @@ export const T = 'delivery.pacto.trianalab.io/';
 export const isRaise = (type?: string) => type === `${T}autonomy` || type === `${T}autonomy-ramp`;
 export function needTitle(h: Pick<Held, 'type' | 'service' | 'toVersion' | 'decision' | 'stage'>, env: string): string {
   const svc = h.service || h.stage, what = `${svc}${h.toVersion ? ' ' + h.toVersion : ''}`;
-  if (isRaise(h.type)) return `${svc}: on its own to ${env}`;
+  if (isRaise(h.type)) return `${svc}: promotes automatically into ${env}`;
   if (h.type === `${T}rollback`) return `${svc} → ${env}: roll back${h.toVersion ? ' to ' + h.toVersion : ''}`;
   if (h.type === `${T}trust`) return `${svc}: confirm a new signer`;
   if (h.decision === 'accept-unknown') return `${what} → ${env}: accept the unknown`;
@@ -696,7 +696,7 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   const gs = gatesOfHeld(h), checks = isRaise(h.type) ? [] : changeGates(gs);
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
   if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
-  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts, ...(checks.length ? { checks } : {}) };
+  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} promotes automatically into ${to}`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} promotes automatically into ${to}`, facts, ...(checks.length ? { checks } : {}) };
   return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
 }
 

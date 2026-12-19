@@ -59,7 +59,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const type = op.spec.type, raise = isRaise(type);
   // a digest in the server's prose reads as the version it names (the full digest stays in the facts and the Code view)
   const prose = (t: string) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact');
-  const title = raise ? `${svc} on its own to ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : type === `${T}restore` ? `Restore ${svc} in ${where0}` : type === `${T}backup` ? `Back up ${svc} in ${where0}` : `${what} to ${where0}`;
+  const title = raise ? `${svc} promotes automatically into ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : type === `${T}restore` ? `Restore ${svc} in ${where0}` : type === `${T}backup` ? `Back up ${svc} in ${where0}` : `${what} to ${where0}`;
   const mayDecide = may.has('approve') || may.has('accept-unknown');
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
     : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
