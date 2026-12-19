@@ -411,7 +411,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     // cold test 5 C13: Confirm is a step of the same dialog, and the removal lands on Home with what it did
     await dlg.locator('[data-act-del]:enabled').click();
     await publishes(page, dlg.locator('[data-del-confirm]'));
-    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
+    // the removal ends on its Done page (cold test 11 C21), whose Continue lands on Home
+    const dlgDone = page.locator('#dlg-root .dlg');
+    await expect(dlgDone).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
+    await dlgDone.locator('[data-del-continue]').click();
     await expect(page.locator('#dlg-root .dlg'), 'the dialog closes once it lands on Home').toHaveCount(0);
     await go(`#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);
