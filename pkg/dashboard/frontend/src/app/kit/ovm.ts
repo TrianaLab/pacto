@@ -10,7 +10,7 @@ export function installOvm() {
   const place = (d: D) => {
     const l = (d._l || d.querySelector<HTMLElement>('.ovm-l')) as L | null; if (!l) return;
     if (!d.hasAttribute('open')) { if (d._l) { l.removeAttribute('style'); btn(d).after(l); d._l = null; } return; }
-    if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); }
+    if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); btn(d).scrollIntoView?.({ block: 'nearest' }); } // opened from a button partly off screen: the button comes into view first, so its list does too
     const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, h = l.offsetHeight;
     // under its button; above it when the window has no room below, so every item stays on screen
     const top = r.bottom + 4 + h <= vh - 8 || r.top - 4 - h < 8 ? Math.max(8, Math.min(r.bottom + 4, vh - 8 - h)) : r.top - 4 - h;

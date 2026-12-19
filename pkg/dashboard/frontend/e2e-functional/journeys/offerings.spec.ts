@@ -89,7 +89,9 @@ test.describe('UC-OFFER-REQUEST', () => {
     const more = view(page).locator('.cb-side [data-sf-more]:not([open]) > summary');
     // one click per fold, each waited open: a second click on a fold still opening closes it again
     for (let c = await more.count(); c > 0; c--) { await more.first().click(); await expect(more).toHaveCount(c - 1); }
-    const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled])').filter({ visible: true }).first();
+    // judged once the builder has read who may change what: a field this reader may not change is never typed into
+    await expect(view(page).locator('.cb-app[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+    const n = view(page).locator('.cb-side fieldset.ci-envv input[type=number]:not([disabled]):not([readonly])').filter({ visible: true }).first();
     if (await n.count()) {
       await n.fill('999999'); await n.blur();
       await expect(view(page).locator('.cb-side fieldset.ci-envv').first(), 'the out-of-range value is refused at the field').toContainText(/ParameterOutOfRange|out of range|between|at most|from \d+ to/i);

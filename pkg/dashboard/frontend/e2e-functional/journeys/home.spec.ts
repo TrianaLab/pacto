@@ -78,6 +78,8 @@ test.describe('UC-HOME', () => {
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
       await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is beside the map`).toBeAttached();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
+      // measured once both are drawn: the map draws after its own read, which this reload may hold back
+      await expect(g, `reload ${n}: the map is drawn`).toBeVisible({ timeout: 30_000 });
       const [a, b] = [await q.boundingBox(), await g.boundingBox()];
       expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);
       expect(a && b && a.y < b.y + b.height && b.y < a.y + a.height, `reload ${n}: on the same row`).toBe(true);
