@@ -481,35 +481,36 @@ A backup attaches to the database it protects: add a configuration of the
 backup offering, {name: nightly, ref: &lt;backup&gt;, values: {schedule:
 "0 2 * * *", storageLocation: &lt;location&gt;}} (the schedule runs in UTC; ask
 the platform team for the storage location), and attach it to the database
-configuration db. pacto_block_plan attaches with attach [{attachable:
-nightly, target: db}]; pacto_edit, which has no attach, sets what attach
-sets, values {backup: nightly} on db. The postgresql offering's backupBucket
-and backupRetentionDays are no second backup: they keep the write-ahead log
-a point-in-time restore needs. Each attachable goes on the block it
-protects, named by target: a certificate on a route, attach [{attachable:
-tls, target: web}], serves the route's host over TLS (it sets web's
-tls.certificate); a certificate on the service itself, attach [{attachable:
-tls, target: ""}], hands the app the certificate's Secret to serve TLS on
-its own; a backup on a database, attach [{attachable: nightly, target: db}].
-A target that does not take the attachable is refused AttachmentNotAccepted,
-naming the targets that do. A route's gateway value names the service that
-owns the shared gateway (edge-gateway), never a Gateway resource: the plan
-pins that service at its newest digest and lists it in impact, so routing
-through it declares no dependency (add_dependencies is for calling a
-service). A route's visibility is public or internal; there is no private. A
-public route through a shared gateway serves the gateway's certificate, so
-it needs none of its own: a gateway that serves none is refused
-PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the
-route; a public route with no gateway takes a certificate on the route,
-attach [{attachable: tls, target: web}]; an internal route is reached inside
-the cluster only and takes no certificate. An installation that imported the
-starter catalog offers agent-sandbox, backup, bucket, cache, certificate,
-dns-record, gateway, grpc-route, http-route, model, observability,
-oidc-auth, pacto, postgresql, queue, secrets-store and vcluster. Read an
-offering's parameters, their enums and defaults with pacto_block_get detail
-input_schema (pacto block get &lt;ref&gt; --detail input_schema); a value with no
-default and no enum, such as a backup's storageLocation or a certificate's
-issuer, is the platform team's: ask the person for it.
+configuration db. pacto_block_plan attaches with edit.attach [{attachable:
+nightly, target: db}]; pacto_edit, which has no attach, sets what
+edit.attach sets, values {backup: nightly} on db. The postgresql offering's
+backupBucket and backupRetentionDays are no second backup: they keep the
+write-ahead log a point-in-time restore needs. Each attachable goes on the
+block it protects, named by target: a certificate on a route, edit.attach
+[{attachable: tls, target: web}], serves the route's host over TLS (it sets
+web's tls.certificate); a certificate on the service itself, edit.attach
+[{attachable: tls, target: ""}], hands the app the certificate's Secret to
+serve TLS on its own; a backup on a database, edit.attach [{attachable:
+nightly, target: db}]. A target that does not take the attachable is refused
+AttachmentNotAccepted, naming the targets that do. A route's gateway value
+names the service that owns the shared gateway (edge-gateway), never a
+Gateway resource: the plan pins that service at its newest digest and lists
+it in impact, so routing through it declares no dependency (add_dependencies
+is for calling a service). A route's visibility is public or internal; there
+is no private. A public route through a shared gateway serves the gateway's
+certificate, so it needs none of its own: a gateway that serves none is
+refused PublicRouteWithoutTLS, and its owner attaches one to the gateway,
+not to the route; a public route with no gateway takes a certificate on the
+route, edit.attach [{attachable: tls, target: web}]; an internal route is
+reached inside the cluster only and takes no certificate. An installation
+that imported the starter catalog offers agent-sandbox, backup, bucket,
+cache, certificate, dns-record, gateway, grpc-route, http-route, model,
+observability, oidc-auth, pacto, postgresql, queue, secrets-store and
+vcluster. Read an offering's parameters, their enums and defaults with
+pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
+input_schema); a value with no default and no enum, such as a backup's
+storageLocation or a certificate's issuer, is the platform team's: ask the
+person for it.
 
 The example below is the one pacto_block_plan shows. In the example, class
 and version (x-pacto-tier contract) are set once for every environment and
@@ -518,9 +519,9 @@ set_environment_values; pacto_block_get detail input_schema (pacto block get
 &lt;ref&gt; --detail input_schema) shows each field's tier, enum and default. Only
 when the app serves TLS itself and the person says so, add
 {"name":"tls","ref":"&lt;certificate&gt;","values":{"host":"&lt;app-host&gt;","issuer":"&lt;issuer&gt;"}}
-and attach it to the service itself (attach {attachable: tls, target: ""},
---attach tls= on the CLI); its host is the name clients reach the app on
-directly, never the route's host.
+and attach it to the service itself (edit.attach [{attachable: tls, target:
+""}], --attach tls= on the CLI); its host is the name clients reach the app
+on directly, never the route's host.
 
 upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -627,6 +628,10 @@ pacto block plan <kind>[/<name>] [flags]
 
   # Plan accepting every proposed range of reports
   pacto block plan service/oci://ghcr.io/acme/reports --proposed
+
+  # Plan an edit of the checkout pacto init wrote, then write it into the folder (pacto publish pushes it)
+  pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json
+  pacto block publish --plan plan.json
 
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
@@ -996,15 +1001,25 @@ the catalog start of the offering kind, as pacto block plan offering
 --start catalog and pacto block publish --plan do. The operator runs it
 once per version on install (starterCatalog.import), signed with the
 installation key. With no --catalog it imports the starter catalog of this
-Pacto version, ghcr.io/trianalab/pacto/starter-catalog:&lt;version&gt;; a
-development build names none, so pass --catalog. Like pacto block plan it
-reads the fleet, through the current kubeconfig context, to tell which
-blocks are in use.
+Pacto version, ghcr.io/trianalab/pacto/starter-catalog:&lt;version&gt;, which
+the release of that version publishes; a development build names none, so
+pass --catalog. Like pacto block plan it reads the fleet through the
+current kubeconfig context to tell which blocks are in use; --no-cluster
+skips that read, for a registry no cluster uses yet.
+
+To try it with no installation, run the seeded demo registry from a Pacto
+checkout (go run ./cmd/seedregistry): it serves the starter catalog,
+already imported, on localhost.
 
 With no import recorded in &lt;registry&gt;/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
 version (what the platform published under a name always wins), and
 records "Pacto imported the starter catalog &lt;version&gt;" for the Audit log.
+A copied golden path keeps naming the canonical interfaces it requires at
+the catalog's own registry: an interface is the identity consumers
+reference, and the platform map resolves it to the offering each
+environment runs from your registry.
+
 Once a version was imported, a newer one is stored as a pending draft a
 person reviews and publishes (pacto block drafts); it is never published
 by itself. Running it again for the same version does nothing.
@@ -1027,16 +1042,17 @@ pacto block starter [flags]
 **Flags:**
 
 ```
-      --catalog string           the catalog pack, as <repository>:<version> (default: the Pacto starter catalog of this version)
-  -h, --help[=true|false]        help for starter
-  -o, --output string            output: text or json (default "text")
-      --registry string          the installation registry the catalog is copied into, as host/path
-      --rekor-url string         a Rekor transparency log the key signatures are recorded in (default: none)
-      --sign-key string          the installation key file the import and what it rewrites are signed with
-      --trust-issuer string      the OIDC issuer of --trust-publisher (default GitHub Actions)
-      --trust-key string         a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow
-      --trust-publisher string   a keyless identity the catalog is signed by (default the Pacto release workflow)
-      --trusted-root string      Sigstore trusted root JSON the catalog's keyless signatures are verified with (default: public-good Sigstore)
+      --catalog string            the catalog pack, as <repository>:<version> (default: the Pacto starter catalog of this version)
+  -h, --help[=true|false]         help for starter
+      --no-cluster[=true|false]   skip reading the fleet through the current kubeconfig context
+  -o, --output string             output: text or json (default "text")
+      --registry string           the installation registry the catalog is copied into, as host/path
+      --rekor-url string          a Rekor transparency log the key signatures are recorded in (default: none)
+      --sign-key string           the installation key file the import and what it rewrites are signed with
+      --trust-issuer string       the OIDC issuer of --trust-publisher (default GitHub Actions)
+      --trust-key string          a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow
+      --trust-publisher string    a keyless identity the catalog is signed by (default the Pacto release workflow)
+      --trusted-root string       Sigstore trusted root JSON the catalog's keyless signatures are verified with (default: public-good Sigstore)
 ```
 
 ### `pacto block test`

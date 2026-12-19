@@ -97,8 +97,14 @@ func TestBlockStarter(t *testing.T) {
 		return out.String(), err
 	}
 	pack := host + "/vendor/starter-catalog:"
-	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "imported "+pack+"1.0.0") || !strings.Contains(out, "copy queue") {
+	// --no-cluster plans with no fleet read (cold test r12 B6), and the help
+	// names the kubeconfig read it skips.
+	if out, err := run("--catalog", pack+"1.0.0", "--no-cluster"); err != nil || !strings.Contains(out, "imported "+pack+"1.0.0") || !strings.Contains(out, "copy queue") {
 		t.Fatal(err, out)
+	}
+	if help, _ := run("--help"); !strings.Contains(help, "current kubeconfig context") || !strings.Contains(help, "--no-cluster") ||
+		!strings.Contains(help, "go run ./cmd/seedregistry") || !strings.Contains(help, "keeps naming the canonical interfaces") {
+		t.Fatal(help)
 	}
 	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "was imported already") {
 		t.Fatal(err, out)

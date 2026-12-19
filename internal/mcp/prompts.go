@@ -293,7 +293,7 @@ const (
 const tunableOnly = "Values marked x-pacto-tier contract are set once for every environment and tunable ones may also differ per environment; never invent a value with no default and no enum. "
 
 // several is what the create flow says of more than one offering.
-const several = "Several offerings go in one change; put one on another with attach [{attachable, target}], such as a backup on its database. " + block.RuleSharedTLS + " "
+const several = "Several offerings go in one change; put one on another with edit.attach [{attachable, target}], such as a backup on its database. " + block.RuleSharedTLS + " "
 
 func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	svc := arg(args, "service")

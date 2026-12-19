@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -255,5 +256,28 @@ func TestPublicRouteWithoutTLSNext(t *testing.T) {
 	}
 	if r := publicRouteWithoutTLS("web", "edge", "gateway", ""); !strings.Contains(r.Message, "the owner of edge adds one") {
 		t.Fatal(r.Message)
+	}
+}
+
+// TestRouteCertificateNamesTheGateway (cold test r12 M17): a certificate
+// attached to a route through a shared gateway is noted as never served,
+// naming the gateway's configuration and the team that owns it.
+func TestRouteCertificateNamesTheGateway(t *testing.T) {
+	web := contract.Configuration{Name: "web", Values: map[string]any{"tls": map[string]any{"certificate": "tls"}}}
+	n := routeCertificate(web, "edge-gateway", "gateway", "platform")
+	if n == nil || n.Code != refusal.AttachmentNotAccepted || n.Path != "configurations.web.values.tls.certificate" ||
+		!strings.Contains(n.Message, "belongs on edge-gateway, which team platform owns") || !strings.Contains(n.Next, "attach one to gateway of edge-gateway") {
+		t.Fatalf("%+v", n)
+	}
+	if n := routeCertificate(web, "edge-gateway", "gateway", ""); n == nil || !strings.Contains(n.Message, "the owner of edge-gateway owns") {
+		t.Fatalf("%+v", n)
+	}
+	if routeCertificate(contract.Configuration{Name: "web"}, "edge-gateway", "gateway", "platform") != nil {
+		t.Fatal("a route with no certificate noted")
+	}
+	decl := strings.Replace(routeService("edge-gw", "public"), "visibility: public}", "visibility: public, tls: {certificate: tls}}", 1)
+	p, err := planRoute(t, gatewayRegistry(), decl)
+	if err != nil || !slices.ContainsFunc(p.Notes, func(n Note) bool { return n.Path == "configurations.route-edge-gw.values.tls.certificate" }) {
+		t.Fatalf("%+v %v", p.Notes, err)
 	}
 }

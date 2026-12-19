@@ -13,6 +13,7 @@ const (
 	RangeNotProposed           Code = "RangeNotProposed"
 	NoRegistry                 Code = "NoRegistry"
 	RegistryUnreadable         Code = "RegistryUnreadable"
+	IndexMissing               Code = "IndexMissing"
 	VersionConflict            Code = "VersionConflict"
 	SignerNotAllowed           Code = "SignerNotAllowed"
 	SignerUnverified           Code = "SignerUnverified"
@@ -485,6 +486,9 @@ const (
 	// no base domain in an environment the route serves, so it has no
 	// public address there.
 	GatewayHasNoBaseDomain Code = "GatewayHasNoBaseDomain"
+	// PlannedOnCheckout: a service edit planned on its checkout, whose
+	// publish writes the folder (cold test r12 B7).
+	PlannedOnCheckout Code = "PlannedOnCheckout"
 	// DataKept: a retire deletes the resource of a stateful offering and
 	// keeps its data on purpose (deletionPolicy Orphan); the note lists
 	// what it keeps and the delete-data operation that removes it.
@@ -501,10 +505,13 @@ const (
 	declareDryRun = `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}`
 	acceptDryRun  = `pacto_block_plan {"kind":"service","name":"<service>","accept":[]}`
 	createDryRun  = `pacto_block_plan {"kind":"golden-path","name":"<service>","start":{"golden_path":"<ref>"}}`
-	opPlan        = "pacto_delivery_operation_plan"
-	readOnly      = "pacto_delivery_get"
-	explain       = "pacto_delivery_explain"
-	status        = "pacto_delivery_status"
+	// replan keeps the caller's flow (cold test r12 C26): an edit is planned
+	// again as the same edit, never as a new workload.
+	replan   = "pacto_block_plan with the same kind, name and change you planned, then pass the intentDigest it answers"
+	opPlan   = "pacto_delivery_operation_plan"
+	readOnly = "pacto_delivery_get"
+	explain  = "pacto_delivery_explain"
+	status   = "pacto_delivery_status"
 	// onBehalf: the person an agent acts for is part of its request; only
 	// they can say who they are, so the agent asks before it plans again.
 	onBehalf = "ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with " +
@@ -519,19 +526,25 @@ const (
 	nextProvision = "pacto delivery explain <operation>"
 	impactNext    = "pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners"
 	nextInUse     = "pacto block get <ref>, then move or retire what uses it"
+	// nextSeed and askRegistry fill an empty registry (cold test r12 B6):
+	// a person imports the starter catalog, or the platform team names the
+	// registry that holds the blocks.
+	nextSeed    = "pacto block starter --registry <registry> --sign-key <installation key>, or ask the platform team which registry holds your blocks"
+	askRegistry = "ask the person which registry holds your blocks, or to run pacto block starter --registry <registry> --sign-key <installation key>; then pacto_block_list {\"registry\":\"<registry>\"}"
 )
 
 // catalog is every entry, grouped by family in Families order.
 var catalog = []Entry{
 	// write
-	{Code: PlanStale, Family: FamilyWrite, Meaning: "Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed", Next: "plan again, review the fresh plan and pass its intent digest", MCP: declareDryRun + " or " + opPlan},
-	{Code: IntentRequired, Family: FamilyWrite, Meaning: "Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed", Next: "plan with pacto block plan, review the plan, then publish with its intent digest", MCP: declareDryRun},
+	{Code: PlanStale, Family: FamilyWrite, Meaning: "Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed", Next: "plan again, review the fresh plan and pass its intent digest", MCP: replan + ", or " + opPlan + " again for an operation"},
+	{Code: IntentRequired, Family: FamilyWrite, Meaning: "Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed", Next: "plan with pacto block plan, review the plan, then publish with its intent digest", MCP: replan},
 	{Code: WorkloadNotFound, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found none", Next: "pacto fleet search <service>", MCP: "pacto_fleet_search"},
 	{Code: WorkloadAmbiguous, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found more than one", Next: "pacto block plan service --start workload:<service> --namespace <namespace>", MCP: "pacto_fleet_search"},
 	{Code: AlreadyDeclared, Family: FamilyWrite, Meaning: "Pacto checked the registry for a declared version of the service and found one", Next: "pacto block plan service/<service> --proposed", MCP: acceptDryRun},
 	{Code: RangeNotProposed, Family: FamilyWrite, Meaning: "Pacto checked what the clusters it reads propose for the accepted range and found no proposal", Next: nextDeclare, MCP: declareDryRun},
 	{Code: NoRegistry, Family: FamilyWrite, Meaning: "Pacto checked for a registry to write to and none was given or configured", Next: "pass --registry <oci repository>", MCP: declareDryRun},
-	{Code: RegistryUnreadable, Family: FamilyWrite, Meaning: "Pacto checked the registry before writing and could not read it", Next: "check the registry address and your credentials, then plan again", MCP: declareDryRun},
+	{Code: RegistryUnreadable, Family: FamilyWrite, Meaning: "Pacto checked the registry before writing and could not read it", Next: "check the registry address and your credentials, then plan again", MCP: `pacto_block_list {"registry":"<host/path>"}`},
+	{Code: IndexMissing, Family: FamilyWrite, Meaning: "Pacto checked the registry for its organization index and found none, so no block is published there yet", Next: nextSeed, MCP: askRegistry, Person: true},
 	{Code: VersionConflict, Family: FamilyWrite, Meaning: "Pacto checked that the version it writes is still free and another write took it first", Next: "plan again on the version the registry now holds", MCP: declareDryRun},
 	{Code: SignerNotAllowed, Family: FamilyWrite, Meaning: "Pacto checked that the signer may write this version and it may not", Next: "sign as a publisher the installation allows, or ask its owner to allow the signer", MCP: declareDryRun},
 	{Code: SignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signature of the version it starts from and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
@@ -862,5 +875,6 @@ var catalog = []Entry{
 	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
 	{Code: VersionOutOfRange, Family: FamilyInfo, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
 	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
+	{Code: PlannedOnCheckout, Family: FamilyInfo, Meaning: "Pacto checked what the service ref names and it is a checkout: the change is planned on the folder, publishing the plan writes it there, and pacto publish pushes it", Next: "pacto publish <dir>", MCP: "pacto_block_publish"},
 	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
 }

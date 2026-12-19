@@ -123,9 +123,16 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 	}
 	scope, err := b.scope(ctx, req)
 	if err == nil && !b.Kernel.Visible(ctx, block.ListQuery{Visible: scope, Registry: b.Registry}, r) {
-		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
+		err = blockNotFound("ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err
+}
+
+// blockNotFound is NotFound of a block the caller named, whose next step
+// lists the blocks the caller sees (cold test r12 C26): never the delivery
+// read the catalog names for a delivery object.
+func blockNotFound(path, message string) *refusal.Refusal {
+	return refusal.New(refusal.NotFound, path, message).WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"kind":"<kind>"}`)
 }
 
 // blockToolNames are the block tools a server with mode b registers.
@@ -455,7 +462,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
 			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed. " +
 			"To change one service as the dashboard's service builder does, read it with pacto_fleet_get {service: \"payments-webhooks\"}, then plan kind service " +
-			"with edit add_configuration_refs (use an offering), attach [{attachable, target}] (put one configuration on another), add_dependencies " +
+			"with edit add_configuration_refs (use an offering), edit.attach [{attachable, target}] (inside edit, never beside it) (put one configuration on another), add_dependencies " +
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
 			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; " +
 			"ask the person for storageLocation and hosts): a database, a nightly backup on it and a route through the shared gateway edge-gateway is edit " +
@@ -1161,6 +1168,12 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	if dir, ok := app.CheckoutDir(ref.Repo); ok {
+		// A checkout edit wrote its folder (cold test r12 B7): the person pushes it.
+		r, err := jsonResult(map[string]any{"written": true, "checkout": dir, "version": ref.Version, "onBehalfOf": a.OnBehalfOf,
+			"next": "the person runs pacto publish " + dir + ", which signs and pushes the checkout"})
+		return r, nil, err
+	}
 	ans := map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": a.OnBehalfOf}
 	if cmd := acceptCommand(ctx); cmd != "" {
 		ans["acceptCommand"] = cmd
@@ -1373,9 +1386,9 @@ func (b *BlockMode) inView(ctx context.Context, req *mcpsdk.CallToolRequest, c b
 	}
 	switch blockdraft.Outside(c, scope) {
 	case "block":
-		return ctx, refusal.New(refusal.NotFound, "block", "no block with this reference in your view of the fleet"+q.PartialViewNote())
+		return ctx, blockNotFound("block", "no block with this reference in your view of the fleet"+q.PartialViewNote())
 	case "name":
-		return ctx, refusal.New(refusal.NotFound, "name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+q.PartialViewNote())
+		return ctx, blockNotFound("name", "no "+string(c.Kind)+" "+c.Name+" in your view of the fleet"+q.PartialViewNote())
 	}
 	return context.WithValue(ctx, viewSnapshotKey{}, q.Snapshot()), nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -20,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -48,6 +50,9 @@ type revisionDraft struct {
 	detail        any
 	// from and to are the revision edited and the edited one.
 	from, to *contract.Bundle
+	// checkout is the folder a checkout edit was planned on, "" for a
+	// published revision.
+	checkout string
 }
 
 // planRevisionEdit plans c, an edit of a published service revision, with
@@ -64,6 +69,10 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 		person = []refusal.Code{refusal.DestructiveNeedsPerson}
 	}
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
+	if d.checkout != "" {
+		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
+			" at version " + d.version + ": publishing writes the change into the folder; nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
+	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
 }
@@ -169,7 +178,81 @@ func publishRevisionEdit(ctx context.Context, s *Service, p block.Plan, a block.
 	if err != nil {
 		return block.Ref{}, err
 	}
+	if d.checkout != "" {
+		return writeCheckout(d, p)
+	}
 	return publishDraft(ctx, s, p, a, d.repo, d.version, d.files, "an edited revision")
+}
+
+// writeCheckout writes into its folder every file of d, a checkout edit p
+// planned, that the edit changed, while the files still have p's intent
+// digest. The checkout stays the source: pacto publish pushes it, so the
+// ref answered names the folder and the version it now holds.
+// ponytail: an edit only adds and changes files; one that removes a file would leave it in the folder.
+func writeCheckout(d revisionDraft, p block.Plan) (block.Ref, error) {
+	if filesDigest(d.files) != p.IntentDigest {
+		return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the checkout "+d.checkout+" changed since the plan was reviewed: plan again")
+	}
+	was := adapterkit.FilesOf(d.from.FS)
+	for rel, data := range d.files {
+		if bytes.Equal(was[rel], data) {
+			continue
+		}
+		at := filepath.Join(d.checkout, filepath.FromSlash(rel))
+		err := os.MkdirAll(filepath.Dir(at), 0o755)
+		if err == nil {
+			err = os.WriteFile(at, data, 0o644)
+		}
+		if err != nil {
+			return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "name", "writing the checkout "+d.checkout).WithCause(err)
+		}
+	}
+	return block.Ref{Repo: d.checkout, Version: d.version}, nil
+}
+
+// CheckoutDir is the folder name names when it is a checkout path (".",
+// "./dir", "../dir" or an absolute path), as service/<path> names one.
+func CheckoutDir(name string) (string, bool) {
+	if name == "." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || filepath.IsAbs(name) {
+		return name, true
+	}
+	return "", false
+}
+
+// checkoutDraft is revisionDraftWith on the checkout dir (cold test r12
+// B7): the edit is planned on the folder's files, graded against them and
+// versioned over the newer of the folder's version and the newest one the
+// service published. A remote caller reads no folder of the server's.
+func (s *Service) checkoutDraft(ctx context.Context, c block.Change, dir string, edit fileEditor) (revisionDraft, error) {
+	d := revisionDraft{checkout: dir}
+	if refusal.IsRemote(ctx) {
+		return d, refusal.New(refusal.ExecuteNeedsStdio, "name", dir+" is a checkout, a folder on your machine, which this server does not read: "+
+			"plan it with the CLI or pacto mcp --transport stdio where the folder is, or name the published service").WithCLI("pacto block plan service/" + dir)
+	}
+	b, err := readLocalBundle(dir)
+	if err != nil {
+		return d, refusal.New(refusal.ArgumentInvalid, "name", dir+" is no service checkout: name the folder pacto init wrote, or the published service as service/<name>").WithCause(err)
+	}
+	b.Complete(dirBase(dir))
+	caller := BlockCallerOf(ctx)
+	d.repo = subjectRepo(block.Change{Name: b.Contract.Service.Name, Registry: c.Registry}, caller.Declare.Registry)
+	// A folder that names no version yet publishes its first one.
+	newest := cmp.Or(b.Contract.Service.Version, "0.0.0")
+	if d.repo != "" {
+		if v, _, _, err := newestPublished(ctx, s.store(caller.Declare), d.repo, AcceptOptions{}); err == nil && semver.Compare(v, newest) > 0 {
+			newest = v
+		}
+	}
+	if d.files, d.detail, err = edit(b.Contract.Service.Name, adapterkit.FilesOf(b.FS)); err != nil {
+		return d, err
+	}
+	nc, err := s.allowedValues(ctx, d.repo, d.files)
+	if err != nil {
+		return d, err
+	}
+	d.diff = *diff.Compare(ctx, b.Contract, nc, b.FS, mapFS(d.files))
+	d.from, d.to = b, &contract.Bundle{Contract: nc, FS: mapFS(d.files)}
+	return d, d.raise(newest, c.Edit.Set["version"])
 }
 
 // publishNew publishes d, the draft of a new block p planned again, to
@@ -230,12 +313,61 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 		return revisionDraft{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no published revision: edit the service's folder with pacto_edit")
 	}
 	return s.revisionDraftWith(ctx, c, func(name string, old map[string][]byte) (map[string][]byte, any, error) {
-		files, set, err := s.attachInto(ctx, subjectRepo(c, caller.Declare.Registry), old, c.Edit.Set)
+		named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), c.Edit.Set)
+		if err != nil {
+			return nil, nil, err
+		}
+		files, set, err := s.attachInto(ctx, subjectRepo(c, caller.Declare.Registry), old, named)
 		if err != nil {
 			return nil, nil, err
 		}
 		return editInFolder(ctx, caller, name, files, set)
 	})
+}
+
+// offeringNames is set with every configuration reference that names an
+// offering by its bare name (no scheme and no path) pinned to the newest
+// version registry publishes under that name (cold test r12 C25), and every
+// registry reference with no scheme, as pacto_block_list answers it, given
+// oci:// (r11 C25): a bare name is never read as a folder. A name registry does not publish, or no
+// registry, is refused with the listing that names the offerings.
+func (s *Service) offeringNames(ctx context.Context, registry string, set map[string]any) (map[string]any, error) {
+	refs, _ := set["add_configuration_refs"].([]any)
+	var out []any
+	for i, raw := range refs {
+		m, _ := raw.(map[string]any)
+		ref, _ := m["ref"].(string)
+		at := fmt.Sprintf("edit.add_configuration_refs[%d].ref", i)
+		pinned := maps.Clone(m)
+		switch {
+		case ref == "" || strings.Contains(ref, "://") || strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/"):
+			continue // an oci:// reference, or a folder, which localRef judges
+		case strings.Contains(ref, "/"):
+			// a reference as pacto_block_list answers it, with no scheme (cold test r11 C25)
+			pinned["ref"] = contract.OCIScheme + ref
+		default:
+			d := ""
+			if registry != "" {
+				d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
+			}
+			if d == "" {
+				return nil, refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
+					" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
+					WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(`pacto_block_list {"kind":"offering"}`)
+			}
+			pinned["ref"] = contract.OCIScheme + registry + "/" + ref + "@" + d
+		}
+		if out == nil {
+			out = slices.Clone(refs)
+		}
+		out[i] = pinned
+	}
+	if out == nil {
+		return set, nil
+	}
+	set = maps.Clone(set)
+	set["add_configuration_refs"] = out
+	return set, nil
 }
 
 // fileEditor edits old, every file of the revision of the block name, and
@@ -245,6 +377,9 @@ type fileEditor func(name string, old map[string][]byte) (map[string][]byte, any
 // revisionDraftWith is revisionDraft with edit in place of the caller's
 // contract editor.
 func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fileEditor) (revisionDraft, error) {
+	if dir, ok := CheckoutDir(c.Name); ok {
+		return s.checkoutDraft(ctx, c, dir, edit)
+	}
 	caller := BlockCallerOf(ctx)
 	d := revisionDraft{repo: subjectRepo(c, caller.Declare.Registry)}
 	if d.repo == "" {
@@ -351,13 +486,26 @@ func editInFolder(ctx context.Context, caller BlockCaller, name string, files ma
 	}
 	detail, err := caller.EditContract(ctx, dir, set, caller.Declare.Fleet)
 	if err != nil {
-		if _, ok := refusal.As(err); !ok {
-			err = refusal.New(refusal.ContractInvalid, "edit", err.Error())
+		r, ok := refusal.As(err)
+		if !ok {
+			r = refusal.New(refusal.ContractInvalid, "edit", err.Error())
 		}
-		return nil, nil, err
+		if r.Code == refusal.ContractInvalid {
+			// The edit is planned again, never checked in a folder this flow has none of (cold test r11 C28).
+			r = r.WithCLI(editAgainCLI).WithMCP(editAgainMCP)
+		}
+		return nil, nil, r
 	}
 	return adapterkit.FilesOf(os.DirFS(dir)), detail, nil
 }
+
+// editAgainCLI and editAgainMCP are the next step of an edit whose
+// edited contract fails validation: the same plan with the value fixed,
+// after reading the offering's parameters.
+const (
+	editAgainCLI = "pacto block get <offering ref> --detail input_schema lists each field's type and range; plan the edit again with the value fixed"
+	editAgainMCP = `pacto_block_get {"ref":"<offering ref>","detail":"input_schema"}, then pacto_block_plan with the same edit and the value fixed`
+)
 
 // allowedValues is the edited contract in files, refused when one of its
 // configurations sets a value the installation's allowed lists, as the

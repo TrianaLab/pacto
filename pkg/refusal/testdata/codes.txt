@@ -6,6 +6,7 @@ AlreadyDeclared
 RangeNotProposed
 NoRegistry
 RegistryUnreadable
+IndexMissing
 VersionConflict
 SignerNotAllowed
 SignerUnverified
@@ -319,4 +320,5 @@ PLACEMENT_HAND_WRITTEN
 RouteServesNoEnvironment
 VersionOutOfRange
 GatewayHasNoBaseDomain
+PlannedOnCheckout
 DATA_KEPT

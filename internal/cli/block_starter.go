@@ -21,6 +21,7 @@ func newBlockStarterCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 	var req app.DeclareRequest
 	var run app.RunTrust
 	var catalog, output string
+	var noCluster bool
 	cmd := &cobra.Command{
 		Use:   "starter",
 		Short: "Import the starter catalog into the installation registry, once",
@@ -30,15 +31,25 @@ the catalog start of the offering kind, as pacto block plan offering
 --start catalog and pacto block publish --plan do. The operator runs it
 once per version on install (starterCatalog.import), signed with the
 installation key. With no --catalog it imports the starter catalog of this
-Pacto version, ghcr.io/trianalab/pacto/starter-catalog:<version>; a
-development build names none, so pass --catalog. Like pacto block plan it
-reads the fleet, through the current kubeconfig context, to tell which
-blocks are in use.
+Pacto version, ghcr.io/trianalab/pacto/starter-catalog:<version>, which
+the release of that version publishes; a development build names none, so
+pass --catalog. Like pacto block plan it reads the fleet through the
+current kubeconfig context to tell which blocks are in use; --no-cluster
+skips that read, for a registry no cluster uses yet.
+
+To try it with no installation, run the seeded demo registry from a Pacto
+checkout (go run ./cmd/seedregistry): it serves the starter catalog,
+already imported, on localhost.
 
 With no import recorded in <registry>/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
 version (what the platform published under a name always wins), and
 records "Pacto imported the starter catalog <version>" for the Audit log.
+A copied golden path keeps naming the canonical interfaces it requires at
+the catalog's own registry: an interface is the identity consumers
+reference, and the platform map resolves it to the offering each
+environment runs from your registry.
+
 Once a version was imported, a newer one is stored as a pending draft a
 person reviews and publishes (pacto block drafts); it is never published
 by itself. Running it again for the same version does nothing.`,
@@ -51,7 +62,13 @@ by itself. Running it again for the same version does nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c := block.Change{Kind: block.KindOffering, Registry: req.Registry, Start: &block.Start{Catalog: new(block.ParseRef(catalog))}}
-			bc, err := blockCallerFor(cmd.Context(), svc, req, c, run, cmd.ErrOrStderr())
+			var bc app.BlockCaller
+			var err error
+			if noCluster {
+				bc, err = blockCallerOn(cmd.Context(), svc, req, c, run, cmd.ErrOrStderr(), nil)
+			} else {
+				bc, err = blockCallerFor(cmd.Context(), svc, req, c, run, cmd.ErrOrStderr())
+			}
 			var res app.StarterResult
 			if err == nil {
 				res, err = svc.ImportStarter(app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc), c)
@@ -87,6 +104,7 @@ by itself. Running it again for the same version does nothing.`,
 	f.StringVar(&run.Key, "trust-key", "", "a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow")
 	f.StringVar(&run.Publisher, "trust-publisher", "", "a keyless identity the catalog is signed by (default the Pacto release workflow)")
 	f.StringVar(&run.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (default GitHub Actions)")
+	f.BoolVar(&noCluster, "no-cluster", false, "skip reading the fleet through the current kubeconfig context")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
 	return cmd
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -94,6 +95,9 @@ func (e *echoPlanner) Publish(_ context.Context, p block.Plan, a block.Approval)
 		return block.Ref{}, e.pubErr
 	}
 	e.published = append(e.published, a)
+	if strings.HasPrefix(p.Change.Name, "./") { // a checkout edit writes its folder
+		return block.Ref{Repo: p.Change.Name, Version: "1.0.1"}, nil
+	}
 	return block.Ref{Repo: "reg.io/acme/" + p.Name, Version: "draft-1"}, nil
 }
 
@@ -392,6 +396,22 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	}
 }
 
+// TestBlockPublishCheckout (cold test r12 B7): an agent's publish of a
+// checkout edit answers the folder it wrote and that the person pushes it
+// with pacto publish, never a draft in the registry.
+func TestBlockPublishCheckout(t *testing.T) {
+	pl := &echoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "svc", Change: block.Change{Kind: block.KindService, Name: "./svc"}, IntentDigest: "sha256:svc"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:svc", "on_behalf_of": "ana"}))
+	if m["written"] != true || m["checkout"] != "./svc" || m["version"] != "1.0.1" || m["draft"] != nil || !strings.Contains(m["next"].(string), "pacto publish ./svc") {
+		t.Fatalf("%v", m)
+	}
+}
+
 // TestBlockPublishUnsignedAgent: a publish the engine refuses because the
 // agent holds no signer answers SignerUnavailable at intent_digest with the
 // plan a person publishes, never BlockSignatureUnverified (flow audit B14).
@@ -499,6 +519,62 @@ func TestViewedBlockListStaysInTheView(t *testing.T) {
 	_, s := viewedBlocksSession(t, &viewErr)
 	if res := blockCall(t, s, "pacto_block_list", map[string]any{"registry": "169.254.169.254/x"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
 		t.Fatalf("list outside the view: %s", contentText(res))
+	}
+}
+
+// TestBlockNotFoundNamesServedTools (cold test r12 C26): a block read
+// refused as missing names the block list this server serves as its next
+// step, never a delivery read it does not serve.
+func TestBlockNotFoundNamesServedTools(t *testing.T) {
+	var viewErr error
+	_, s := viewedBlocksSession(t, &viewErr)
+	tools, err := s.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := map[string]bool{}
+	for _, tl := range tools.Tools {
+		served[tl.Name] = true
+	}
+	for _, call := range []struct {
+		tool string
+		args map[string]any
+	}{{"pacto_block_get", map[string]any{"ref": "oci://reg.io/acme/hidden:1.0.0@sha256:pg"}}, {"pacto_block_list", map[string]any{"registry": "169.254.169.254/x"}}} {
+		r := structuredRefusal(t, blockCall(t, s, call.tool, call.args))
+		if r == nil || r.Code != refusal.NotFound {
+			t.Fatalf("%s: %+v", call.tool, r)
+		}
+		tool := mcpTool.FindString(r.MCP)
+		if tool != "pacto_block_list" || !served[tool] || strings.Contains(r.MCP, notServedHere) {
+			t.Errorf("%s: next %q", call.tool, r.MCP)
+		}
+	}
+}
+
+// TestRefusalMarksUnservedTools (cold test r12 C26): one rule marks, in
+// every refusal's next step and its text, the tools the session is not
+// served.
+func TestRefusalMarksUnservedTools(t *testing.T) {
+	r := refusal.New(refusal.NotFound, "x", "gone")
+	res := refusalResult(r, nil)
+	markRefusal(res, func(n string) bool { return n == "pacto_block_list" })
+	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
+	if got.MCP != "pacto_delivery_status"+notServedHere || !strings.Contains(contentText(res), "Next: pacto_delivery_status"+notServedHere) {
+		t.Fatalf("%q\n%s", got.MCP, contentText(res))
+	}
+	if r.MCP != "pacto_delivery_status" {
+		t.Fatalf("the refusal built is changed in place: %q", r.MCP)
+	}
+	odd := &mcpsdk.CallToolResult{StructuredContent: map[string]any{"refusal": "not a refusal"}}
+	markRefusal(odd, func(string) bool { return false }) // left as it is
+	failing := func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) { return nil, errors.New("down") }
+	if _, ok := sessionTools(t.Context(), failing, &mcpsdk.CallToolRequest{}); ok {
+		t.Fatal("a failed tools/list read as served")
+	}
+	served := refusalResult(refusal.New(refusal.NotFound, "x", "gone"), nil)
+	markRefusal(served, func(string) bool { return true })
+	if strings.Contains(contentText(served), notServedHere) {
+		t.Fatal(contentText(served))
 	}
 }
 
@@ -1365,5 +1441,21 @@ func TestCallerNextKeepsAnotherBlocksCall(t *testing.T) {
 	}
 	if got := callerNext(gw, map[string]any{"kind": "service", "name": "edge"}); got.MCP != `pacto_block_plan {"kind":"service","name":"edge"}` {
 		t.Fatal(got.MCP)
+	}
+}
+
+// TestHelpPutsAttachInsideEdit (cold test r12 M15): every tool description,
+// prompt rule and block rule shows attach as edit.attach, where
+// pacto_block_plan takes it, never at the top level.
+func TestHelpPutsAttachInsideEdit(t *testing.T) {
+	top := regexp.MustCompile(`(^|[^.])attach \[`)
+	texts := []string{several, block.RuleBackup, block.RuleAttach, block.RuleRouteTLS, block.RuleSharedTLS}
+	for _, tl := range listTools(t, mustNew("test", Authoring{}, composedModes(t, true))) {
+		texts = append(texts, tl.Description)
+	}
+	for _, s := range texts {
+		if m := top.FindString(s); m != "" {
+			t.Errorf("attach at the top level: …%s…", s[max(0, strings.Index(s, m)-60):min(len(s), strings.Index(s, m)+40)])
+		}
 	}
 }

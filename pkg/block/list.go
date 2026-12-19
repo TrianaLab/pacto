@@ -107,7 +107,8 @@ func (k *Kernel) listRegistry(ctx context.Context, q ListQuery) (ListPage, error
 		return ListPage{}, noRegistry()
 	}
 	if !holdsVisible(q) {
-		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry)
+		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry).
+			WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<host/path>"}`)
 	}
 	page, err := k.o.Registry.List(ctx, q)
 	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
@@ -126,6 +127,9 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	f := k.facts(ctx)
 	if why := k.catalogsUnread(f); why != "" {
 		page.Partial = why
+		if !f.Read || f.Trust == nil {
+			page.Limitations = append(page.Limitations, "Next: "+TrustUnreadNext)
+		}
 		return page, nil
 	}
 	catalogs, why := k.importedCatalogs(ctx, q, f.Trust.Catalogs)
@@ -209,12 +213,20 @@ func ParseCatalog(v map[string]any) (Catalog, error) {
 	return c, c.validate()
 }
 
+// TrustUnread is why a read found no trust list, and TrustUnreadNext how
+// to give it one (cold test r12 M16): every surface that needs the list
+// says both.
+const (
+	TrustUnread     = "the trust list could not be read: no --trust-file was passed and no cluster that serves it was reached"
+	TrustUnreadNext = "pass --trust-file <file> (the chart's blocks values), or run where the current kubeconfig context reaches the installation"
+)
+
 // catalogsUnread is why no catalog of f can be read, "" when they can: an
 // unread trust list, more catalogs than MaxCatalogs or no reader.
 func (k *Kernel) catalogsUnread(f Facts) string {
 	switch {
 	case !f.Read || f.Trust == nil:
-		return "the trust list could not be read, so which catalogs this installation reads is unknown"
+		return TrustUnread + ", so which catalogs this installation reads is unknown"
 	case len(f.Trust.Catalogs) > MaxCatalogs:
 		return fmt.Sprintf("blocks.catalogs lists %d catalogs, more than %d, so none was read", len(f.Trust.Catalogs), MaxCatalogs)
 	case k.o.Catalogs == nil:

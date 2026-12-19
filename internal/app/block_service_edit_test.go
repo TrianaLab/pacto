@@ -328,9 +328,16 @@ func TestRevisionEditRefusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// an edited contract that fails validation is planned again with the value fixed, never pacto_check (cold test r11 C28)
+	_, err := pl.Plan(e.ctx(t, func(bc *BlockCaller) {
+		bc.EditContract = func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) { return nil, gone }
+	}), summarize("x"))
+	if r, _ := refusal.As(err); r == nil || r.CLI != editAgainCLI || r.MCP != editAgainMCP {
+		t.Fatalf("%+v", r)
+	}
 	// cold test 8 B2: an edit of a name no registry holds checks the registry
 	// and the name in every next step, never starts a new service of it
-	_, err := pl.Plan(e.ctx(t, nil), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "x"}}})
+	_, err = pl.Plan(e.ctx(t, nil), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "x"}}})
 	r, _ := refusal.As(err)
 	if r == nil || !strings.Contains(r.Message, "check the registry and the name with the person") || strings.Contains(r.Message, "scratch") ||
 		r.CLI != "pacto block list --registry "+e.registry+" --q orders" || r.MCP != `pacto_block_list {"registry":"`+e.registry+`","q":"orders"}` {
@@ -440,5 +447,123 @@ func TestScratchPublishes(t *testing.T) {
 	noReg := WithBlockCaller(t.Context(), BlockCaller{})
 	if _, err := pl.Publish(noReg, p, block.Approval{}); !isRefusal(err, refusal.NoRegistry) {
 		t.Fatalf("no registry: %v", err)
+	}
+}
+
+// TestRevisionEditOnCheckout (cold test r12 B7): service/./dir plans the
+// edit on the checkout's files, versioned over the newer of the folder's
+// version and the newest published one, with a note that publishing
+// writes the folder; its publish writes only the changed files into the
+// folder and names the command that pushes it. A remote caller reads no
+// folder, and a path that is no checkout says so.
+func TestRevisionEditOnCheckout(t *testing.T) {
+	e := newRevisionEnv(t)
+	dir := filepath.Join(t.TempDir(), "invoices")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, DefaultContractPath), []byte(invoicesYAML("0.1.0", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("kept as it is\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	c := summarize("Invoices for every order")
+	c.Name = dir
+	// the editor's failure and an edited contract that does not parse are refused
+	gone := func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) {
+		return nil, errors.New("the edit failed")
+	}
+	broken := func(_ context.Context, d string, _ map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+		return nil, os.WriteFile(filepath.Join(d, DefaultContractPath), []byte("service: ["), 0o600)
+	}
+	for _, ed := range []ContractEditor{gone, broken} {
+		if _, err := pl.Plan(e.ctx(t, func(bc *BlockCaller) { bc.EditContract = ed }), c); !isRefusal(err, refusal.ContractInvalid) {
+			t.Fatalf("a failed checkout edit: %v", err)
+		}
+	}
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 0.3.0 is the newest published, newer than the folder's 0.1.0
+	if p.Detail != "edited 0.1.0" || !strings.Contains(string(p.Declarations), "version: 0.3.1") || len(p.Notes) == 0 ||
+		p.Notes[len(p.Notes)-1].Code != refusal.PlannedOnCheckout || p.Notes[len(p.Notes)-1].Next != "pacto publish "+dir {
+		t.Fatalf("%+v\n%s", p.Notes, p.Declarations)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{Agent: true})
+	if err != nil || ref.Repo != dir || ref.Version != "0.3.1" || ref.Digest != "" {
+		t.Fatalf("%+v %v", ref, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, DefaultContractPath))
+	if !strings.Contains(string(raw), "Invoices for every order") || !strings.Contains(string(raw), "version: 0.3.1") {
+		t.Fatalf("the checkout:\n%s", raw)
+	}
+	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("a plan of a folder changed since: %v", err)
+	}
+	// with no registry the folder's own version is the base
+	fresh := summarize("x")
+	fresh.Name = dir
+	noReg := WithBlockCaller(t.Context(), BlockCaller{EditContract: summaryEditor(t, nil)})
+	if p, err := pl.Plan(noReg, fresh); err != nil || !strings.Contains(string(p.Declarations), "version: 0.3.2") {
+		t.Fatalf("%v\n%s", err, p.Declarations)
+	}
+	if _, err := pl.Plan(refusal.Remote(ctx), c); !isRefusal(err, refusal.ExecuteNeedsStdio) {
+		t.Fatalf("a remote caller: %v", err)
+	}
+	missing := summarize("x")
+	missing.Name = "./no-such-checkout"
+	if _, err := pl.Plan(ctx, missing); !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "is no service checkout") {
+		t.Fatalf("a missing checkout: %v", err)
+	}
+	if d, ok := CheckoutDir("invoices"); ok || d != "" {
+		t.Fatal("a name read as a checkout")
+	}
+}
+
+// TestWriteCheckoutRefusesAnUnwritableFolder: a checkout the publish
+// cannot write is refused.
+func TestWriteCheckoutRefusesAnUnwritableFolder(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(f, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"sub/pacto.yaml": []byte("x")}
+	d := revisionDraft{checkout: f, files: files, from: &contract.Bundle{FS: mapFS(nil)}}
+	if _, err := writeCheckout(d, block.Plan{IntentDigest: filesDigest(files)}); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
+// TestRevisionEditResolvesOfferingNames (cold test r12 C25): a
+// configuration reference that names an offering by its bare name is
+// pinned to the newest version the registry publishes under it; a name it
+// does not publish, or no registry, is refused with the offering listing
+// and never read as a folder.
+func TestRevisionEditResolvesOfferingNames(t *testing.T) {
+	e := newRevisionEnv(t)
+	set := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": "invoices"}, map[string]any{"ref": "oci://x/y@sha256:1"},
+		map[string]any{"ref": "reg.io/acme/backup:1.0.0@sha256:2"}, map[string]any{"ref": "../pg"}}, "summary": "x"}
+	got, err := e.svc.offeringNames(t.Context(), e.registry, set)
+	refs, _ := got["add_configuration_refs"].([]any)
+	if err != nil || len(refs) != 4 || refs[2].(map[string]any)["ref"] != "oci://reg.io/acme/backup:1.0.0@sha256:2" || refs[3].(map[string]any)["ref"] != "../pg" || !strings.HasPrefix(refs[0].(map[string]any)["ref"].(string), "oci://"+e.registry+"/invoices@sha256:") ||
+		refs[1].(map[string]any)["ref"] != "oci://x/y@sha256:1" || set["add_configuration_refs"].([]any)[0].(map[string]any)["ref"] != "invoices" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if same, _ := e.svc.offeringNames(t.Context(), e.registry, map[string]any{"summary": "x"}); same["summary"] != "x" {
+		t.Fatal(same)
+	}
+	c := summarize("x")
+	c.Edit.Set["add_configuration_refs"] = []any{map[string]any{"ref": "postgresql"}}
+	_, err = servicePlanner{e.svc}.Plan(e.ctx(t, nil), c)
+	if r, _ := refusal.As(err); r == nil || r.Path != "edit.add_configuration_refs[0].ref" || r.MCP != `pacto_block_list {"kind":"offering"}` || strings.Contains(r.Message, "pacto-revision") {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := e.svc.offeringNames(t.Context(), "", c.Edit.Set); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
 	}
 }

@@ -212,6 +212,18 @@ func (pl catalogPlanner) packRef(ref block.Ref) (block.Ref, error) {
 	return ref, nil
 }
 
+// missingPack refuses the catalog at, which could not be read. Pacto's own
+// catalog says the release of its version publishes it and how to go on
+// without it (cold test r12 B6).
+func missingPack(at string, err error) *refusal.Refusal {
+	r := refusal.New(refusal.RegistryUnreadable, at, "reading the catalog "+at+": "+err.Error())
+	if v, ok := strings.CutPrefix(at, defaultCatalogPack+":"); ok {
+		r.Message += "; the release of Pacto " + v + " publishes it, and this registry does not hold it yet"
+		r.CLI = "name a catalog you hold with --catalog <repository>:<version>, or try one with no installation: go run ./cmd/seedregistry in a Pacto checkout"
+	}
+	return r
+}
+
 // readPack resolves ref, verifies the pack's signature before reading a
 // byte of it, then decodes it and refuses a version other than ref's tag.
 func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpack.Pack, string, string, error) {
@@ -219,7 +231,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 	at := ref.String()
 	head, err := reg.Head(ctx, at)
 	if err != nil || head == nil {
-		return catalogpack.Pack{}, "", "", refusal.New(refusal.RegistryUnreadable, at, fmt.Sprintf("reading the catalog %s: %v", at, cmp.Or[any](err, "not found")))
+		return catalogpack.Pack{}, "", "", missingPack(at, cmp.Or(err, errors.New("not found")))
 	}
 	verify, signedBy, err := pl.verifier(ctx)
 	if err != nil {
@@ -418,7 +430,7 @@ func catalogInstallDocs(pack catalogpack.Pack, registry string, copied []catalog
 // drops a Composition a composite resource there still names (D21): an
 // interface package keeps its frozen legacy Compositions until each XR
 // moved on its next provision Operation. A cluster read that fails leaves
-// the use unknown, so it refuses too; with no cluster nothing is read and
+// the use unknown, so it refuses as ClusterUnreachable; with no cluster nothing is read and
 // each copied package is a CompositesUnchecked note: its use is unknown,
 // never a pass.
 func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.Entry) ([]refusal.Refusal, []block.Note) {
@@ -436,7 +448,10 @@ func (pl catalogPlanner) legacyInUse(ctx context.Context, copied []catalogpack.E
 		xrs, err := pl.s.droppedInUse(ctx, dyn, e.Name, e.Ref)
 		switch {
 		case err != nil:
-			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" is not replaced: the composite resources that may still name its Compositions were not read").WithCause(err))
+			// An unread cluster is no use found (cold test r11 M13): say it was not reached and how to plan without it.
+			out = append(out, *refusal.New(refusal.ClusterUnreachable, e.Path(), "Configuration "+e.Name+" is not replaced: the cluster of the current kubeconfig context was not read, "+
+				"so whether its composite resources still name the Compositions is unknown").WithCause(err).
+				WithCLI("fix the kubeconfig context, or pass --no-cluster for a registry no cluster uses yet").WithMCP("pacto_block_plan"))
 		case len(xrs) > 0:
 			out = append(out, *refusal.New(refusal.BlockInUse, e.Path(), "Configuration "+e.Name+" at "+e.Version+" drops Compositions still in use: "+strings.Join(xrs, "; ")+
 				"; move each with its next provision Operation, then plan the catalog again"))

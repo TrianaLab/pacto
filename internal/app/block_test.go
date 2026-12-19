@@ -703,7 +703,7 @@ func TestBlockRegistryListFilters(t *testing.T) {
 }
 
 // testBlockRegistryListFailures: a bad cursor is refused, an unreadable
-// bundle or an absent index makes the page partial.
+// bundle makes the page partial, and an absent index is IndexMissing.
 func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	t.Helper()
 	// A cursor that is no position in the index is refused at cursor.
@@ -730,8 +730,11 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	}
 	pulls = nil
 	testBlockRegistryListUnreadHidden(t, e, k, seen, &pulls)
-	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"}); page.Partial == "" {
-		t.Fatalf("absent index: %+v", page)
+	// An absent index is refused with how to fill the registry (cold test r12 B6).
+	_, err = k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"})
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.IndexMissing || !strings.Contains(r.CLI, "pacto block starter --registry "+e.ir.host+"/other/x --sign-key") ||
+		!strings.Contains(r.CLI, "ask the platform team") || !strings.Contains(r.Message, "go run ./cmd/seedregistry") || !strings.Contains(r.MCP, "pacto_block_list") {
+		t.Fatalf("absent index: %+v", r)
 	}
 }
 
