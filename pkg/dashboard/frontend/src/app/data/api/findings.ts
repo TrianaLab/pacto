@@ -8,7 +8,7 @@ export const DIM: Record<string, [dim: string, label: string]> = {
   undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
   stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
   lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
-  vulnerability: ['security', 'No open vulnerability'],
+  vulnerability: ['security', 'No vulnerability at or above the gate floor'],
 };
 // keyName: the service a fleet service key names. A key in a domain names its domain first, each part escaped
 // (registry.pacto.demo%2Fstory/orders); every page names the service by its name (orders), as Home and its address do.

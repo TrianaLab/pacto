@@ -266,3 +266,13 @@ describe('cold test 9 B1: every gate result is one record', () => {
     expect(gatesSaid([cs[2]])).toBe('1 check passes');
   });
 });
+
+describe('cold test 11 C22: a change reads its own gate threshold', () => {
+  it('words a step range as the minimum the service\'s contract sets', async () => {
+    const { ruleForChange } = await import('./verdict.ts');
+    const r = 'The declared readiness meets its minimum score of 80 to 90, by Stage (on 4 of 28 Stages)';
+    expect(ruleForChange(r)).toBe('The declared readiness meets its minimum score its contract sets (from 80 to 90 on this step)');
+    expect(ruleForChange(r, 90)).toBe('The declared readiness meets its minimum score of 90, as its contract sets');
+    expect(ruleForChange(r)).not.toContain('by Stage');
+  });
+});

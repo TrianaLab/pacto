@@ -189,7 +189,10 @@ const verdictType = (g: string) => VERDICT_TYPE[g] ?? (g.startsWith('pacto.') ? 
 const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 // A step's gate rule is the fleet's ("(on 4 of 28 Stages)", "unknown on the 10 whose contract declares no readiness"): a
 // change is one service at one Stage, so its gate reads the rule alone (cold test 6, C1)
-export const ruleForChange = (rule: string) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '');
+// cold test 11 C22: a step whose Stages declare different minimums ("of 80 to 90, by Stage") reads, for one change, as
+// the minimum this service's own contract sets, with the range only as what the step spans; min: that minimum, when read
+export const ruleForChange = (rule: string, min?: number | null) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '')
+  .replace(/of (\d+) to (\d+), by Stage/, (_, lo: string, hi: string) => (min != null ? `of ${min}, as its contract sets` : `its contract sets (from ${lo} to ${hi} on this step)`));
 export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
