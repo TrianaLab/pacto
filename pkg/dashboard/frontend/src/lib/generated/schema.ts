@@ -3985,6 +3985,8 @@ export interface components {
             references: components["schemas"]["CrossReference"][] | null;
         };
         Day2FactsOutputBody: {
+            /** @description The continuous logs in the namespace a point-in-time restore replays, each with how long it keeps and its first moment */
+            logs?: components["schemas"]["Fleet.ContinuousLog"][] | null;
             /**
              * Format: int32
              * @description The most replicas a scale-override sets here: the operation's bound, lowered to what the pod quota leaves room for
@@ -6319,8 +6321,24 @@ export interface components {
             schedule?: string;
         };
         "Fleet.BackupRange": {
+            /** @description Any moment from from to to is reachable through a continuous log; false: only the moments of the backups */
+            continuous: boolean;
+            /**
+             * Format: int32
+             * @description How many days the continuous log keeps; 0 without one
+             */
+            days?: number;
+            /** @description The earliest moment a restore reaches (RFC 3339) */
             from?: string;
+            /**
+             * @description What from is: when the database's log starts (created), the start of its log's retention (retention) or the oldest kept backup (backup)
+             * @enum {string}
+             */
+            since?: "created" | "retention" | "backup";
+            /** @description The latest moment a restore reaches (RFC 3339): now for a continuous log, else the newest backup */
             to?: string;
+            /** @description What keeps the continuous log, as Kind name */
+            via?: string;
         };
         "Fleet.BackupRun": {
             /** @description When it completed or failed (RFC 3339) */
@@ -6820,6 +6838,19 @@ export interface components {
             /** Format: int64 */
             total: number;
             truncated: boolean;
+        };
+        "Fleet.ContinuousLog": {
+            /**
+             * Format: int32
+             * @description How many days the log keeps
+             */
+            days: number;
+            /** @description The object that keeps the log */
+            name: string;
+            /** @description The first moment the log can return to, else when its object was created (RFC 3339); absent when unknown */
+            since?: string;
+            /** @description What keeps it, as Kind name and its retention */
+            via?: string;
         };
         "Fleet.ContractRevision": {
             contract?: components["schemas"]["Contract.Contract"];
@@ -9274,6 +9305,10 @@ export interface components {
             exclusiveMinimum?: number;
             /** @description The field's schema format, such as duration or hostname */
             format?: string;
+            /** @description The words a person reads for each allowed value (x-pacto-labels) */
+            labels?: {
+                [key: string]: string;
+            };
             /** Format: int64 */
             maxLength?: number;
             /** Format: double */

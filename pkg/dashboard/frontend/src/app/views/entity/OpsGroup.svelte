@@ -9,7 +9,7 @@
     ['pause', 'Freeze', 'promotions into this environment wait', 'delivery.pacto.trianalab.io/freeze'],
     ['resume', 'Unfreeze', 'promotions continue', 'delivery.pacto.trianalab.io/unfreeze'],
     ['rollback', 'Roll back', 'back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
-    ['restore', 'Restore', 'brings the data back from a snapshot; the current data becomes a snapshot first', 'delivery.pacto.trianalab.io/restore'],
+    ['restore', 'Restore', 'brings the data back from a backup or a moment it can return to', 'delivery.pacto.trianalab.io/restore'],
     ['backup', 'Back up now', 'takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
     ['break-glass', 'Emergency access', "time-boxed elevated access with a reason, a person's approval and auto-revoke", 'delivery.pacto.trianalab.io/break-glass'],
   ];
@@ -50,7 +50,7 @@
   import { toastAct, windowed } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, short, withQ, decisionHref } from '../../kit/kit.ts';
+  import { plural, short, withQ, decisionHref, localStamp } from '../../kit/kit.ts';
   import { refreshAttention } from '../../data/attention.svelte.ts';
   import { cached, forget } from '../../data/core.ts';
   import { api, isServiceDetail, type DeliveryPlan } from '../../../lib/api.ts';
@@ -58,7 +58,7 @@
   import { readCaller } from '../../data/api/delivery.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
-  import { restoreChoices } from '../../data/api/databox.ts';
+  import { restoreChoices, recoveryRefusal, recoveryWords, restoreImpact, type Recovery } from '../../data/api/databox.ts';
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it
   // runs in, read alone (its backups and point-in-time window) when no Stage delivers the service
   // frozen: whether the Stage is frozen, so Freeze and Unfreeze are never both offered (Freeze when it is not, Unfreeze when it
@@ -119,10 +119,15 @@
   let boxRestore = $state<string[] | null>(null);
   // why Pacto could not read the box's backups ('' read or reading): the Backup list says it instead of reading forever (r5 M5)
   let boxWhy = $state('');
+  // the box's recovery record (cold test 11 B3): the moments a restore reaches, read with its runs; the gate judges the same
+  let boxRange = $state<Recovery | null>(null);
   let boxSeq = 0;
-  const pt = $derived(boxRestore ? boxRestore.includes('pointInTime') : claims.includes('postgresql'));
-  // a box's restore offers what its backup inventory allows, as the restore gate judges it (cold test 10 B2)
-  const choice = $derived(box && !boxWhy ? restoreChoices(box, boxRuns, boxRestore) : null);
+  const pt = $derived(boxRestore ? !!boxRange?.continuous : claims.includes('postgresql'));
+  // a box's restore offers what its backup inventory and recovery record allow, as the restore gate judges them (cold test 10 B2)
+  const choice = $derived(box && !boxWhy ? restoreChoices(box, boxRestore ? boxRuns : null, boxRange) : null);
+  // the moments the point-in-time field accepts, from the record: the browser's picker refuses the rest too
+  const pitMin = $derived(boxRange?.from ? localStamp(boxRange.from).replace(' ', 'T') : undefined);
+  const pitMax = $derived(boxRange?.to ? localStamp(boxRange.to).replace(' ', 'T') : undefined);
   const ptDays = $derived(facts?.pointInTimeDays ?? null);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // a prediction stands for the inputs it was planned with: any change clears it (cold test 3, M9)
@@ -143,7 +148,7 @@
     resume: `Promotions into ${at || env} continue from where they waited.`,
     rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
-    restore: `${svc} reads the restored data in ${at || env}; ${cons} ${one ? 'sees' : 'see'} the older data; writes since then stay in the snapshot taken before the restore.`,
+    restore: restoreImpact({ box: cfgQ(o), svc, consumers: cons, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && f.pitr ? new Date(f.pitr).toISOString() : '' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
     'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];
@@ -200,15 +205,16 @@
   $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); if (o) untrack(() => { open(o); history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
-    boxRestore = null; boxRuns = null; boxWhy = ''; f = F0();
+    boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; f = F0();
     const cfg = o[0] === 'restore' ? cfgQ(o) : '';
     const seq = ++boxSeq; // a dialog opened since drops this answer
     if (cfg) void api.fleetBackups(svc, cfg, env).then((b) => {
       if (seq !== boxSeq) return;
       boxRestore = b.restore ?? [];
+      boxRange = b.range ?? null;
       boxRuns = (b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => ({ name: r.name, kind: r.kind, taken: r.at, status: r.status }));
       if (boxRuns.length && !boxRuns.some((r) => r.name === f.snap)) f.snap = boxRuns[0].name;
-      f.from = restoreChoices(cfg, boxRuns, boxRestore).from === 'pitr' ? 'pitr' : 'snapshot';
+      f.from = restoreChoices(cfg, boxRuns, boxRange).from === 'pitr' ? 'pitr' : 'snapshot';
     }, (e: unknown) => { if (seq === boxSeq) boxWhy = `Pacto could not read the backups of ${cfg}: ${e instanceof Error ? e.message : String(e)}`; });
     openDialog({ kind: 'custom', label: `${o[1]} ${svc}`, body: dlg });
     void findStage();
@@ -227,7 +233,9 @@
     if (o[0] === 'scale-override' && (f.replicas === '' || +f.replicas < REPLICAS[0] || +f.replicas > top)) e.replicas = `Name the replica count, from ${REPLICAS[0]} to ${top}.`;
     if (!stage) e.stage = others.length ? `Pick one of the Stages of ${svc}: Pacto plans the operation on one.` : `Pacto plans the operation on a Stage, and it sees none of ${svc}.`;
     if (o[0] === 'restore' && choice && (!choice.from || (f.from === 'snapshot' && !choice.backup))) e.from = choice.why || `There is no backup of ${box} to restore from: pick a point in time.`;
-    if (o[0] === 'restore' && f.from === 'pitr' && (!f.pitr || new Date(f.pitr) > new Date() || (ptDays != null && Date.now() - +new Date(f.pitr) > ptDays * 864e5))) e.pitr = `Pick a moment in the past, inside the retention window${ptDays ? ` of the last ${plural(ptDays, 'day')}` : ''}.`;
+    // a box's moment is judged by its recovery record, the rule the restore gate refuses by (cold test 11 B3)
+    if (o[0] === 'restore' && f.from === 'pitr' && box) { const why = recoveryRefusal(boxRange, new Date(f.pitr)); if (why) e.pitr = why; }
+    else if (o[0] === 'restore' && f.from === 'pitr' && (!f.pitr || new Date(f.pitr) > new Date() || (ptDays != null && Date.now() - +new Date(f.pitr) > ptDays * 864e5))) e.pitr = `Pick a moment in the past, inside the retention window${ptDays ? ` of the last ${plural(ptDays, 'day')}` : ''}.`;
     if ((o[0] === 'scale-override' || o[0] === 'break-glass') && !f.reason.trim()) e.reason = 'A temporary override needs a reason.';
     if (o[0] === 'promote' && !cand?.ok) e.to = cand?.why || `The Stage of ${svc} offers no candidate to promote.`;
     if (o[0] === 'promote' && agent && !f.behalf.trim()) e.behalf = 'An agent names the person who asked it for this change.';
@@ -309,7 +317,7 @@
   {#if op[0] === 'scale-override'}<div class="form"><label class="fld"><span>Replicas</span><input type="number" data-opf="replicas" bind:value={f.replicas} aria-invalid={err.replicas ? 'true' : undefined}><small>From {REPLICAS[0]} to {top}: the contract allows {REPLICAS[0]} to {REPLICAS[1]}; {quota}</small></label>{@render ferr('replicas')}<label class="fld"><span>Reverts after</span><select data-opf="expires" bind:value={f.expires}><option>1h</option><option>4h</option><option>24h</option></select><small>mandatory: the override reverts after {f.expires}</small></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="why" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div>
   {:else if op[0] === 'promote'}<p class="promote-to">{#if cand?.ok}Promotes <b>{cand.version || short(cand.to)}</b> into {at || env}.{:else if looked}{cand?.why || `The Stage of ${svc} offers no candidate to promote.`}{:else}reading…{/if}</p>{@render ferr('to')}{#if agent}<div class="form"><label class="fld"><span>Who asked you for this</span><input type="email" data-opf="behalf" placeholder="name@example.com" autocomplete="off" bind:value={f.behalf} aria-invalid={err.behalf ? 'true' : undefined}><small>You sign in as an agent: Pacto records the person you act for beside you</small></label>{@render ferr('behalf')}</div>{/if}
   {:else if op[0] === 'rotate-secret'}<label class="chk"><input type="checkbox" data-opf="restart" bind:checked={f.restart}> Restart the {consumers != null ? plural(consumers, 'consumer') : 'consumers'} that read it after the rotation</label>
-  {:else if op[0] === 'restore'}<fieldset class="fld"><legend>Restore from</legend><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="snapshot" bind:group={f.from} disabled={!!choice && !choice.backup}> A backup{#if choice && !choice.backup && boxRuns} <span class="more">no backup of {box} yet</span>{/if}</label><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="pitr" bind:group={f.from} disabled={!pt || (!!choice && !choice.pit)}> A point in time <span class="more">{!pt ? 'this database cannot return to a moment' : ptDays ? `any moment in the last ${plural(ptDays, 'day')}` : 'any moment the database still keeps'}</span></label></fieldset>{@render ferr('from')}<div class="form">{#if f.from === 'snapshot'}<label class="fld wide"><span>Backup</span><select data-opf="snap" bind:value={f.snap}>{#each snaps as x (x.name)}<option value={x.name}>{backupLabel(x)}</option>{:else}<option value="">{boxWhy || (box && boxRestore === null ? 'reading its backups…' : box ? `no backup of ${box} yet` : 'the newest backup')}</option>{/each}</select><small>Times in your time zone, {tz}</small></label>{:else}<label class="fld wide"><span>Point in time ({tz})</span><input type="datetime-local" data-opf="pitr" bind:value={f.pitr} disabled={!pt} aria-invalid={err.pitr ? 'true' : undefined}><small>{!pt ? 'Not available: this database cannot return to a moment' : `${ptDays ? `Any moment in the last ${plural(ptDays, 'day')}` : 'Any moment the database still keeps'}, in your time zone. The database is restored into a new copy, then ${svc} moves to it.`}</small></label>{@render ferr('pitr')}{/if}<label class="fld"><span>Into namespace</span><input data-opf="tns" bind:value={f.tns} spellcheck="false" autocomplete="off" placeholder={stage?.namespace ?? 'where the backup came from'}><small>Leave it empty to restore into {stage?.namespace ?? 'the namespace the data came from'}. Another namespace must be new, and only a person may name one.</small></label></div><p class="more">The current data is snapshotted before anything changes, so you can go back to it.</p>
+  {:else if op[0] === 'restore'}<fieldset class="fld"><legend>Restore from</legend><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="snapshot" bind:group={f.from} disabled={!!choice && !choice.backup}> A backup{#if choice && !choice.backup && boxRuns} <span class="more">no backup of {box} yet</span>{/if}</label><label class="chk"><input type="radio" name="rsfrom" data-opf="from" value="pitr" bind:group={f.from} disabled={!pt || (!!choice && !choice.pit)}> A point in time <span class="more">{box ? (boxRange?.continuous ? recoveryWords(boxRange) : boxRestore ? `${box} keeps no write-ahead log, so it cannot return to a moment` : `reading what ${box} can return to…`) : !pt ? 'this database cannot return to a moment' : ptDays ? `any moment in the last ${plural(ptDays, 'day')}` : 'any moment the database still keeps'}</span></label></fieldset>{@render ferr('from')}<div class="form">{#if f.from === 'snapshot'}<label class="fld wide"><span>Backup</span><select data-opf="snap" bind:value={f.snap}>{#each snaps as x (x.name)}<option value={x.name}>{backupLabel(x)}</option>{:else}<option value="">{boxWhy || (box && boxRestore === null ? 'reading its backups…' : box ? `no backup of ${box} yet` : 'the newest backup')}</option>{/each}</select><small>Times in your time zone, {tz}</small></label>{:else}<label class="fld wide"><span>Point in time ({tz})</span><input type="datetime-local" data-opf="pitr" bind:value={f.pitr} min={pitMin} max={pitMax} disabled={!pt} aria-invalid={err.pitr ? 'true' : undefined}><small data-pit-window>{!pt ? 'Not available: this database cannot return to a moment' : box && boxRange ? `${recoveryWords(boxRange)} Times in your time zone.` : `${ptDays ? `Any moment in the last ${plural(ptDays, 'day')}` : 'Any moment the database still keeps'}, in your time zone.`}</small></label>{@render ferr('pitr')}{/if}<label class="fld"><span>Restore into another namespace (optional)</span><input data-opf="tns" bind:value={f.tns} spellcheck="false" autocomplete="off" placeholder={stage?.namespace ?? 'where the backup came from'}><small>Leave it empty to restore into {stage?.namespace ?? 'the namespace the data came from'}. Another namespace must be new, and only a person may name one.</small></label></div>
   {:else if op[0] === 'break-glass'}<div class="form"><label class="fld"><span>For</span><select data-opf="dur" bind:value={f.dur}><option>15 min</option><option>1 hour</option><option>4 hours</option></select></label><label class="fld"><span>Reason</span><input data-opf="reason" placeholder="the incident and why Pacto operations are not enough" autocomplete="off" bind:value={f.reason} aria-invalid={err.reason ? 'true' : undefined}></label>{@render ferr('reason')}</div><p class="more">Needs breakGlass.enabled in <a href="#/settings#breakglass">Settings</a>; open grants are listed there.</p>{/if}
   {#if plan}<dl class="kv"><dt>predicted</dt><dd>{plan.predicted || 'unknown'}</dd>{#if plan.question}<dt>a person decides</dt><dd>{plan.question}</dd>{/if}{#each plan.conflicts ?? [] as c, i (i)}<dt>{i ? '' : 'refused'}</dt><dd>{c}</dd>{/each}{#each plan.verdicts ?? [] as v, i (i)}<dt>{v.gate.replace(/^pacto\./, '')} check</dt><dd>{#if v.citation?.code}<b class="mono">{v.citation.code}</b> {/if}{v.result}{v.message ? ': ' + v.message : ''}{v.cause ? ` (cause: ${v.cause})` : ''}{#if v.result !== 'Pass' && v.citation?.meaning}<br><span class="more">{v.citation.meaning}.</span>{/if}{#if v.result !== 'Pass' && v.citation?.next}<br><b>To fix:</b> {v.citation.next}{/if}</dd>{/each}{#each plan.next ?? [] as n, i (i)}<dt>{i ? '' : 'next'}</dt><dd>{n}</dd>{/each}</dl>{/if}
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}

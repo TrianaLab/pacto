@@ -30,7 +30,7 @@ spec:
               properties:
                 method:
                   type: "string"
-                  description: "csiSnapshot (volume snapshots), fileCopy (file-level copy) or databaseNative (the claimed database's own backup), set once."
+                  description: "How a backup is taken: volume snapshots, file copies or the database's own backups."
                   enum: ["csiSnapshot", "fileCopy", "databaseNative"]
                   default: "csiSnapshot"
                   x-kubernetes-validations:
@@ -56,7 +56,7 @@ spec:
                   default: 30
                 storageLocation:
                   type: "string"
-                  description: "The backup storage location the backups go to: one of the storage locations in the installation's allowed list, which the platform team created in Velero."
+                  description: "Where the backups are kept: one of the storage locations the platform team allows in this installation."
                   pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                   maxLength: 63
                 backupNow:

@@ -21,7 +21,7 @@ test.describe('cold test round 8', () => {
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cb-pq]').fill('cache');
     await view(page).locator('[data-cb-pal="off:cache"]').click();
-    await expect(changes(page)).toContainText('2 changes');
+    await expect(changes(page), 'one cache is one change (cold test 11 C17)').toContainText('1 change');
     // the testers shared one browser: the next one, signed in as someone else, opened the same service's editor
     for (const as of ['pat', 'carol']) {
       await open(page, BUILD, { as });
@@ -32,7 +32,7 @@ test.describe('cold test round 8', () => {
     // the person who made the draft finds it again
     await open(page, BUILD);
     await expect(named(page, 'cache')).toBeVisible({ timeout: 30_000 });
-    await expect(changes(page)).toContainText('2 changes');
+    await expect(changes(page), 'one cache is one change (cold test 11 C17)').toContainText('1 change');
   });
 
   test('[UC-SERVICE] edge: r8 B1 scrolling a service page past its embedded map never sends you to Home', async ({ page }) => {

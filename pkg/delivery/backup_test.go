@@ -96,7 +96,8 @@ func TestAssemblePlanInputBackup(t *testing.T) {
 // could not read, or a read that fails, is the error.
 func TestBackupReader(t *testing.T) {
 	days := int32(7)
-	facts := Day2Facts{Runs: []Backup{{Name: "a", Kind: "VolumeSnapshot", Taken: "2026-12-14T02:00:00Z"}, {Name: "b", Kind: "VolumeSnapshot", Failed: "no space"}}, PointInTimeDays: &days}
+	logs := []fleet.ContinuousLog{{Name: "shop-db", Days: 7, Since: "2026-12-10T00:00:00Z"}}
+	facts := Day2Facts{Runs: []Backup{{Name: "a", Kind: "VolumeSnapshot", Taken: "2026-12-14T02:00:00Z"}, {Name: "b", Kind: "VolumeSnapshot", Failed: "no space"}}, PointInTimeDays: &days, Logs: logs}
 	read := BackupReader(func(_ context.Context, ns, stage string) (Day2Facts, error) {
 		if ns != "shop" || stage != "" {
 			t.Fatalf("read %s %s", ns, stage)
@@ -106,15 +107,15 @@ func TestBackupReader(t *testing.T) {
 	runs, n, err := read(context.Background(), "shop")
 	want := []fleet.BackupRun{{Name: "a", Kind: "VolumeSnapshot", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded},
 		{Name: "b", Kind: "VolumeSnapshot", Status: fleet.BackupFailed, Reason: "no space"}}
-	if err != nil || n != 7 || !reflect.DeepEqual(runs, want) {
-		t.Fatalf("got %+v %d %v", runs, n, err)
+	if err != nil || !reflect.DeepEqual(n, logs) || !reflect.DeepEqual(runs, want) {
+		t.Fatalf("got %+v %v %v", runs, n, err)
 	}
 	if c := Completed(facts.Runs); len(c) != 1 || c[0].Name != "a" {
 		t.Fatalf("completed %+v", c)
 	}
 	facts = Day2Facts{Runs: []Backup{}}
-	if runs, n, err = read(context.Background(), "shop"); err != nil || n != 0 || len(runs) != 0 {
-		t.Fatalf("none: %+v %d %v", runs, n, err)
+	if runs, n, err = read(context.Background(), "shop"); err != nil || n != nil || len(runs) != 0 {
+		t.Fatalf("none: %+v %v %v", runs, n, err)
 	}
 	facts = Day2Facts{Why: "the backups: forbidden"}
 	if _, _, err = read(context.Background(), "shop"); err == nil || err.Error() != "the backups: forbidden" {

@@ -13,7 +13,7 @@ import { cached, soft } from './core.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref } from './api/findings.ts';
-import { plural, decisionHref } from '../kit/kit.ts';
+import { plural, decisionHref, andList } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 
@@ -162,12 +162,19 @@ export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? A.it
 // decision waiting for this version (or, with no version, the service's first), else the delivery still ahead of it.
 // Publishing never delivers, so a published version always has a next step until it runs everywhere.
 export type Next = { text: string; href: string; act: string };
+// What publishing leaves to delivery (cold test 11 C20), the one sentence Review and the next step say: the environments
+// the service runs in, each waiting for an approval, or none until someone chooses where it runs. envs null: not known
+// here, so it speaks of each environment.
+export function deliverWords(envs: readonly string[] | null): string {
+  if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.';
+  return `Publishing does not deliver it: it then waits for an approval into ${envs ? andList([...envs]) : 'each environment'}.`;
+}
 export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null {
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
   const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && (!ver || x.ver === ver))[0];
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
   if (!ver) return null;
-  return { text: `Next: deliver ${ver}. Publishing does not deliver it: it waits for an approval into each environment, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
+  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }
 
 // ── the reads ──

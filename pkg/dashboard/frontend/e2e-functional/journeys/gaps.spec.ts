@@ -78,7 +78,7 @@ test.describe('UC-DAY2-OP', () => {
     await selects(fld(d, /^Backup/));
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
     await expect(d.getByLabel(/^Backup/).visible(), 'r5 M5: a point in time hides the Backup list').toHaveCount(0);
-    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/Any moment in the last \d+ days?|Any moment the database still keeps/); }
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d, 'cold test 11 B3: the recovery record in words').toContainText(/You can return to any moment from .+ to now/); }
     await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes/i, { timeout: 3000 });
   });
 });

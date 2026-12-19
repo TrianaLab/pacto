@@ -39,7 +39,14 @@ type Parameter struct {
 	// field: the schema's description, its first example and its format.
 	Description, Format string
 	Example             any
+	// Labels are the words a person reads for each enum value
+	// (LabelsKeyword), so no surface shows a raw code; nil when the schema
+	// gives none.
+	Labels map[string]string
 }
+
+// LabelsKeyword names the display label of each enum value of a field.
+const LabelsKeyword = "x-pacto-labels"
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
 // document or a [Doc]), sorted by path: it follows properties from the root
@@ -120,6 +127,14 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 	}
 	if p.Enum == nil {
 		p.Enum = choices(node)
+	}
+	if ls, ok := node[LabelsKeyword].(map[string]any); ok {
+		p.Labels = map[string]string{}
+		for k, v := range ls {
+			if w, ok := v.(string); ok {
+				p.Labels[k] = w
+			}
+		}
 	}
 	return p
 }

@@ -16,6 +16,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -438,12 +439,15 @@ func TestProvisionFloorReadsPublishedLadder(t *testing.T) {
 // pacto.destructive, concludes Succeeded once its intent is handed to the
 // adapter, and moves no pointer.
 func TestRestoreHandsOffWithoutPointerMove(t *testing.T) {
-	e := provisionEnv(t, delivery.LevelAutonomous)
+	// the snapshot it names is a completed backup of the box, as the restore gate reads the cluster (cold test 11 B3)
+	snap := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "snapshot.storage.k8s.io/v1", "kind": "VolumeSnapshot",
+		"metadata": map[string]any{"name": "payments-database-staging-0600", "namespace": ns}, "status": map[string]any{"readyToUse": true, "creationTime": "2026-12-18T06:00:00Z"}}}
+	e := provisionEnv(t, delivery.LevelAutonomous, snap)
 	e.raiseProvision()
 	running := e.onlyProvision().Spec.Params.To
 	o := opObj("r1", delivery.TypeRestore, "", running, "alice")
 	o.Spec.Facet = delivery.FacetRestore
-	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "database", Snapshot: "nightly"}
+	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "database", Snapshot: "payments-database-staging-0600"}
 	o.Spec.IntentDigest = delivery.IntentDigest(o.Spec, e.getStage().Spec)
 	e.create(o)
 	got := e.drive("r1")

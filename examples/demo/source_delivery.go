@@ -15,9 +15,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
@@ -115,6 +118,11 @@ type demoDelivery struct {
 	// leaves them alone. delivers are what a person's approval of a held
 	// promote of such a version runs, by operation UID.
 	released map[string]bool
+	// logs are the continuous logs the simulated cluster keeps, by the
+	// claim's resource name: a database with a backup bucket starts its WAL
+	// archive when the version that adds it first runs (cold test 11 B3), so
+	// its recovery record starts then, never a week before.
+	logs     map[string]fleet.ContinuousLog
 	delivers map[string]func()
 	// onDelivered is told, under the lock, that the Stage of service in env
 	// now runs the published revision ref names; nil tells nobody.
@@ -1066,7 +1074,7 @@ func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.St
 		}
 		in.To = d.Describe(context.Background(), st, st.Status.Pointer)
 		if r := spec.Params.Restore; r != nil && spec.Type == delivery.TypeRestore {
-			in.Backups = &delivery.BackupInventory{Runs: d.backupsIn(in.Namespace)} // the inventory the dialog lists
+			in.Backups = &delivery.BackupInventory{Runs: d.backupsIn(in.Namespace), Logs: d.logsIn()} // the inventory the dialog lists
 			in.RestoreTarget = &delivery.NamespaceView{}
 			if r.TargetNamespace == "" || r.TargetNamespace == in.Namespace {
 				in.RestoreTarget = &delivery.NamespaceView{Exists: true, Objects: []string{"Deployment/" + st.Spec.Service.Name, "PersistentVolumeClaim/" + st.Spec.Service.Name + "-data"}}
@@ -1221,6 +1229,7 @@ func (d *demoDelivery) start(o *delivery.OperationObject) {
 		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
 		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
 		st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
+		d.startLogs(st, d.Describe(context.Background(), st, o.Spec.Params.To), o.Status.Times.Applied)
 		if delivery.SetsAutoHold(o.Spec, o.Status.ActorClass, st.Status) {
 			st.Status.AutoHold = true
 		}
@@ -1970,11 +1979,63 @@ func (d *demoDelivery) Backups(_ context.Context, ns string) ([]delivery.Backup,
 	return d.backupsIn(ns), nil
 }
 
+// ContinuousLogs are the WAL archives the simulated cluster keeps: each
+// database with a backup bucket from the moment the version that adds it
+// first ran (startLogs), and subscriptions' database, whose archive is
+// older than its retention. Every namespace reads them all: each is named
+// by its claim, which is how a box finds its own (fleet.BoxLogs).
+func (d *demoDelivery) ContinuousLogs(context.Context, string) ([]fleet.ContinuousLog, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.logsIn(), nil
+}
+
+// logsIn is ContinuousLogs with d.mu held, by name.
+func (d *demoDelivery) logsIn() []fleet.ContinuousLog {
+	var out []fleet.ContinuousLog
+	if name := delivery.ResourceName("", backupsService, "database", "production"); d.logs[name].Name == "" {
+		out = append(out, fleet.ContinuousLog{Name: name, Days: 7, Since: stamp(d.now().Add(-30 * 24 * time.Hour)), Via: "Cluster.postgresql.cnpg.io " + name + " retentionPolicy 7d"})
+	}
+	for _, k := range slices.Sorted(maps.Keys(d.logs)) {
+		out = append(out, d.logs[k])
+	}
+	return out
+}
+
+// startLogs starts the WAL archive of each configuration of next that
+// names a backup bucket, as its CloudNativePG cluster does once st runs
+// it, at at (RFC 3339); one already started keeps its start.
+func (d *demoDelivery) startLogs(st *delivery.StageObject, next delivery.Revision, at string) {
+	if next.Bundle == nil || next.Bundle.Contract == nil {
+		return
+	}
+	for _, c := range next.Bundle.Contract.Configurations {
+		if b, _ := c.Values["backupBucket"].(string); b == "" {
+			continue
+		}
+		name := delivery.ResourceName(st.Spec.Service.Domain, st.Spec.Service.Name, c.Name, st.Spec.Environment)
+		if _, ok := d.logs[name]; ok {
+			continue
+		}
+		days := int32(7) // the starter postgresql's default retention
+		if n, err := strconv.Atoi(fmt.Sprint(c.Values["backupRetentionDays"])); err == nil && n > 0 && n <= 35 {
+			days = int32(n)
+		}
+		if d.logs == nil {
+			d.logs = map[string]fleet.ContinuousLog{}
+		}
+		d.logs[name] = fleet.ContinuousLog{Name: name, Days: days, Since: at, Via: fmt.Sprintf("Cluster.postgresql.cnpg.io %s retentionPolicy %dd", name, days)}
+	}
+}
+
 // backupsIn is Backups with d.mu held.
 func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 	var taken []delivery.Backup
+	// a Back up now is recorded on the service's Stage, whose namespace is often not the one the box runs in (Stage
+	// prod/payments-webhooks, box in payments), so every namespace lists it: it is named by its claim, which is how a
+	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10)
 	for _, o := range d.ops {
-		if o.Metadata.Namespace != ns || o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
+		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
 			continue
 		}
 		for _, c := range o.Status.Plan.Provision.Changes {
@@ -2062,7 +2123,8 @@ func recordID(s string) string {
 func (d *demoDelivery) Day2Facts(ctx context.Context, ns, name string) (delivery.Day2Facts, error) {
 	b, _ := d.Backups(ctx, ns)
 	days := int32(7)
-	out := delivery.Day2Facts{Namespace: ns, Snapshots: delivery.Completed(b), Runs: b, PointInTimeDays: &days, PointInTimeVia: "Cluster.postgresql.cnpg.io " + ns + "-db retentionPolicy 7d"}
+	logs, _ := d.ContinuousLogs(ctx, ns)
+	out := delivery.Day2Facts{Namespace: ns, Snapshots: delivery.Completed(b), Runs: b, PointInTimeDays: &days, PointInTimeVia: "Cluster.postgresql.cnpg.io " + ns + "-db retentionPolicy 7d", Logs: logs}
 	if name == "" {
 		return out, nil
 	}

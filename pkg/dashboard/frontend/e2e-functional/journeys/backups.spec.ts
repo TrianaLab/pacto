@@ -29,6 +29,22 @@ test.describe('UC-BACKUP', () => {
     await expect(page.locator('[role=dialog]')).toContainText('Back up now subscriptions in');
   });
 
+  test('[UC-BACKUP] edge: cold test 11 B3 the page and the dialog read one recovery record, and a moment outside it is refused before it is asked', async ({ page }) => {
+    await open(page, '#/services/subscriptions/data/database');
+    const b = view(page).locator('[data-db-backups]');
+    await expect(b.locator('[data-db-range]'), 'how far back it reaches, and why').toContainText('7 days ago, as far back as its write-ahead log keeps', { timeout: 20_000 });
+    await b.locator('[data-db-restore]').click();
+    const d = page.locator('[role=dialog]');
+    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await d.locator('input[data-opf=from][value=pitr]').check();
+    await expect(d.locator('[data-pit-window]'), 'the dialog says the same record').toContainText('as far back as its write-ahead log keeps');
+    const t = new Date((await page.evaluate(() => Date.now())) - 30 * 864e5);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
+    await d.getByRole('button', { name: /^Restore$/ }).click();
+    await expect(d.locator('.ferr'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
+  });
+
   test('[UC-BACKUP] happy: find the last backup of the database from search in two clicks', async ({ page }) => {
     await open(page, '#/');
     await page.locator('#top-search').click();

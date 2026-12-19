@@ -123,3 +123,80 @@ func TestDemoEveryStarterOfferingResolves(t *testing.T) {
 		t.Fatal("no starter offering")
 	}
 }
+
+// TestDemoRecoveryRecordAgreesWithTheGate (cold test 11 B3): a database
+// whose backup bucket starts its WAL archive minutes ago reaches back to
+// that moment, never a week, in the Backups answer the data page and the
+// dialog read; the restore gate refuses a point before it, or after now,
+// and admits one inside, from the same record.
+func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	snap, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.dataStages(src, byRef)
+	d.persona = story.Dana.Name
+	since := time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	d.mu.Lock()
+	rev := delivery.Revision{Bundle: &contract.Bundle{Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "database", Values: map[string]any{"backupBucket": "archive", "backupRetentionDays": 7}}}}}}
+	d.startLogs(d.stage(backupsNamespace, backupsService), rev, stamp(since))
+	d.startLogs(d.stage(backupsNamespace, backupsService), rev, stamp(since.Add(time.Minute))) // started once
+	d.mu.Unlock()
+	v, err := fleet.NewQuery(snap).Backups(t.Context(), fleet.BackupsQuery{Service: backupsService, Configuration: "database", Environment: "production"}, delivery.BackupReader(d.Day2Facts), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Range == nil || !v.Range.Continuous || v.Range.From != stamp(since) || v.Range.Since != "created" {
+		t.Fatalf("record = %+v in %+v", v.Range, v)
+	}
+	for _, c := range []struct {
+		at      time.Time
+		refused bool
+	}{{since.Add(-48 * time.Hour), true}, {time.Now().Add(time.Hour), true}, {since.Add(5 * time.Minute), false}} {
+		p, err := d.Plan(t.Context(), delivery.Request{Namespace: backupsNamespace, Stage: backupsService, Type: delivery.TypeRestore, Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: stamp(c.at)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused := false
+		for _, g := range p.Verdicts {
+			refused = refused || g.Gate == delivery.GateRestore && strings.Contains(g.Message, "to restore to")
+		}
+		if dialog := v.Range.Refusal(c.at) != ""; refused != c.refused || dialog != c.refused {
+			t.Errorf("%s: gate refused %v, dialog refused %v, want %v: %+v", c.at, refused, dialog, c.refused, p.Verdicts)
+		}
+	}
+}
+
+// TestDemoBackUpNowListsWhereTheBoxRuns (cold test 11 C10): a Back up now
+// recorded on the service's Stage is a run in the namespace the box runs
+// in too, so the data page shows it once it is done and the restore dialog
+// offers it.
+func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "pw-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "payments-webhooks"}}
+	o.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{{Name: "payments-webhooks-postgresql-prod"}}}}
+	o.Status.Outcome, o.Status.Times.Finished = delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
+	d.mu.Lock()
+	d.ops = append(d.ops, o)
+	d.mu.Unlock()
+	bs, _ := d.Backups(t.Context(), "payments")
+	runs := make([]fleet.BackupRun, len(bs))
+	for i, b := range bs {
+		runs[i] = fleet.BackupRun{Name: b.Name, At: b.Taken, Status: fleet.BackupSucceeded}
+	}
+	if mine := fleet.BoxRuns(runs, "payments-webhooks", "prod", "postgresql"); len(mine) != 1 {
+		t.Fatalf("the box's runs in its own namespace: %+v", mine)
+	}
+}

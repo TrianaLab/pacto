@@ -66,26 +66,27 @@ type ConsumableSnippet struct {
 // OfferingParameter is one field a consumer sets in a required configuration
 // of a consumable provider. A sensitive field carries no default and no enum.
 type OfferingParameter struct {
-	Configuration    string   `json:"configuration" doc:"The provider's configuration the field belongs to"`
-	Path             string   `json:"path" doc:"The field's path in dot notation"`
-	Type             string   `json:"type,omitempty"`
-	Tier             string   `json:"tier" enum:"contract,tunable" doc:"contract: set once, the same in every environment; tunable: may change per environment within the bounds"`
-	Required         bool     `json:"required,omitempty"`
-	Enum             []any    `json:"enum,omitempty" doc:"The allowed values, at most 50"`
-	EnumTotal        int      `json:"enumTotal,omitempty" doc:"How many values the schema allows"`
-	Minimum          *float64 `json:"minimum,omitempty"`
-	Maximum          *float64 `json:"maximum,omitempty"`
-	ExclusiveMinimum *float64 `json:"exclusiveMinimum,omitempty"`
-	ExclusiveMaximum *float64 `json:"exclusiveMaximum,omitempty"`
-	MinLength        *int     `json:"minLength,omitempty"`
-	MaxLength        *int     `json:"maxLength,omitempty"`
-	Pattern          string   `json:"pattern,omitempty"`
-	Default          any      `json:"default,omitempty"`
-	Sensitive        bool     `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
-	Description      string   `json:"description,omitempty" doc:"The field's description in its schema"`
-	Example          any      `json:"example,omitempty" doc:"The first of the field's schema examples"`
-	Format           string   `json:"format,omitempty" doc:"The field's schema format, such as duration or hostname"`
-	Dependency       string   `json:"dependency,omitempty" doc:"The offering another configuration of the same service must provide: the field's value is that configuration's name"`
+	Configuration    string            `json:"configuration" doc:"The provider's configuration the field belongs to"`
+	Path             string            `json:"path" doc:"The field's path in dot notation"`
+	Type             string            `json:"type,omitempty"`
+	Tier             string            `json:"tier" enum:"contract,tunable" doc:"contract: set once, the same in every environment; tunable: may change per environment within the bounds"`
+	Required         bool              `json:"required,omitempty"`
+	Enum             []any             `json:"enum,omitempty" doc:"The allowed values, at most 50"`
+	EnumTotal        int               `json:"enumTotal,omitempty" doc:"How many values the schema allows"`
+	Minimum          *float64          `json:"minimum,omitempty"`
+	Maximum          *float64          `json:"maximum,omitempty"`
+	ExclusiveMinimum *float64          `json:"exclusiveMinimum,omitempty"`
+	ExclusiveMaximum *float64          `json:"exclusiveMaximum,omitempty"`
+	MinLength        *int              `json:"minLength,omitempty"`
+	MaxLength        *int              `json:"maxLength,omitempty"`
+	Pattern          string            `json:"pattern,omitempty"`
+	Default          any               `json:"default,omitempty"`
+	Sensitive        bool              `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	Description      string            `json:"description,omitempty" doc:"The field's description in its schema"`
+	Example          any               `json:"example,omitempty" doc:"The first of the field's schema examples"`
+	Format           string            `json:"format,omitempty" doc:"The field's schema format, such as duration or hostname"`
+	Dependency       string            `json:"dependency,omitempty" doc:"The offering another configuration of the same service must provide: the field's value is that configuration's name"`
+	Labels           map[string]string `json:"labels,omitempty" doc:"The words a person reads for each allowed value (x-pacto-labels)"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
 	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models,storage-locations" doc:"The installation list the field's value must be in"`
@@ -449,7 +450,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
 		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
-		Description: sp.Description, Example: sp.Example, Format: sp.Format, Dependency: sp.Dependency,
+		Description: sp.Description, Example: sp.Example, Format: sp.Format, Dependency: sp.Dependency, Labels: sp.Labels,
 	}
 }
 

@@ -49,10 +49,10 @@ func (d *Delivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Da
 	} else {
 		out.Snapshots, out.Runs = delivery.Completed(b), append([]delivery.Backup{}, b...)
 	}
-	if n, via, err := d.PointInTime(ctx, ns); err != nil {
+	if logs, err := d.ContinuousLogs(ctx, ns); err != nil {
 		why = append(why, "the point-in-time window: "+err.Error())
-	} else if n > 0 {
-		out.PointInTimeDays, out.PointInTimeVia = &n, via
+	} else if l, ok := delivery.LongestLog(logs); ok {
+		out.PointInTimeDays, out.PointInTimeVia, out.Logs = &l.Days, l.Via, logs
 	}
 	out.Why = strings.Join(why, "; ")
 	return out, nil

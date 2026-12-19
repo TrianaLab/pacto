@@ -70,16 +70,16 @@ func Completed(bs []Backup) []Backup {
 
 // BackupReader reads the backups of a namespace through day2 (a
 // Day2Facts read with no Stage), as the fleet's Backups answer reads them:
-// a backup that failed is a failed run, and Runs Pacto could not read is
-// the error Why says.
+// a backup that failed is a failed run, Runs Pacto could not read is the
+// error Why says, and the continuous logs are its Logs.
 func BackupReader(day2 func(ctx context.Context, namespace, stage string) (Day2Facts, error)) fleet.BackupReader {
-	return func(ctx context.Context, ns string) ([]fleet.BackupRun, int32, error) {
+	return func(ctx context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
 		f, err := day2(ctx, ns, "")
 		switch {
 		case err != nil:
-			return nil, 0, err
+			return nil, nil, err
 		case f.Runs == nil:
-			return nil, 0, errors.New(f.Why)
+			return nil, nil, errors.New(f.Why)
 		}
 		runs := make([]fleet.BackupRun, len(f.Runs))
 		for i, b := range f.Runs {
@@ -88,11 +88,7 @@ func BackupReader(day2 func(ctx context.Context, namespace, stage string) (Day2F
 				runs[i].Status = fleet.BackupFailed
 			}
 		}
-		var days int32
-		if f.PointInTimeDays != nil {
-			days = *f.PointInTimeDays
-		}
-		return runs, days, nil
+		return runs, f.Logs, nil
 	}
 }
 

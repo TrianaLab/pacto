@@ -74,8 +74,7 @@
   // a label inside a sentence: its first letter small, unless it is a short name in capitals
   export const inSentence = (l: string) => (/^[A-Z]{2}/.test(l) ? l : l[0].toLowerCase() + l.slice(1));
   // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
-  const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off',
-    csiSnapshot: 'volume snapshots', fileCopy: 'file copies', databaseNative: "the database's own backups" };
+  const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off' };
   export const valueWords = (v: string) => WORDS[v] ?? v;
   const BY_FORMAT: Record<string, string> = { duration: '15m', hostname: 'api.example.com', 'idn-hostname': 'api.example.com', uri: 'https://api.example.com', email: 'team@example.com', 'date-time': '2026-12-31T10:00:00Z', ipv4: '10.0.0.1', cidr: '10.0.0.0/16', cron: '0 3 * * *', size: '10Gi' };
   const BY_NAME: [RegExp, string][] = [[/cidr/i, '10.0.0.0/16'], [/schedule|cron/i, '0 3 * * *'], [/host|domain/i, 'api.example.com'], [/url|endpoint/i, 'https://collector.example.com:4317'], [/duration|ttl|timeout|interval/i, '15m'], [/version/i, '16'], [/name$/i, 'orders'], [/email/i, 'team@example.com'], [/size|storage|memory/i, '10Gi'], [/issuer/i, 'letsencrypt-prod'], [/class/i, 'small']];

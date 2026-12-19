@@ -343,8 +343,8 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
 }
 
 // What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
-// and the claim it brings with it are one item (its parts), and a claim names the environments it reaches.
-export type ChangeItem = { text: string; parts?: string[] };
+// and the claim it brings with it are one item, and a claim names the environments it reaches.
+export type ChangeItem = { text: string };
 // was: the values each published block (by name) was published with: an edited one says each field from that value to its
 // new one, the same diff the YAML shows (cold test 5 C9)
 export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}): ChangeItem[] {
@@ -365,13 +365,20 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
     if (e.kind === 'dep') return `${a} calls ${b} and restarts when you publish${tail}`;
     return e.to === 'env' ? `${node(c, e.from)?.offering ?? a} becomes available in ${b}${tail}` : `${b} gets ${what(node(c, e.from))}${tail}`;
   };
-  // each new block placed here is one step and its connection another, so undoing the connection leaves the block listed
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && ownerOf(c, x.id) && !attachable0(c, x.id))) out.push({ text: `Add ${what(n)}` });
+  // cold test 11 C17: one item per thing the person did. A new block and the connection that adds it are one action (its
+  // service uses it), and an attachment and the claim it brings are one action; undoing the connection leaves the block
+  // listed as waiting for a service to use it
+  const adds = new Set<CEdge>();
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && ownerOf(c, x.id) && !attachable0(c, x.id))) {
+    const e = draft.find((x) => x.kind === 'claim' && x.to === n.id);
+    if (e) adds.add(e);
+    const tail = e ? said(e).replace(`${nm(e.from)} uses ${nm(e.to)}`, '') : '';
+    out.push({ text: `Add ${what(n)}${e ? ` for ${nm(e.from)}${tail}` : ''}` });
+  }
   for (const e of draft) {
-    // the claim an attachment brings is said with it
-    if (e.kind === 'claim' && attachable0(c, e.to)) continue;
-    const brought = e.kind === 'attach' ? draft.find((x) => x.kind === 'claim' && x.to === e.from) : undefined;
-    out.push(brought ? { text: said(e), parts: [`${nm(brought.from)} holds ${nm(e.from)} in its contract`, `${nm(e.from)} goes on ${nm(e.to)}`] } : { text: said(e) });
+    // the claim an attachment brings is said with it, and the claim of a new block with its Add
+    if (adds.has(e) || (e.kind === 'claim' && attachable0(c, e.to))) continue;
+    out.push({ text: said(e) });
   }
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
   for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
@@ -770,21 +777,24 @@ export function envSuggest(cfg: string, key: string): string {
   return k.startsWith(p + '_') ? k : `${p}_${k}`;
 }
 // M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
-// C7 (cold test 3): a backup's schedule comes first, in words; its method in plain words; a database's own retention is
+// C7 (cold test 3): a backup's schedule comes first, in words; a choice reads with the label its schema gives it
+// (x-pacto-labels, cold test 11 C16), never its code; a database's own retention is
 // its write-ahead log, said once beside what a backup block adds (the agent help's "no second backup"). Every other
 // default reads with the label and unit the settings form shows (SchemaForm), its value in words.
-const METHOD: Record<string, string> = { csiSnapshot: 'as volume snapshots', fileCopy: 'as file copies', databaseNative: "with the database's own backups" };
 // cold test 10 C11: vals, the block's own values, speak over the defaults, so the words never contradict what is picked
 export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unknown>> = {}): string {
   const rank = (k: string) => (/(^|\.)schedule$/.test(k) ? 0 : /backupRetentionDays$/.test(k) ? 2 : 1);
+  const bucket = typeof vals.backupBucket === 'string' ? vals.backupBucket : '';
   const set = Object.fromEntries(o.tune.flatMap((t) => (vals[t.k] == null || vals[t.k] === '' || typeof vals[t.k] === 'object' ? [] : [[t.k, String(vals[t.k])]])));
   return Object.entries({ ...defaultsOf(o), ...set }).filter(([, v]) => v !== '').sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => {
     const leaf = k.split('.').pop() ?? k;
     if (leaf === 'schedule') return `a backup ${cronWords(v)}`;
-    if (leaf === 'method' && METHOD[v]) return METHOD[v];
     if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
-    if (leaf === 'backupRetentionDays') return `its own write-ahead log kept ${v} days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)`;
-    return `${inSentence(labelOf(k))} ${valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
+    // cold test 11 B3: the write-ahead log is archived only into a backup bucket, the rule the recovery record reads
+    // (delivery.ListContinuousLogs): without one the words never promise a moment it cannot return to
+    if (leaf === 'backupRetentionDays') return bucket ? `its write-ahead log archived in ${bucket} for ${v} days, so it can return to any moment since it was created, up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : 'no backup and no write-ahead log archive until a backup bucket is set';
+    const label = o.tune.find((t) => t.k === k)?.p?.labels?.[v];
+    return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
   }).join(', ');
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first

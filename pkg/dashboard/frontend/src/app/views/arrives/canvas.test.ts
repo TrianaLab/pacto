@@ -191,7 +191,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'a'), b = svc(c, 'b'), db = offering(c, 'db', 'postgresql');
     const e = edge(connect(c, a.id, b.id, PAIRS));
     edge(connect(c, a.id, db.id, PAIRS));
-    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db', 'a calls b and restarts when you publish', 'a uses db']);
+    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db for a', 'a calls b and restarts when you publish']);
     removeEdge(c, e.id);
     removeNode(c, a.id);
     expect(c.edges).toEqual([]);
@@ -395,19 +395,18 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(missingOf(c, [cert, route])).toEqual([]);
   });
 
-  it('C1: one action is one item in Your changes, with its parts; a claim says the environments it reaches', () => {
+  it('C1, cold test 11 C17: one person action is one item in Your changes; a claim says the environments it reaches', () => {
     const c = empty();
     const a = svc(c, 'a'), db = offering(c, 'db', 'postgresql'), cert = offering(c, 'tls', 'certificate');
     edge(connect(c, a.id, db.id, PAIRS)); edge(connect(c, cert.id, db.id, PAIRS));
     const items = changeItemsOf(c, ['test', 'prod']);
-    // C14 (cold test 5): the new block and its connection are two steps; the attachment and the claim it brings are one
-    expect(items.map((i) => i.text)).toEqual(['Add a postgresql database named db', 'a uses db in test and prod', 'db gets a certificate named tls']);
-    expect(items[2].parts).toEqual(['a holds tls in its contract', 'tls goes on db']);
-    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db', 'a uses db', 'db gets a certificate named tls']);
+    // the new block and the connection that adds it are one action, and the attachment and the claim it brings are one
+    expect(items.map((i) => i.text)).toEqual(['Add a postgresql database named db for a in test and prod', 'db gets a certificate named tls']);
+    expect(sentencesOf(c)).toEqual(['Add a postgresql database named db for a', 'db gets a certificate named tls']);
     // C2: the name is said once when it is the offering's own
     const c2 = empty(), s2 = svc(c2, 'payments-webhooks'), pg = offering(c2, 'postgresql');
     edge(connect(c2, s2.id, pg.id, PAIRS));
-    expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['Add a postgresql database', 'payments-webhooks uses postgresql in test and prod']);
+    expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['Add a postgresql database for payments-webhooks in test and prod']);
     // a block already published that a service starts using is one step
     pg.pub = true;
     expect(changeItemsOf(c2, ['test', 'prod']).map((i) => i.text)).toEqual(['payments-webhooks gets a postgresql database in test and prod']);
@@ -501,16 +500,19 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'note', kind: 'any' },
     ] as never });
     // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, its own write-ahead log kept 7 days, so it can return to any moment in them (no second backup: a backup block adds scheduled copies kept elsewhere)');
-    // a backup's schedule in words first, never raw cron, and its method in plain words
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, no backup and no write-ahead log archive until a backup bucket is set');
+    // cold test 11 B3: the log is promised only with the bucket it is archived in
+    expect(youGet(pg, { backupBucket: 'archive' })).toBe('class small, storage 10 GiB, version 16, its write-ahead log archived in archive for 7 days, so it can return to any moment since it was created, up to 7 days back (a backup block adds scheduled copies kept elsewhere)');
+    // a backup's schedule in words first, never raw cron, and its method by the label its schema gives (cold test 11 C16)
+    const labels = { csiSnapshot: 'Volume snapshots', fileCopy: 'File copies', databaseNative: "The database's own backups" };
     const bk = off('backup', 'backup', { tune: [
-      { k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy'], def: 'csiSnapshot' },
+      { k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy'], def: 'csiSnapshot', p: { labels } },
       { k: 'retentionDays', kind: 'range', def: '30' },
       { k: 'schedule', kind: 'any', def: '0 2 * * *' },
     ] as never });
-    expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, as volume snapshots, retention 30 days');
+    expect(youGet(bk)).toBe('a backup every day at 02:00 UTC, method volume snapshots, retention 30 days');
     // cold test 10 C11: the method picked speaks over the default, so the intro never says volume snapshots beside the database's own
-    expect(youGet(bk, { method: 'databaseNative', extensions: {} })).toBe("a backup every day at 02:00 UTC, with the database's own backups, retention 30 days");
+    expect(youGet(bk, { method: 'databaseNative', extensions: {} })).toBe("a backup every day at 02:00 UTC, method the database's own backups, retention 30 days");
     expect(youGet(off('x', 'y', { tune: [] }))).toBe('');
   });
 

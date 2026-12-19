@@ -165,6 +165,9 @@ describe('the catalog pages', () => {
     expect(s.properties!.backups.properties!.retentionDays).toMatchObject({ type: 'integer', minimum: 1, maximum: 35, default: '7' });
     expect(s.properties!.adminPassword).toEqual({ type: 'string', writeOnly: true });
     expect(s.properties!.highAvailability).toEqual({ type: 'boolean', default: 'false' });
+    // cold test 11 C16: a choice's labels come from the offering schema to the form, so it never shows a code
+    const m = inputSchemaOf([{ k: 'method', kind: 'enum', vals: ['csiSnapshot'], p: { labels: { csiSnapshot: 'Volume snapshots' } } as never }]);
+    expect(m.properties!.method['x-pacto-labels' as never]).toEqual({ csiSnapshot: 'Volume snapshots' });
   });
 
   it('C4: an installation list read by the fleet is a choice for issuers and a domain check for hosts', () => {

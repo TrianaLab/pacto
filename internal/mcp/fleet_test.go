@@ -1086,8 +1086,8 @@ func TestClosestRespectsRestrict(t *testing.T) {
 // the server's reader; backups without a service is refused.
 func TestFleetGetBackups(t *testing.T) {
 	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackups(t, "")))
-	read := func(context.Context, string) ([]fleet.BackupRun, int32, error) {
-		return []fleet.BackupRun{{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded}}, 0, nil
+	read := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return []fleet.BackupRun{{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded}}, nil, nil
 	}
 	var v fleet.BackupsView
 	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, read), map[string]any{"service": "orders", "backups": "db"}), &v)

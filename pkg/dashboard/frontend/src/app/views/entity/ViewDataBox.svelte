@@ -1,3 +1,8 @@
+<script module lang="ts">
+  // how often the page reads itself again while something it shows is moving
+  export const REFRESH_MS = 5000;
+</script>
+
 <script lang="ts">
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   // #/services/<service>/data/<configuration>, a data box's page (#452 Lane M item 9): one configuration of a service
@@ -16,7 +21,7 @@
   import { canChange, session } from '../../../lib/session.svelte.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
-  import { showsBackups, addBackupHref, runsIn, perEnvironment, type DataBox } from '../../data/api/databox.ts';
+  import { showsBackups, addBackupHref, runsIn, perEnvironment, recoveryWords, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
@@ -48,6 +53,18 @@
   // cold test 7 B1: a restore or backup asked for and not done shows here, read from its operation record (the record
   // To decide and the Audit log read), with who is asked when it waits for a person
   const asked = $derived(b?.pending ?? []);
+  // cold test 11 C10: a backup asked for is a run of the list, waiting or running, until it is done and becomes a backup
+  // a restore can start from; the restores asked for stay listed apart
+  const askedBackups = $derived(asked.filter((x) => x.type === 'backup'));
+  const askedRestores = $derived(asked.filter((x) => x.type !== 'backup'));
+  // the page reads itself again while something it shows is still moving (an operation asked for, a database not ready),
+  // so nobody reloads to see it finish (cold test 11 C10); it stops once everything shown has settled
+  const moving = $derived(asked.length > 0 || live.some((p) => p.phase === 'Provisioning' || p.phase === 'Requested' || p.phase === 'Deleting'));
+  $effect(() => {
+    if (!moving) return;
+    const t = setInterval(() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } })), REFRESH_MS);
+    return () => clearInterval(t);
+  });
   // who approves a pending request, from the one approval rule (cold test 10 B5)
   const waitsOn = (x: { by?: string; question?: string }) => `waits until ${approvalLine(teamsOf([], x.question ?? ''), { asker: x.by && x.by === session.data?.user ? 'you' : (x.by ?? '').replace(/@.*$/, '') || 'the person who asked' })}`;
 </script>
@@ -66,12 +83,12 @@
   {#if showsBackups(b)}
     <section class="card db-bk" aria-labelledby="db-bk-h" data-db-backups="1"><h2 class="h4" id="db-bk-h">Backups <span class="more">{heading}</span></h2>
       {#if nd}<p class="callout" data-db-notdelivered>{svc} {nd.version} adds {name}; {ndEnv} runs {svc} {nd.running}, which does not have {name} yet. Back up now and Restore act on what runs. <a href={deliverHref(attention(), svc, nd.version, ndEnv)} data-db-deliver="1">Deliver {nd.version} to {ndEnv} first</a></p>{/if}
-      {#if b!.range}<p data-db-range>You can return to any moment from {fmtT(b!.range.from) || 'the oldest backup'} to {fmtT(b!.range.to) || 'now'}.</p>{/if}
-      {#if asked.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each asked as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${x.by.replace(/@.*$/, '')}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{x.phase === 'Held' ? waitsOn(x) : 'running'}</span></li>{/each}</ul>{/if}
-      <ol class="rows db-runs" aria-label="Backup runs">{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}<li class="more">No run yet.</li>{/each}</ol>
+      {#if b!.range}<p data-db-range>{recoveryWords(b!.range)}</p>{:else if !nd}<p class="more" data-db-range-none>Nothing to return to yet: no backup has finished and {name} keeps no write-ahead log.</p>{/if}
+      {#if askedRestores.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each askedRestores as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${x.by.replace(/@.*$/, '')}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{x.phase === 'Held' ? waitsOn(x) : 'running'}</span></li>{/each}</ul>{/if}
+      <ol class="rows db-runs" aria-label="Backup runs">{#each askedBackups as x (x.name)}<li data-db-run="pending"><span class="g g-wait" aria-hidden="true">○</span> <span class="t1">{fmtT(x.created) || 'now'}</span> <a class="more" href={decisionHref(x.namespace, x.name)}>Back up now{x.by ? ` by ${x.by.replace(/@.*$/, '')}` : ''}, {x.phase === 'Held' ? waitsOn(x) : 'running'}</a></li>{/each}{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {r.status === 'succeeded' ? 'g-ok' : 'g-err'}" aria-hidden="true">{r.status === 'succeeded' ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{r.kind ? `${r.kind} ` : ''}{r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}{#if !askedBackups.length}<li class="more">No run yet.</li>{/if}{/each}</ol>
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
       {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === picked ? 'true' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
-      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy!.configuration} /><Act class="btn" why={ndWhy || pickWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act><Act class="btn" aria-haspopup="dialog" why={ndWhy || pickWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy?.configuration ?? ''} />{#if b!.policy}<Act class="btn" why={ndWhy || pickWhy} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act class="btn" aria-haspopup="dialog" why={ndWhy || pickWhy} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>Restores from {b!.restore!.map((x) => RESTORE[x] ?? x).join(', ')}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>

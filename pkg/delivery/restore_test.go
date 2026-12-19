@@ -6,8 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -41,18 +43,17 @@ func TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects(t *testing.T) {
 		NamespaceView{Exists: true, Objects: []string{"StatefulSet/invoices", "PersistentVolumeClaim/data-invoices-0"}})
 	p := planOf(in)
 	d := verdictOf(t, p, GateDestructive)
-	if d.Result != Unknown || d.Citation["code"] != string(refusal.DestructiveNeedsPerson) ||
-		!strings.Contains(d.Message, "StatefulSet/invoices, PersistentVolumeClaim/data-invoices-0") {
+	if d.Result != Unknown || d.Citation["code"] != string(refusal.DestructiveNeedsPerson) || strings.Contains(d.Message, "StatefulSet/") {
 		t.Fatalf("destructive = %+v", d)
 	}
-	// cold test 10 C10: what it replaces is named by the restore's target first, the configuration's data
-	if c := p.Provision.Changes[0]; c.Configuration == "" || !strings.HasPrefix(d.Message, "restoring into team-billing replaces the data of "+c.Configuration+" (") {
+	// cold test 11 C11: what it replaces is built from the restore's target and mode, with no raw kinds
+	if c := p.Provision.Changes[0]; c.Configuration == "" || d.Message != "restoring "+c.Configuration+" from backup nightly replaces the data in team-billing; the current data is snapshotted before anything changes, so you can go back to it" {
 		t.Fatalf("destructive message = %q", d.Message)
 	}
 	if v := verdictOf(t, p, GateRestore); v.Result != Pass {
 		t.Fatalf("restore = %+v", v)
 	}
-	if !p.Floor.Human || p.Predicted != PredictHeld || !strings.Contains(p.Question, "replacing StatefulSet/invoices") {
+	if !p.Floor.Human || p.Predicted != PredictHeld || !strings.Contains(p.Question, "from backup nightly into team-billing, replacing the data invoices reads there.") {
 		t.Fatalf("plan = %+v", p)
 	}
 	c := p.Provision.Changes[0]
@@ -264,12 +265,15 @@ func TestRestoreUndoIsAnotherRestore(t *testing.T) {
 // reads the inventory the restore dialog lists (fleet.BoxRuns): with no
 // completed backup of the box a restore from a backup fails with "no
 // backup to restore from", a snapshot outside the box's backups fails, a
-// point in time is not judged against it, an inventory not read is not
-// judged and one that could not be read is unknown.
+// point in time is judged against the box's recovery record (cold test 11
+// B3: before the database existed, outside its log or with no log is
+// refused), an inventory not read is not judged and one that could not be
+// read is unknown.
 func TestRestoreReadsTheBackupInventory(t *testing.T) {
 	mine := Backup{Name: "invoices-database-staging-0600", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-18T06:00:00Z"}
 	failed := Backup{Name: "invoices-database-staging-0500", Kind: "Backup.postgresql.cnpg.io", Failed: "no WAL"}
 	other := Backup{Name: "orders-database-staging-0600", Kind: "Backup.postgresql.cnpg.io"}
+	logs := []fleet.ContinuousLog{{Name: "invoices-database-staging", Days: 7, Since: "2026-12-18T04:00:00Z"}, {Name: "orders-database-staging", Days: 30}}
 	for _, tc := range []struct {
 		name string
 		r    RestoreParams
@@ -281,16 +285,25 @@ func TestRestoreReadsTheBackupInventory(t *testing.T) {
 		{"newest", RestoreParams{}, &BackupInventory{Runs: []Backup{mine}}, Pass, ""},
 		{"snapshot listed", RestoreParams{Snapshot: mine.Name}, &BackupInventory{Runs: []Backup{mine}}, Pass, ""},
 		{"snapshot not listed", RestoreParams{Snapshot: "nightly"}, &BackupInventory{Runs: []Backup{mine}}, Fail, "no backup nightly to restore from"},
-		{"point in time", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{}, Pass, ""},
+		{"point in time", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Logs: logs}, Pass, ""},
+		{"before created", RestoreParams{PointInTime: "2026-12-17T05:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "no point 2026-12-17T05:00:00Z to restore to: the earliest moment it can return to is 2026-12-18T04:00:00Z"},
+		{"after now", RestoreParams{PointInTime: "2026-12-18T09:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "the latest moment it can return to is 2026-12-18T08:00:00Z"},
+		{"no log of its own", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Runs: []Backup{mine}, Logs: logs[1:]}, Fail, "keeps no continuous log"},
 		{"not read", RestoreParams{}, nil, Pass, ""},
 		{"unreadable", RestoreParams{}, &BackupInventory{Why: "forbidden"}, Unknown, "could not read the backups of database"},
 	} {
 		in := restoreIn(pgRestoreSchema, tc.r, NamespaceView{Exists: true})
-		in.Backups = tc.inv
+		in.Backups, in.Now = tc.inv, time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
 		v := verdictOf(t, planOf(in), GateRestore)
 		if v.Result != tc.want || !strings.Contains(v.Message, tc.msg) || strings.Contains(v.Message, "forbidden") {
 			t.Errorf("%s: restore = %+v", tc.name, v)
 		}
+	}
+	// a gate with no clock cannot judge a point in time, and says so
+	in := restoreIn(pgRestoreSchema, RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, NamespaceView{Exists: true})
+	in.Backups = &BackupInventory{Logs: logs}
+	if v := verdictOf(t, planOf(in), GateRestore); v.Result != Unknown || !strings.Contains(v.Message, "cannot tell the time") {
+		t.Fatalf("no clock: %+v", v)
 	}
 }
 
@@ -314,22 +327,31 @@ func TestReadBackups(t *testing.T) {
 	if inv := ReadBackups(context.Background(), &fakeSources{}, "ns"); inv != nil {
 		t.Fatalf("sources that list no backups: %+v", inv)
 	}
-	ok := backupLister{runs: []Backup{{Name: "a"}}}
-	if inv := ReadBackups(context.Background(), ok, "ns"); inv == nil || len(inv.Runs) != 1 || inv.Why != "" {
+	ok := backupLister{runs: []Backup{{Name: "a"}}, logs: []fleet.ContinuousLog{{Name: "a", Days: 7}}}
+	if inv := ReadBackups(context.Background(), ok, "ns"); inv == nil || len(inv.Runs) != 1 || len(inv.Logs) != 1 || inv.Why != "" {
 		t.Fatalf("listed: %+v", inv)
 	}
 	if inv := ReadBackups(context.Background(), backupLister{err: errors.New("forbidden")}, "ns"); inv == nil || inv.Why != "forbidden" {
 		t.Fatalf("failed: %+v", inv)
 	}
+	if inv := ReadBackups(context.Background(), backupLister{logErr: errors.New("no clusters")}, "ns"); inv == nil || inv.Why != "no clusters" {
+		t.Fatalf("logs failed: %+v", inv)
+	}
 }
 
 // backupLister is a BackupSource answering runs or err.
 type backupLister struct {
-	runs []Backup
-	err  error
+	runs   []Backup
+	logs   []fleet.ContinuousLog
+	err    error
+	logErr error
 }
 
 func (b backupLister) Backups(context.Context, string) ([]Backup, error) { return b.runs, b.err }
+
+func (b backupLister) ContinuousLogs(context.Context, string) ([]fleet.ContinuousLog, error) {
+	return b.logs, b.logErr
+}
 
 // TestRestoreUnreadOfferingIsPlainWords (cold test 10 B4): an offering
 // Pacto could not read is said in plain words, with the resolver's error

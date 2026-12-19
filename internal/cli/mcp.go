@@ -468,10 +468,10 @@ func stdioBackups(d deps, transport string) fleet.BackupReader {
 	if transport != "stdio" {
 		return nil
 	}
-	return func(ctx context.Context, ns string) ([]fleet.BackupRun, int32, error) {
+	return func(ctx context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
 		dyn, err := d.newDynamic()
 		if err != nil {
-			return nil, 0, errors.New("no cluster to read the backups from: " + err.Error())
+			return nil, nil, errors.New("no cluster to read the backups from: " + err.Error())
 		}
 		return delivery.BackupReader((&app.Delivery{Dynamic: dyn}).Day2Facts)(ctx, ns)
 	}

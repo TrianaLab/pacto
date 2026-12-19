@@ -219,3 +219,13 @@ describe('a destructive operation waiting for a person', () => {
     expect(nextOf(A, 'pw')?.text).toContain('1.10.0');
   });
 });
+
+// cold test 11 C20: what publishing leaves to delivery, one sentence for Review and the next step
+describe('deliverWords', () => {
+  it('names the environments, none, or each when unknown', async () => {
+    const { deliverWords } = await import('./attention.svelte.ts');
+    expect(deliverWords(['test', 'prod'])).toBe('Publishing does not deliver it: it then waits for an approval into test and prod.');
+    expect(deliverWords([])).toBe('Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.');
+    expect(deliverWords(null)).toBe('Publishing does not deliver it: it then waits for an approval into each environment.');
+  });
+});

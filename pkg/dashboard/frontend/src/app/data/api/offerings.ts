@@ -129,6 +129,7 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
       ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
       ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
       ...(p?.description ? { description: p.description } : {}), ...(p?.example != null ? { examples: [p.example] } : {}), ...(p?.format ? { format: p.format } : {}),
+      ...(p?.labels ? { 'x-pacto-labels': p.labels } : {}),
       ...(p?.pattern ? { pattern: p.pattern } : {}), ...(p?.minLength != null ? { minLength: p.minLength } : {}), ...(p?.maxLength != null ? { maxLength: p.maxLength } : {}),
     };
     m.properties![ks.at(-1)!] = leaf;

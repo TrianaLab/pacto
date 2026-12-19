@@ -106,6 +106,18 @@ rules:
   - apiGroups: [batch]
     resources: [jobs, cronjobs]
     verbs: [get]
+  # The restore gate lists the backups and the CloudNativePG clusters whose
+  # WAL archive a point-in-time restore replays: the recovery record the
+  # dashboard's restore dialog reads, so both refuse the same moments.
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [list]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [backups, clusters]
+    verbs: [list]
+  - apiGroups: [velero.io]
+    resources: [backups]
+    verbs: [list]
   {{- include "pacto-operator.rbac.clusterIdentityRule" . | nindent 2 }}
   {{- if include "pacto-operator.delivery.environments" . }}
   # It creates and updates the Stages of the installation ladder, and retires

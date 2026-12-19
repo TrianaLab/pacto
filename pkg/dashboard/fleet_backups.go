@@ -93,17 +93,17 @@ func pendingDataOps(ops []delivery.OperationObject, configurations ...string) []
 
 // backupReader reads the backups of ns as the caller, through the delivery
 // API's day-2 facts.
-func (s *Server) backupReader(ctx context.Context, ns string) ([]fleet.BackupRun, int32, error) {
+func (s *Server) backupReader(ctx context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
 	if err := s.inScope(ns); err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	r, ok := deliveryAs[Day2FactsReader](api)
 	if !ok {
-		return nil, 0, errors.New("this dashboard reads no backups")
+		return nil, nil, errors.New("this dashboard reads no backups")
 	}
 	return delivery.BackupReader(r.Day2Facts)(ctx, ns)
 }

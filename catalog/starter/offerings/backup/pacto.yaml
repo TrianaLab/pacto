@@ -6,13 +6,13 @@
 pactoVersion: "2.6"
 service:
   name: backup
-  version: 2.1.0
+  version: 2.2.0
   offering: backup
   summary: Backs up a database or a volume on a schedule, so you can restore it later
   owner:
     team: platform
   implements:
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.2.0
 workload: service
 state:
   type: stateless

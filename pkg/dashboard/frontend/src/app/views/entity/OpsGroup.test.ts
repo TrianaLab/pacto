@@ -2,6 +2,7 @@
 // (a Stage named prod, the operations group asking for production), it offers them instead of saying no Stage while the
 // page lists them (contracts-32).
 import { session } from '../../../lib/session.svelte.ts';
+import { localStamp } from '../../kit/kit.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
@@ -255,10 +256,10 @@ describe('the day-2 operations dialog', () => {
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });
   }
-  it('offers a point in time on a data box whose offering restores one, though the service lists no postgresql claim', async () => {
+  it('offers a point in time on a data box whose recovery record keeps a write-ahead log, though the service lists no postgresql claim', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
-    const backups = vi.spyOn(api, 'fleetBackups').mockResolvedValueOnce({ restore: ['snapshot', 'pointInTime'] } as never).mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error('down'));
+    const backups = vi.spyOn(api, 'fleetBackups').mockResolvedValueOnce({ restore: ['snapshot', 'pointInTime'], range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } } as never).mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error('down'));
     location.hash = '#/stages/payments/production?configuration=database';
     try {
       frame();
@@ -295,7 +296,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', pointInTimeDays: 7, pointInTimeVia: 'Cluster.postgresql.cnpg.io prod-db retentionPolicy 7d',
       snapshots: [{ name: 'payments-data-0600', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
-    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs, range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } } as never);
     const p = vi.spyOn(api, 'deliveryPlan').mockResolvedValue(plan as never);
     const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
     apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
@@ -350,7 +351,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     const t = [...d.querySelectorAll(':scope > *:not(details)')].map((e) => e.textContent).join(' '); // the Code block keeps the command
     for (const jargon of ['govern', 'delivery.pacto.trianalab.io', 'restore gate', 'Cluster.postgresql.cnpg.io', 'retentionPolicy']) expect(t, jargon).not.toContain(jargon);
     expect(t).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(t).toMatch(/any moment in the last 7 days/i);
+    expect(t, 'the recovery record in words (cold test 11 B3)').toMatch(/any moment from .+ \(7 days ago, as far back as its write-ahead log keeps\) to now/i);
   });
 
   it('names the button by what happens, and says when a person approves it as it is proposed (C6)', async () => {
@@ -361,6 +362,18 @@ describe('a data box\'s restore and backup dialogs', () => {
     d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
     expect(ui.act?.msg).toMatch(/someone else approves it/);
+  });
+
+  it('cold test 11 B3: refuses a moment outside the recovery record before asking the server, and bounds the picker by it', async () => {
+    const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    const d = await open('restore');
+    d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
+    const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
+    expect(at.min, 'the earliest moment of the record').toBe(localStamp('2026-12-01T00:00:00Z').replace(' ', 'T'));
+    at.value = '2026-11-20T00:00'; at.dispatchEvent(new Event('input')); flushSync();
+    d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
+    expect(plan, 'a moment the gate refuses is never planned').not.toHaveBeenCalled();
+    expect(d.querySelector('.ferr')!.textContent).toMatch(/^The earliest moment it can return to is .+: its write-ahead log keeps 7 days\.$/);
   });
 
   it('clears the prediction once the restore\'s inputs change (M9)', async () => {

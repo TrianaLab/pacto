@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn } from './review.ts';
+import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn, nextSteps } from './review.ts';
 import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
@@ -83,7 +83,9 @@ describe('the next step after publishing (r5 C2)', () => {
   it('says only what is true for the blocks in the change', () => {
     expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, deliver 1.9.0 to test and prod; then pw uses postgresql, backups start and restore becomes available.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, deliver 1.9.0 to test; then pw uses cache.');
-    expect(afterPublish({ ver: '1.9.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, deliver 1.9.0 where pw runs; then backups start and restore becomes available.');
+    // cold test 11 C20: a service with no environment runs nowhere until someone chooses where
+    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start and restore becomes available.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('After publishing, deliver 1.9.0 to test.');
   });
 });
 
@@ -108,5 +110,14 @@ describe('addressChecks (r5 B4)', () => {
     expect(r[0].text).toContain('in test');
     expect(r[0].text).not.toContain('dev');
     expect(addressChecks([{ name: 'x', lines: [{ env: 'test', host: 'a.b' }], noDomain: [] }])).toEqual([]);
+  });
+});
+
+// minor 6 (cold test 11): every builder review has its Next step, a route change too, not only one that adds a block
+describe('nextSteps', () => {
+  it('names the delivery for any change that moves the version', () => {
+    const c = { nodes: [], edges: [] } as never;
+    expect(nextSteps(c, [], { ver: '1.10.0', envs: ['test', 'prod'], svc: 'pw' })).toEqual([{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, deliver 1.10.0 to test and prod.' }]);
+    expect(nextSteps(c, [], { ver: '', envs: [], svc: 'pw' })).toEqual([]);
   });
 });

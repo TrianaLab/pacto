@@ -1952,10 +1952,15 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 @media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-1); }
+.cb-app.cb-wait { opacity: 0.6; cursor: progress; } .cb-app.cb-wait * { pointer-events: none; } /* minor 7 (cold test 11): controls look and are unusable until they work */
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); }
+/* cold test 11 C19: at 1280 the row and its controls fit: the drawing gives up height while a preview runs, and the row
+   scrolls inside itself with its status and actions held at its top */
+.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: min(35dvh, 100%); }
+.cb-pvrow { max-block-size: 45dvh; overflow: hidden auto; }
 .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } /* cold test 10 C8: every line of the row runs full width, never a squeezed column */
 /* the status line and its actions stay in view at the bottom of the room while the canvas scrolls (cold test 10 C8) */
-.cb-pvhead { position: sticky; inset-block-end: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); }
+.cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-1); flex: none; }
 .cb-pvsaid { flex: 1 1 100%; margin: 0; color: var(--c-ok); }
@@ -1963,8 +1968,6 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }
 .cb-side .btn { white-space: normal; text-align: start; block-size: auto; } /* cold test 4 M4: a control grows with its text */
 .cb-connw { display: block; } /* cold test 5 M16: every connection row reads the same: what it is, then what selecting it shows */
-.cb-parts > summary { cursor: pointer; }
-.cb-parts ul { margin: var(--sp-1) 0 0; padding-inline-start: var(--sp-3); }
 /* a page's own actions at the top of the rail beside its model (TodoRail acts) */
 .mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }
 /* cold test 8 C5: a variable row keeps its name, example and key together; a long example wraps inside itself */

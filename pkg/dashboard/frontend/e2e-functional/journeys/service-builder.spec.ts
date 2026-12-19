@@ -371,6 +371,24 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect(c.n(), 'in at most 3 clicks').toBeLessThanOrEqual(3);
   });
 
+  test('[UC-SERVICE-BUILD] edge: cold test 11 C20 and minor 7 a new service reopened after a reload shows its form, its controls wait until they work, and Review says it runs nowhere yet', async ({ page }) => {
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service');
+    // leave and come back in the page (the suite's reload starts with a clean draft), so the draft reopens as after a reload
+    const back = await page.evaluate(() => location.hash);
+    await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
+    await page.evaluate((h) => { location.hash = h; }, back);
+    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-reading]'), 'the controls say they are not ready yet').toHaveCount(0, { timeout: 60_000 });
+    await expect(view(page).locator('.cb-app')).not.toHaveClass(/cb-wait/);
+    await expect(view(page).locator('[name="svc.name"]'), 'its Name and Owner form is open again').toBeVisible({ timeout: 20_000 });
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d, 'it names where it runs: nowhere yet').toContainText('runs nowhere until you choose where', { timeout: 20_000 });
+    await expect(d, 'never every environment of a service that has none').not.toContainText('approval into each environment');
+  });
+
   test('[UC-SERVICE-BUILD] edge: cold test 3 lane J a new service deleted from the builder leaves no read waiting: it says so and offers the next step', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
@@ -495,9 +513,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     expect((await view(page).locator('[data-cb-envsuggest]').boundingBox())!.height, 'one line').toBeLessThan(40);
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('the variable names stay the same');
     await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).has('add')), { message: 'done once: a reload adds nothing again' }).toBe(false);
-    // C1: one item in Your changes for the claim, after the block it uses (cold test 5 C14: two steps a person can undo apart)
+    // cold test 11 C17: the block and the connection that adds it are one item, one person action
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
-    await expect(view(page).locator('[data-cb-changes] li')).toHaveCount(2);
+    await expect(view(page).locator('[data-cb-changes] li')).toHaveCount(1);
     // C5: the review says the environments and the version, and the button names the offering
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
@@ -554,12 +572,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a field is empty').toBeDisabled();
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
-    // C1: the certificate block is labelled, and its claim and attachment are one item with its parts
+    // C1: the certificate block is labelled, and its claim and attachment are one item, with no parts (cold test 11 C17)
     await expect(named(page, 'certificate').locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
     await room(page).locator('svg.iso-svg').click({ position: { x: 8, y: 8 } });
-    const grouped = view(page).locator('[data-cb-changes] details.cb-parts');
+    const grouped = view(page).locator('[data-cb-changes] li', { hasText: 'postgresql gets a certificate' });
     await expect(grouped).toHaveCount(1);
-    await expect(grouped.locator('summary')).toContainText('postgresql gets a certificate');
+    await expect(view(page).locator('[data-cb-changes]')).not.toContainText('parts');
   });
 
   test('[UC-SERVICE-BUILD] edge: C1 the Add list shows no duplicate of an offering and no raw key; B6 shared gateways come first, marked', async ({ page }) => {

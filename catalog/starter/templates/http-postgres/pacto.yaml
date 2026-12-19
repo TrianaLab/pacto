@@ -12,7 +12,7 @@
 pactoVersion: "2.6"
 service:
   name: http-postgres
-  version: 1.3.0
+  version: 1.3.1
   summary: An HTTP API with a PostgreSQL database and point-in-time recovery into a bucket
   owner:
     team: platform
@@ -54,7 +54,7 @@ configurations:
     values:
       quotaGi: 10
   - name: database-backup
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/backup:1.2.0
     configuration: provisioning
     required: true
     values:
