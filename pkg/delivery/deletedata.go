@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -29,14 +30,11 @@ func composedOf(snap *fleet.FleetSnapshot, reports []fleet.RawProvisioning, obje
 	if snap == nil {
 		return nil
 	}
+	current := composedReport{snap: snap, object: object, env: env, configuration: configuration}.holds
 	var newest *fleet.ProvisioningRecord
 	for i := range snap.Provisioning {
 		r := &snap.Provisioning[i]
-		if objectOf(r.ExternalRef) != object || r.Kind != "configuration" || r.Name != configuration || r.Environment != env ||
-			!r.Verified || r.Outcome != string(evidence.Observed) || snap.ReportStale(r.ObservedAt) {
-			continue
-		}
-		if newest == nil || r.ObservedAt.After(newest.ObservedAt) {
+		if current(r.ExternalRef, r.Kind, r.Name, r.Environment, r.Verified, r.Outcome, r.ObservedAt) && (newest == nil || r.ObservedAt.After(newest.ObservedAt)) {
 			newest = r
 		}
 	}
@@ -46,11 +44,7 @@ func composedOf(snap *fleet.FleetSnapshot, reports []fleet.RawProvisioning, obje
 	var raw *fleet.RawProvisioning
 	for i := range reports {
 		r := &reports[i]
-		if objectOf(r.ExternalRef) != object || r.Kind != "configuration" || r.Name != configuration || r.Environment != env ||
-			!r.Verified || r.Outcome != string(evidence.Observed) || snap.ReportStale(r.ObservedAt) {
-			continue
-		}
-		if raw == nil || r.ObservedAt.After(raw.ObservedAt) {
+		if current(r.ExternalRef, r.Kind, r.Name, r.Environment, r.Verified, r.Outcome, r.ObservedAt) && (raw == nil || r.ObservedAt.After(raw.ObservedAt)) {
 			raw = r
 		}
 	}
@@ -58,6 +52,20 @@ func composedOf(snap *fleet.FleetSnapshot, reports []fleet.RawProvisioning, obje
 		return nil
 	}
 	return slices.Clone(raw.Composed)
+}
+
+// composedReport is the object, environment and configuration a report of
+// composedOf is about, current under snap's provisioning window.
+type composedReport struct {
+	snap                       *fleet.FleetSnapshot
+	object, env, configuration string
+}
+
+// holds reports whether a report (its fields) is a current, verified,
+// Observed one about c's object, environment and configuration.
+func (c composedReport) holds(ref, kind, name, env string, verified bool, outcome string, at time.Time) bool {
+	return objectOf(ref) == c.object && kind == "configuration" && name == c.configuration && env == c.env &&
+		verified && outcome == string(evidence.Observed) && !c.snap.ReportStale(at)
 }
 
 // keptText is what the delete c keeps: the objects it lists, else every

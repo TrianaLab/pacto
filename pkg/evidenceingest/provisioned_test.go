@@ -132,6 +132,19 @@ func TestVerifiedProvisionedReaderVerifiesHere(t *testing.T) {
 		raws[0].Name != "db" || raws[0].Status["endpoints.otlp"] != "https://otlp.example.io:443" {
 		t.Fatalf("raws %+v, why %q", raws, why)
 	}
+}
+
+// TestVerifiedProvisionedReaderReadsInPart: an unresolvable contract, a
+// truncated body, an unreadable trust and an unreadable or foreign server
+// each read nothing more than they can vouch for, and say why.
+func TestVerifiedProvisionedReaderReadsInPart(t *testing.T) {
+	pub, priv := testKeypair()
+	trust := evidenceenvelope.MapTrustStore{keyID: evidenceenvelope.TrustEntry{PublicKey: pub, ProducerID: "env-a",
+		AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}}
+	body := &ReportsResponse{Health: SourceHealth{Status: HealthReady}, Envelopes: []evidenceenvelope.Envelope{signedReport(t, priv, 1)}}
+	srv := reportsServer(t, body)
+	trusted := func() (evidenceenvelope.TrustStore, error) { return trust, nil }
+	read := VerifiedProvisionedReader(srv.Client(), trusted, fakeResolver{c: ordersContract()}, srv.URL)
 	// A contract that cannot be resolved here accepts nothing.
 	if raws, _ := VerifiedProvisionedReader(srv.Client(), trusted, fakeResolver{err: errors.New("down")}, srv.URL)(t.Context()); raws != nil {
 		t.Fatalf("unresolved: %+v", raws)
