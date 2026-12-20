@@ -41,7 +41,13 @@ export function whoPublishes(o: { agent?: boolean; plan?: Pick<BlockPlan, 'needs
 }
 // why the owner of a shared gateway does not sign a route through it, the one wording the review and the route's notes use
 export const teamWords = (owner: string) => (/^team\b/i.test(owner) ? owner.replace(/^team-/i, 'team ') : `team ${owner}`);
-export const routeSign = (g: { name: string; owner: string }) => `${g.name} belongs to ${teamWords(g.owner)}, who do not need to sign: routes are owned by the service that calls the gateway`;
+// cold test 13 C15: a route is the service's own (the gateway sends traffic to it); the gateway's team keeps the gateway
+export const routeSign = (g: { name: string; owner: string }) => `${g.name} belongs to ${teamWords(g.owner)}, who do not need to sign: a route is owned by the service the gateway sends traffic to, and ${teamWords(g.owner)} keeps the shared gateway running for every service that routes through it`;
+// cold test 13 C15 and M3, the one publish label: the verb with the version it makes (Publish payments-webhooks 1.9.0),
+// else with what it adds (Request database), else with how many changes it holds, so no button reads a bare Publish
+// here and Publish 2 changes elsewhere
+export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string }) =>
+  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to

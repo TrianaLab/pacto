@@ -246,7 +246,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
     await expect(r, 'the words of the review').toContainText(/http-route answers at https:\/\/webhooks\.apps\.example\.io\/ (in test and \S+ in prod )?through edge-gateway\./, { timeout: 20_000 }); // ponytail: the request page reads each environment's host only from the revision the environments run, not one published and not delivered yet
-    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: routes are owned by the service that calls the gateway|has no owner Pacto can read; nobody needs to sign the route)/);
+    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: a route is owned by the service the gateway sends traffic to|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
   test('[UC-SERVICE-BUILD] edge: M12 the service drawing\'s labels stay readable on screen', async ({ page }) => {
@@ -595,7 +595,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
     await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/\d+\.\d+\.\d+ follows \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
-    await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
+    // cold test 13 C15 and M3: one publish label, naming the version the publish makes
+    await expect(d.locator('[data-cf-publish]')).toHaveText(new RegExp(`^Publish ${SVC} \\d+\\.\\d+\\.\\d+$`));
     // C10: one name for adding a resource: More has no second Request a resource
     await open(page, `#/services/${SVC}`);
     await page.locator('main .view.on .ph-more > button').click();
