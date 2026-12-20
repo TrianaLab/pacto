@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -1039,7 +1040,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 // one failed, naming the step a retry resumes from.
 func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep) error {
 	var err error
-	steps = block.DraftTagged(steps)
+	steps = block.DraftTagged(steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
 	}
@@ -1146,7 +1147,7 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 		_, _ = fmt.Fprintf(w, "wrote a draft into %s; the checkout is unchanged: a key, an ambient token or --draft names no person\n  Next: %s\n", r.Repo, checkoutNext(r))
 	case err == nil && checkoutOf(r) != "":
 		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
-	case err == nil && strings.HasPrefix(r.Version, block.DraftTagPrefix):
+	case err == nil && strings.HasPrefix(r.Version, publish.DraftPrefix):
 		_, _ = fmt.Fprintf(w, "wrote the draft %s; nothing is published: a key, an ambient token or --draft names no person\n  Next: a person publishes the same plan signed as them: pacto block publish --plan plan.json\n", refText(r))
 	case err == nil:
 		_, _ = fmt.Fprintf(w, "published %s\n", refText(r))

@@ -199,18 +199,7 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 // digest or by version, as the service page names what each environment
 // runs: one lifecycle for both.
 func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box string) *BackupsNotDelivered {
-	var run *ContractRevision
-	for _, k := range s.Targets {
-		t := q.snap.Targets[k]
-		if t == nil || t.Environment != env {
-			continue
-		}
-		r := q.snap.Revisions[t.ContractRevision]
-		if r == nil || run != nil && run.Key != r.Key {
-			return nil
-		}
-		run = r
-	}
+	run := q.runningIn(s, env)
 	has := func(r *ContractRevision) bool {
 		return r.Contract != nil && slices.ContainsFunc(r.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box })
 	}
@@ -232,6 +221,24 @@ func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box s
 		nd.Added = first
 	}
 	return nd
+}
+
+// runningIn is the one revision every target of s in env is linked to; nil
+// when none is or they differ.
+func (q *Query) runningIn(s *ServiceRecord, env string) *ContractRevision {
+	var run *ContractRevision
+	for _, k := range s.Targets {
+		t := q.snap.Targets[k]
+		if t == nil || t.Environment != env {
+			continue
+		}
+		r := q.snap.Revisions[t.ContractRevision]
+		if r == nil || run != nil && run.Key != r.Key {
+			return nil
+		}
+		run = r
+	}
+	return run
 }
 
 // backupPolicy is the policy attached to configuration box of rev: the

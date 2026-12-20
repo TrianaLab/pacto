@@ -505,6 +505,15 @@ const (
 	// GatewayUnknown: a route names a gateway service the registry does not
 	// hold, or a service that owns no gateway (cold test r14 M25).
 	GatewayUnknown Code = "GatewayUnknown"
+	// HostNeedsDnsRecord: a host a certificate or a route serves that Pacto
+	// creates no DNS record for (cold test r14 B3, a dashboard check).
+	HostNeedsDnsRecord Code = "HostNeedsDnsRecord"
+	// GatewayNotRunning: the gateway a route goes through does not run in an
+	// environment the service runs in yet (cold test r14 B3, a dashboard check).
+	GatewayNotRunning Code = "GatewayNotRunning"
+	// NoBackup: a database that keeps no backup in an environment (cold test
+	// r14 C5, a dashboard check).
+	NoBackup Code = "NoBackup"
 	// GoldenPathRefNotPinned: a golden path named by no digest (cold test r13 C30).
 	GoldenPathRefNotPinned Code = "GoldenPathRefNotPinned"
 	// SecretInBlock: a building block carries what reads as a credential
@@ -895,4 +904,7 @@ var catalog = []Entry{
 	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
 	{Code: CertificateNeverServed, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the certificate attached to a route and the route goes through a shared gateway, which serves its own certificate, so the route's certificate is never served", Next: "drop the attach from the route; to change the certificate the host is served with, ask the gateway's team to attach one to the gateway", MCP: "pacto_block_plan"},
 	{Code: StateStillStateless, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the contract's state against the offerings the change adds and it adds one that keeps data (a database, a bucket or a volume) while state still declares a stateless service with ephemeral durability", Next: "if the service keeps its data there, say so in the same change: edit {\"stores_data\": true, \"data_survives_restart\": true} (--set stores_data=true --set data_survives_restart=true); if it only reads and writes through it, keep state as it is", MCP: "pacto_block_plan"},
+	{Code: HostNeedsDnsRecord, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the host a certificate or a route serves and Pacto creates no DNS record for it, so the address answers only once a DNS record points the host at the gateway", Next: "ask the platform team for a DNS record that points the host at the gateway, or serve a host under the gateway's base domain", MCP: "pacto_fleet_get"},
+	{Code: GatewayNotRunning, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked where the gateway a route goes through runs and it does not run yet in an environment the service runs in, so the route's address does not answer there", Next: "deliver the gateway to that environment first, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
+	{Code: NoBackup, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the database's backups in an environment and it keeps none there: no backup policy and no backup bucket, so its data cannot be restored if it is lost", Next: "attach a backup to the database, or set a backup bucket for point-in-time restore", MCP: "pacto_fleet_get"},
 }

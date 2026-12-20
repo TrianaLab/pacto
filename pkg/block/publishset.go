@@ -59,17 +59,14 @@ const (
 	StepDrafted = "drafted"
 )
 
-// DraftTagPrefix starts the tag a draft is written under, draft-<n>, in
-// place of the version a person publishes (publish.DraftPrefix).
-const DraftTagPrefix = "draft-"
-
 // DraftTagged is steps with every published step whose ref names a draft
-// tag (DraftTagPrefix) marked StepDrafted: what --draft wrote is no
-// version (cold test r14).
-func DraftTagged(steps []PublishStep) []PublishStep {
+// tag (one starting with prefix, publish.DraftPrefix: the publish applier
+// alone writes those) marked StepDrafted: what --draft wrote is no version
+// (cold test r14).
+func DraftTagged(steps []PublishStep, prefix string) []PublishStep {
 	out := slices.Clone(steps)
 	for i := range out {
-		if out[i].Status == StepPublished && strings.Contains(out[i].Ref, ":"+DraftTagPrefix) {
+		if out[i].Status == StepPublished && strings.Contains(out[i].Ref, ":"+prefix) {
 			out[i].Status = StepDrafted
 		}
 	}

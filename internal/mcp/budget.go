@@ -374,7 +374,8 @@ func keepWarnings(m map[string]any, parts []answerPart) []answerPart {
 			kept := slices.DeleteFunc(slices.Clone(notes), func(n any) bool {
 				o, _ := n.(map[string]any)
 				c, _ := o["code"].(string)
-				return c == "" || !refusal.Warns(refusal.Code(c))
+				code, known := refusal.Parse(c) // a code the catalog lacks warns
+				return c == "" || known && !refusal.Warns(code)
 			})
 			m["notes"] = kept
 			return len(notes) - len(kept)
