@@ -508,10 +508,21 @@ func TestRevisionEditOnCheckout(t *testing.T) {
 		t.Fatalf("%+v\n%s", p.Notes, p.Declarations)
 	}
 	p.Change = c
+	checkoutPublishes(t, e, pl, p, dir)
+	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatalf("a plan of a folder changed since: %v", err)
+	}
+	checkoutPlanRefusals(t, ctx, pl, c, dir)
+}
+
+// checkoutPublishes: an agent's publish of a checkout edit writes a draft
+// outside it (cold test r13 B2), and a person's writes the folder.
+func checkoutPublishes(t *testing.T, e *revisionEnv, pl servicePlanner, p block.Plan, dir string) {
+	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	if ref, err := pl.Publish(ctx, p, block.Approval{Agent: true}); err != nil || ref.Version != checkoutDraftVersion {
-		t.Fatalf("an agent wrote the checkout: %+v %v", ref, err) // cold test r13 B2
+	if ref, err := pl.Publish(e.ctx(t, nil), p, block.Approval{Agent: true}); err != nil || ref.Version != checkoutDraftVersion {
+		t.Fatalf("an agent wrote the checkout: %+v %v", ref, err)
 	}
 	person := e.ctx(t, func(c *BlockCaller) { c.Declare.Signing.Key = "" }) // no key: the person at the terminal
 	ref, err := pl.Publish(person, p, block.Approval{})
@@ -522,10 +533,6 @@ func TestRevisionEditOnCheckout(t *testing.T) {
 	if !strings.Contains(string(raw), "Invoices for every order") || !strings.Contains(string(raw), "version: 0.3.1") {
 		t.Fatalf("the checkout:\n%s", raw)
 	}
-	if _, err := pl.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
-		t.Fatalf("a plan of a folder changed since: %v", err)
-	}
-	checkoutPlanRefusals(t, ctx, pl, c, dir)
 }
 
 // checkoutPlanRefusals: with no registry the folder's own version is the

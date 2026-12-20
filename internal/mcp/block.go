@@ -1175,24 +1175,28 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	r, err := jsonResult(publishedAnswer(ctx, ref, p.Change.Name, a.OnBehalfOf))
+	return r, nil, err
+}
+
+// publishedAnswer is what an agent's publish of ref wrote: a draft outside a
+// checkout, a checkout's folder or a draft in the registry.
+func publishedAnswer(ctx context.Context, ref block.Ref, name, onBehalfOf string) map[string]any {
 	if dir, ok := app.CheckoutDraftOf(ref); ok {
 		// An agent never writes a checkout: its edit waits as a draft outside it (cold test r13 B2).
-		r, err := jsonResult(map[string]any{"written": true, "draft": true, "draftDir": dir, "checkout": p.Change.Name, "onBehalfOf": a.OnBehalfOf,
-			"next": app.CheckoutDraftNext(dir)})
-		return r, nil, err
+		return map[string]any{"written": true, "draft": true, "draftDir": dir, "checkout": name, "onBehalfOf": onBehalfOf,
+			"next": app.CheckoutDraftNext(dir)}
 	}
 	if dir, ok := app.CheckoutDir(ref.Repo); ok {
 		// A checkout edit wrote its folder (cold test r12 B7): the person pushes it.
-		r, err := jsonResult(map[string]any{"written": true, "checkout": dir, "version": ref.Version, "onBehalfOf": a.OnBehalfOf,
-			"next": "the person runs pacto publish " + dir + ", which signs and pushes the checkout"})
-		return r, nil, err
+		return map[string]any{"written": true, "checkout": dir, "version": ref.Version, "onBehalfOf": onBehalfOf,
+			"next": "the person runs pacto publish " + dir + ", which signs and pushes the checkout"}
 	}
-	ans := map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": a.OnBehalfOf}
+	ans := map[string]any{"written": true, "draft": true, "ref": "oci://" + ref.String(), "onBehalfOf": onBehalfOf}
 	if cmd := acceptCommand(ctx); cmd != "" {
 		ans["acceptCommand"] = cmd
 	}
-	r, err := jsonResult(ans)
-	return r, nil, err
+	return ans
 }
 
 // acceptCommand is the exact command a person runs to accept the draft the

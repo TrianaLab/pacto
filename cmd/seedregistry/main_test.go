@@ -97,15 +97,22 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 		!strings.Contains(out.String(), "configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
 		t.Fatalf("the help's worked example: %v\n%s", err, out.String())
 	}
-	// The same route through a gateway the seed does not hold, on a checkout.
+	checkMissingGateway(t, registry, example, refOf("http-route"))
+}
+
+// checkMissingGateway: the worked example's route through a gateway the
+// seed does not hold is refused by pacto validate on a checkout and by the
+// plan alike, both naming the pinned golden path.
+func checkMissingGateway(t *testing.T, registry, example, route string) {
+	t.Helper()
+	var out bytes.Buffer
 	dir := t.TempDir()
-	routed := strings.Replace(exampleServiceYAML, "workload: service", "configurations:\n  - name: web\n    ref: "+refOf("http-route")+
+	routed := strings.Replace(exampleServiceYAML, "workload: service", "configurations:\n  - name: web\n    ref: "+route+
 		"\n    configuration: provisioning\n    required: true\n    values: {host: pay.apps.example.io, visibility: internal, gateway: no-such-gateway, interface: api}\nworkload: service", 1)
 	if err := errors.Join(os.MkdirAll(dir+"/interfaces", 0o700), os.WriteFile(dir+"/pacto.yaml", []byte(routed), 0o600),
 		os.WriteFile(dir+"/interfaces/openapi.yaml", []byte(exampleOpenAPI), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	out.Reset()
 	if err := pacto(t.Context(), &out, "validate", dir); err == nil || !strings.Contains(out.String(), "[ParameterOutOfRange] configurations.web.values.gateway") ||
 		!strings.Contains(out.String(), "--start golden-path:"+registry+"/shared-gateway@sha256:") {
 		t.Errorf("validate did not flag the missing gateway: %v\n%s", err, out.String())
