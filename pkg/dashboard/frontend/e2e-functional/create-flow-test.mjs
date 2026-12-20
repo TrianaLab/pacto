@@ -44,7 +44,7 @@ await D(() => p.locator('[data-cfpick^="found|"]').first().click());
   ok(/signed by you|Saved /.test(doneT) && decisions <= 6, `p1CompletableInSixDecisions: ${decisions} decisions to "${doneT.slice(0, 80)}"`);
   ok(!!ver && planT.includes(ver), `versionConsistent: the dialog's version ${ver} is the version the plan publishes ("${planT.slice(0, 80)}")`); }
 
-// the four steps, for a running release Pacto wraps (the demo plans it on a live host only, so the walk stops at Review)
+// the four steps, for a running release Pacto wraps (the walk stops at Review: the demo publishes no offering)
 const budgets = [], rails = [], firsts = [], jargon = [], prompts = [];
 const checks = async (n) => { budgets.push(await budget()); rails.push(await railIn()); firsts.push(await firstIn()); prompts.push(await prompt()); const m = ((await visible('.cf-form')) + '\n' + (await visible('.cf-rail'))).match(JARGON); if (m) jargon.push(`step ${n}: ${m[0]}`); };
 await fresh('#/build/new?goal=offer&step=1'); await p.waitForSelector('[data-cfpick^="run|"]', { timeout: 15000 }).catch(() => {}); await checks(1);
