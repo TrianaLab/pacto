@@ -237,12 +237,14 @@ describe('what a block needs and serves', () => {
   it('reads the rows from the block, counting each offering once and naming who may send', () => {
     const needs = ['postgresql', 'bucket', 'http-route', 'http-route', 'oidc-login'].map((offering, i) => ({ path: 'p' + i, offering, required: offering !== 'oidc-login' }));
     const serves = [{ name: 'otlp', protocol: 'grpc', port: 4317, allow: 'allowed' }, { name: 'ui', protocol: 'http', port: 80 }, { name: 'metrics', protocol: 'http', port: 9090, allow: 'any' }];
-    expect(blockRows({ needs, serves })).toEqual(['Needs: a postgresql, a bucket, 2 http-routes and an oidc-login (optional)', 'Serves: otlp (to services you allow) · ui · metrics (to any service)']);
+    expect(blockRows({ needs, serves })).toEqual(['Needs: a postgresql, a bucket, 2 http-routes and an oidc-login', 'Serves: otlp (to services you allow) · ui · metrics (to any service)']);
     expect(blockRows(null)).toEqual([]);
     expect(blockRows({}, [{ n: 'a', v: '1.0.0', behind: false }, { n: 'b', v: '', behind: true }])).toEqual(['Stacks: a 1.0.0 · b Behind']);
+    // thousands of stacks: five named, the rest counted
+    expect(blockRows({}, Array.from({ length: 7 }, (_, i) => ({ n: 's' + i, v: '', behind: false })), 2400)).toEqual(['Stacks: s0 · s1 · s2 · s3 · s4 · and 2,395 more']);
   });
   it('reads a golden path\'s rows from its template: the offerings it requests and the services created from it', () => {
-    const t = { requirements: { items: [{ offering: 'postgresql' }] }, createdServices: { items: [{ key: 'k1', label: 'obs-platform', version: '1.0.0' }, { key: 'k2', label: 'obs-payments', version: '1.0.0' }] }, createdBehind: { k2: { version: '1.0.0', newest: '1.1.0', upgrade: '' } } };
+    const t = { requirements: { items: [{ offering: 'postgresql' }] }, createdServices: { total: 2, items: [{ key: 'k1', label: 'obs-platform', version: '1.0.0' }, { key: 'k2', label: 'obs-payments' }] }, createdBehind: { k2: { version: '1.0.0', newest: '1.1.0', upgrade: '' } } };
     expect(templateRows(t as never)).toEqual(['Needs: a postgresql', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
   });
 });

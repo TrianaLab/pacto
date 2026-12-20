@@ -317,3 +317,37 @@ test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
     await expect(view(page).locator('h2', { hasText: 'Bundled offerings' })).toBeVisible();
   });
 });
+
+// Combining blocks into one offering is found without help (composable blocks Phase 11, cold test B3): Build's home and the
+// palette land on one flow, Offer to teams at From blocks you combined.
+test.describe('UC-OFFER-AUTHOR: combine blocks', () => {
+  const COMBINED = '#/build/new?goal=offer&step=1&tab=combined';
+  const at = (page: import('@playwright/test').Page) => expect(page).toHaveURL(new RegExp(COMBINED.replace(/[?&]/g, '\\$&') + '$'));
+  test('[UC-OFFER-AUTHOR] happy: Build home shows Combine blocks into one offering and it opens the combined flow', async ({ page }) => {
+    await open(page, '#/build', { as: 'pat' });
+    const q = view(page).locator('[data-bk-qs="catalog"] li').filter({ hasText: 'Combine blocks into one offering' });
+    await expect(q.locator('[data-bk-qs-ex]')).toHaveText('a monitoring stack: database, bucket, routes and login in one');
+    await q.getByRole('link', { name: 'Combine blocks into one offering' }).click();
+    await at(page);
+  });
+  test('[UC-OFFER-AUTHOR] edge: the palette search bundle lands on the combined flow', async ({ page }) => {
+    await open(page, '#/', { as: 'pat' });
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially('bundle', { delay: 30 });
+    await expect(page.locator('#sres [role=option]').first()).toHaveAttribute('data-h', COMBINED);
+    await page.keyboard.press('Enter');
+    await at(page);
+  });
+});
+
+// What a block needs and serves reads from block get on its page (composable blocks Phase 11, spec 7.1)
+test.describe('UC-OFFER-REQUEST: needs and serves', () => {
+  test('[UC-OFFER-REQUEST] edge: an offering page shows the Needs and Serves rows its block declares', async ({ page }) => {
+    const name = 'lgtm'; // the starter offering made of other offerings (examples/demo/starter/offerings)
+    await open(page, `#/offerings/${name}`);
+    const rows = view(page).locator('[data-block-row]');
+    await expect(rows.filter({ hasText: /^Needs: / })).toHaveCount(1);
+    await expect(rows.filter({ hasText: /^Serves: / })).toHaveCount(1);
+  });
+});

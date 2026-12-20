@@ -338,7 +338,7 @@ describe('the catalog pages', () => {
     const get = vi.spyOn((await import('../../../lib/api.ts')).api, 'blockGet').mockResolvedValue(block as never);
     show('#/offerings', { catalog: { ...cat, offerings: [off({ n: 'acme-telemetry', key: 'acme-telemetry', snippet: { yaml: '', ref: 'oci://r/acme-telemetry', digest: 'sha256:ab' } })] } });
     await settle();
-    expect(get).toHaveBeenCalledWith({ ref: 'oci://r/acme-telemetry:17.0.0' });
+    expect(get).toHaveBeenCalledWith({ ref: 'oci://r/acme-telemetry:17.0.0@sha256:ab' });
     expect([...document.querySelectorAll('[data-ent="off:acme-telemetry"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
     get.mockRestore();
   });
