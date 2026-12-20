@@ -137,3 +137,28 @@ describe('a data box\'s page', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('cold test 14 C7: Back up now updates the page live', () => {
+  it('says the backup was sent at once, reads itself again until its record shows and leaves, then stops', async () => {
+    const { OP_WRITTEN } = await import('./OpsGroup.svelte');
+    const { FOLLOW_MS } = await import('./ViewDataBox.svelte');
+    vi.useFakeTimers();
+    try {
+      const t = page({ environment: 'prod' });
+      expect(t.querySelector('.db-runs')!.textContent).toContain('No run yet.');
+      const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
+      window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: 'payments-backup-1', type: 'backup' } }));
+      flushSync();
+      expect(t.querySelector('[data-db-run=sent]')!.textContent, 'a running state the moment it is written').toContain('Back up now: sent');
+      expect(t.querySelector('.db-runs')!.textContent).not.toContain('No run yet.');
+      vi.advanceTimersByTime(REFRESH_MS * 2);
+      expect(seen, 'it reads itself again while it follows the operation').toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(FOLLOW_MS);
+      flushSync();
+      expect(t.querySelector('[data-db-run=sent]'), 'after FOLLOW_MS it stops following').toBeNull();
+      seen.mockClear(); vi.advanceTimersByTime(REFRESH_MS * 2);
+      expect(seen, 'and stops reading').not.toHaveBeenCalled();
+      window.removeEventListener('pacto:refresh', seen);
+    } finally { vi.useRealTimers(); }
+  });
+});

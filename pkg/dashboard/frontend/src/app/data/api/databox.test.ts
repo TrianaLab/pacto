@@ -200,3 +200,11 @@ describe('cold test 14 C5: one status-to-icon map, and a missing backup is a war
     expect(backupFindings('svc', s, 'dev')).toEqual([]);
   });
 });
+
+describe('cold test 14 M8: one backup reads as one moment', () => {
+  it('never says from 13:14 to 13:14', () => {
+    const at = '2026-12-14T13:14:00Z';
+    expect(recoveryOf({ continuous: false, from: at, to: at } as never).words).toBe(`You can return to its one backup, taken at ${localStamp(at)} (${timeZone()}).`);
+    expect(recoveryOf({ continuous: false, from: '2026-12-13T02:00:00Z', to: at } as never).words).toMatch(/^You can return to one of its backups, from /);
+  });
+});

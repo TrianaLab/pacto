@@ -174,7 +174,9 @@ export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date(
   if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: NO_PIT, refusal: () => `There is nothing to restore from: no backup yet, and ${NO_PIT}.` };
   const from = r.from ? new Date(r.from) : null, to = r.to ? new Date(r.to) : null;
   if (!r.continuous) {
-    return { kind: 'backups', first: from, last: to, empty: !from, tz, words: `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
+    // cold test 14 M8: one backup reads as one moment, never "from 13:14 to 13:14"
+    const one = from && to && stampOf(from) === stampOf(to);
+    return { kind: 'backups', first: from, last: to, empty: !from, tz, words: one ? `You can return to its one backup, taken at ${stampOf(to!)} (${tz}).` : `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
       summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: `it returns only to one of its backups: ${NO_PIT}`, refusal: () => `It returns only to one of its backups: ${NO_PIT}.` };
   }
   const end = new Date(Math.max(+now, to ? +to : 0)); // a continuous log reaches now

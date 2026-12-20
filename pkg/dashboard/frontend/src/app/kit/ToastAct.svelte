@@ -11,7 +11,7 @@
     const t = setInterval(() => (left = Math.max(0, left - 1)), 1000);
     return () => clearInterval(t);
   });
-  const shown = $derived(`${msg.replace(/\.$/, '')}. ${left ? `Sends in ${left} s, even if you leave.` : 'Sending now.'}`);
+  const shown = $derived(`${msg.replace(/\.$/, '')}. ${left ? `Takes effect in ${left} s, even if you leave.` : 'Taking effect now.'}`);
 </script>
 
 {shown} <button type="button" class="btn sm" data-undo={id} onclick={undoAct}>Undo</button>

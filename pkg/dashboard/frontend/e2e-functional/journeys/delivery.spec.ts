@@ -277,7 +277,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await row.locator('[data-act^="approve:"]').click(); // 1
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 2
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Sends in \d+ s, even if you leave/);
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
     await page.locator('[data-undo]').click(); // 1
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'Undo puts it back').toHaveCount(1);
@@ -332,7 +332,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 5
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Sends in \d+ s, even if you leave/);
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
     const link = view(page).getByRole('link', { name: 'See in Audit log' });
     await expect(link).toHaveAttribute('href', /#\/audit\?q=payments-service/);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
