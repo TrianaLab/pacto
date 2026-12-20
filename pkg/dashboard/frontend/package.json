@@ -34,7 +34,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "openapi-fetch": "0.17.0"
   },
   "overrides": {
