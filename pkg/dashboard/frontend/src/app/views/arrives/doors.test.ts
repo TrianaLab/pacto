@@ -66,7 +66,7 @@ it('draws the three doors on Build, each with its level and count, and no second
   expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`Level 1, service: ${BUILD_LEVELS[0][1]}`);
   expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch], i) => `Level ${i + 2}, ${n}: ${ch}`));
   expect(document.querySelector('[data-bk-lv="platform"]')).toBeNull();
-  expect([...document.querySelectorAll('.bk-job > .more')].map((x) => x.textContent).join(' ')).not.toMatch(/ladders \(|down to producer/);
+  expect([...document.querySelectorAll('.bk-job > .more')].map((x) => x.textContent).join(' ')).not.toMatch(/down to producer|Levels 2 to 5/);
   expect(document.querySelector('[data-bk-count="catalog"]')?.textContent).toBe('3 offerings declared · 2 golden paths');
   expect(document.querySelector('[data-createm]')).toBeNull();
 });
