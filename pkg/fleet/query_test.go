@@ -1499,6 +1499,11 @@ func TestGetServicePublishedOutranksLocal(t *testing.T) {
 	if s, err := q.resolveService("only"); err != nil || s.Key != "only" {
 		t.Errorf("only = %v, %v; want the checkout", s, err)
 	}
+	// two published services of the checkout's name: neither outranks it
+	snap.Services["reg2%2Fo/pw"] = &ServiceRecord{Key: "reg2%2Fo/pw", Name: "pw", Revisions: []RevisionKey{"pw@oci"}}
+	if s, err := NewQuery(snap).resolveService("pw"); err != nil || s.Key != "pw" {
+		t.Errorf("pw with two published = %v, %v; want the checkout", s, err)
+	}
 	if !NewQuery(&FleetSnapshot{Sources: []SourceState{{Kind: "local"}}}).ReadsOnlyFolders() || NewQuery(&FleetSnapshot{Sources: []SourceState{{Kind: "local"}, {Kind: "index"}}}).ReadsOnlyFolders() {
 		t.Error("ReadsOnlyFolders")
 	}
