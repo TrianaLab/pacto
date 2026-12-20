@@ -13,13 +13,14 @@ import (
 )
 
 // TestDemoNewService: the tab drafts a new service from scratch, as an
-// external system or from a golden path, and refuses the starts it cannot
-// read (a workload, a folder) with a code.
+// external system, from a golden path or from a workload it found, and
+// refuses the starts it cannot read (a workload it did not find, a folder)
+// with a code.
 func TestDemoNewService(t *testing.T) {
 	ifs := []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}, {Name: "rpc", Port: 9090, Protocol: "grpc"}}
 	q := fleet.NewQuery(demoFleet(t))
 	gp, gone := block.Ref{Repo: "reg.io/acme/http-service"}, block.Ref{Repo: "reg.io/acme/nope"}
-	wl := "shop/Deployment/a"
+	wl, none, found := "shop/Deployment/a", "", "shop/Deployment/legacy-billing"
 	for _, tc := range []struct {
 		c    block.Change
 		want string
@@ -30,6 +31,8 @@ func TestDemoNewService(t *testing.T) {
 		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gp}}, want: `origin: {ref: "oci://demo.pacto.local/http-service:1.2.0", digest: "sha256:`},
 		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gone}}, code: refusal.TemplateNotFound},
 		{c: block.Change{Kind: block.KindService, Name: "w", Start: &block.Start{Workload: &wl}}, code: refusal.ClusterUnreachable},
+		{c: block.Change{Kind: block.KindService, Name: "w", Start: &block.Start{Workload: &none}}, code: refusal.ParameterRequired},
+		{c: block.Change{Kind: block.KindService, Name: "legacy-billing", Start: &block.Start{Workload: &found}}, want: "name: legacy-billing"},
 		{c: block.Change{Kind: block.KindService, Name: "d", Start: &block.Start{Scratch: &block.Scratch{Dir: "x"}}}, code: refusal.ArgumentInvalid},
 		{c: block.Change{Kind: block.KindService, Name: "e", Start: &block.Start{External: &block.ExternalRef{}}}, code: refusal.ArgumentInvalid},
 		{c: block.Change{Kind: block.KindService, Name: "Bad", Start: &block.Start{Scratch: &block.Scratch{}}}, code: refusal.ArgumentInvalid},
