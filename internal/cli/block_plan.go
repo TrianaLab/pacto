@@ -844,6 +844,9 @@ func printNotes(w io.Writer, notes []block.Note) {
 		if n.Next != "" {
 			_, _ = fmt.Fprintf(w, "  next: %s\n", n.Next)
 		}
+		if n.Command != "" {
+			_, _ = fmt.Fprintf(w, "  run: %s\n", n.Command)
+		}
 	}
 }
 

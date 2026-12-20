@@ -628,6 +628,9 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		planned.Refusals = append(planned.Refusals, refused...)
 		k.planNetwork(ctx, &planned)
 		annotateFrom(planned.Render, NodeID(planned.Kind, planned.Name))
+		for i, n := range planned.Notes {
+			planned.Notes[i] = Readable(n)
+		}
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
 		}
@@ -735,8 +738,12 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
 	if b.Implementing() {
 		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
-		out, p.Notes = append(out, refused...), append(p.Notes, notes...)
+		out = append(out, refused...)
 		for _, n := range notes {
+			if !Touches(p.Change, n.Path) {
+				continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
+			}
+			p.Notes = append(p.Notes, n)
 			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
 				p.NeedsPerson = append(p.NeedsPerson, n.Code)
 			}
