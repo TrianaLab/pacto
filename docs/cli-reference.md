@@ -499,25 +499,24 @@ backupBucket and backupRetentionDays are no second backup: they keep the
 write-ahead log a point-in-time restore needs. Each attachable goes on the
 block it protects, named by target: a certificate on a route, edit.attach
 [{attachable: tls, target: web}], serves the route's host over TLS (it sets
-web's tls.certificate), unless a shared gateway serves the route, with its
-own certificate (the plan warns CERTIFICATE_NEVER_SERVED); a certificate on
-the service itself, edit.attach [{attachable: tls, target: ""}], hands the
-app the certificate's Secret to serve TLS on its own; a backup on a
-database, edit.attach [{attachable: nightly, target: db}]. A target that
-does not take the attachable is refused AttachmentNotAccepted, naming the
-targets that do. A route's gateway value names the service that owns the
-shared gateway (edge-gateway), never a Gateway resource: the plan pins that
-service at its newest digest and lists it in impact, so routing through it
-declares no dependency (add_dependencies is for calling a service). A
-route's visibility is public or internal; there is no private. A public
-route through a shared gateway serves the gateway's certificate, so it needs
-none of its own: a gateway that serves none is refused
-PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the
-route; a public route with no gateway takes a certificate on the route,
-edit.attach [{attachable: tls, target: web}]; an internal route is reached
-inside the cluster only and takes no certificate. An installation that
-imported the starter catalog offers agent-sandbox, backup, bucket, cache,
-certificate, dns-record, gateway, grpc-route, http-route, model,
+web's tls.certificate), also through a shared gateway, which gives the host
+a listener of its own; a certificate on the service itself, edit.attach
+[{attachable: tls, target: ""}], hands the app the certificate's Secret to
+serve TLS on its own; a backup on a database, edit.attach [{attachable:
+nightly, target: db}]. A target that does not take the attachable is refused
+AttachmentNotAccepted, naming the targets that do. A route's gateway value
+names the service that owns the shared gateway (edge-gateway), never a
+Gateway resource: the plan pins that service at its newest digest and lists
+it in impact, so routing through it declares no dependency (add_dependencies
+is for calling a service). A route's visibility is public or internal; there
+is no private. A public route through a shared gateway serves the gateway's
+certificate, so it needs none of its own: a gateway that serves none is
+refused PublicRouteWithoutTLS, and its owner attaches one to the gateway,
+not to the route; a public route with no gateway takes a certificate on the
+route, edit.attach [{attachable: tls, target: web}]; an internal route is
+reached inside the cluster only and takes no certificate. An installation
+that imported the starter catalog offers agent-sandbox, backup, bucket,
+cache, certificate, dns-record, gateway, grpc-route, http-route, model,
 observability, oidc-auth, pacto, postgresql, queue, secrets-store and
 vcluster. Read an offering's parameters, their enums and defaults with
 pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail

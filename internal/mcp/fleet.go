@@ -537,11 +537,8 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 			// declared map can carry expresses, so the handler still checks it.
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide 'service', 'target' or 'offering'")
 		}
-		if nf := new(fleet.NotFoundError); errors.As(err, &nf) && q.ReadsOnlyFolders() {
-			return nil, nil, refusal.New(refusal.NotFound, nf.Kind, nf.Error()+": "+noRegistryNext).WithCLI(RestartCommand("<registry>")).WithMCP("")
-		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, folderNotFound(q, err)
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
@@ -567,6 +564,15 @@ func withConsumers(v *fleet.ServiceView, cs []fleet.UseConsumer) serviceAnswer {
 		return serviceAnswer{ServiceView: v, Consumers: cs[:maxConsumers], ConsumersTotal: len(cs)}
 	}
 	return serviceAnswer{ServiceView: v, Consumers: cs}
+}
+
+// folderNotFound names the restart a server that reads only folders needs
+// when what was asked is not in its fleet; any other error stays as it is.
+func folderNotFound(q *fleet.Query, err error) error {
+	if nf := new(fleet.NotFoundError); errors.As(err, &nf) && q.ReadsOnlyFolders() {
+		return refusal.New(refusal.NotFound, nf.Kind, nf.Error()+": "+noRegistryNext).WithCLI(RestartCommand("<registry>")).WithMCP("")
+	}
+	return err
 }
 
 // noRegistryNext is the next step of a fleet answer that found nothing on a
@@ -1151,14 +1157,23 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			v = productview.ToEntityList(res)
 		}
 		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
-		if err == nil && slices.Contains(f.Kinds, fleet.KindRepository) {
-			r = withKey(r, "summary", repositorySummary(res))
-		}
-		if err == nil && res.Total == 0 && q.ReadsOnlyFolders() {
-			r = withKey(r, "next", noRegistryNext)
+		if err == nil {
+			r = listExtras(r, q, f.Kinds, res)
 		}
 		return r, nil, err
 	}
+}
+
+// listExtras adds a list's summary line (repositories) and, on a server that
+// reads only folders and found nothing, the restart that reads a registry.
+func listExtras(r *mcpsdk.CallToolResult, q *fleet.Query, kinds []fleet.EntityKind, res *fleet.EntityList) *mcpsdk.CallToolResult {
+	if slices.Contains(kinds, fleet.KindRepository) {
+		r = withKey(r, "summary", repositorySummary(res))
+	}
+	if res.Total == 0 && q.ReadsOnlyFolders() {
+		r = withKey(r, "next", noRegistryNext)
+	}
+	return r
 }
 
 // repositorySummary is a repository list's summary line, the adoption

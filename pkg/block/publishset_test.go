@@ -169,7 +169,7 @@ func TestStartInlineInterfaces(t *testing.T) {
 // TestDraftTagged (cold test r14): a step written under a draft tag is
 // drafted, never published; a version stays published.
 func TestDraftTagged(t *testing.T) {
-	got := DraftTagged([]PublishStep{{Status: StepPublished, Ref: "oci://reg.io/acme/orders:draft-1@sha256:d"}, {Status: StepPublished, Ref: "oci://reg.io/acme/orders:1.0.0@sha256:d"}, {Status: StepFailed}})
+	got := DraftTagged([]PublishStep{{Status: StepPublished, Ref: "oci://reg.io/acme/orders:draft-1@sha256:d"}, {Status: StepPublished, Ref: "oci://reg.io/acme/orders:1.0.0@sha256:d"}, {Status: StepFailed}}, "draft-")
 	if got[0].Status != StepDrafted || got[1].Status != StepPublished || got[2].Status != StepFailed {
 		t.Fatalf("%+v", got)
 	}

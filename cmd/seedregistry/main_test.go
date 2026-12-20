@@ -48,18 +48,7 @@ func checkUsage(t *testing.T, usage string) {
 	if err := pacto(t.Context(), &out, "block", "list", "--registry", m[1], "--kind", "offering"); err != nil {
 		t.Errorf("%v\n%s", err, out.String())
 	}
-	// every command the usage prints parses: its flags are the command's own
-	for _, line := range strings.Split(usage, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 || fields[0] != "pacto" {
-			continue
-		}
-		root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{})
-		cmd, rest, err := root.Find(fields[1:])
-		if err != nil || cmd.ParseFlags(rest) != nil {
-			t.Errorf("the usage prints %q, which does not parse: %v", line, err)
-		}
-	}
+	checkCommandsParse(t, usage)
 	if raw, err := os.ReadFile(trust[1]); err != nil || strings.Count(string(raw), "role: template") != 2 {
 		t.Errorf("trust config: %s %v", raw, err)
 	}
@@ -80,6 +69,23 @@ func checkUsage(t *testing.T, usage string) {
 	checkAgentDrafts(t, m[1], agentKey[1])
 }
 
+// checkCommandsParse: every command the usage prints parses: its flags are
+// the command's own.
+func checkCommandsParse(t *testing.T, usage string) {
+	t.Helper()
+	for _, line := range strings.Split(usage, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "pacto" {
+			continue
+		}
+		root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{})
+		cmd, rest, err := root.Find(fields[1:])
+		if err != nil || cmd.ParseFlags(rest) != nil {
+			t.Errorf("the usage prints %q, which does not parse: %v", line, err)
+		}
+	}
+}
+
 // checkAgentDrafts (cold test r14) walks the agent's path with the key the
 // usage prints: a plan that was itself refused carries no intent digest, and
 // publishing it writes nothing and names why (round 13 B2); every start kind
@@ -88,68 +94,92 @@ func checkUsage(t *testing.T, usage string) {
 // nothing written to the working tree (round 13 B4).
 func checkAgentDrafts(t *testing.T, registry, key string) {
 	t.Helper()
-	refOf := func(kind, name string) string {
-		var out bytes.Buffer
-		if err := pacto(t.Context(), &out, "block", "list", "--registry", registry, "--kind", kind); err != nil {
-			t.Fatal(err)
-		}
-		m := regexp.MustCompile(`\t` + name + `\t(\S+)`).FindStringSubmatch(out.String())
-		if m == nil {
-			t.Fatalf("no %s %s:\n%s", kind, name, out.String())
-		}
-		return m[1]
+	sd := seedCLI{t: t, registry: registry}
+	before := sd.services()
+	checkRefusedPublish(sd, key, before)
+	checkDraftStarts(sd, key)
+	if after := sd.services(); after != before {
+		t.Fatalf("a draft took a version:\n%s\nwas\n%s", after, before)
 	}
-	route := "oci://" + refOf("offering", "http-route")
-	planFile := func(args ...string) (string, error) {
-		var out bytes.Buffer
-		err := pacto(t.Context(), &out, append(append([]string{"block", "plan"}, args...), "--registry", registry, "-o", "json")...)
-		f := t.TempDir() + "/plan.json"
-		if werr := os.WriteFile(f, out.Bytes(), 0o600); werr != nil {
-			t.Fatal(werr)
-		}
-		return f, err
+	if entries, _ := os.ReadDir("."); slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == "pacto.yaml" }) {
+		t.Fatal("a preview wrote into the working tree")
 	}
-	tags := func(string) string {
-		var out bytes.Buffer
-		_ = pacto(t.Context(), &out, "block", "list", "--registry", registry, "--kind", "service")
-		return out.String()
+}
+
+// seedCLI runs pacto against the seeded registry.
+type seedCLI struct {
+	t        *testing.T
+	registry string
+}
+
+// refOf is the reference the registry lists for the block of kind named name.
+func (sd seedCLI) refOf(kind, name string) string {
+	var out bytes.Buffer
+	if err := pacto(sd.t.Context(), &out, "block", "list", "--registry", sd.registry, "--kind", kind); err != nil {
+		sd.t.Fatal(err)
 	}
-	// (a) a refused plan publishes nothing and says why.
-	before := tags("")
-	refused, err := planFile("service/"+ExampleService, "--set", `add_configuration_refs=[{"name":"web","ref":"`+route+`","values":{"host":"pay.apps.example.io","visibility":"internal","gateway":"no-such-gateway"}}]`)
+	m := regexp.MustCompile(`\t` + name + `\t(\S+)`).FindStringSubmatch(out.String())
+	if m == nil {
+		sd.t.Fatalf("no %s %s:\n%s", kind, name, out.String())
+	}
+	return m[1]
+}
+
+// planFile plans args as JSON into a file and answers its path and the plan's error.
+func (sd seedCLI) planFile(args ...string) (string, error) {
+	var out bytes.Buffer
+	err := pacto(sd.t.Context(), &out, append(append([]string{"block", "plan"}, args...), "--registry", sd.registry, "-o", "json")...)
+	f := sd.t.TempDir() + "/plan.json"
+	if werr := os.WriteFile(f, out.Bytes(), 0o600); werr != nil {
+		sd.t.Fatal(werr)
+	}
+	return f, err
+}
+
+// services is the registry's service listing.
+func (sd seedCLI) services() string {
+	var out bytes.Buffer
+	_ = pacto(sd.t.Context(), &out, "block", "list", "--registry", sd.registry, "--kind", "service")
+	return out.String()
+}
+
+// checkRefusedPublish: a refused plan carries no intent digest, and
+// publishing it writes nothing and names why.
+func checkRefusedPublish(sd seedCLI, key, before string) {
+	t := sd.t
+	route := "oci://" + sd.refOf("offering", "http-route")
+	refused, err := sd.planFile("service/"+ExampleService, "--set", `add_configuration_refs=[{"name":"web","ref":"`+route+`","values":{"host":"pay.apps.example.io","visibility":"internal","gateway":"no-such-gateway"}}]`)
 	raw, _ := os.ReadFile(refused)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || strings.Contains(string(raw), `"intentDigest": "sha256`) {
 		t.Fatalf("the refused plan: %v\n%s", err, raw)
 	}
 	var out bytes.Buffer
-	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", registry)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || tags("") != before {
+	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || sd.services() != before {
 		t.Fatalf("publishing a refused plan: %v\n%s", err, out.String())
 	}
-	// (b) every start kind previews as a draft.
-	pg := "oci://" + refOf("offering", "postgresql")
+}
+
+// checkDraftStarts: every start kind previews as a draft.
+func checkDraftStarts(sd seedCLI, key string) {
+	t := sd.t
+	pg := "oci://" + sd.refOf("offering", "postgresql")
 	for name, args := range map[string][]string{
 		"scratch":     {"service/scratch-svc", "--start", "scratch", "--owner", "payments", "--interface", "api:8080/http"},
 		"external":    {"service/stripe", "--start", "external:stripe", "--owner", "payments"},
-		"golden path": {"golden-path/from-path", "--start", "golden-path:" + refOf("golden-path", "http-postgres"), "--owner", "payments", "--language", "go"},
+		"golden path": {"golden-path/from-path", "--start", "golden-path:" + sd.refOf("golden-path", "http-postgres"), "--owner", "payments", "--language", "go"},
 		"edit":        {"service/" + ExampleService, "--set", `add_configuration_refs=[{"name":"db","ref":"` + pg + `","values":{"class":"small","version":"17"}}]`},
 	} {
-		f, err := planFile(args...)
+		f, err := sd.planFile(args...)
 		if err != nil {
 			t.Fatalf("%s: plan: %v", name, err)
 		}
-		out.Reset()
-		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", registry,
+		var out bytes.Buffer
+		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
 			"--values", `{"class":"vcluster-small"}`)
 		if err != nil || !strings.Contains(out.String(), " drafted ") || !strings.Contains(out.String(), ":draft-") || !strings.Contains(out.String(), "drafted only") {
 			t.Fatalf("%s: preview: %v\n%s", name, err, out.String())
 		}
-	}
-	if after := tags(""); after != before {
-		t.Fatalf("a draft took a version:\n%s\nwas\n%s", after, before)
-	}
-	if entries, _ := os.ReadDir("."); slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == "pacto.yaml" }) {
-		t.Fatal("a preview wrote into the working tree")
 	}
 }
 

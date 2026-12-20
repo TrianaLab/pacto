@@ -269,20 +269,7 @@ func (s *Store) scan(ctx context.Context) (scan, error) {
 	if err != nil {
 		return sc, err
 	}
-	closed := map[string]bool{}
-	revs := map[string][]string{}
-	for _, t := range tags {
-		id := strings.TrimPrefix(t, draftPrefix)
-		if id, ok := strings.CutSuffix(id, closedSuffix); ok {
-			closed[id] = true
-		}
-		if base, n, ok := strings.Cut(id, revSep); ok {
-			if r, err := strconv.Atoi(n); err == nil && r > 0 {
-				revs[base] = append(revs[base], t)
-				sc.rev[base] = max(sc.rev[base], r)
-			}
-		}
-	}
+	closed, revs := sc.index(tags)
 	for _, t := range tags {
 		id := strings.TrimPrefix(t, draftPrefix)
 		exp, rest, isDraft := strings.Cut(id, "-")
@@ -307,6 +294,25 @@ func (s *Store) scan(ctx context.Context) (scan, error) {
 		return sc, fmt.Errorf("%s lists %d pending drafts, more than the %d a read takes", s.Repository, len(sc.pending), MaxPending)
 	}
 	return sc, nil
+}
+
+// index reads the closures and the revision tags among tags: the drafts
+// closed, each draft's revision tags, and (into sc.rev) its newest revision.
+func (sc *scan) index(tags []string) (map[string]bool, map[string][]string) {
+	closed := map[string]bool{}
+	revs := map[string][]string{}
+	for _, t := range tags {
+		id := strings.TrimPrefix(t, draftPrefix)
+		if id, ok := strings.CutSuffix(id, closedSuffix); ok {
+			closed[id] = true
+		}
+		base, n, ok := strings.Cut(id, revSep)
+		if r, err := strconv.Atoi(n); ok && err == nil && r > 0 {
+			revs[base] = append(revs[base], t)
+			sc.rev[base] = max(sc.rev[base], r)
+		}
+	}
+	return closed, revs
 }
 
 // collect deletes, best effort, at most collectBatch tags that no longer

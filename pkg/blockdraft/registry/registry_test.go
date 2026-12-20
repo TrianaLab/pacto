@@ -444,19 +444,27 @@ func TestDraftReplaceKeepsItsID(t *testing.T) {
 	if g, err := s.Get(ctx, a.ID); err != nil || g.Change.Owner != "team-c" {
 		t.Fatalf("get = %+v %v", g, err)
 	}
+	checkReplaceRefused(t, s, a.ID)
+}
+
+// checkReplaceRefused: an oversized replace and a replace of a closed draft
+// are refused, and the closed draft's revision tags count as gone.
+func checkReplaceRefused(t *testing.T, s *Store, id string) {
+	t.Helper()
+	ctx := t.Context()
 	big := draft("alice")
 	big.IntentDigest = strings.Repeat("y", MaxDraftBytes)
-	if _, err := s.Replace(ctx, a.ID, big); code(err) != refusal.ArgumentInvalid {
+	if _, err := s.Replace(ctx, id, big); code(err) != refusal.ArgumentInvalid {
 		t.Fatalf("an oversized replace = %v", err)
 	}
-	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "alice", ""); err != nil {
+	if err := s.Close(ctx, id, blockdraft.StateWithdrawn, "alice", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Replace(ctx, a.ID, draft("alice")); code(err) != refusal.NotFound {
+	if _, err := s.Replace(ctx, id, draft("alice")); code(err) != refusal.NotFound {
 		t.Fatalf("replacing a closed draft = %v", err)
 	}
 	sc, err := s.scan(ctx)
-	if err != nil || !slices.Contains(sc.gone, draftPrefix+a.ID+revSep+"2") || len(sc.pending) != 0 {
+	if err != nil || !slices.Contains(sc.gone, draftPrefix+id+revSep+"2") || len(sc.pending) != 0 {
 		t.Fatalf("scan = %+v %v", sc, err)
 	}
 }

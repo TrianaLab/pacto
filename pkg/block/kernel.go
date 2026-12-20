@@ -621,31 +621,39 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	k.producerImpact(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
 	if !removes(c) {
-		planned.Refusals = append(planned.Refusals, k.usersBehind(ctx, &planned)...)
-		used := k.uses(ctx, planned)
-		planned.Impact = append(planned.Impact, used.impact...)
-		planned.Notes = append(planned.Notes, used.notes...)
-		if n := k.stateStillStateless(ctx, planned); n != nil {
-			planned.Notes = append(planned.Notes, *n)
-		}
-		planned.Refusals = append(planned.Refusals, used.refusals...)
-		k.planSlots(ctx, &planned)
-		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
-		planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, planned)...)
-		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
-		var refused []refusal.Refusal
-		planned.Render, refused = k.renderOf(ctx, planned)
-		planned.Refusals = append(planned.Refusals, refused...)
-		k.planNetwork(ctx, &planned)
-		annotateFrom(planned.Render, NodeID(planned.Kind, planned.Name))
-		for i, n := range planned.Notes {
-			planned.Notes[i] = Readable(n)
-		}
-		if len(planned.Refusals) > 0 {
-			return planned, &planned.Refusals[0]
+		if refused := k.checkPlanned(ctx, spec, &planned); len(refused) > 0 {
+			return planned, &refused[0]
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// checkPlanned runs the checks a plan that adds or changes something gets
+// once its planner answered: uses, state, producer and contract rules,
+// the draft, the render and the network, then words every note for a
+// person. It answers the plan's refusals.
+func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan) []refusal.Refusal {
+	planned.Refusals = append(planned.Refusals, k.usersBehind(ctx, planned)...)
+	used := k.uses(ctx, *planned)
+	planned.Impact = append(planned.Impact, used.impact...)
+	planned.Notes = append(planned.Notes, used.notes...)
+	if n := k.stateStillStateless(ctx, *planned); n != nil {
+		planned.Notes = append(planned.Notes, *n)
+	}
+	planned.Refusals = append(planned.Refusals, used.refusals...)
+	k.planSlots(ctx, planned)
+	planned.Refusals = append(planned.Refusals, k.producerRules(ctx, planned)...)
+	planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, *planned)...)
+	planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, planned)...)
+	var refused []refusal.Refusal
+	planned.Render, refused = k.renderOf(ctx, *planned)
+	planned.Refusals = append(planned.Refusals, refused...)
+	k.planNetwork(ctx, planned)
+	annotateFrom(planned.Render, NodeID(planned.Kind, planned.Name))
+	for i, n := range planned.Notes {
+		planned.Notes[i] = Readable(n)
+	}
+	return planned.Refusals
 }
 
 // unplannedInUse is the answer to a change no planner plans (err): a removal

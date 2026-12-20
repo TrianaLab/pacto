@@ -252,7 +252,7 @@ func TestCodesOf(t *testing.T) {
 		t.Fatalf("parameters %v", params)
 	}
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared, ConnectionNowPart,
-		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, GatewayHasNoBaseDomain, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless}) {
+		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, GatewayHasNoBaseDomain, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless, HostNeedsDnsRecord, GatewayNotRunning, NoBackup}) {
 		t.Fatalf("info %v", got)
 	}
 }
@@ -452,5 +452,16 @@ func TestDeliveryAbsent(t *testing.T) {
 	r := DeliveryAbsent("cluster")
 	if r.Code != DeliveryNotInstalled || r.Path != "cluster" || r.Message != DeliveryAbsentMessage || r.MCP != "pacto_capabilities" || !strings.Contains(r.CLI, "delivery.enabled=true") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// TestWarns: a refusal code and an info note marked Warning warn, an info
+// note that only says what was not checked does not, and a code the catalog
+// lacks warns (a budget never drops what it cannot judge).
+func TestWarns(t *testing.T) {
+	for c, want := range map[Code]bool{NameInvalid: true, CertificateNeverServed: true, AllowedListUnchecked: false, Code("NotInTheCatalog"): true} {
+		if Warns(c) != want {
+			t.Errorf("Warns(%s) = %v", c, !want)
+		}
 	}
 }
