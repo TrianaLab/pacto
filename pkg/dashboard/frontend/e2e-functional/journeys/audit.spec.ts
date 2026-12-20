@@ -345,20 +345,28 @@ test.describe('UC-OFFER-AUTHOR', () => {
 
 // ---- the audit's last text, layout and dialog gaps (each red on the demo first) ----
 test.describe('UC-AUTONOMY', () => {
-  test('[UC-AUTONOMY] edge: a raise the plan refuses names the level in words and cannot be asked (delivery-06)', async ({ page }) => {
+  // a step up is offered only where the autonomy read proposes one; where a blocker stands, the chip says it first and
+  // offers no step (round 12: the read was refused, so every chip offered a guessed level)
+  test('[UC-AUTONOMY] edge: a chip says what keeps its Stage from the next level before any step, and a step names the level in words (delivery-06)', async ({ page }) => {
     await open(page, '#/delivery?show=all');
     const chips = view(page).locator('[data-tok]');
-    let found = false;
-    for (let i = 0; i < await chips.count() && !found; i++) {
+    let stops = false, raised = false;
+    for (let i = 0; i < await chips.count() && !(stops && raised); i++) {
       await chips.nth(i).click();
-      const raise = dialog(page).locator('button[data-act^="raise:"]');
-      if (await raise.count()) { await raise.first().click(); found = true; } else await page.keyboard.press('Escape');
+      const d = dialog(page), raise = d.locator('button[data-act^="raise:"]');
+      if (await d.locator('[data-step-stops]').count()) {
+        stops = true;
+        await expect(raise, 'no step while a blocker stands').toHaveCount(0);
+        await expect(d.locator('[data-step-stops]'), 'each blocker in words, never its kind').not.toContainText(/needs-verified|no-record-store|needs-cleared-breaking|unlabelled-apply-ref/);
+      } else if (!raised && await raise.count()) {
+        raised = true;
+        await raise.first().click();
+        await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
+        if (/refused/i.test(await d.innerText())) await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+      }
+      await page.keyboard.press('Escape');
     }
-    expect(found, 'a chip offers its next step up').toBe(true);
-    const d = dialog(page);
-    await expect(d).toContainText(/refused/i);
-    await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
-    await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+    expect(stops, 'a chip says what blocks its next level').toBe(true);
   });
 });
 
