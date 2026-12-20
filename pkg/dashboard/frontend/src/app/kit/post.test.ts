@@ -144,7 +144,7 @@ describe('decorateAP', () => {
     decorateAP(); decorateAP(); flushSync();
     const ap = $('#p').nextElementSibling!;
     expect(ap.matches('.ap.ap-text')).toBe(true);
-    expect(ap.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Get postgresql ready to publish 0.1.0');
+    expect(ap.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt');
     expect(document.querySelectorAll('.ap').length).toBe(2);
     expect($('.empty > .ap-row .apb')).toBeTruthy();
     const id = $<HTMLElement>('.empty .apb').dataset.apPrev!;
@@ -154,7 +154,7 @@ describe('decorateAP', () => {
     document.body.innerHTML = '<div id="app"><h1>Offerings</h1><article class="dcard"><h3>xbucket <span class="more">1.0.0</span></h3><p class="actions"><button class="btn primary" id="r">Review and accept</button></p></article></div>';
     history.replaceState(null, '', '#/offerings');
     decorateAP(); flushSync();
-    expect($('#r').nextElementSibling!.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Review the inferred offering xbucket and draft its acceptance');
+    expect($('#r').nextElementSibling!.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt');
   });
   it('puts no Agent prompt after an action no prompt template covers', () => {
     document.body.innerHTML = '<div id="app"><p class="actions"><button class="btn primary" id="f">Frobnicate</button><button class="btn primary" id="d">Delete</button></p></div>';
@@ -172,7 +172,8 @@ describe('decorateAP', () => {
     document.body.innerHTML = '<div id="app"><p><button class="btn" data-act="claim:x">Claim x</button></p></div>';
     decorate.act = (id) => ({ kind: 'external system', name: id, goal: 'From the plan', cmd: 'c' });
     decorateAP(); flushSync();
-    expect($('.apb').getAttribute('aria-label')).toBe('Agent prompt: From the plan');
+    expect($('.apb').getAttribute('aria-label')).toBe('Agent prompt');
+    expect($('.apb').getAttribute('title')).toBe('A prompt for your coding agent: From the plan');
     decorate.act = () => null;
   });
 });

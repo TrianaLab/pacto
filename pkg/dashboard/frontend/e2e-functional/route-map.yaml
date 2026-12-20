@@ -42,7 +42,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Domain
       - Team
       - Both
@@ -66,7 +66,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Domain
       - Team
       - Both
@@ -90,7 +90,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Domain
       - Team
       - Both
@@ -128,7 +128,7 @@ routes:
         heading: h2:What the contracts give you
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Approve
       - Domain
       - Team
@@ -153,7 +153,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Domain
       - Team
       - Both
@@ -177,7 +177,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Domain
       - Team
       - Both
@@ -229,7 +229,7 @@ routes:
       - id: all-findings
         heading: h2:All findings…
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Deprecate service
       - Remove request postgresql
       - Remove request objectstore
@@ -254,7 +254,7 @@ routes:
         heading: h2:Audit log about legacy-billing
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Declare
       - Accept
@@ -279,7 +279,7 @@ routes:
         heading: h2:Audit log about legacy-billing
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Withdraw draft
       - '{ } Code'
       - Declare
@@ -331,7 +331,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -361,7 +361,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Copy sha256:…
       - Compare
@@ -395,7 +395,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -424,7 +424,7 @@ routes:
         heading: h2:Who depends on Stripe, and how does Pacto see it?
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
   - id: external-changes
     dashboard: '#/externals/stripe/changes'
@@ -446,7 +446,7 @@ routes:
         heading: h2:What does orders-service publish, and for whom?
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
   - id: owner
     dashboard: '#/teams/payments'
     landmarks:
@@ -472,7 +472,7 @@ routes:
         heading: h2:Audit log events about payments, newest
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Why?
       - Details
@@ -584,7 +584,7 @@ routes:
         heading: h2:Who uses s3-bucket, and where do its resources run?
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Declare
       - '{ } Code'
   - id: offering-create
@@ -617,7 +617,7 @@ routes:
         heading: h2:History and what Pacto writes golden-path/http-service
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Start from it
       - '{ } Code'
       - Copy
@@ -644,7 +644,7 @@ routes:
         heading: h2:History and what Pacto writes golden-path/http-service
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Change owner
       - '{ } Code'
       - Copy
@@ -659,7 +659,7 @@ routes:
         heading: h2:What will exist after you publish?
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Download zip
   - id: build
@@ -684,7 +684,7 @@ routes:
     actions:
       - + New environment
       - + New ladder
-      - 'Agent prompt: …'
+      - Agent prompt
   - id: build-service
     dashboard: '#/build/service?env=dev'
     landmarks:
@@ -774,7 +774,7 @@ routes:
       - id: code
         heading: h2:Code
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
   - id: build-goal-offer
     dashboard: '#/build/new?goal=offer&step=2'
     landmarks:
@@ -799,7 +799,7 @@ routes:
     relations:
       - want-offer left-of one-request-creates
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Your own
       - Continue with this release
@@ -820,7 +820,7 @@ routes:
         heading: h2:From GitOps to OCIOps for platform engineers
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Remove imported catalog
   - id: delivery
     dashboard: '#/delivery'
@@ -841,7 +841,7 @@ routes:
         heading: h2:Moving now
         optional: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - test
       - prod
@@ -869,7 +869,7 @@ routes:
         heading: h2:Moving now
         optional: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - test
       - prod
@@ -898,7 +898,7 @@ routes:
         heading: h2:Moving now
         optional: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - test
       - prod
@@ -948,7 +948,7 @@ routes:
       - id: after-approve
         heading: h2:After Approve
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Reject
       - Approve
@@ -974,7 +974,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
   - id: metrics
     dashboard: '#/metrics'
@@ -1051,7 +1051,7 @@ routes:
       - clusters left-of registry
       - registry left-of portals
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Connect a data source
       - Connect it
       - hub-eu-westcontrol plane
@@ -1090,7 +1090,7 @@ routes:
       - clusters left-of registry
       - registry left-of portals
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Connect a data source
       - Connect it
       - hub-eu-westcontrol plane
@@ -1123,7 +1123,7 @@ routes:
         heading: h2:Pacto dashboard
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Add to default approvers
   - id: audit
@@ -1139,7 +1139,7 @@ routes:
         heading: h2:events newest first
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Save this view
       - '{ } Code'
       - NDJSON
@@ -1159,7 +1159,7 @@ routes:
         heading: h2:chain…
         aboveFold: true
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - Save this view
       - '{ } Code'
       - NDJSON
@@ -1186,7 +1186,7 @@ routes:
       - id: audit-log
         heading: h2:Audit log events about…
     actions:
-      - 'Agent prompt: …'
+      - Agent prompt
       - '{ } Code'
       - Plan the upgrade
       - Download a VEX document
