@@ -10,6 +10,7 @@ import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
+import { prereqsOf, blocksOfRevision, type Prereq } from '../prereq.ts';
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
@@ -49,10 +50,27 @@ export async function effectsOf(service: string, to?: string, from?: string): Pr
   const a = blocks(now), b = blocks(was);
   return [...[...a].filter(([n]) => !b.has(n)).map(([n, o]) => `Creates ${blockName(n, o)}`), ...[...b].filter(([n]) => !a.has(n)).map(([n, o]) => `Removes ${blockName(n, o)}`)];
 }
+// cold test 14 B3: the prerequisites of the revision a decision delivers (to, a digest) in env, from the one rule review and
+// the service page read (data/prereq.ts); [] when Pacto cannot read the revision
+export async function prereqsAt(service: string, to: string | undefined, envs: readonly string[]): Promise<Prereq[]> {
+  if (!to?.startsWith('sha256:')) return [];
+  const r = await cached(`det:revision:${service}@${to}`, () => api.fleetEntityDetail('revision', `${service}@${to}`)).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevItems }).revision : null), () => null);
+  if (!r) return [];
+  const boxes = boxesFrom(r);
+  return prereqsOf(blocksOfRevision(boxes), { svc: service, envs, gateways: await gatewayEnvs(boxes) });
+}
+// the environments each gateway the boxes route through runs in, as the prerequisite rule reads them (unread: absent)
+export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, string[] | undefined>> {
+  const gs = [...new Set(boxes.map((b) => b.gateway).filter(Boolean))];
+  return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null))?.envs] as const)));
+}
 // gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
-export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[]; gateway: string; values: Record<string, string> }[] | null> {
+export async function boxesOf(service: string): Promise<ReturnType<typeof boxesFrom> | null> {
   const r = await revisionOf(service);
-  if (!r) return null;
+  return r ? boxesFrom(r) : null;
+}
+// a revision's configurations as boxes: what boxesOf and the approve dialog's prerequisites (prereqsAt) both read
+function boxesFrom(r: RevItems) {
   const items = r.configurations?.items ?? [];
   const names = new Set(items.map((c) => c.name ?? ''));
   return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '', values: Object.fromEntries((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? ''])) }));

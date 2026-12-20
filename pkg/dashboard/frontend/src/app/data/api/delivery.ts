@@ -823,9 +823,12 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
-  const { effectsOf } = await import('./databox.ts');
-  const fx = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type) ? await effectsOf(h.service ?? '', h.to, h.from) : [];
-  const sp = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
+  const { effectsOf, prereqsAt } = await import('./databox.ts');
+  const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
+  const [fx, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], []];
+  // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
+  const sp0 = pre.length ? { ...planned, prereqs: pre } : planned;
+  const sp = fx.length ? { ...sp0, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : sp0;
   const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;

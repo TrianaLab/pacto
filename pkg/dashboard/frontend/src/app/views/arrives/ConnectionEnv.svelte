@@ -6,8 +6,9 @@
   import { untrack } from 'svelte';
   import { api } from '../../../lib/api.ts';
   import { refusalOf } from '../../data/errors.ts';
-  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, dnsWords, type Canvas, type CEdge } from './canvas.ts';
+  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
   import { copyText } from '../../ui.svelte.ts';
+  import { inCluster } from '../../data/prereq.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
@@ -62,6 +63,11 @@
   }
   // what a certificate on the claimed block gives the app: the TLS variables and the snippet that adds them with the mount
   const varsOf = (t: (typeof tls)[number]) => tlsVars(t, { offering, fam, port, db });
+  // cold test 14 C1: with a certificate on the block, the plain address variables are replaced by the TLS ones; one rule
+  // (replacedBy) names which variable replaces each, read by the list and by the sentence that says to switch
+  const tlsVarsAll = $derived(tls.flatMap((t) => varsOf(t)));
+  const repl = $derived((key: string) => replacedBy(key, tlsVarsAll.map((v) => v.name)));
+  const switches = $derived((conn?.keys ?? []).map((k, i) => ({ from: gets[i], to: repl(k.key) })).filter((x) => x.to));
   // the plan judges each name (the kernel refuses one that is no environment variable name)
   function set(key: string, v: string) {
     const t = v.trim();
@@ -79,14 +85,15 @@
 {:else}
   <p data-cb-conn-gets>Your app gets {gets.length} environment {gets.length > 1 ? 'variables' : 'variable'}, named exactly as the container sees them, each with an example value:</p>
   <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
-  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables the app reads">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li><code class="mono" title="The environment variable exactly as the container sees it">{gets[i]}={ex || '…'}</code><span class="more">from the Secret key <code class="mono">{k.key}</code></span></li>{/each}</ul>
+  <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables the app reads">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li data-cb-var-replaced={repl(k.key) || undefined}><code class="mono" title="The environment variable exactly as the container sees it">{gets[i]}={ex || '…'}</code><span class="more">from the Secret key <code class="mono">{k.key}</code>{#if repl(k.key)}; replaced by <code class="mono">{repl(k.key)}</code> once the certificate is on{/if}</span></li>{/each}</ul>
   <p class="more" data-cb-conn-how>Each arrives as an environment variable in every container of the workload, read from the Secret <span class="mono" data-cb-secret>{secret}</span> in {env}. Every environment has its own Secret with its own values; the variable names stay the same in each.</p>
   <!-- cold test 8 C6: what the certificate changes, from this connection's own values, split into what Pacto does and what
        the person changes in the workload, each with its snippet -->
   <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
        the connection gains, where the host resolves, and the workload change as a snippet to copy -->
-  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const ss = snipSec[t.cert]}{@const snip = tlsSnippet(t, vs, ss?.value || sec, ss?.note ?? '')}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. Once you publish, the connection is encrypted.</p>
-    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {dnsWords(t.host, t.target)}</p>
+  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const ss = snipSec[t.cert]}{@const snip = tlsSnippet(t, vs, ss?.value || sec, ss?.note ?? '')}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
+    {#if switches.length}<p data-cb-tls-switch>Switch your app from {#each switches as x, i (x.from)}{i ? ' and ' : ''}<code class="mono">{x.from}</code> to <code class="mono">{x.to}</code>{/each}: the plain {switches.length > 1 ? 'variables connect' : 'variable connects'} without TLS.</p>{/if}
+    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {inCluster(t.host) ? `${t.host} resolves inside the cluster, so it needs no DNS record.` : dnsWords(t.host, t.target)}</p>
     <p class="h4" data-cb-tls-pacto>Pacto does this</p><ul>
       <li>Issues the certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, into the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
     <p class="h4" data-cb-tls-vars>The connection gains</p>

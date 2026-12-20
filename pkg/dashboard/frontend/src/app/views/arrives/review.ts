@@ -4,6 +4,7 @@
 import { andList } from '../../kit/kit.ts';
 import { restoreAllows } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
+import type { Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
 import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
@@ -109,3 +110,7 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
   const onBlock = (n: { id: string }) => c.edges.some((e) => e.kind === 'attach' && e.from === n.id);
   return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup, bucket }) }];
 }
+
+// ── prerequisites (cold test 14 B3): what a block needs that Pacto does not make, from the one rule the approve dialog and
+// the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
+export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => ({ code: p.code, text: p.text, fix: p.fix }));

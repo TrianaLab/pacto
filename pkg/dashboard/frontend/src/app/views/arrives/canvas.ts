@@ -7,6 +7,7 @@ import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
+import type { PBlock } from '../../data/prereq.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -493,6 +494,9 @@ export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string
   const uri = o.fam === 'relational' ? `${o.offering}://${o.user ?? 'app'}@${at}/${o.db}?sslmode=verify-full&sslrootcert=${x.mount}` : o.fam === 'keyValue' ? `rediss://${at}` : '';
   return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
+// cold test 14 C1: the TLS variable that replaces a plain connection key: an address (uri, url, dsn) by <PREFIX>TLS_URI;
+// '' for a key nothing replaces (the password stays, a host or port the TLS URI carries is kept for apps that build their own)
+export const replacedBy = (key: string, tlsNames: readonly string[]) => (/^(uri|url|dsn)$/i.test(key) ? tlsNames.find((n) => n.endsWith('TLS_URI')) ?? '' : '');
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
 export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string, note = ''): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
@@ -1113,3 +1117,12 @@ export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) =>
 export type ScopeState = 'pick' | 'here' | 'reading' | 'unknown' | 'gone';
 export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'missing', had: { drawn: boolean; found: boolean }): ScopeState =>
   !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';
+// cold test 14 B3: the blocks of the service the builder edits as the one prerequisite rule reads them (data/prereq.ts):
+// each block it uses, with what it goes on by name, the same shape a published revision gives (blocksOfRevision)
+export function prereqBlocks(c: Canvas, me?: string): PBlock[] {
+  const mine = c.nodes.filter((n) => n.kind === 'offering' && (!me || ownerOf(c, n.id) === me || c.edges.some((e) => e.kind === 'attach' && e.from === n.id)));
+  return mine.map((n) => {
+    const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id), t = e && e.to !== 'env' ? node(c, e.to) : undefined;
+    return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '' };
+  });
+}

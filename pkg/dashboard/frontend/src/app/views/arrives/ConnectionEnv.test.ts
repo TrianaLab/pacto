@@ -104,3 +104,21 @@ it('cold test 11 C3: a new connection reads its keys under names prefixed by its
   unmount(app!); app = undefined;
   expect(await draw(canvas())).not.toHaveBeenCalled();
 });
+
+it('cold test 14 C1: with a certificate on, the plain address is marked replaced and the panel says which variable to switch to', async () => {
+  await draw(canvas(true));
+  const uri = document.querySelector('[data-cb-conn-vars] li[data-cb-var-replaced]');
+  expect(uri?.getAttribute('data-cb-var-replaced')).toBe('POSTGRESQL_TLS_URI');
+  expect(uri?.textContent).toContain('replaced by POSTGRESQL_TLS_URI');
+  expect(document.querySelector('[data-cb-tls-switch]')?.textContent).toBe('Switch your app from uri to POSTGRESQL_TLS_URI: the plain variable connects without TLS.');
+  // a public host needs DNS, so the panel never promises encryption on publish alone
+  expect(document.querySelector('[data-cb-conn-tls]')?.textContent).not.toContain('Once you publish');
+});
+
+it('cold test 14 B3: an in-cluster host says it needs no DNS record', async () => {
+  const c = canvas(true);
+  const crt = c.nodes.find((n) => n.values?.host)!;
+  crt.values = { ...crt.values, host: 'postgresql' };
+  await draw(c);
+  expect(document.querySelector('[data-cb-tls-dns]')?.textContent).toContain('postgresql resolves inside the cluster, so it needs no DNS record.');
+});
