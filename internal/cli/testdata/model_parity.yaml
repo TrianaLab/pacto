@@ -791,13 +791,13 @@ crud:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/services/<inferred>?declare=1", file: kit/Declare.svelte, marker: Save draft}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: kit/Declare.svelte, marker: Save draft}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     update:
       api: fleet-declare
@@ -805,13 +805,13 @@ crud:
       cli: block plan
       # a saved draft is immutable: Edit marks it, and Save draft in the Declare dialog saves the change as a new
       # draft, then withdraws the one it supersedes
-      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog"
     delete:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: "label: 'Withdraw draft'"}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: "label: 'Withdraw draft'"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
 
   owner:

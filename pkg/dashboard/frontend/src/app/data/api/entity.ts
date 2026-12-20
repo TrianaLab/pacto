@@ -208,6 +208,16 @@ export const refName = (r?: Ref) => r?.label ?? r?.key ?? '';
 // a key a source writes in fewer segments (an evidence target's demo/kubernetes/checkout) still names its workload: its
 // last segment, so a link to the target never draws empty
 export const targetParts = (key: string, label = '') => { const [cl = '', ns = '', kind = '', ...rest] = key.split('/'); return { cl, ns, kind, name: rest.join('/') || key.split('/').pop() || key, clusterName: label.split(' / ')[0] || cl }; };
+// workloadOf: the running workload a service nobody declared is, as the builder's workload start reads it
+// (namespace/kind/name, from its k8s:<cluster/ns/kind/name> key); '' when Pacto cannot tell (no such name, more than one,
+// or a key that names no workload)
+export async function workloadOf(name: string): Promise<string> {
+  const r = await resolve('service', name).catch(() => null);
+  const k = r && 'key' in r ? r.key : '';
+  if (!k.startsWith('k8s:')) return '';
+  const [, ns, kind, ...rest] = decodeURIComponent(k.slice(4)).split('/');
+  return ns && kind && rest.length ? `${ns}/${kind}/${rest.join('/')}` : '';
+}
 
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
 export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
