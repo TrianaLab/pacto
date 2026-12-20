@@ -452,7 +452,9 @@ system for --owner, published under the block's name (default: the
 identity's last segment). inferred:&lt;ref&gt; accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an offering from a running workload
-read into a file, golden-path:&lt;ref&gt; creates a service from a golden path,
+read into a file, golden-path:&lt;ref&gt; creates a service from a golden path
+with kind golden-path (golden-path/&lt;service&gt; --start golden-path:&lt;ref&gt;,
+the ref pinned by digest as pacto block list --kind golden-path answers it),
 catalog:&lt;ref&gt; copies a signed catalog of offerings and golden paths into
 --registry (never over a repository that holds a tag).
 
@@ -586,7 +588,11 @@ Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
 (service/&lt;name&gt;) or its checkout (service/./dir); with a start it is the
 name of the new block. --registry is the registry the block is published
-to, as host/path.
+to, as host/path. A new service takes edits once it exists: write its
+folder with pacto init &lt;dir&gt; and plan service/./&lt;dir&gt; with --set, or
+publish the new service first and plan service/&lt;name&gt;. A preview runs a
+revision the registry holds, so a checkout is published before it is
+previewed.
 
 From a plan to a running change:
   1. pacto block plan service/&lt;name&gt; -o json > plan.json checks the
@@ -805,7 +811,11 @@ Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
 (service/&lt;name&gt;) or its checkout (service/./dir); with a start it is the
 name of the new block. --registry is the registry the block is published
-to, as host/path.
+to, as host/path. A new service takes edits once it exists: write its
+folder with pacto init &lt;dir&gt; and plan service/./&lt;dir&gt; with --set, or
+publish the new service first and plan service/&lt;name&gt;. A preview runs a
+revision the registry holds, so a checkout is published before it is
+previewed.
 
 From a plan to a running change:
   1. pacto block plan service/&lt;name&gt; -o json > plan.json checks the
