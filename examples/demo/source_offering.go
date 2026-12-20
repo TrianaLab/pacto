@@ -367,7 +367,7 @@ func inferredStart(c block.Change) string {
 func noInferredStart(c block.Change) string {
 	switch {
 	case c.Start != nil && c.Start.Wrap != nil:
-		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only, where Pacto reads the release's values"
+		return "the tab reads no values of a running release, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only, where Pacto reads them"
 	}
 	return "the demo plans an offering only from one Pacto found running, as start inferred, or from the starter catalog"
 }

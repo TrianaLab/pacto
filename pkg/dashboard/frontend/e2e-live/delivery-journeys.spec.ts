@@ -41,6 +41,8 @@ async function signIn(page: Page, user: string, hash: string): Promise<void> {
 // decide presses choice on the held change, confirms the plan in its dialog and waits out the ten seconds the decision
 // can be undone; the toast then gives the signed record's receipt.
 async function decide(page: Page, choice: string): Promise<void> {
+  // every toast the decision shows, so a receipt that never comes names what came instead
+  await page.evaluate(() => { const w = window as unknown as { __toasts: string[] }; w.__toasts = []; const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const x = t.textContent?.trim(); if (x && w.__toasts.at(-1) !== x) w.__toasts.push(x); }).observe(t, { subtree: true, childList: true, characterData: true }); });
   await actions(page).getByRole('button', { name: choice, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
   await expect(confirm).toBeEnabled({ timeout: T });
@@ -49,7 +51,9 @@ async function decide(page: Page, choice: string): Promise<void> {
   await expect(view(page)).toContainText(/Your (approval|rejection|acceptance|withdrawal) sends when the Undo window closes/, { timeout: T });
   // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
   // 10 s", and a test that ends then closes the page before anything is written)
-  await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
+  await expect(page.locator('#toast'), 'the signed receipt').toContainText(/Signed( as|:)/, { timeout: 25_000 }).catch(async (e) => {
+    throw new Error(`${(e as Error).message}\ntoasts shown: ${JSON.stringify(await page.evaluate(() => (window as unknown as { __toasts?: string[] }).__toasts ?? []))}`);
+  });
 }
 
 async function axe(page: Page, what: string): Promise<void> {
