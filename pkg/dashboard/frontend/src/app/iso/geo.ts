@@ -244,7 +244,8 @@ export type OPlate = { cls: string; tf: string; w: number; ph: number; text: str
 export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
 // occ: every shown label and model silhouette the collision pass placed (a model's id is 'n<id>'; a label has none)
 // cut: a clip path (nonzero, its holes wound against the outer box) that holds everything but the models and their rings: the connections' hit areas, drawn
-// above the name plates, never take a click meant for a model (cold test 5 B5)
+// above the name plates (a click on a line under a plate selects the line), never take a click meant for a model (cold
+// test 5 B5); they paint nothing (views.css: stroke-opacity 0), so a label under one stays fully drawn (label-occlusion)
 export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONode[]; flags: OFlag[]; signs: OSign[]; occ: { q: Q; id?: string }[]; cut: string };
 
 // How wide a label draws: measured on a hidden copy of its own markup, so every rule that reaches it counts (the copy
@@ -336,7 +337,7 @@ export function scene(sc: Scene, ls = 1): Layout {
   // where it is, never hidden
   // the near places first, then further out: a crowded scene (a district's signpost beside the model) still finds one
   const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0], [-1.1, -1], [1.1, -1], [0, -3], [-1.1, -2], [1.1, -2], [0, 1], [-1.1, 1], [1.1, 1]];
-  const plate: Record<number, OPlate> = {}; const plateBox: number[][] = []; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
+  const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
     const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? ST_G[n.state]) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
     // a plate a volume would cover (another model) moves off it, with a leader line back to its model, in every drawing
@@ -344,7 +345,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const hit = occ.hit(grow(q, 2), 'n' + n.id); let hide = !!hit, ld: string | undefined;
     if (hit && (sc.keep || hit.id)) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), sc.keep ? 'n' + n.id : undefined));
       if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
-    if (!hide) { occ.add(q); vbq.push(q); plateBox.push([px, top, w * ls, ph * ls]); }
+    if (!hide) { occ.add(q); vbq.push(q); }
     plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
@@ -373,9 +374,7 @@ export function scene(sc: Scene, ls = 1): Layout {
   // the hit areas' clip: the whole drawing less each model's silhouette and its ring (IsoStage draws the ring here)
   // each hole winds against the outer box, so with the nonzero rule two holes that overlap stay holes
   const hole = (x: number, y: number, w: number, h: number) => `M${f1(x)},${f1(y)}v${f1(h)}h${f1(w)}v${f1(-h)}Z`;
-  const cut = `M${f1(a - 1e4)},${f1(b - 1e4)}H${f1(c + 1e4)}V${f1(dd + 1e4)}H${f1(a - 1e4)}Z` + nodes.map((n, i) => { const { sx, sy, s } = NQ[i]; const [rx, ry] = P((n.x ?? 0) + 0.55, (n.y ?? 0) - 0.55, 0.3); return hole(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s) + hole(rx - 13, ry - 13, 26, 26); }).join('')
-    // and each shown name plate, so a connection's hit area never paints over a label (feedback 7, label-occlusion)
-    + plateBox.map(([x, y, w, h]) => hole(x, y, w, h)).join('');
+  const cut = `M${f1(a - 1e4)},${f1(b - 1e4)}H${f1(c + 1e4)}V${f1(dd + 1e4)}H${f1(a - 1e4)}Z` + nodes.map((n, i) => { const { sx, sy, s } = NQ[i]; const [rx, ry] = P((n.x ?? 0) + 0.55, (n.y ?? 0) - 0.55, 0.3); return hole(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s) + hole(rx - 13, ry - 13, 26, 26); }).join('');
   return { vb, plats: PS, edges: ED, nodes: ND, flags: FL, signs, occ: occ.all, cut };
 }
 

@@ -302,7 +302,7 @@ export async function recentRuns(name: string): Promise<Run[] | null> {
     .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
 }
 type Contacts = { items?: { type?: string; value?: string; purpose?: string }[] | null; truncated?: boolean } | undefined;
-const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated });
+export const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((c) => ({ type: c.type ?? 'other', value: c.value ?? '', purpose: c.purpose ?? '' })), contactsTruncated: !cs || !!cs.truncated });
 // One more hop and the observed callers (#600 M15n2), from the fleet map's focus read, the graph the fleet map draws: its
 // callers a source observed that no contract declares (and so no dependents list holds), and the callers of its callers
 // and the dependencies of its dependencies, with the calls between them. Each column states its true total.

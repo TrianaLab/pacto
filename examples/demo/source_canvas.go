@@ -37,6 +37,13 @@ func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err 
 	if err != nil {
 		return block.Plan{}, true, err
 	}
+	// a golden path's service lands in its owner team's one domain, as the
+	// golden path's create does (fleet.Query.OwnerDomain)
+	if s.GoldenPath != nil && c.Owner != "" {
+		if d := q.OwnerDomain(c.Owner); d != "" {
+			fields += ", domain: " + d
+		}
+	}
 	if err := block.CheckInterfaces("start.interfaces", ifaces); err != nil {
 		return block.Plan{}, true, err
 	}
