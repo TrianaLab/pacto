@@ -211,8 +211,8 @@ type Options struct {
 	// cluster is hidden and counted. Nil on a restricted host hides every
 	// operation record.
 	OperationAccess func(ctx context.Context, namespaces []string) (stats.OperationAccess, error)
-	// Now is the clock behind the stats window and its buckets; nil is
-	// time.Now.
+	// Now is the server's clock: the stats window and its buckets, and when
+	// a preview starts or an extend moves its end; nil is time.Now.
 	Now func() time.Time
 	// Outside are handlers mounted before sign-in, by path pattern. Each path
 	// either serves public metadata (GET-only, static JSON, no fleet data) or
@@ -348,7 +348,8 @@ func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
 	mux := http.NewServeMux()
 
 	s.registerAPI(mux)
-	handler := withRequest(mux)
+	// Holding sits inside the identity layer: a held write runs later as the caller it was signed in as
+	handler := Holding(withRequest(mux))
 	if a := s.opts.Auth; a != nil {
 		mux.Handle("/auth/", a.Routes)
 		handler = a.Middleware(handler)

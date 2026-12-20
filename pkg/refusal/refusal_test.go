@@ -252,7 +252,7 @@ func TestCodesOf(t *testing.T) {
 		t.Fatalf("parameters %v", params)
 	}
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared, ConnectionNowPart,
-		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, DataKept}) {
+		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, GatewayHasNoBaseDomain, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless}) {
 		t.Fatalf("info %v", got)
 	}
 }
@@ -426,5 +426,31 @@ func TestHideCausesReplacesEveryVerdictCause(t *testing.T) {
 	}
 	if ch := make(chan int); HideCauses(ch) != any(ch) {
 		t.Fatal("a value JSON cannot hold is kept")
+	}
+}
+
+// TestMCPTextLeadsWithTheToolCall (cold test 9, M17): an MCP answer's next
+// step is the tool call, with the command a person runs after it; a
+// refusal with no call, or the same one, reads as Text.
+func TestMCPTextLeadsWithTheToolCall(t *testing.T) {
+	r := New(NoRegistry, "registry", "no registry").WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<ask the person>"}`)
+	got := r.MCPText()
+	if !strings.HasSuffix(got, "  Next: pacto_block_list {\"registry\":\"<ask the person>\"}\n  On the CLI: pacto block list --registry <host/path>") ||
+		strings.Count(got, "Next:") != 1 {
+		t.Errorf("MCPText:\n%s", got)
+	}
+	plain := New(NoRegistry, "registry", "no registry").WithCLI("x").WithMCP("x")
+	if plain.MCPText() != plain.Text() {
+		t.Errorf("a refusal whose call is its command: %q", plain.MCPText())
+	}
+}
+
+// TestDeliveryAbsent (cold test 10, C27): the one not-installed refusal
+// carries the one sentence and points at pacto_capabilities, not at a
+// delivery tool that would refuse the same way.
+func TestDeliveryAbsent(t *testing.T) {
+	r := DeliveryAbsent("cluster")
+	if r.Code != DeliveryNotInstalled || r.Path != "cluster" || r.Message != DeliveryAbsentMessage || r.MCP != "pacto_capabilities" || !strings.Contains(r.CLI, "delivery.enabled=true") {
+		t.Fatalf("%+v", r)
 	}
 }

@@ -1,7 +1,7 @@
 // What a person can remove or retire (frontend-06): one DelItem for every page, and the builders of the service, golden
 // path and offering lifecycles. kit/DelMenu.svelte opens and plans them.
 import type { BlockChangeBody } from '../../lib/api.ts';
-import { plural } from './kit.ts';
+import { plural, localStamp } from './kit.ts';
 import { VERB, W } from './words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 
@@ -18,6 +18,10 @@ export type DelItem = {
   short?: string; heading?: string; what?: string; sensitive?: boolean; stateful?: boolean; cli?: string;
   // ask: what Ask for this change names when the label already names the object (a request names its offering)
   ask?: string;
+  // note: what the removal takes away that its label does not say, said before the person confirms (cold test 4, B4)
+  note?: string;
+  // away: where the person lands once the removal took the page's subject away (Remove service lands on Home)
+  away?: string;
 };
 
 // delOwner: the team that may remove these items (owner, a service's team); unset, items a service's team removes
@@ -37,11 +41,14 @@ export const removal = (kind: string, name: string, verb: string, version = ''):
 // delItems for a service page and its contract: retire the current version, deprecate the service (its next
 // version sets service.lifecycle.deprecated), remove each offering request (its next version drops the dependency).
 // Pacto cannot tell which offering is stateful, so a request's impact names the default deletionPolicy Orphan.
-export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10)): DelItem[] {
+// revisions: how many versions are published; with one, its retire is Remove service and says what goes (cold test 4, B4)
+export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10), revisions = 0): DelItem[] {
   const it: DelItem[] = [];
   // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
   // version), never a count of every consumer
-  if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version } });
+  const gone = `it leaves the fleet, search and the builder. The Audit log keeps its records.`;
+  if (version && revisions === 1) it.push({ key: `retire:${name}@${version}`, label: `${VERB.remove} service`, verb: VERB.remove, kind: 'service', name, uses: [], usesLabel: 'Consumers', away: '#/', change: { kind: 'service', name, action: 'retire', version }, note: `${version} is the only version of ${name}, so this retires it and removes the service ${name}: ${gone}` });
+  else if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `When ${version} is the only version of ${name}, retiring it removes the service ${name}: ${gone}` });
   it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
   // two requests of one offering (a configuration and a dependency on postgresql) are two items, keyed apart by the request
   // the same request listed twice is one item
@@ -68,15 +75,15 @@ export const offeringDelItems = (name: string, version: string, consumers: strin
 // reviews and publishes it here like any other; a delete whose provision would lose data asks a person
 // (DestructiveNeedsPerson). Renew moves the expiry days from now.
 export function tempEnvItems(svc: string, env: string, now = new Date(), days = 7): DelItem[] {
-  const at = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z'), words = (x: string) => x.slice(0, 16).replace('T', ' ');
+  const at = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z'), words = (x: string) => localStamp(x); // the reader's clock, as every time reads (cold test 12 M4)
   const name = `${env} of ${svc}`, later = at(new Date(now.getTime() + days * 864e5));
   const move = (verb: string, when: string, uses: string[]): DelItem => ({ key: `${verb.toLowerCase()}:${svc}:${env}`, label: verb, short: verb, verb, kind: 'temporary environment', name, uses, usesLabel: 'Impact',
     what: `${verb.toLowerCase()} the temporary environment ${env} of ${svc}`, change: { kind: 'service', name: svc, edit: { set_environment_expires: [{ name: env, expires: when }] } } });
   return [
     move('Renew', later, [`it expires ${words(later)} instead`, `${svc} gets a new version with that expiry`]),
-    move('Expire', at(now), ['it expires now, and the promoter retires it', `${svc} gets a new version with that expiry`]),
+    move('Expire', at(now), ['it expires now, and Pacto removes what runs in it', `${svc} gets a new version with that expiry`]),
     { key: `delete:${svc}:${env}`, label: 'Delete', short: 'Delete', verb: 'Delete', kind: 'temporary environment', name, usesLabel: 'Impact', what: `delete the temporary environment ${env} of ${svc}`,
-      uses: ['the entry and its values file leave the contract', 'the promoter retires what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
+      uses: ['the entry and its values file leave the contract', 'Pacto removes what runs there', 'a provision that would lose data waits for a person'], change: { kind: 'service', name: svc, edit: { remove_environments: [env] } } },
   ];
 }
 

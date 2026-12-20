@@ -12,12 +12,13 @@ async function load(r: Route) {
   const sq = scopeQuery();
   // the full-screen map (?full=1) draws no fold: it reads no externals; the problems beside the drawing read on every route
   const full = r.query.get('full') === '1';
-  const [map, attention, extra] = await Promise.all([
+  // the lead, folds and closing line read after the page paints (r4 M1): Home never waits on them
+  const extra = homeExtra(live.asOf, full);
+  const [map, attention] = await Promise.all([
     fleetMapRead({ groupBy, ...sq }),
     // the full-screen view reads the attention tally alone before it draws (one item); the list beside the drawing reads its
     // own page after the drawing is up, so the first paint never waits on every item of a large fleet
     full ? attentionTally() : readAttention(),
-    homeExtra(live.asOf, full),
   ]);
   return { store, map, attention, extra };
 }

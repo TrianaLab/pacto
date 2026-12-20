@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -120,7 +121,16 @@ func (h *agentRun) steps(ctx context.Context) error {
 	if err := h.touched(ctx); err != nil {
 		return err
 	}
-	return followed(prompt, h.s.Calls)
+	// the prompt names conditional tools too (pacto_block_get when parameters are needed, pacto_delivery_refusals when a
+	// plan is refused): the agent follows the order of the ones it requires
+	required, err := h.s.RequiredTools(ctx, infraPrompt, map[string]string{"service": "invoices", "offering": "postgresql"})
+	if err != nil {
+		return err
+	}
+	if len(required) == 0 || !slices.Contains(prompt, required[0]) {
+		return fmt.Errorf("the prompt %s requires no tool it names: %v of %v", infraPrompt, required, prompt)
+	}
+	return followed(required, h.s.Calls)
 }
 
 // touched asks for the objects Pacto manages, one per page. Over HTTP the
@@ -859,6 +869,10 @@ func (h *agentRun) onlyChanged(ctx context.Context, keys []string) error {
 // Ready in staging with a signed report naming its producer: the snapshot
 // the dashboard reads refreshes on an interval.
 func (h *agentRun) reported(ctx context.Context, offering string) error {
+	// the prompt's last step: read the offering's provisioning status with pacto_fleet_get {offering}
+	if _, err := h.s.Call(ctx, "pacto_fleet_get", map[string]any{"offering": cmp.Or(offering, "postgresql")}); err != nil {
+		return err
+	}
 	var last []string
 	// The service page outgrows even the full answer, which then leaves out
 	// its consumed offerings; the offering's page lists invoices' use of it

@@ -103,3 +103,12 @@ func TestInitLanguageGoesWithFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestInitWithoutGoesWithFrom: --without leaves out what a golden path
+// requests, so it is refused without --from.
+func TestInitWithoutGoesWithFrom(t *testing.T) {
+	_, _, err := runRoot(t, defaultDeps(), nil, "init", filepath.Join(t.TempDir(), "x"), "--without", "postgresql")
+	if err == nil || !strings.Contains(err.Error(), "--without") {
+		t.Fatal(err)
+	}
+}

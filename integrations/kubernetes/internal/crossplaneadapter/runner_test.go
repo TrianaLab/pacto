@@ -1530,6 +1530,23 @@ func TestRunnerAppliesRestoreAndKeepsIt(t *testing.T) {
 	}
 }
 
+// TestRunnerAppliesBackupNowAndKeepsIt: a backup intent renders
+// spec.backupNow, the time its operation concluded, onto the claim, and a
+// later update keeps it, so the backup the Composition made from it stays.
+func TestRunnerAppliesBackupNowAndKeepsIt(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	b := intent(2, delivery.ProvisionBackup, values(20))
+	b.At = "2026-12-14T10:00:00Z"
+	e.push(e.key, b)
+	e.push(e.key, intent(3, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := e.object()
+	if got := str(t, u, "spec", "backupNow"); got != "2026-12-14T10:00:00Z" || u.GetAnnotations()[AnnotationIntentSeq] != "3" {
+		t.Fatalf("object %+v", u.Object)
+	}
+}
+
 // TestRunnerWritesEveryChangeBeforeWaiting: a change that reads Ready only
 // once a later change of the same intent exists (a route and its
 // certificate's Secret) does not hold the intent for ReadyBound.

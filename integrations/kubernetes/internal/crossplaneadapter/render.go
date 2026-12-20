@@ -92,6 +92,12 @@ const classKey = "class"
 // CloudNativePG recovery or an RDS restore, each into a new resource).
 const restoreKey = "restore"
 
+// backupNowKey is where a backup change renders onto the claim:
+// spec.backupNow, the time its operation concluded (RFC 3339). The
+// offering's Composition composes one backup for each value it sees (a
+// Velero Backup from its Schedule, a CloudNativePG Backup).
+const backupNowKey = "backupNow"
+
 // restoreSpec is spec.restore for r.
 func restoreSpec(r delivery.RestoreParams) map[string]any {
 	m := map[string]any{"targetNamespace": r.TargetNamespace}

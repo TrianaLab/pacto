@@ -1,0 +1,34 @@
+# The gatewayApi adapter of the gateway interface: one shared Gateway API
+# Gateway whose listeners accept the routes of every namespace. It honours
+# every core field of the interface. It declares no extension.
+pactoVersion: "2.6"
+service:
+  name: gateway-gateway-api
+  version: 1.1.0
+  summary: One shared Gateway API Gateway the routes of many services attach to
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/gateway:1.1.0
+    adapter: gatewayApi
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 100
+      description: What the adapter composes and what the cluster runs for it

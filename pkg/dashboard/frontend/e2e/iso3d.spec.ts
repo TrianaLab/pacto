@@ -3,7 +3,7 @@ import { appReady, loaded } from './page';
 import { overlapCheck } from './iso-overlap';
 
 // The isometric states (#600 M15e) on the WASM demo, at 1440 and 390: each draws its stage in place of the 2D figure,
-// nothing in it overlaps or is clipped (iso-overlap.ts), the Models list scrolls by wheel and keys without moving the scene, and Home
+// nothing in it overlaps or is clipped (iso-overlap.ts), the Legend scrolls by wheel and keys without moving the scene, and Home
 // draws the whole fleet in 2D, a focused service in 3D (#600 M15t). Overviews, owner, impact, compare and history charts stay 2D.
 
 const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
@@ -57,7 +57,7 @@ for (const vp of WIDTHS) {
       for (const h of FLAT) { await open(page, h); await expect(page.locator(STAGE), `${h} stays 2D`).toHaveCount(0); }
     });
 
-    test('the Models list scrolls by wheel and keys and never moves the scene', async ({ page }) => {
+    test('the Legend scrolls by wheel and keys and never moves the scene', async ({ page }) => {
       await appReady(page, '/index.html?live=0#/services/payments-reconciler');
       const st = await drawn(page, 'the service page');
       const vpT = () => st.locator('svg.iso-svg > .vp').getAttribute('transform');
@@ -76,6 +76,19 @@ for (const vp of WIDTHS) {
       await page.keyboard.press('Escape');
       await expect(leg).toHaveCount(0);
       await expect(st.locator('[data-iso-leg]')).toBeFocused();
+    });
+
+    test('cold test 8 B1: the wheel over a service page drawing scrolls the page and never leaves it', async ({ page }) => {
+      await appReady(page, '/index.html?live=0#/services/payments-reconciler');
+      const st = await drawn(page, 'the service page');
+      const box = (await st.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
+      const vpT = () => st.locator('svg.iso-svg > .vp').getAttribute('transform');
+      const before = await vpT();
+      for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+      for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(60); }
+      expect(page.url(), 'the page stays').toContain('#/services/payments-reconciler');
+      expect(await vpT(), 'the drawing did not zoom').toBe(before);
     });
 
     test('Home draws the fleet in 2D, the context bar\'s service opens its 3D and Whole fleet returns', async ({ page }) => {

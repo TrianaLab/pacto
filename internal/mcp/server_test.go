@@ -79,7 +79,7 @@ func TestRefusalResult(t *testing.T) {
 	result := refusalResult(r, map[string]any{"plan": 1}, "before")
 	sc := result.StructuredContent.(map[string]any)
 	if !result.IsError || sc["refusal"] != r || sc["plan"] != 1 || len(result.Content) != 2 ||
-		result.Content[0].(*mcpsdk.TextContent).Text != r.Text() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
+		result.Content[0].(*mcpsdk.TextContent).Text != r.MCPText() || result.Content[1].(*mcpsdk.TextContent).Text != "before" {
 		t.Errorf("%+v", result)
 	}
 	if !hasRefusal(refusalResult(r, nil)) || hasRefusal(textResult("x")) {
@@ -129,10 +129,14 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 		// The agent context sentence opens every server that serves the flow
 		// prompts (the publish server serves none); the remote text follows.
 		got := catalogSession(t, server).InitializeResult().Instructions
+		// the restart line, when the server lacks fleet reads or delivery, opens them (cold test 6, B5)
+		if strings.HasPrefix(got, "This server does not serve ") {
+			_, got, _ = strings.Cut(got, "\n\n")
+		}
 		if strings.HasPrefix(got, "Read "+agentContextURI) {
 			_, got, _ = strings.Cut(got, "\n\n")
 		}
-		if !strings.HasPrefix(got, remoteInstructions) {
+		if !strings.HasPrefix(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
 			t.Errorf("%s: instructions do not open with the remote text: %q", name, got)
 		}
 	}

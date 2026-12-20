@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -294,15 +295,24 @@ func (s *secretPlanner) Publish(context.Context, Plan, Approval) (Ref, error) {
 
 // TestPublishedFixturesCarryNoSecret: the blocks this repository publishes
 // (the starter catalog, the demo's bundles) pass the scan as they are;
-// the Go sources that build the demo are never published.
+// the Go sources that build the demo are never published, and neither is
+// what a local build leaves untracked (the demo's dist, its UI build).
 func TestPublishedFixturesCarryNoSecret(t *testing.T) {
 	for _, dir := range []string{"../../catalog/starter", "../../examples"} {
 		files, err := FilesOf(os.DirFS(dir))
 		if err != nil {
 			t.Fatal(err)
 		}
+		out, err := exec.Command("git", "-C", dir, "ls-files", "-z").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tracked := map[string]bool{}
+		for _, name := range strings.Split(string(out), "\x00") {
+			tracked[name] = true
+		}
 		for name := range files {
-			if strings.HasSuffix(name, ".go") {
+			if strings.HasSuffix(name, ".go") || !tracked[name] {
 				delete(files, name)
 			}
 		}

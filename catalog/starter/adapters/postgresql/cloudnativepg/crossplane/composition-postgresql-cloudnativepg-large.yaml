@@ -5,7 +5,15 @@
 # bucket beside the continuous write-ahead log archive, so the database
 # can be recovered to any point within backupRetentionDays. The
 # cloudnativepg extensions (instances, cpu, memory) override the size the
-# class gives. A governed restore (spec.restore, written by the Pacto
+# class gives. With tls.certificate the Cluster serves TLS with the key
+# pair in the Secret <tls.certificate>-tls, which the certificate
+# configuration of that name writes, and names the same Secret as its
+# server CA. With backup (a core field), the Cluster and every object CloudNativePG
+# makes for it (pods, volume claims, Secrets) carry the label
+# pacto.trianalab.io/backup: <backup>, which the backup configuration of
+# that name selects, and with backupBucket the base backups follow that
+# configuration's schedule and retentionDays in place of the daily 03:00
+# backup and backupRetentionDays. A governed restore (spec.restore, written by the Pacto
 # provider adapter) creates a new Cluster beside this one, bootstrapped by
 # recovery from the archive (recoveryTarget.targetTime, the point in time in
 # the form PostgreSQL reads, UTC) or a named Backup;
@@ -43,6 +51,23 @@ spec:
                   "18" "ghcr.io/cloudnative-pg/postgresql:18.6@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533" }}
             {{- $observed := default (dict) .observed.resources }}
             {{- $ext := dig "extensions" "cloudnativepg" (dict) $spec }}
+            {{- /* the backup configuration this database names: Velero selects what carries its label */}}
+            {{- $backup := default "" $spec.backup }}
+            {{- with $backup }}{{ $_ := set $pactoLabels "pacto.trianalab.io/backup" . }}{{ end }}
+            {{- with $backup }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              backup: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup, matchName: {{ . }}, namespace: {{ $xr.metadata.namespace }}}
+            {{- end }}
+            {{- /* that backup configuration's schedule (five fields; CloudNativePG reads six) and retention drive the base backups */}}
+            {{- $schedule := "0 0 3 * * *" }}
+            {{- $retention := $spec.backupRetentionDays }}
+            {{- with $backup }}{{ with getExtraResources $ "backup" }}{{ with (index . 0).resource.spec }}
+            {{- $schedule = printf "0 %s" (default "0 2 * * *" .schedule) }}
+            {{- $retention = default 30 .retentionDays }}
+            {{- end }}{{ end }}{{ end }}
             {{- $instances := default 3 (get $ext "instances") }}
             {{- $cpu := default "2" (get $ext "cpu") }}
             {{- $memory := default "8Gi" (get $ext "memory") }}
@@ -64,9 +89,18 @@ spec:
                 limits: {memory: {{ $memory }}}
               bootstrap:
                 initdb: {database: app, owner: app}
+              {{- with $backup }}
+              inheritedMetadata:
+                labels: {pacto.trianalab.io/backup: {{ . }}}
+              {{- end }}
+              {{- with dig "tls" "certificate" "" $ext }}
+              certificates:
+                serverTLSSecret: {{ . }}-tls
+                serverCASecret: {{ . }}-tls
+              {{- end }}
               {{- with $spec.backupBucket }}
               backup:
-                retentionPolicy: {{ $spec.backupRetentionDays }}d
+                retentionPolicy: {{ $retention }}d
                 barmanObjectStore:
                   destinationPath: s3://{{ . }}/{{ $cluster }}
                   endpointURL: http://{{ . }}.{{ $xr.metadata.namespace }}.svc:8333
@@ -85,9 +119,9 @@ spec:
                 gotemplating.fn.crossplane.io/composition-resource-name: daily-backup
                 gotemplating.fn.crossplane.io/ready: "True"
             spec:
-              schedule: "0 0 3 * * *"
+              schedule: {{ $schedule | quote }}
               # The first base backup is taken at once, so the database can be
-              # recovered to any point from its creation, not only after 03:00.
+              # recovered to any point from its creation, not only after the first scheduled backup.
               immediate: true
               backupOwnerReference: self
               cluster: {name: {{ $cluster }}}

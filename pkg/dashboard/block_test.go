@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -12,8 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -529,6 +532,10 @@ func TestBlockWriteRoutes(t *testing.T) {
 	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.SignTicket != "ticket" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
 		t.Fatalf("plan = %+v", p)
 	}
+	// each code only a person clears comes with the catalog's words for it, so no page shows a bare code
+	if e, _ := refusal.Lookup(refusal.NotAllowed); p.NeedsPersonWhy != e.Meaning {
+		t.Fatalf("needsPersonWhy = %q", p.NeedsPersonWhy)
+	}
 	var pub BlockPublished
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
 	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" ||
@@ -827,4 +834,68 @@ func TestBlockPublishSetRoute(t *testing.T) {
 	}
 	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
 	postJSON(t, anon+"/api/block/publish/set", in, http.StatusForbidden, nil)
+}
+
+// TestBlockAttachmentsRoute: the route answers the view's attachments, the
+// fleet's own read, never null; with no attachable offering in view, none.
+func TestBlockAttachmentsRoute(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{})})
+	var got map[string][]fleet.AttachPair
+	getJSON(t, base+"/api/block/attachments", http.StatusOK, &got)
+	if pairs, ok := got["pairs"]; !ok || pairs == nil || len(pairs) != len(q.Attachments()) {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// TestBlockConnectionRoute: the route answers the fleet's own read of what
+// an offering in view gives the workload in the environment asked, keys
+// never null, and refuses a request with no offering.
+func TestBlockConnectionRoute(t *testing.T) {
+	q := fleet.NewQuery(testutil.CanonicalFleet(t))
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{})})
+	var got fleet.OfferingConnection
+	getJSON(t, base+"/api/block/connection?offering=postgresql&environment=staging", http.StatusOK, &got)
+	if want := q.OfferingConnection("postgresql", "staging"); !reflect.DeepEqual(got, want) || got.Keys == nil {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	getJSON(t, base+"/api/block/connection", http.StatusUnprocessableEntity, nil)
+}
+
+// TestBlockConnectionRouteNamesTheSecret (B2/C2): with the service and its
+// configuration, the Secret answers the name the promoter gives the claim,
+// known before anything is created, never the {name} placeholder; a service
+// the fleet does not hold yet (a new one) is named with no domain. Each key
+// answers the variable the promoter names it (delivery.EnvName).
+func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
+	col := testutil.CanonicalCollection(t)
+	aws := col.Revisions[testutil.CanonicalAwsRdsRev].Bundle
+	aws.FS = testutil.Overlay(aws.FS, map[string]string{"producers.yaml": "target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}\n" +
+		"outputs: {keys: [host], secret: '{name}-conn'}\n"})
+	q := fleet.NewQuery(testutil.BuildCanonical(t, col))
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{})})
+	svc := q.Snapshot().Services[slices.Sorted(maps.Keys(q.Snapshot().Services))[0]]
+	want := q.OfferingConnection("postgresql", "")
+	if !strings.Contains(want.Secret, "{name}") {
+		t.Fatalf("the fixture's Secret names no claim: %q", want.Secret)
+	}
+	for i := range want.Keys {
+		want.Keys[i].Env = delivery.EnvName("database", want.Keys[i].Key)
+	}
+	for name, domain := range map[string]string{svc.Name: svc.Domain, "brand-new": ""} {
+		var got fleet.OfferingConnection
+		getJSON(t, base+"/api/block/connection?offering=postgresql&service="+url.QueryEscape(name)+"&configuration=database", http.StatusOK, &got)
+		if w := strings.ReplaceAll(want.Secret, "{name}", delivery.ResourceName(domain, name, "database", "")); got.Secret != w || !reflect.DeepEqual(got.Keys, want.Keys) {
+			t.Errorf("%s: secret %q keys %+v, want %q %+v", name, got.Secret, got.Keys, w, want.Keys)
+		}
+	}
+}
+
+// TestPlanViewCarriesNotes: the notes a plan found that do not stop it
+// (RouteServesNoEnvironment) reach the review, code and next step whole.
+func TestPlanViewCarriesNotes(t *testing.T) {
+	n := block.Note{Code: refusal.RouteServesNoEnvironment, Path: "configurations.r.values.gateway", Message: "the route would answer nowhere", Next: "ask team-b"}
+	if v := planView(block.Plan{Kind: block.KindService, Notes: []block.Note{n}}, ""); len(v.Notes) != 1 || v.Notes[0] != n {
+		t.Fatalf("%+v", v.Notes)
+	}
 }

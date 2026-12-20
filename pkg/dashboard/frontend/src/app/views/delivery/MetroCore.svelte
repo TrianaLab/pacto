@@ -89,7 +89,7 @@
   }
   function onkeydown(e: KeyboardEvent) {
     const t = e.target as Element;
-    if (e.key !== 'Escape' || !F || document.querySelector('#dlg-root .dlg') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
+    if (e.key !== 'Escape' || !F || document.querySelector('#dlg-root .dlg') || t.closest?.('textarea, .ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
     e.preventDefault(); mZoomOut(F);
   }
   const over = (e: Event) => { const c = (e.target as Element).closest?.<HTMLElement>('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]'); if (c) hov = c.dataset.mhl!; };

@@ -2,7 +2,7 @@
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, settled, title, act as actIn } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn, publishes, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -39,7 +39,8 @@ test.describe('UC-AGENT', () => {
       await agentsPanel(page);
       const d = dialog(page);
       await expect(d).toBeVisible();
-      if (!/pacto_[a-z_]+/.test(await d.innerText())) missing.push(h);
+      // the panel lists the server's tools once /api/agent-tools answers
+      if (!(await d.getByText(/pacto_[a-z_]+/).first().waitFor({ timeout: 10_000 }).then(() => true, () => false))) missing.push(h);
       await page.keyboard.press('Escape');
     }
     expect(missing, 'pages whose Agents panel names no pacto_* tool').toEqual([]);
@@ -94,7 +95,8 @@ test.describe('UC-HOME', () => {
     const stats = async () => { const s = view(page).locator('.map-stats, .stats, [data-live="stats"]').first(); return ((await s.count()) ? await s.innerText().catch(() => '') : '') + page.url(); };
     const before = await stats();
     await page.keyboard.press('Control+k');
-    await page.locator('#sq').fill('payments'); // typed into the palette's field, never into a page still opening it
+    // the palette's field takes the words once it is open: keys typed before it opens reach the page
+    await page.locator('#sq').fill('payments');
     const dom = page.locator('#search [role=option]').filter({ hasText: /domain/i }).first();
     await dom.click({ timeout: 10000 }); // the search reads the fleet before it lists a domain
     await settled(page);
@@ -120,8 +122,7 @@ test.describe('UC-DECLARE', () => {
     // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
@@ -134,9 +135,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await d.locator('[data-declare-plan]').click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.locator('body'), 'the acceptance is signed').toContainText(/signed by you/, { timeout: 8000 });
   });
 });
@@ -147,26 +146,27 @@ test.describe('UC-GP-CREATE', () => {
     const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
     await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
     await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
-    const s = page.locator('#pacto-signin');
-    // the signing login opens once the plan answers: wait for it, then sign in again
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs/, { timeout: 8000 });
-    await expect(view(page).locator('.ph-verdict')).toHaveText('Created from http-service. Next: push the repository.');
+    await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
     const dl = page.waitForEvent('download', { timeout: 5000 });
     await view(page).getByRole('button', { name: 'Download zip' }).click();
     await dl;
     await page.reload(); await settled(page);
-    await expect(view(page).locator('.ph-verdict'), 'it survives a reload').toHaveText('Created from http-service. Next: push the repository.', { timeout: 5000 });
+    await expect(view(page).locator('[data-created] h2'), 'it survives a reload').toContainText('Service created', { timeout: 5000 });
   });
 });
 
 test.describe('UC-OFFER-REQUEST', () => {
   test('[UC-OFFER-REQUEST] happy: every screen of a request leads to the next, to its end (catalog-01)', async ({ page }) => {
-    await open(page, '#/offerings/postgresql/request?for=payments-service');
+    // Request is the service builder with the offering added (cold test 1, R3)
+    await open(page, '#/offerings/postgresql/request?for=payments-webhooks');
+    await expect(view(page).locator('.cb-room .iso-n[data-name^="postgresql"]')).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
-    await expect(view(page).locator('[data-cf-publish]'), 'Review and publish leads to Request').toBeEnabled({ timeout: 15_000 });
-    await view(page).locator('[data-cf-publish]').click();
-    await expect(page, 'and Request to its result').toHaveURL(/#\/offerings\/requests\/payments-service\.postgresql/, { timeout: 15_000 });
+    await expect(page.locator('[data-cf-drawer] [data-cf-publish]'), 'Review and publish leads to Publish').toBeEnabled({ timeout: 15_000 });
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]'));
+    await view(page).locator('[data-cb-follow-off="postgresql"]').click({ timeout: 30_000 });
+    await expect(page, 'and Publish to its result').toHaveURL(/#\/offerings\/requests\/payments-webhooks\.postgresql/, { timeout: 15_000 });
     await expect(view(page).locator('[data-rq-open]'), 'whose way forward opens the service').toBeVisible();
   });
 });
@@ -227,6 +227,8 @@ test.describe('UC-APPROVE', () => {
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
     expect(t, 'the dialog title is words, not a raw id').not.toMatch(/^[a-z-]+:[a-z0-9-]+/);
     for (const s of ['Impact', 'Consumers', 'Signer']) await expect(d, `the dialog has a ${s} row`).toContainText(s, { timeout: 1000 });
+    // cold test 8 C2: the dialog names the environment the change enters, never the Stage's object name
+    await expect(d.locator('.dlg-facts dt', { hasText: /^Environment$/ }), 'the dialog has an Environment row').toBeVisible();
   });
 });
 
@@ -294,7 +296,8 @@ test.describe('UC-OWNERS', () => {
     const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
     await expect(rail).toBeVisible({ timeout: 20_000 });
     await expect(rail.locator('#mq-decide ~ ol .mq-i [data-act]').first(), 'a decision has its act').toBeVisible();
-    await expect(rail.locator('#mq-fix ~ ol .mq-i').first().getByRole('button', { name: 'Fix' })).toBeVisible();
+    // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
+    await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
     await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ problems?(, \d+ of them in the to do list)?, worst first/);
@@ -313,9 +316,9 @@ test.describe('UC-PUBLISH', () => {
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
-    ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // Remove request's confirm says the same words as its menu item (M15l services P18)
-    ['#/services/payments-service', /^Remove request/, /^Remove request/],
+    // a removal steps through Check, Confirm, Sign and Done: its first button confirms in the menu item's words (M15l services P18)
+    ['#/services/payments-service', /^Deprecate service/, /^Confirm: deprecate/],
+    ['#/services/payments-service', /^Remove request/, /^Confirm: remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
@@ -330,7 +333,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
-    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Confirm: retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
@@ -342,20 +345,28 @@ test.describe('UC-OFFER-AUTHOR', () => {
 
 // ---- the audit's last text, layout and dialog gaps (each red on the demo first) ----
 test.describe('UC-AUTONOMY', () => {
-  test('[UC-AUTONOMY] edge: a raise the plan refuses names the level in words and cannot be asked (delivery-06)', async ({ page }) => {
+  // a step up is offered only where the autonomy read proposes one; where a blocker stands, the chip says it first and
+  // offers no step (round 12: the read was refused, so every chip offered a guessed level)
+  test('[UC-AUTONOMY] edge: a chip says what keeps its Stage from the next level before any step, and a step names the level in words (delivery-06)', async ({ page }) => {
     await open(page, '#/delivery?show=all');
     const chips = view(page).locator('[data-tok]');
-    let found = false;
-    for (let i = 0; i < await chips.count() && !found; i++) {
+    let stops = false, raised = false;
+    for (let i = 0; i < await chips.count() && !(stops && raised); i++) {
       await chips.nth(i).click();
-      const raise = dialog(page).locator('button[data-act^="raise:"]');
-      if (await raise.count()) { await raise.first().click(); found = true; } else await page.keyboard.press('Escape');
+      const d = dialog(page), raise = d.locator('button[data-act^="raise:"]');
+      if (await d.locator('[data-step-stops]').count()) {
+        stops = true;
+        await expect(raise, 'no step while a blocker stands').toHaveCount(0);
+        await expect(d.locator('[data-step-stops]'), 'each blocker in words, never its kind').not.toContainText(/needs-verified|no-record-store|needs-cleared-breaking|unlabelled-apply-ref/);
+      } else if (!raised && await raise.count()) {
+        raised = true;
+        await raise.first().click();
+        await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
+        if (/refused/i.test(await d.innerText())) await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+      }
+      await page.keyboard.press('Escape');
     }
-    expect(found, 'a chip offers its next step up').toBe(true);
-    const d = dialog(page);
-    await expect(d).toContainText(/refused/i);
-    await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
-    await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+    expect(stops, 'a chip says what blocks its next level').toBe(true);
   });
 });
 
@@ -378,7 +389,7 @@ test.describe('UC-FEED', () => {
 
 test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page (catalog-19)', async ({ page }) => {
-    await open(page, '#/build/golden-paths');
+    await open(page, '#/build/catalog');
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();
@@ -431,9 +442,10 @@ test.describe('UC-AGENT', () => {
     const labels: string[] = [];
     for (const href of (await whys()).slice(0, 3)) {
       await open(page, href);
-      const ap = page.locator('.dcause').getByRole('button', { name: /^Agent prompt:/ });
+      const ap = page.locator('.dcause').getByRole('button', { name: 'Agent prompt', exact: true });
       await expect(ap).toBeVisible({ timeout: 10000 });
-      labels.push((await ap.getAttribute('aria-label')) || '');
+      // its name is Agent prompt alone; the item it is for is in its description (cold test 13 M7)
+      labels.push((await ap.getAttribute('title')) || '');
     }
     expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
   });
@@ -444,14 +456,16 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
     await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
+    // the rows land as the drill reads them: compare once the count and the rows agree, or after 10 s
+    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
+    const rows = () => dr.locator('.focusd a.fn[href*="df="]').count();
+    await expect.poll(async () => (await said()) === (await rows()), { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();
-    const said = num(t.match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
-    const rows = await dr.locator('.focusd a.fn[href*="df="]').count();
     // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
     // provider an undeclared call reaches is in its line); there is no separate Provider column
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
     expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
-    expect(said, '"N checks fail" counts the rows it lists').toBe(rows);
+    expect(await said(), '"N checks fail" counts the rows it lists').toBe(await rows());
     expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });
@@ -474,7 +488,8 @@ test.describe('UC-DECLARE', () => {
     expect(await view(page).locator('.ph-actions').count(), 'the page header has its action row').toBeGreaterThan(0);
     const head = await view(page).locator('.ph-actions').first().locator('button:visible, a:visible').allInnerTexts();
     const shown = head.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    const hints = (await view(page).locator('.agentline').allTextContents()).map((t) => t.replace(/\s+/g, ' ').match(/Agent pacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
+    // the command and the tool as written, whatever the Agent label says around them
+    const hints = (await view(page).locator('.agentline').allTextContents()).map((t) => t.replace(/\s+/g, ' ').match(/\bpacto (\w+) (\w+).*· MCP (pacto_\w+)/)).filter(Boolean) as RegExpMatchArray[];
     expect(hints.length).toBeGreaterThan(0);
     expect([...new Set(shown.filter((t, i) => shown.indexOf(t) !== i))], 'two header controls read the same').toEqual([]);
     expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);

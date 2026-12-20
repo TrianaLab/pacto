@@ -490,7 +490,9 @@ fs_backup_restore() {
   ns="$(fs_ns "$env")" t="$(scd_token)"
   xr="$(sc_cluster_name "$ns" "$(sc_xr_name "$FS_SVC" snapshots "$env")")"
   sc_ctx backup "$FS_ENV_KIND" "backup-$env"
-  kubectl -n "$ns" create configmap e2e-marker --from-literal=token="$t" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  # labelled as a data store that names the backup: the Schedule selects only what carries it (scd_selects)
+  kubectl -n "$ns" create configmap e2e-marker --from-literal=token="$t" --dry-run=client -o yaml \
+    | kubectl label --local -f - -o yaml "pacto.trianalab.io/backup=$(scd_selects "$xr")" | kubectl apply -f - >/dev/null
   b="$(scd_backup_now "$ns" "$xr" "$FS_NODE_AGENT")"
   scd_in_store "$b"
   kubectl -n "$ns" delete configmap e2e-marker --wait=true >/dev/null || sc_fail "deleting the marker in $ns failed"

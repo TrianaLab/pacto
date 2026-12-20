@@ -21,7 +21,9 @@ of the whole name). CloudNativePG writes the connection Secret
 
 With `backupBucket`, the database archives its write-ahead log
 continuously and takes a base backup every day at 03:00 into that bucket,
-and keeps both for `backupRetentionDays`. A governed restore creates a new
+and keeps both for `backupRetentionDays`. When the database names a backup
+configuration in `backup`, the base backups follow that configuration's
+`schedule` and `retentionDays` instead. A governed restore creates a new
 Cluster beside the running one, bootstrapped by recovery from the archive
 at the point in time or from a named CloudNativePG Backup.
 

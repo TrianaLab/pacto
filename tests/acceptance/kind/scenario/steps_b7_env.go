@@ -504,7 +504,7 @@ func (p *eoProvisioning) run(e *eoCtx, _ Action) error {
 	if err != nil {
 		return err
 	}
-	base := map[string]any{"platform": map[string]any{"allowed": map[string]any{"domains": []any{e.v("DOMAIN")}, "issuers": []any{"e2e-ca"}}},
+	base := map[string]any{"platform": map[string]any{"allowed": map[string]any{"domains": []any{e.v("DOMAIN")}, "issuers": []any{"e2e-ca"}, "storageLocations": []any{"default"}}},
 		"blocks": map[string]any{"publishers": []any{map[string]any{"key": string(upstream), "kinds": []any{"interface", "adapter"}, "attests": []any{"adapter"}}}}}
 	e.s.saved[keyMemberExtra] = eoCompact(eoMerge(base, extra))
 	e.r.printf("  PASS: the organization provisions member-recorder-key and member-evidence-trust in %s\n", eoEnvNS)

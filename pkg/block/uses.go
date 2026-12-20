@@ -58,11 +58,13 @@ func ParseUseValue(v string) (UseValue, error) {
 
 // useRead is what the kernel read of the uses a service plan sets: the
 // digest each named service was pinned at, by use value, the services
-// they reach and the refusals.
+// they reach, the refusals and the notes (a route whose gateway runs in no
+// environment the service runs in).
 type useRead struct {
 	pins     map[string]string
 	impact   []Affected
 	refusals []refusal.Refusal
+	notes    []Note
 }
 
 // declaredContract is the contract a service plan p writes: its
@@ -195,6 +197,9 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		return
 	}
 	got, r := k.served(ctx, serviceRegistry(p), u, s.Serves, at)
+	if r != nil && s.Serves == familyGateway {
+		r = k.gatewayUnknown(ctx, serviceRegistry(p), u.Service, at, r)
+	}
 	if r != nil {
 		out.refusals = append(out.refusals, *r)
 		return
@@ -214,9 +219,124 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 	}
 	out.pins[v] = got.digest
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
-	if got.iface.Family == familyGateway && cfg.Values["visibility"] == "public" && got.tls() == "" && servedTLS(cfg.Values) == "" {
-		out.refusals = append(out.refusals, *refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+cfg.Name+".values.visibility",
-			"route "+cfg.Name+" is public through gateway "+u.Service+", which names no tls.certificate: attach a certificate to "+u.Service+", or make the route internal"))
+	if got.iface.Family != familyGateway {
+		return
+	}
+	owner := got.provider.Service.Owner.Team
+	if n := k.routeApart(ctx, p, cfg.Name, u.Service, owner, at); n != nil {
+		out.notes = append(out.notes, *n)
+	}
+	if cfg.Values["visibility"] == "public" && got.tls() == "" && servedTLS(cfg.Values) == "" {
+		out.refusals = append(out.refusals, *publicRouteWithoutTLS(cfg.Name, u.Service, got.cfg.Name, owner))
+	}
+}
+
+// publicRouteWithoutTLS refuses route, public through gateway service gw
+// whose gateway configuration gwCfg names no certificate, with the edit
+// that fixes it as its next step, the same on every surface: the gateway's
+// owner adds a certificate and attaches it to gwCfg (cold test r11 C28).
+func publicRouteWithoutTLS(route, gw, gwCfg, owner string) *refusal.Refusal {
+	who := "the owner of " + gw
+	if owner != "" {
+		who = "team " + owner
+	}
+	cert := gw + "-tls"
+	edit := `{"add_configuration_refs":[{"name":"` + cert + `","ref":"<certificate offering ref>","configuration":"provisioning","values":{"host":"<host>","issuer":"<issuer>"}}],` +
+		`"attach":[{"attachable":"` + cert + `","target":"` + gwCfg + `"}]}`
+	return refusal.New(refusal.PublicRouteWithoutTLS, "configurations."+route+".values.visibility",
+		"route "+route+" is public through gateway "+gw+", which serves no certificate: "+who+" adds one to "+gw+" and attaches it to "+gwCfg+
+			" (the "+GatewayGoldenPath+" golden path makes a gateway with one), give the route a certificate of its own, or make the route internal").
+		WithSubject(gw).
+		WithCLI("pacto block plan service/" + gw + " --set 'add_configuration_refs=[...]' --attach " + cert + "=" + gwCfg).
+		WithMCP(`pacto_block_plan {"kind":"service","name":"` + gw + `","edit":` + edit + `}`)
+}
+
+// gatewayUnknown is GatewayUnknown for a route at at whose gateway service
+// name, of registry, could not serve it (r, ParameterOutOfRange from
+// served); other refusals stay as they are. A gateway registry does not
+// hold names, as its next step, the shared-gateway golden path pinned at
+// the digest registry holds, the ref pacto block list --kind golden-path
+// answers (cold test r13 C30), else says to list them.
+func (k *Kernel) gatewayUnknown(ctx context.Context, registry, name, at string, r *refusal.Refusal) *refusal.Refusal {
+	if r.Code != refusal.ParameterOutOfRange {
+		return r
+	}
+	if !strings.Contains(r.Message, "which "+registry+" does not hold") {
+		return refusal.New(refusal.GatewayUnknown, at, r.Message)
+	}
+	gp := "<the " + GatewayGoldenPath + " ref pacto block list --kind golden-path answers>"
+	if d, err := k.o.Registry.Head(ctx, registry+"/"+GatewayGoldenPath); err == nil && d != "" {
+		gp = registry + "/" + GatewayGoldenPath + "@" + d
+	}
+	return refusal.New(refusal.GatewayUnknown, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the "+GatewayGoldenPath+" golden path").
+		WithCLI("pacto block plan golden-path/" + name + " --start golden-path:" + gp + " --registry " + registry + " --owner <team>").
+		WithMCP(`pacto_block_plan {"kind":"golden-path","name":"` + name + `","registry":"` + registry + `","owner":"<team>","start":{"golden_path":"` + gp + `"}}`)
+}
+
+// routeApart is the note of route of service plan p through the gateway
+// service gw (owned by owner, at field at) when Options.Runs read where
+// both run and they share no environment, nil otherwise: a service or
+// gateway that runs nowhere yet, or a nil port, judges nothing.
+func (k *Kernel) routeApart(ctx context.Context, p Plan, route, gw, owner, at string) *Note {
+	if k.o.Runs == nil {
+		return nil
+	}
+	registry := serviceRegistry(p)
+	gwIn, svcIn := k.o.Runs(ctx, repoOf(KindService, registry, gw)), k.o.Runs(ctx, repoOf(KindService, registry, p.Name))
+	if len(gwIn) == 0 || len(svcIn) == 0 || slices.ContainsFunc(gwIn, func(e string) bool { return slices.Contains(svcIn, e) }) {
+		return nil
+	}
+	who := "the team that runs " + gw
+	if owner != "" {
+		who = owner
+	}
+	return &Note{Code: refusal.RouteServesNoEnvironment, Path: at,
+		Message: "route " + route + " goes through " + gw + ", which runs only in " + strings.Join(gwIn, ", ") + ", while " + p.Name + " runs in " + strings.Join(svcIn, ", ") + ": the route would answer nowhere",
+		Next:    "ask " + who + " to run " + gw + " in " + strings.Join(svcIn, ", ") + ", or route through a gateway that runs there"}
+}
+
+// RouteRefusals are the refusals the use check of a service plan answers
+// for declarations, the contract of service name published under
+// registry: the one check PlanChange runs, which pacto validate runs too,
+// so a route through a gateway the registry does not hold is flagged on
+// both (cold test r13 B2). A kernel that reads no registry judges nothing.
+func (k *Kernel) RouteRefusals(ctx context.Context, name, registry string, declarations []byte) []refusal.Refusal {
+	if k.o.Registry == nil {
+		return nil
+	}
+	return k.uses(ctx, Plan{Kind: KindService, Name: name, Declarations: declarations,
+		Change: Change{Kind: KindService, Name: name, Registry: registry}}).refusals
+}
+
+// consumersMoved adds to p's impact every service that uses the published
+// offering p edits with no start (a binding: its adapter, adapter values,
+// per-environment adapters or allowed accounts): each runs on the new
+// binding at its next provision (cold test r13 C25). Hidden uses are
+// counted, never named; uses that could not be read add a gate saying so,
+// never "no consumer".
+func (k *Kernel) consumersMoved(ctx context.Context, p *Plan) {
+	if p.Kind != KindOffering || p.Change.Start != nil || removes(p.Change) || k.o.Uses == nil {
+		return
+	}
+	uses, err := k.o.Uses(ctx, KindOffering, Ref{Repo: path.Join(p.Change.Registry, p.Name)})
+	if err != nil {
+		p.Gates = append(p.Gates, GateResult{Gate: "impact", Verdict: "the services that use offering " + p.Name + " could not be read: " + err.Error()})
+		return
+	}
+	hidden := 0
+	for _, u := range uses {
+		if u.Hidden {
+			hidden++
+			continue
+		}
+		where := ""
+		if u.Environment != "" {
+			where = " in " + u.Environment
+		}
+		p.Impact = append(p.Impact, Affected{Service: u.Service, Why: u.Service + " uses offering " + p.Name + where + ": it runs on the new binding at its next provision"})
+	}
+	if hidden > 0 {
+		p.Impact = append(p.Impact, Affected{Service: fmt.Sprintf("%d you cannot see", hidden), Why: "they use offering " + p.Name + " too and run on the new binding at their next provision"})
 	}
 }
 

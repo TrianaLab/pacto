@@ -33,7 +33,7 @@ configurations:
       requestsPerMinute: 60
   - configuration: provisioning
     name: secrets
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.1.0
     required: true
     values:
       entries: []

@@ -30,7 +30,7 @@ func TestWithMapGates(t *testing.T) {
 	if len(got) != 4 || got[1].Block != "no-breaks" || got[2].Type != GateTypeWaves || got[3].Block != "two-approvers" || got[0].Block != "" {
 		t.Fatalf("gates = %+v", got)
 	}
-	if want := "Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains (the platform map's; no Stage runs it yet)"; got[2].Rule != want || got[2].Block != "rollout" {
+	if want := "Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains (the platform map's; no Stage runs it yet)"; got[2].Rule != want || got[2].Block != "rollout" {
 		t.Fatalf("waves = %+v", got[2])
 	}
 	if g := ladders[1].Segments[0].Gates[0]; g.Block != "" {

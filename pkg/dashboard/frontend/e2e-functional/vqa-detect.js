@@ -16,11 +16,12 @@ window.__vqa = function () {
     const ws = kids.map((k) => k.getBoundingClientRect().width).sort((a, b) => a - b); const med = ws[Math.floor(ws.length / 2)];
     for (const k of kids) { const w = k.getBoundingClientRect().width; if (w > med * 2.5 && w - med > 80) add('stretched-group', k, `control ${Math.round(w)}px wide next to siblings of ${Math.round(med)}px`); }
   }
-  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size;
+  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size
+  // (a destructive confirm, .danger, is the group's emphasised action as .primary is);
   // a text-looking button beside bordered ones fails (a real link styled as a link is fine). A menu's list (.ovm-l) is a
   // column of borderless items that wrap to their text, not a row of actions.
   { const groups = new Set(); for (const bt of document.querySelectorAll('button, a.btn, summary.btn')) { if (!bt.checkVisibility() || bt.closest('[data-vqa-overlay], .dd-lb, .lbx-pop, [role=menu], .ovm-l, [role=listbox], svg, .mt-map, .tabs, .seg, .pager')) continue; const holder = bt.parentElement?.classList.contains('ap') ? bt.parentElement.parentElement : bt.parentElement; if (holder) groups.add(holder); }
-    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
+    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .danger, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
       if (items.length < 2) continue;
       // a joined control (buttons touching, with dividers and outer-only radius) only has to match height and font size; a selected toggle may change its border colour
       const RS = items.map((el) => el.getBoundingClientRect()); const joined = RS.every((r, i) => !i || Math.min(Math.abs(r.left - RS[i - 1].right), Math.abs(r.top - RS[i - 1].bottom)) <= 1);
@@ -96,7 +97,7 @@ window.__vqa = function () {
     }
   }
   // 2) overlaps between atoms of different elements (same layer)
-  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && a.parentElement?.matches('details[open]'))) return a; } return document.body; }; // an open disclosure's absolute panel is a popover: its own layer, over what it opens on
+  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && (a.parentElement?.matches('details[open]') || a.matches('[role=tooltip]')))) return a; } return document.body; }; // an open disclosure's absolute panel, or a shown tooltip, is a popover: its own layer, over what it opens on
   const G = 64, grid = new Map();
   atoms.forEach((a, i) => { a.i = i; a.L = layer(a.el); for (let gx = Math.floor(a.r.left / G); gx <= Math.floor(a.r.right / G); gx++) for (let gy = Math.floor(a.r.top / G); gy <= Math.floor(a.r.bottom / G); gy++) { const k = gx + ',' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(a); } });
   const done = new Set();
@@ -165,7 +166,7 @@ window.__vqa = function () {
     const kids = [...par.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length < 2) continue;
     const ps = cs(par); const flexRow = /flex/.test(ps.display) && !/column/.test(ps.flexDirection);
     // buttons in one row with different heights
-    const btns = kids.map((k) => (k.matches('details') && k.querySelector(':scope > summary.btn')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
+    const btns = kids.map((k) => (k.matches('.ovm') && k.querySelector(':scope > button')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
     if (btns.length > 1) { const rows = new Map(); for (const k of btns) { const r = k.getBoundingClientRect(); const key = Math.round((r.top + r.height / 2) / 8); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } for (const row of rows.values()) if (row.length > 1) { const hs = row.map((x) => x[1].height); const d = Math.max(...hs) - Math.min(...hs); if (d > 1 && d <= 8) add('btn-height', par, `buttons in a row differ by ${d.toFixed(1)}px (${hs.map((h) => h.toFixed(0)).join('/')})`); if (d <= 1 && flexRow) { const ms = row.map((x) => labelBox(x[0])).filter(Boolean).map((q) => (q.t + q.b) / 2); const m = ms.length > 1 ? Math.max(...ms) - Math.min(...ms) : 0; if (m > 1) add('btn-baseline', par, `button labels in a row sit ${m.toFixed(1)}px apart`); } } }
     // same-class siblings: top misaligned in a row, left misaligned in a column
     const byCls = new Map(); for (const k of kids) { const c = typeof k.className === 'string' ? k.className.trim() : ''; if (!c) continue; const key = k.tagName + '.' + c.split(/\s+/)[0]; (byCls.get(key) || byCls.set(key, []).get(key)).push(k); }
@@ -268,12 +269,13 @@ window.__vqa = function () {
       const row = el.closest('li'); const rt = row?.querySelector('a, .t1')?.textContent.replace(/\s+/g, ' ').trim() || ''; if (row && /^(confirm|ok|okay|yes|continue|proceed)$/i.test(t) && new RegExp('^\\W*' + t + ' \\S+ \\S+', 'i').test(rt)) continue;
       add('vague-button-label', el, `button says only "${t}"; name what it does (e.g. "Use postgresql", "Create the offering")`); } }
   // jargon-outside-advanced: platform jargon in the create flow and the offering/claim pages only inside an Advanced disclosure or
-  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only
+  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only. Text a block's owner
+  // wrote (its summary, [data-owner-text]) is the owner's words, never product copy
   { const JARGON = /(?<![\w.-])(Compositions?|XRDs?|providers?|functions?|schemas?|digests?|claims?|render(?:s|ed|ing)?|tiers?|bindings?)(?![\w-])/i; // a word, not part of a name like invoices-claim
     const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?|golden-paths\/[^/?]+\/create)/.test(location.hash); const seenJ = new Set();
     for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (JARGON.test(n.data) ? 1 : 2) });
       for (let n; (n = tw.nextNode());) { const pe = n.parentElement; if (!pe || pe.closest('script, style, pre, code, kbd, textarea, input, select, option, .code, [data-vqa-overlay], [hidden], .visually-hidden, #dlg-root .codeview, .cv-hl, .yk, [aria-hidden=true]') || !pe.checkVisibility()) continue;
-        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss]')) continue;
+        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss], [data-owner-text]')) continue;
         const det = pe.closest('details'); if (det && /advanced/i.test(det.querySelector(':scope > summary')?.textContent || '')) continue;
         const nx = pe.nextElementSibling; if (nx && nx.matches('.term, abbr[title], dfn, a[href*="glossary"], [data-gloss]')) continue;
         const m = n.data.match(JARGON)[0]; const k = m.toLowerCase().replace(/s$/, '') + '|' + (pe.closest('section, .card, .cf, main')?.className || ''); if (seenJ.has(k)) continue; seenJ.add(k);
@@ -391,11 +393,13 @@ window.__opened = function () {
   return { name, heading: `${h.tagName.toLowerCase()} "${(h.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`, top: Math.round(r.top), bottom: Math.round(r.bottom), tb: Math.round(tb), vh: innerHeight, inView: r.bottom > tb + 4 && r.top < innerHeight - 4, focusIn: !!a && a !== document.body && (c.contains(a) || h.contains(a)), focusOnHeading: !!a && (a === h || h.contains(a)), y: Math.round(scrollY) };
 };
 // settle: resolve once the DOM has been quiet for `quiet` ms (or after `max` ms), then two frames. Replaces fixed sleeps.
-// the dashboard boots its data before it draws (the demo's engine can take seconds under load): settling starts once the
-// page has a heading, so DOM quiet before the first paint never counts as settled
-window.__settle = function (quiet = 120, max = 1500) { if (document.querySelector('h1')) return settleNow(quiet, max);
-  return new Promise((res) => { const go = () => { mo.disconnect(); clearTimeout(cap); settleNow(quiet, max).then(res); };
-    const mo = new MutationObserver(() => document.querySelector('h1') && go()); mo.observe(document.documentElement, { subtree: true, childList: true }); const cap = setTimeout(go, 20000); }); };
+// the page draws its heading before the demo's engine boots (it can take seconds under load; boot.js sets __pactoServe when
+// it answers, and a live dashboard runs no boot.js): settling starts once the page has a heading and the engine answers,
+// so DOM quiet before the data never counts as settled
+function pageUp() { return !!document.querySelector('h1') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }
+window.__settle = function (quiet = 120, max = 1500) { if (pageUp()) return settleNow(quiet, max);
+  return new Promise((res) => { const go = () => { clearInterval(poll); clearTimeout(cap); settleNow(quiet, max).then(res); };
+    const poll = setInterval(() => pageUp() && go(), 100); const cap = setTimeout(go, 20000); }); };
 function settleNow(quiet, max) { return new Promise((res) => { let t, done = false; const fin = (force) => { if (done) return; if (force !== true && (document.querySelector('[aria-busy=true]') || document.fonts?.status === 'loading')) { t = setTimeout(fin, quiet); return; } /* the real build's page region is busy while its data reads: quiet then means waiting, not settled */ done = true; mo.disconnect(); clearTimeout(t); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(() => res(true))); };
   const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(fin, quiet); }); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(fin, quiet);
   /* max caps a page that keeps drawing; a part still reading (aria-busy) or a face still loading is waited for up to 15s: a slow runner reads late, and a face that swaps in moves the page */

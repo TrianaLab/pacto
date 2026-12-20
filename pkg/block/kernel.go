@@ -27,6 +27,8 @@ import (
 type Scratch struct {
 	Dir        string
 	Interfaces []InlineInterface
+	// Domain is the business domain a new service starts in, "" for none.
+	Domain string
 }
 
 // InlineInterface is one interface a new service or an external system
@@ -86,6 +88,9 @@ type Start struct {
 	// Variables are the values of the golden path's template variables a
 	// golden-path start renders, checked against its variables schema.
 	Variables map[string]any
+	// Without are the offerings the golden path requests that a
+	// golden-path start leaves out of the service it creates.
+	Without []string
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),
@@ -257,6 +262,20 @@ func (p Plan) Grade() string {
 	return p.Diff.Classification.String()
 }
 
+// GradeWhy is why the plan grades as Grade says: each change classified
+// as the plan is, as <path>: <reason>, each once and at most three, so a grade is never
+// given with no reason (cold test r13 M15).
+func (p Plan) GradeWhy() []string {
+	var out []string
+	for _, c := range p.Diff.Changes {
+		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String())
+		if c.Classification == p.Diff.Classification && len(out) < 3 && !slices.Contains(out, why) {
+			out = append(out, why)
+		}
+	}
+	return out
+}
+
 // Approval is who publishes a plan: a person signs, an agent writes a
 // draft on behalf of OnBehalfOf that a person accepts. ChangeSet, when
 // set, groups the publish with the others of one action (a canvas publish
@@ -301,6 +320,10 @@ type Options struct {
 	Registry Resolver
 	Facts    func(context.Context) Facts
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
+	// Runs reads the environments the service published at repo runs in
+	// (its Stages, or its targets); nil, or none read, judges no route
+	// against where its gateway runs.
+	Runs func(ctx context.Context, repo string) []string
 	// Availability reads the platform map: the offerings each environment
 	// of each ladder offers.
 	Availability func(context.Context) (Availability, error)
@@ -485,9 +508,8 @@ type Kernel struct {
 func NewKernel(o Options) *Kernel { return &Kernel{o: o} }
 
 // planner is kind's planner and row; a kind with no row or no planner is
-// ArgumentInvalid, naming the kinds that have both. A pending row counts as
-// one with no planner, even one registered for it (tests/architecture's
-// block guard keeps every row filled).
+// ArgumentInvalid, naming the kinds that have both. A pending row has no
+// planner: none plans it, even one registered for it.
 func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	var names []string
 	for _, s := range Kinds() {
@@ -545,6 +567,17 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
+	p, err := k.planChange(ctx, c)
+	if len(p.Refusals) > 0 || err != nil {
+		// A refused plan is nothing to publish, so it carries no intent
+		// digest a publish could name (cold test r13 B2).
+		p.IntentDigest, p.plannerIntent = "", ""
+	}
+	return p, err
+}
+
+func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
+	c = withOCIRefs(c)
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
 		return k.unplannedInUse(ctx, c, err)
@@ -586,19 +619,28 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	k.producerImpact(ctx, &planned)
+	k.consumersMoved(ctx, &planned)
 	if !removes(c) {
 		planned.Refusals = append(planned.Refusals, k.usersBehind(ctx, &planned)...)
 		used := k.uses(ctx, planned)
 		planned.Impact = append(planned.Impact, used.impact...)
+		planned.Notes = append(planned.Notes, used.notes...)
+		if n := k.stateStillStateless(ctx, planned); n != nil {
+			planned.Notes = append(planned.Notes, *n)
+		}
 		planned.Refusals = append(planned.Refusals, used.refusals...)
 		k.planSlots(ctx, &planned)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
+		planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
 		planned.Render, refused = k.renderOf(ctx, planned)
 		planned.Refusals = append(planned.Refusals, refused...)
 		k.planNetwork(ctx, &planned)
 		annotateFrom(planned.Render, NodeID(planned.Kind, planned.Name))
+		for i, n := range planned.Notes {
+			planned.Notes[i] = Readable(n)
+		}
 		if len(planned.Refusals) > 0 {
 			return planned, &planned.Refusals[0]
 		}
@@ -707,8 +749,12 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
 	if b.Implementing() {
 		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
-		out, p.Notes = append(out, refused...), append(p.Notes, notes...)
+		out = append(out, refused...)
 		for _, n := range notes {
+			if !Touches(p.Change, n.Path) {
+				continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
+			}
+			p.Notes = append(p.Notes, n)
 			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
 				p.NeedsPerson = append(p.NeedsPerson, n.Code)
 			}
@@ -846,10 +892,12 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. An approval whose change set id is malformed
 // (CheckChangeSet) writes nothing. A plan with refusals, or with no intent
-// digest, writes nothing; an object its render writes without the block's
-// labels is ObjectNotLabeled; an offering's producers are checked again, a
-// delete or retire is checked for uses again, and a plan whose block head
-// moved since it was planned is PlanStale, so two plans from the same head cannot both publish.
+// digest, writes nothing. The change is planned again (PlanChange), so
+// every check runs on what would be written and a refusal of the fresh
+// plan writes nothing; an object its render writes without the block's
+// labels is ObjectNotLabeled, and a fresh plan that read another head or
+// other facts is PlanStale, so two plans from the same head cannot both
+// publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err := CheckChangeSet(a.ChangeSet); err != nil {
 		return Ref{}, err
@@ -859,6 +907,15 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	}
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
+	}
+	// The change is planned again and every check runs on what would be
+	// written: a plan file carries no refusals of its own, so a refused
+	// plan saved and passed back still writes nothing (cold test r13 B2).
+	again := p.Change
+	again.Kind = cmp.Or(again.Kind, p.Kind)
+	fresh, err := k.PlanChange(ctx, again)
+	if err != nil {
+		return Ref{}, err
 	}
 	if !removes(p.Change) {
 		// The scan runs again on what is written: a plan file can be
@@ -872,45 +929,28 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 			return Ref{}, &refused[0]
 		}
 	}
-	pl, spec, err := k.planner(p.Kind)
-	if err != nil {
+	pl, spec, _ := k.planner(again.Kind) // PlanChange found it
+	if err := k.recheck(ctx, spec, fresh); err != nil {
 		return Ref{}, err
 	}
-	if err := k.recheck(ctx, pl, spec, p); err != nil {
-		return Ref{}, err
-	}
-	if removes(p.Change) {
-		if r, _ := k.inUse(ctx, spec, p.Change); r != nil {
-			return Ref{}, r
-		}
-	}
-	if p, err = k.swap(ctx, pl, spec, p); err != nil {
+	if p, err = swap(p, fresh); err != nil {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)
 }
 
-// recheck refuses publishing p when the producers of an offering it drafts
-// no longer resolve, when the producer version it moves to drops a field
-// an offering binds or strands a stored version, or when an object its draft renders lacks the block's
-// labels. The draft is planned again, never read from p, so a plan cannot
-// carry a producers file or a render of its own; with no renderer nothing
-// is rendered.
-func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil && !draftsOffering(p.Change) && p.Kind != KindProducer || removes(p.Change) {
+// recheck refuses publishing fresh, the plan Publish planned again, when an
+// object its draft renders lacks the block's labels; with no renderer, or
+// for a removal, nothing is rendered. The draft is the one planned again,
+// never read from the plan passed, so a plan cannot carry a render of its
+// own.
+func (k *Kernel) recheck(ctx context.Context, spec KindSpec, fresh Plan) error {
+	if k.o.Renderer == nil || removes(fresh.Change) {
 		return nil
 	}
-	fresh, err := pl.Plan(ctx, p.Change)
-	if err != nil {
-		return err
-	}
-	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
-	refused := k.producerRules(ctx, &fresh)
-	if k.o.Renderer != nil {
-		draft := draftOf(fresh)
-		objs, r := k.render(ctx, draft)
-		refused = append(append(refused, r...), CheckLabels(written(spec, objs), blockLabels(draft))...)
-	}
+	draft := draftOf(fresh)
+	objs, refused := k.render(ctx, draft)
+	refused = append(refused, CheckLabels(written(spec, objs), blockLabels(draft))...)
 	if len(refused) > 0 {
 		return &refused[0]
 	}
@@ -1003,6 +1043,72 @@ func (r Ref) String() string {
 		s += "@" + r.Digest
 	}
 	return s
+}
+
+// editRefKeys are the edit fields whose entries name a contract by ref.
+var editRefKeys = []string{"add_configuration_refs", "add_dependencies", "add_policy_refs"}
+
+// withOCIRefs is c with every ref its edit names as a registry reference
+// with no scheme (host/path[:tag][@digest], as pacto block list answers a
+// ref) given oci://, the one form a published contract's refs take: a
+// listing's ref is passed on as it is (cold test r11 C25). c itself is left
+// as it was; a local path is left for the planner to refuse.
+func withOCIRefs(c Change) Change {
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return c
+	}
+	set := maps.Clone(c.Edit.Set)
+	for _, key := range editRefKeys {
+		if list, ok := set[key]; ok {
+			set[key] = mapEntries(list, func(e map[string]any) {
+				if r, ok := e["ref"]; ok {
+					e["ref"] = ociRef(r)
+				}
+			})
+		}
+	}
+	if list, ok := set["add_environments"]; ok {
+		set["add_environments"] = mapEntries(list, func(e map[string]any) {
+			if o, ok := e["offering"].(map[string]any); ok && o["ref"] != nil {
+				o = maps.Clone(o)
+				o["ref"] = ociRef(o["ref"])
+				e["offering"] = o
+			}
+		})
+	}
+	e := *c.Edit
+	e.Set, c.Edit = set, &e
+	return c
+}
+
+// mapEntries is list, a JSON array, with fn applied to a copy of each
+// object entry; anything else is list as it is.
+func mapEntries(list any, fn func(map[string]any)) any {
+	items, ok := list.([]any)
+	if !ok {
+		return list
+	}
+	out := make([]any, len(items))
+	for i, it := range items {
+		out[i] = it
+		if m, ok := it.(map[string]any); ok {
+			m = maps.Clone(m)
+			fn(m)
+			out[i] = m
+		}
+	}
+	return out
+}
+
+// ociRef is v with oci:// added when it is a registry reference with no
+// scheme: a host (holding a dot or a port, or localhost) and a path.
+func ociRef(v any) any {
+	s, ok := v.(string)
+	host, _, path := strings.Cut(s, "/")
+	if !ok || !path || strings.Contains(s, "://") || !strings.ContainsAny(host, ".:") && host != "localhost" || strings.HasPrefix(host, ".") {
+		return v
+	}
+	return contract.OCIScheme + s
 }
 
 // ParseRef reads an OCI reference (oci:// optional) into a Ref.

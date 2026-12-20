@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 178 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 183 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -92,6 +92,10 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `interface.serves[].port` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.serves[].route` | `static-only` | - | - | - | InterfaceInvalid |
 | `interface.serves[].allow` | `static-only` | - | - | - | InterfaceInvalid |
+| `interface.attaches` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid, AttachmentNotAccepted |
+| `interface.attaches.to` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.attaches.to[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `interface.attaches.hint` | `static-only` | - | - | - | SCHEMA_VIOLATION, InterfaceInvalid |
 | `interface.creates` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `interface.creates[]` | `static-only` | - | - | - | SCHEMA_VIOLATION, ProducerResourceNotAllowed |
 | `interface.creates[].group` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -123,6 +127,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `configurations[].ref` | `partial` | `partial` | `unverified` | `unverified` | INVALID_CONFIG_REF; CONFIG_REF_UNRESOLVED (validate) or CONFIG_REF_UNVERIFIED (fleet, delivery, operator); CONFIG_REF_AMBIGUOUS; CONFIG_REF_UNKNOWN_CONFIGURATION; CONFIG_REF_CYCLE; CONFIG_REF_VERSION_OUTSIDE_RANGE; at runtime Compliant or CONFIGURATION_MISMATCH for a bound ConfigMap, Insufficient when the ref could not be resolved |
 | `configurations[].configuration` | `static-only` | - | - | - | NEEDS_PACTO_2_4; CONFIG_REF_UNKNOWN_CONFIGURATION; CONFIG_REF_AMBIGUOUS |
 | `configurations[].values` | `static-only` | - | - | - | CONFIG_VALUES_VALIDATION_FAILED; values beside a ref under 2.0 to 2.3 are NEEDS_PACTO_2_4; ENVIRONMENT_VALUES_MISSING for a required ref configuration only in 2.4; ParameterOutOfRange, ParameterNotDeclared or ClassNotOffered for values outside a tiered offering's parameters (its schema declares x-pacto-tier) |
+| `configurations[].env` | `static-only` | - | - | - | NEEDS_PACTO_2_6 in an older contract; SCHEMA_VIOLATION for an invalid name or beside a schema; ConnectionEnvInvalid for a key the offering does not give or a name another key is read as |
 | `configurations[].required` | `partial` | `partial` | `unverified` | `unverified` | EVIDENCE_MISSING and friends only when required; CONFIGURATION_* as warning when optional; SCHEMA_VIOLATION when omitted |
 | `environments` | `static-only` | - | - | - | NEEDS_PACTO_2_3 in a 2.0, 2.1 or 2.2 contract; the environments stage skips with no environments declared |
 | `environments[]` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -1069,6 +1074,54 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Limitations | the plan reads it when it resolves a use; nothing checks it in the cluster |
 | Tests | unit: `pkg/validation/offering_interface_test.go:TestServesAllowIsAnyOrAStringListPath`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].allow/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.serves[].allow/invalid` |
 
+### `interface.attaches`
+
+| Key | Value |
+| --- | --- |
+| Meaning | What a configuration of the interface attaches to. |
+| Runtime | `static-only` |
+| Evidence | none: the block plan and the canvas read it from the bundle, never a runtime fact |
+| Rule | schema: an object with to; check: hint is one of to (InterfaceInvalid); plan: a pair the target does not accept (AttachmentNotAccepted) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid, AttachmentNotAccepted |
+| Limitations | a target accepts an attachable only through an input marked x-pacto-dependency |
+| Tests | unit: `pkg/block/attach_test.go:TestAttach`, `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches/invalid` |
+
+### `interface.attaches.to`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The targets it attaches to, each an interface name, a family, service or environment. |
+| Runtime | `static-only` |
+| Evidence | none: the block plan and the canvas read it from the bundle, never a runtime fact |
+| Rule | schema: 1-32 unique lower-case words |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | a target accepts an attachable only through an input marked x-pacto-dependency |
+| Tests | unit: `pkg/block/attach_test.go:TestAttach`, `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to/invalid` |
+
+### `interface.attaches.to[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One target, an interface name, a family, service or environment. |
+| Runtime | `static-only` |
+| Evidence | none: the block plan and the canvas read it from the bundle, never a runtime fact |
+| Rule | schema: a lower-case word |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | a target accepts an attachable only through an input marked x-pacto-dependency |
+| Tests | unit: `pkg/block/attach_test.go:TestAttach`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.to[]/invalid` |
+
+### `interface.attaches.hint`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The target a canvas offers first. |
+| Runtime | `static-only` |
+| Evidence | none: the block plan and the canvas read it from the bundle, never a runtime fact |
+| Rule | schema: a lower-case word; check: one of to (InterfaceInvalid) |
+| Outcomes | SCHEMA_VIOLATION, InterfaceInvalid |
+| Limitations | a target accepts an attachable only through an input marked x-pacto-dependency |
+| Tests | unit: `pkg/block/attach_test.go:TestAttach`, `pkg/validation/offering_interface_test.go:TestInterfaceCoreRules`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.hint/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/interface.attaches.hint/invalid` |
+
 ### `interface.creates`
 
 | Key | Value |
@@ -1502,6 +1555,18 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | CONFIG_VALUES_VALIDATION_FAILED; values beside a ref under 2.0 to 2.3 are NEEDS_PACTO_2_4; ENVIRONMENT_VALUES_MISSING for a required ref configuration only in 2.4; ParameterOutOfRange, ParameterNotDeclared or ClassNotOffered for values outside a tiered offering's parameters (its schema declares x-pacto-tier) |
 | Limitations | the operator may merge spec.overrides into them before validation, and validates the merged values against the resolved schema of a ref; values for a ref that cannot be resolved stay unchecked (CONFIG_REF_UNVERIFIED in lenient callers) |
 | Tests | unit: `pkg/validation/crossfield_test.go:TestValidateConfigValues_WithSchema_Invalid`, `pkg/validation/configref_test.go:TestConfigRefStage`, `pkg/validation/configref_test.go:TestEnvironmentStageConfigRef`, `internal/app/validate_test.go:TestValidate_ConfigRefValues`, `integrations/kubernetes/internal/controller/reconcile_configref_test.go:TestReconcileConfigRefValues`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].values/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].values/invalid` |
+
+### `configurations[].env`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The environment variable the workload reads each connection key of the referenced offering as (pactoVersion 2.6); a key left out keeps its own name. |
+| Runtime | `static-only` |
+| Evidence | none: the promoter's connection patch reads it, and Resources reads whether the workload references the Secret |
+| Rule | schema: only beside a ref, each name a valid environment variable name; configuration-refs: each key one the offering gives the workload (its interface's outputs.keys, else its producers file's keys and keyMap), each name read by no other key |
+| Outcomes | NEEDS_PACTO_2_6 in an older contract; SCHEMA_VIOLATION for an invalid name or beside a schema; ConnectionEnvInvalid for a key the offering does not give or a name another key is read as |
+| Limitations | an implementing offering is judged by its interface's keys, so an adapter's own keys are not mapped; a ref Pacto cannot read the keys of is not judged |
+| Tests | unit: `pkg/validation/connection_env_test.go:TestCheckConnectionEnv`, `pkg/validation/connection_env_test.go:TestConnectionEnvNeeds26`, `pkg/delivery/connection_test.go:TestConnectionEnvNamesKeys`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/unknown-key`, `tests/integration/field_coverage_test.go:TestFieldCoverage/configurations[].env/needs-2.6` |
 
 ### `configurations[].required`
 

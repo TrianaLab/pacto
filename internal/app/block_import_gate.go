@@ -57,7 +57,7 @@ func (s *Service) importDeclaration(ctx context.Context, ref block.Ref, kind blo
 	}
 	caller := BlockCallerOf(ctx)
 	if !caller.Facts.Read && caller.RunTrust.empty() {
-		return nil, "", "", importNotTrusted(at, at+" is not imported: the trust list could not be read, so whether its publisher is trusted is unknown")
+		return nil, "", "", importNotTrusted(at, at+" is not imported: "+block.TrustUnread+", so whether its publisher is trusted is unknown").WithCLI(block.TrustUnreadNext + ", or import once with --trust-key <key>")
 	}
 	verifiers, r := s.trustedVerifiers(caller, kind)
 	if r != nil {

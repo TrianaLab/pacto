@@ -125,7 +125,7 @@ func TestProducerUpgradeUnreadIsRefused(t *testing.T) {
 		"old schema":    {fail: pkgOld, reg: upgradeRegistry(), want: refusal.ClusterUnreachable},
 		"new schema":    {fail: pkgNew, reg: upgradeRegistry(), want: refusal.ClusterUnreachable},
 		"member stored": {fail: "hub", reg: upgradeRegistry(), want: refusal.BlockInUse},
-		"offerings":     {reg: listing{fakeRegistry: upgradeRegistry(), partial: "stale"}, want: refusal.BlockInUse},
+		"offerings":     {reg: listing{fakeRegistry: upgradeRegistry(), partial: "stale"}, want: refusal.RegistryUnreadable}, // a read that failed is no finding (cold test r11 M13)
 	}
 	for want, reg := range map[refusal.Code]Resolver{
 		refusal.NotFound:           goneHead{upgradeRegistry()},

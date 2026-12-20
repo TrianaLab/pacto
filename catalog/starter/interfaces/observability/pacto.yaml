@@ -23,6 +23,9 @@ interface:
   conditions: [Ready]
   creates:
     - {group: opentelemetry.io}
+  attaches:
+    to: [service, environment]
+    hint: environment
 state:
   type: stateless
   persistence:

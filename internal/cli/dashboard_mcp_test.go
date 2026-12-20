@@ -212,7 +212,7 @@ func TestDashboardMCPViewerTokenIsFleetOnly(t *testing.T) {
 	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_block_publish"),
 		"viewer tools: %v", names)
 	caller := remoteCapabilitiesCaller(t, h, "viewer")
-	expect(t, caller["fleetOnly"] == true && caller["writes"] == nil && caller["user"] == viewerSA, "viewer caller: %v", caller)
+	expect(t, caller["fleetOnly"] == true && caller["proposesDelivery"] == false && caller["writes"] == nil && caller["user"] == viewerSA, "viewer caller: %v", caller)
 	text, isErr := remoteCall(t, h, "viewer", "pacto_fleet_entities", "{}")
 	expect(t, !isErr && strings.Contains(text, "web"), "the viewer reads the fleet: %s", text)
 	// One client, for the token review's bearer check; its verdict is reused
@@ -641,7 +641,7 @@ func TestDashboardServesAgentContext(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
-	served, _ := pactomcp.ServedOver("http")
+	served, _ := pactomcp.ServedOver("http", true, true)
 	if rec.Code != http.StatusOK || rec.Body.String() != pactomcp.AgentContext(served) {
 		t.Fatalf("GET /llms.txt: %d %.80q", rec.Code, rec.Body.String())
 	}

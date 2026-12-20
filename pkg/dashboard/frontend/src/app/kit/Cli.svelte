@@ -5,4 +5,4 @@
   let { s, mcp }: { s: string; mcp?: string } = $props();
 </script>
 
-<details class="agentline cli"><summary class="k">Agent</summary> <span><code class="mono">{s}</code>{#if mcp}{' · MCP '}<code class="mono">{mcp}</code>{/if}</span></details>
+<details class="agentline cli"><summary class="k" title="The same as on this page, as a terminal command and as the tool an agent calls">Agent<span class="cli-why">: do the same from a terminal or an AI agent</span></summary> <span><code class="mono">{s}</code>{#if mcp}{' · MCP '}<code class="mono">{mcp}</code>{/if}</span></details>

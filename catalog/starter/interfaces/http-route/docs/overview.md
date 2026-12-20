@@ -25,6 +25,7 @@ chart renders when installed as release `pacto-operator` in that namespace.
 | `visibility` | contract | `public` or `internal` |
 | `tls.certificate` | contract | the name of another configuration of the service that provisions a `certificate` for the host |
 | `auth.policy` | contract | the name of another configuration of the service that provisions an `oidc-auth` login for this route |
+| `dns.record` | contract | the name of another configuration of the service that provisions a `dns-record` with the host as its name and no target |
 | `path` | tunable | a path prefix, default `/` |
 | `rewrite` | tunable | the prefix the matched path prefix becomes |
 | `timeoutSeconds` | tunable | 1 to 300, default 30 |
@@ -63,6 +64,11 @@ Requests to the host under `path` reach the Kubernetes Service named after
 the consuming service on `port`. The resource status names the URL in `url`.
 With `auth.policy` the route is served only once that login exists and
 targets it.
+
+With `dns.record` the DNS record of that name points the host at the
+address of the route's gateway, and the route waits until the record
+exists with the host as its name. Without it, external-dns publishes the
+host from the route itself.
 
 ## Exposing a service
 

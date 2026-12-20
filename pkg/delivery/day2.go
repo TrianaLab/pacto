@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -286,10 +287,19 @@ type Day2Facts struct {
 	Pods      *int64   `json:"pods,omitempty" doc:"Its hard pod limit"`
 	PodsUsed  *int64   `json:"podsUsed,omitempty" doc:"The pods it counts as used"`
 	Snapshots []Backup `json:"snapshots" doc:"The backups a restore in the namespace can name, newest first, at most 20"`
+	// Runs is every backup in the namespace that completed or failed,
+	// newest first: what a data box's Backups section shows. Nil when the
+	// backups were not read.
+	Runs []Backup `json:"runs,omitempty" doc:"Every backup in the namespace that completed or failed, newest first, at most 20; absent when unread"`
 	// PointInTimeDays is how far back a point-in-time restore reaches: the
 	// retention policy of the CloudNativePG cluster in the namespace, which
 	// keeps a continuous WAL archive for that long. Nil when none does.
 	PointInTimeDays *int32 `json:"pointInTimeDays,omitempty" doc:"How many days back a point-in-time restore reaches: the retention policy of the namespace's CloudNativePG cluster; absent when none keeps a continuous archive"`
 	PointInTimeVia  string `json:"pointInTimeVia,omitempty" doc:"What keeps that window, as Kind name and its retention policy"`
-	Why             string `json:"why,omitempty" doc:"What could not be read"`
+	// Logs are the continuous logs in the namespace, each with its first
+	// moment: a data box's recovery record reads the one its claim names
+	// (fleet.BoxLogs), so a database created minutes ago never offers a
+	// week (cold test 11 B3).
+	Logs []fleet.ContinuousLog `json:"logs,omitempty" doc:"The continuous logs in the namespace a point-in-time restore replays, each with how long it keeps and its first moment"`
+	Why  string                `json:"why,omitempty" doc:"What could not be read"`
 }

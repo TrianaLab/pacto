@@ -44,6 +44,38 @@ describe('Home', () => {
     flushSync();
   };
 
+  it('says how many data sources did not answer, linked to Data sources, so the sidebar dot has its words (cold test 3, M21)', async () => {
+    const { frame } = await import('../../data/frame.svelte.ts');
+    frame.sources = { current: 10, total: 12, down: 2 };
+    try {
+      show(mapAnswer('s1', {} as never), attention());
+      const a = document.querySelector<HTMLAnchorElement>('[data-src-tally]')!;
+      expect(a.textContent).toBe('2 of 12 data sources did not answer');
+      expect(a.getAttribute('href')).toBe('#/sources');
+    } finally { frame.sources = null; }
+  });
+
+  it('keeps the full-screen header to the tally alone, so the map is the screen tall', async () => {
+    const { frame } = await import('../../data/frame.svelte.ts');
+    frame.sources = { current: 10, total: 12, down: 2, affects: ['workloads'] } as never;
+    try {
+      show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
+      expect(document.querySelector('[data-src-tally]')!.textContent).toBe('2 of 12 data sources did not answer');
+    } finally { frame.sources = null; }
+  });
+
+  it('r4 M1: paints before the lead, folds and closing line read, then fills them in', async () => {
+    let done!: (x: HomeExtra) => void;
+    const later = new Promise<HomeExtra>((r) => (done = r));
+    location.hash = '#/'; seed(attention(), none);
+    const r = route('#/');
+    app = mount(ViewHome, { target: document.body, props: { map: mapAnswer('s1', {} as never), attention: attention(), extra: later, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    flushSync();
+    expect(document.querySelector('h1')?.textContent).toBe('Home');
+    expect(document.querySelector('#home-stopped')?.textContent, 'the closing line waits for its read').not.toMatch(/breaking/);
+    done(full); await later; await Promise.resolve(); flushSync();
+    expect(document.querySelector('#home-stopped')?.textContent).toMatch(/2 breaking changes stopped/);
+  });
   it('fills the tiles, the answer and the rail from the server', () => {
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
@@ -81,7 +113,7 @@ describe('Home', () => {
     // one total on the page: the headline; no Now strip, no second count, no stats strip
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
     for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
-    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/payments-promote-2"]')).not.toBeNull();
+    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();
     expect(document.querySelector('#me-queue .mq-acts [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
     expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
@@ -151,7 +183,7 @@ describe('Home', () => {
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
       { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
-      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent },
+      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
     ] as never;
     show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
@@ -168,6 +200,29 @@ describe('Home', () => {
     expect(document.querySelector('.drill')?.classList.contains('full')).toBe(false);
     (document.querySelector('.drill [aria-pressed]') as HTMLButtonElement).click(); flushSync();
     expect(document.querySelector('.drill')?.classList.contains('full')).toBe(true);
+  });
+
+  // B1: the dashboard never offers a Fix it cannot carry out. A finding with no contract line Pacto changes from here (an
+  // unresolved dependency) has no Fix; the Agent prompt stays
+  it('offers no Fix for a finding the dashboard cannot change, only the Agent prompt', async () => {
+    const { itemPk } = await import('../../data/api/home.ts');
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const it = { severity: 'error', category: 'unresolved', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses ledger', summary: 'declared dependency is unresolved', reason: 'the declared dependency ledger is not resolved in the fleet', nextStep: 'Publish ledger, or fix the reference in the contract of orders', service: 'orders', entity: ent };
+    show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+    const c = document.querySelector('.drill .dcause')!;
+    expect(c.querySelector('.dc-acts [data-fix]')).toBeNull();
+    expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
+  });
+
+  it('opens the finding the Why? names (?dk=), not the worst one (cold test minor 2)', async () => {
+    const { findingKey } = await import('../../data/api/findings.ts');
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const items = [
+      { severity: 'error', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'orders uses worker', summary: 'Dependency version is outside the accepted range', reason: 'orders accepts worker ^2.0.0', provider: { label: 'worker' }, service: 'orders', entity: ent },
+      { severity: 'warning', category: 'out-of-range', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses certificate', summary: 'Declared dependency is unresolved', reason: 'the declared dependency certificate is not resolved', provider: { label: 'certificate' }, service: 'orders', entity: ent },
+    ] as never;
+    show(mapAnswer(), attention({ items }), `#/?drill=checks%3Aorders%3Adeps&dk=${encodeURIComponent(findingKey((items as unknown[])[1] as never))}`, full);
+    expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('The declared dependency certificate is not resolved.');
   });
 
   // every finding family the server sends opens explained: built from the category list of the API
@@ -252,7 +307,7 @@ describe('Home', () => {
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
     expect(links['Open Inbox']).toBe('#/delivery');
-    expect(links['Review']).toBe('#/build/offer');
+    expect(links['Review']).toBe('#/build/catalog?open=bring-in');
     expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
     // the security lens lists only the services whose running revision carries an open advisory: none read is none

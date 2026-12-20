@@ -343,6 +343,9 @@ func TestBlockStartParity(t *testing.T) {
 		// Skeleton is no start of its own: language picks it on a golden-path start.
 		"Skeleton": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--language", "go"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
 			map[string]any{"language": "go"}},
+		// Without is no start of its own: it leaves offerings out of a golden-path start.
+		"Without": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--without", "postgresql"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
+			map[string]any{"without": []any{"postgresql"}}},
 	}
 	for f := range reflect.TypeFor[block.Start]().Fields() {
 		if _, ok := starts[f.Name]; !ok {

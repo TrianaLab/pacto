@@ -3,7 +3,7 @@
 // dashboard; Withdraw closes it so nobody publishes it. Restricted views stay restricted: the server lists only the drafts
 // whose blocks the viewer's view holds and counts the rest.
 import { api, type BlockDraftList, type BlockPlan } from '../../../lib/api.ts';
-import { hostSignsIn, signIn } from '../../../lib/session.svelte.ts';
+import { hostSignsIn } from '../../../lib/session.svelte.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
@@ -12,13 +12,19 @@ import { forget } from '../core.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
-import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
+import { resultOf, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
+import { personLine } from '../errors.ts';
+import { draftTitle, draftCredit } from '../draftWords.ts';
+import type { AskedRow } from './delivery.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
+export { draftTitle, draftCredit };
 
+// the drafts last listed, by id: the review dialog names and credits a draft as its row did, whichever page listed it
+const listed = new Map<string, Draft>();
 // a dashboard with no drafts store answers 404; any other failure leaves the drafts unknown, never "none pending"
-export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).catch(() => null);
+export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).then((l) => { for (const d of l.drafts ?? []) listed.set(d.id, d); return l; }, () => null);
 
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
 // The page that lists a draft beside what it changes (kit/PendingDrafts), with the same Review and publish and Withdraw as
@@ -34,51 +40,76 @@ export const draftHref = (d: Pick<Draft, 'kind' | 'name'>) => ownPage(d) || OWNE
 export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
 const hrefOf = draftHref;
 
-// One Needs-you line per draft, newest first, as the server orders them; the drafts the view hides are counted on the last.
+
+// One Needs-you line per draft the person may publish, newest first, as the server orders them; the drafts the view hides
+// are counted on the last. A draft the server says they may not publish (cold test 12 B8: their own, or a block they may not
+// publish) is never theirs to decide: their own waits on others (draftAsked) and the rest is listed on its page only, so no
+// count says it needs them (C4).
 export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
-  const ds = l?.drafts ?? [];
+  const all = l?.drafts ?? [];
+  for (const d of all) listed.set(d.id, d);
+  const ds = all.filter((d) => !d.notPublishable);
   return ds.map((d, i) => ({
-    key: `draft:${d.id}`, title: `${what(d)}: an agent's draft to review`, held: false, href: hrefOf(d),
-    ev: `${d.id}, planned by ${d.author} through Pacto and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
+    key: `draft:${d.id}`, title: `${draftTitle(d)}: ${d.actorClass === 'agent' ? "an agent's draft" : 'a draft'} to review`, held: false, href: hrefOf(d),
+    ev: `${up(draftCredit(d))} and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
       (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
   }));
 }
+// The person's own drafts, waiting on whoever may publish them: Waiting lists them beside the decisions they asked for.
+export function draftAsked(l: BlockDraftList | null, me: string): AskedRow[] {
+  return (l?.drafts ?? []).filter((d) => d.notPublishable && me && d.author === me)
+    .map((d) => ({ key: `draft:${d.id}`, title: draftTitle(d), why: `Waits for review: ${d.notPublishable}`, href: hrefOf(d) }));
+}
 
 const plans = new Map<string, BlockPlan>();
-// the draft a person left to sign in for: publishing resumes on the way back (resumeDraft)
-const SIGN_KEY = 'pacto-draft-sign';
 
+const up = (x: string) => x[0].toUpperCase() + x.slice(1);
+// a draft is named by its title, never by its id (cold test 14 B2): the id is the server's handle, which people never see
+const named = (id: string) => { const d = listed.get(id); return d ? draftTitle(d) : 'this draft'; };
+const whyOf = (id: string) => (listed.get(id)?.actorClass === 'person' ? 'Who proposes never decides: a person who may publish it reviews it and signs it.' : 'An agent never publishes: a person reviews its draft and signs it.');
 async function publishPlan(id: string): Promise<ActionPlan> {
   let p: BlockPlan;
   try { p = await api.blockDraftPlan(id); } catch (e) {
     const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
     const r = bp?.refusals?.[0];
-    return { title: `Publish the agent's draft ${id}`, plan: [], impact: '', why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
+    return { title: `Publish: ${named(id)}`, plan: [], impact: '', why: whyOf(id), signed: true, done: 'Published',
       refused: r ? `${r.code}: ${r.message}` : (e as Error).message, facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
   }
   plans.set(id, p);
+  const d = listed.get(id);
   const r = p.refusals?.[0];
   const fresh = !!p.signTicket || hostSignsIn();
-  // the draft opens on what it changes, before and after, against what is published now (a new block: every field is new)
-  const deltas = beforeAfter(p.name ? await publishedOf(p.kind, p.name) : '', p.declarations ?? '');
+  // the draft opens on what it changes, before and after, against the revision it was planned on, which the server answers
+  // (cold test 12 B5); a draft with none starts a block (every field is new) or changes a document published elsewhere
+  const deltas = await (await import('../deltaWords.ts')).planDeltas(p);
   return {
-    title: `Approve and publish: ${p.kind}${p.name ? ' ' + p.name : ''}, the agent's draft ${id}`, deltas,
+    title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'}`, deltas,
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
       ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
     impact: p.grade ? `graded ${p.grade} against what is published` : '',
-    why: 'An agent never publishes: a person reviews its draft and signs it.', signed: true, done: 'Published',
-    facts: [['Intent digest', p.intentDigest ?? ''], ...(p.needsPerson?.length ? [['Needs a person', p.needsPerson.join(', ')] as [string, string]] : [])],
-    refused: r ? `${r.code}: ${r.message}` : undefined,
+    why: whyOf(id), signed: true, done: 'Published',
+    facts: [['Intent digest', p.intentDigest ?? ''], ...(personLine(p) ? [['Needs a person', personLine(p)] as [string, string]] : [])],
+    // the one permission check (cold test 12 B8): what the server refuses is refused here, the reason in words
+    refused: d?.notPublishable || (r ? `${r.code}: ${r.message}` : undefined),
   };
 }
 
 const withdrawPlan = (id: string): ActionPlan => ({
-  title: `Withdraw the agent's draft ${id}`, plan: ['The draft closes; nobody publishes it', 'Its author sees it withdrawn by you'], impact: '',
+  title: `Withdraw: ${named(id)}`, plan: ['The draft closes; nobody publishes it', 'Its author sees it withdrawn by you'], impact: '',
   why: 'You may withdraw a draft your view holds.', signed: false, done: 'Withdrawn',
 });
 
 const refresh = () => { forget(); live.tick++; };
+
+// What a pending draft changes against the published revision, for whoever opens it from its card (cold test 14 B1): the
+// proposer and the reviewer read the same planDeltas the review dialog shows. A draft Pacto cannot plan again says why.
+export async function draftChanges(id: string): Promise<{ deltas: Delta[]; refused: string }> {
+  try { return { deltas: await (await import('../deltaWords.ts')).planDeltas(await api.blockDraftPlan(id)), refused: '' }; } catch (e) {
+    const r = (e as { blockPlan?: BlockPlan }).blockPlan?.refusals?.[0];
+    return { deltas: [], refused: r?.message ?? (e as Error).message };
+  }
+}
 
 async function publish(id: string): Promise<Done> {
   const r = await api.blockDraftPublish(id);
@@ -94,23 +125,9 @@ async function publish(id: string): Promise<Done> {
 async function confirmPublish(id: string): Promise<Done> {
   const p = plans.get(id);
   if (!p) throw new Error('plan the draft first');
-  const back = `#/delivery?draft=${encodeURIComponent(id)}`;
-  if (p.signTicket || hostSignsIn()) {
-    try { sessionStorage.setItem(SIGN_KEY, id); } catch { /* the person publishes again after the login */ }
-    if (hostSignsIn()) signIn(back, true);
-    else location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket!)}&return=${encodeURIComponent(location.pathname + back)}`);
-    return { said: 'Sign in to publish it' };
-  }
-  return publish(id);
-}
-
-// Back from the signing login: the draft the person left to sign for is published once, then forgotten.
-export async function resumeDraft(q: URLSearchParams): Promise<void> {
-  const id = q.get('draft');
-  let kept: string | null = null;
-  try { kept = sessionStorage.getItem(SIGN_KEY); sessionStorage.removeItem(SIGN_KEY); } catch { kept = null; }
-  if (!id || kept !== id) return;
-  try { const d = await publish(id); toast(d.said ?? (d.receipt ? `Published ${d.receipt}` : 'Published'), 4000); } catch (e) { toast(`Not published: ${(e as Error).message}`, 6000); }
+  // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+  const m = await import('../freshSignIn.ts');
+  return (await m.publishSigned([p], () => publish(id))) ?? { said: m.NOT_SIGNED };
 }
 
 // installDrafts chains draft-publish:<id> and draft-withdraw:<id> in front of whatever plans the other actions.
@@ -122,7 +139,7 @@ export function installDrafts() {
   actions.plan = async (id) => (id.startsWith('draft-publish:') ? publishPlan(id.slice(14)) : id.startsWith('draft-withdraw:') ? withdrawPlan(id.slice(15)) : plan(id));
   actions.confirm = async (id) => {
     if (id.startsWith('draft-publish:')) return confirmPublish(id.slice(14));
-    if (id.startsWith('draft-withdraw:')) { await api.blockDraftWithdraw(id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${id.slice(15)} withdrawn` }; }
+    if (id.startsWith('draft-withdraw:')) { const t = named(id.slice(15)); await api.blockDraftWithdraw(id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${t}: withdrawn` }; }
     return confirm(id);
   };
 }

@@ -19,6 +19,8 @@ it('lists the drafts of its object with Review and publish and Withdraw, and Bui
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }), mount(PendingDrafts, { target: b, props: { build: true } }));
   await settle();
   expect([...a.querySelectorAll('[data-act]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d1', 'draft-withdraw:d1']);
+  // cold test 13 C26: the title names the draft; its id never shows
+  expect(a.querySelector('[data-draft="d1"] .s')!.textContent).not.toContain('d1');
   expect([...b.querySelectorAll('[data-act^="draft-publish:"]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d3']);
   // the Needs-you row opens the page that lists it
   expect(draftNeeds(list as never).map((n) => n.href)).toEqual(['#/services/pay', '#/build/golden-paths/http', '#/build']);
@@ -30,4 +32,27 @@ it('draws nothing when nothing is pending or the drafts cannot be read', async (
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
   await settle();
   expect(a.querySelector('.pend-drafts')).toBeNull();
+});
+
+// cold test 14 B1: the proposer opens their own draft (Review and publish is not theirs) and reads what it changes against
+// the published revision, field by field, through the same planDeltas the reviewer's dialog shows
+it('opens what a draft changes, field by field, for the person who proposed it', async () => {
+  const mineDraft = { ...d('d1', 'offering', 'postgresql'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself', fields: ['adapter', 'allowedAccounts'] };
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [mineDraft] } as never);
+  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', declarations: 'v: 1\n', base: 'v: 1\n', files: { 'producers.yaml': 'adapter: oci://r/awsRds:1.1.0@sha256:b\nallowedAccounts:\n  - "123456789012"\n' }, baseFiles: { 'producers.yaml': 'adapter: oci://r/cloudnativepg:1.1.0@sha256:a\n' } } as never);
+  const { ui } = await import('../ui.svelte.ts');
+  const Frame = (await import('../Frame.svelte')).default;
+  const f = document.createElement('div'); document.body.append(f);
+  apps.push(mount(Frame as never, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  const a = document.createElement('div'); document.body.append(a);
+  apps.push(mount(PendingDrafts, { target: a, props: { kind: 'offering', name: 'postgresql' } }));
+  await settle();
+  expect(a.querySelector<HTMLButtonElement>('[data-act="draft-publish:d1"]')!.disabled).toBe(true);
+  a.querySelector<HTMLButtonElement>('[data-draft-see="d1"]')!.click();
+  await settle();
+  expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change adapter and allowed accounts of offering postgresql' });
+  expect(api.blockDraftPlan).toHaveBeenCalledWith('d1');
+  // the words load with the dialog (data/deltaWords.ts is not on the first load)
+  const lines = () => [...document.querySelectorAll('[role=dialog] [data-delta]')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+  await vi.waitFor(() => expect(lines()).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Allowed cloud accounts: not set → 123456789012']));
 });

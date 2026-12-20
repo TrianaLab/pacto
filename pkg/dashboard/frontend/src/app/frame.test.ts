@@ -5,6 +5,8 @@ import { mount, unmount, flushSync } from 'svelte';
 import fixture from './frame.fixture.html?raw';
 import Frame from './Frame.svelte';
 import { ui, openDialog, openSearch, closeDialog, palette } from './ui.svelte.ts';
+import { guardLeave } from './router.ts';
+import { windowed } from './kit/acting.ts';
 
 function canon(n: Node): string {
   if (n.nodeType === Node.TEXT_NODE) { const t = (n.textContent ?? '').replace(/\s+/g, ' '); return t.trim() ? t : ''; }
@@ -75,6 +77,28 @@ describe('Frame', () => {
     expect(document.querySelector('#theme')!.textContent).toBe('Switch to dark theme');
   });
 
+  it('marks the section a page sits in apart from the section\'s own page (cold test 2, M8)', () => {
+    const was = location.hash;
+    try {
+      location.hash = '#/services/payments';
+      app = mount(Frame, { target: document.body, props: { ...props, overview: false } });
+      flushSync();
+      expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-current'), 'a service page sits under Home').toBe('true');
+      unmount(app); app = undefined; document.body.innerHTML = '';
+      location.hash = '#/delivery';
+      app = mount(Frame, { target: document.body, props: { ...props, overview: false } });
+      flushSync();
+      expect(document.querySelector('a[data-route="delivery"]')!.getAttribute('aria-current')).toBe('page');
+    } finally { location.hash = was; }
+  });
+
+  it('fills no sidebar item but the one you are on, so a hovered item never reads as a second active one (cold test 3, M20)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${process.cwd()}/src/app/styles.css`, 'utf8');
+    const hover = css.match(/\.side a:hover\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(hover, 'hover changes the text only').not.toMatch(/background/);
+  });
+
   it('holds who you are in the User menu: profile, theme, Pacto mode, Connect an agent and the Glossary (#600 M16 phase 3)', () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
     flushSync();
@@ -118,30 +142,68 @@ describe('Frame', () => {
     w.__pactoSetPersona = async (n, fresh) => { asked.push([n, fresh]); return ''; };
     app = mount(Frame, { target: document.body, props });
     flushSync();
+    await new Promise((ok) => setTimeout(ok)); // a hashchange an earlier test queued closes dialogs: let it pass first
+    // the dialog loads with the first sign-in (SignInDialog)
+    const shown = async (h2: string) => { flushSync(); await vi.waitFor(() => expect(document.querySelector('#dlg-root #pacto-signin h2')?.textContent).toBe(h2)); };
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '#/delivery', fresh: true } }));
-    flushSync();
-    expect(document.querySelector('#dlg-root #pacto-signin h2')!.textContent).toBe('Simulated sign-in');
+    await shown('Sign in again to sign this change');
+    expect(document.querySelector('[data-testid="demo-signin-submit"]')!.textContent, 'the name the header shows, never the id').toBe('Sign in again as Alice');
     (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
     flushSync();
     await Promise.resolve(); await Promise.resolve();
     expect(asked).toEqual([['alice', true]]);
     expect(document.querySelector('#pacto-signin')).toBeNull();
     expect(location.hash).toBe('#/delivery');
+    await new Promise((ok) => setTimeout(ok));
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: false } }));
-    flushSync();
-    expect(document.querySelector('#pacto-signin h2')!.textContent).toBe('Switch person');
+    await shown('Switch person');
     expect(document.querySelector('[data-testid="demo-persona-alice"]')!.getAttribute('aria-current')).toBe('true');
     (document.querySelector('[data-testid="demo-persona-pat"]') as HTMLButtonElement).click();
     flushSync();
     expect(asked.at(-1)).toEqual(['pat', false]);
     window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: false } }));
-    flushSync();
+    await shown('Switch person');
     (document.querySelector('[data-testid="demo-signin-cancel"]') as HTMLButtonElement).click();
     flushSync();
     expect(asked).toHaveLength(2);
     expect(document.querySelector('#pacto-signin')).toBeNull();
     delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoSetPersona;
     location.hash = '';
+  });
+
+  it('a publish asked from inside a dialog signs in inside that dialog and says why (cold test 5 C10)', async () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoAs?: string; __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> };
+    w.__pactoPeople = [['alice', 'Alice', 'team payments']];
+    w.__pactoAs = 'alice';
+    w.__pactoSetPersona = async () => '';
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    await new Promise((ok) => setTimeout(ok));
+    openDialog({ kind: 'connect' });
+    flushSync();
+    const host = document.querySelector<HTMLElement>('#dlg-root .dlg')!;
+    const from = document.createElement('button'); host.append(from); from.focus();
+    const heard: boolean[] = [];
+    const ask = async () => { window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, why: 'this removal', from, done: (ok: boolean) => heard.push(ok) } })); flushSync(); await vi.waitFor(() => expect(document.querySelector('#pacto-signin')).not.toBeNull()); };
+    await ask();
+    expect(host.contains(document.querySelector('#pacto-signin')), 'inside the dialog that asked, never on top of it').toBe(true);
+    expect(ui.dialog?.kind, 'the dialog that asked stays open').toBe('connect');
+    expect(document.querySelector('#pacto-signin h2')!.textContent).toBe('Sign in again to sign this removal');
+    expect(document.querySelector('[data-testid="demo-signin-submit"]')!.textContent).toBe('Sign in again as Alice');
+    (document.querySelector('[data-testid="demo-signin-submit"]') as HTMLButtonElement).click();
+    flushSync(); await vi.waitFor(() => expect(heard).toEqual([true]));
+    expect(document.querySelector('#pacto-signin')).toBeNull();
+    expect(ui.dialog?.kind).toBe('connect');
+    // a busy publish disabled the control that asked, so focus left it: the open dialog still draws it
+    window.dispatchEvent(new CustomEvent('pacto:signin', { detail: { hash: '', fresh: true, why: 'this revision', from: null, done: (ok: boolean) => heard.push(ok) } })); flushSync();
+    await vi.waitFor(() => expect(host.contains(document.querySelector('#pacto-signin'))).toBe(true));
+    (document.querySelector('[data-testid="demo-signin-cancel"]') as HTMLButtonElement).click();
+    flushSync(); await vi.waitFor(() => expect(heard, 'Cancel publishes nothing').toEqual([true, false]));
+    await ask();
+    closeDialog(); flushSync();
+    await vi.waitFor(() => expect(heard, 'the dialog that asked closed: nothing is published').toEqual([true, false, false]));
+    expect(document.querySelector('#pacto-signin')).toBeNull();
+    delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoSetPersona;
   });
 
   it('opens the Glossary over the page from #/?glossary=<word>, on that word', async () => {
@@ -177,6 +239,22 @@ describe('Frame', () => {
     d.remove();
   });
 
+  it('a single-key shortcut never fires from a field, even one that no longer holds focus (cold test 1 B7)', () => {
+    app = mount(Frame, { target: document.body, props });
+    for (const tag of ['input', 'textarea', 'select']) {
+      const f = document.createElement(tag); document.body.append(f);
+      f.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+      flushSync();
+      expect(ui.palette, tag).toBe(false);
+      f.remove();
+    }
+    const ce = document.createElement('div'); ce.setAttribute('contenteditable', 'true'); ce.innerHTML = '<b>x</b>'; document.body.append(ce);
+    ce.querySelector('b')!.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+    flushSync();
+    expect(ui.palette, 'contenteditable').toBe(false);
+    ce.remove();
+  });
+
   it('opens the palette with Ctrl K and navigates to a result', async () => {
     palette.items = [{ k: 'Service', t: 'payments-service', h: '#/services/payments-service' }];
     app = mount(Frame, { target: document.body, props });
@@ -195,6 +273,35 @@ describe('Frame', () => {
     expect(ui.palette).toBe(false);
   });
 
+  it('says it is loading, never No match, while its search has not answered, and a failed search as such (cold test 5 M9)', async () => {
+    palette.items = [];
+    palette.pending = true;
+    app = mount(Frame, { target: document.body, props });
+    openSearch();
+    await vi.waitFor(() => expect(document.querySelector('#sq')).not.toBeNull());
+    const inp = document.querySelector('#sq') as HTMLInputElement;
+    inp.value = 'zzz';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    const said = () => document.querySelector('#sres .sp-empty')!.textContent ?? '';
+    expect(said()).toContain('Loading services and teams');
+    expect(said()).not.toContain('No match');
+    palette.pending = false; palette.failed = true; flushSync();
+    expect(said()).toContain('did not answer');
+    expect(said()).not.toContain('No match');
+    palette.failed = false; flushSync();
+    expect(said()).toContain('No match');
+  });
+
+  it('shows a neutral placeholder for the person while the session has not answered, never Menu or ? (cold test 5 M9)', () => {
+    app = mount(Frame, { target: document.body, props: { ...props, user: undefined } });
+    flushSync();
+    const b = document.querySelector('#user-btn')!;
+    expect(b.textContent).not.toMatch(/Menu|\?/);
+    expect(b.getAttribute('aria-busy')).toBe('true');
+    expect(b.getAttribute('aria-label')).toBe('Your menu: reading who you are');
+  });
+
   it('escapes API strings in the Code view', async () => {
     // the Code view loads with the dialog, outside the first-load budget: load it first so the dialog draws at once
     await import('./CodeDialog.svelte');
@@ -209,5 +316,51 @@ describe('Frame', () => {
     expect(document.querySelector('.codeview')!.textContent).toBe('name: "<img src=x data-taint>"');
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Code: <img src=x data-taint>');
     closeDialog();
+  });
+
+  it('says in plain words who applies the code and what the agent line is, and names no source for a draft (cold test 3 C12)', async () => {
+    await import('./CodeDialog.svelte');
+    app = mount(Frame, { target: document.body, props });
+    openDialog({ kind: 'code', code: { title: 'Build a', ref: '', cmd: 'pacto block plan service/a', mcp: 'pacto_block_plan', files: [{ name: 'changes.yaml', kind: 'draft', text: '# none' }] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.codeview')).not.toBeNull());
+    const t = document.querySelector('#dlg-root')!.textContent ?? '';
+    expect(t).not.toMatch(/\bOCI\b|GitOps|operator|Read from/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent).toMatch(/an AI agent/i);
+    // r5 M8: one full stop, no Git or registry paragraph, and the agent's tool said in words before its name
+    expect(t).not.toMatch(/\.\./);
+    expect(t).not.toMatch(/\bGit\b|container registry/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent!.replace(/\s+/g, ' ')).toMatch(/An AI agent connected to Pacto makes the same change with its tool:/);
+    // cold test 8 C22: the tool call is its own code block, never one cut-off line
+    expect(document.querySelector('#dlg-root pre[data-code-mcp]')!.textContent).toMatch(/^pacto_block_plan/);
+    closeDialog();
+  });
+
+  // the one leave mechanism (router.ts guardLeave): a reload or closing the tab asks the same guard a link away asks
+  it('asks before a reload only while a page guard has something to lose (cold test 5 B1 and M14)', () => {
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    const unload = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    expect(unload(), 'no guard: nothing to lose').toBe(false);
+    let why = 'Two changes are not published.';
+    const off = guardLeave(() => why);
+    expect(unload(), 'the guard has work to lose').toBe(true);
+    why = '';
+    expect(unload(), 'the guard lets it go').toBe(false);
+    off();
+  });
+
+  // cold test 13 B1: a submitted action inside its Undo window is held on the server, sent the moment it is asked: leaving
+  // the tab asks nothing for it and sends nothing more
+  it('asks nothing for a held action as the tab goes: the server keeps it (cold test 13 B1)', async () => {
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    const unload = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    const write = vi.fn(async () => ({}));
+    windowed(write);
+    expect(write, 'sent at once').toHaveBeenCalledTimes(1);
+    expect(unload(), 'nothing to lose').toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });

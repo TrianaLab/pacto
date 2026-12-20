@@ -239,6 +239,13 @@ func TestProducersOfImplementing(t *testing.T) {
 	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdapterNotConformant || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AdapterNotConformant}) {
 		t.Fatalf("notes %+v, person %v", p.Notes, p.NeedsPerson)
 	}
+	// A change that leaves the binding as it is (it sets allowedAccounts
+	// alone) gets no note for it (cold test r14 C15).
+	p = &Plan{Name: "postgresql", Change: Change{Edit: &Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}},
+		Files: implementingFiles(t, "adapter: "+rdsRepo+"@"+rdsDigest+"\nadapterValues: {region: eu-west-1}\n")}
+	if refused := k.producersOf(t.Context(), p); len(refused) != 0 || len(p.Notes) != 0 || len(p.NeedsPerson) != 0 {
+		t.Fatalf("%v notes %+v, person %v", refusalsAt(refused), p.Notes, p.NeedsPerson)
+	}
 }
 
 // TestAdaptersOfUnreadable: an offering or interface that does not read,

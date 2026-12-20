@@ -72,7 +72,7 @@ func nowPartNotes(in ProvisionInput, from map[string]*request, fromParts, toPart
 		if r == nil || isPart(fromParts, name) || !isPart(toParts, name) {
 			continue
 		}
-		c := connectionOf(r.binding, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment), name)
+		c := connectionOf(r.binding, ResourceName(in.Service.Domain, in.Service.Name, name, in.Environment), name, r.env)
 		if c == nil || len(c.Keys) == 0 {
 			continue
 		}

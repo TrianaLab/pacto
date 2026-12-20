@@ -89,6 +89,7 @@ templates:
       allowed:
         domains: [${DOMAIN}]
         issuers: [e2e-ca]
+        storageLocations: [default]
         identityProviders:
           - name: dex
             issuer: ${DEX_ISSUER}

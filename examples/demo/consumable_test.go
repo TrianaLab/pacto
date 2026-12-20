@@ -9,7 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
-// TestDemoConsumableOfferings: the demo lists postgresql 17.1.0, signed under
+// TestDemoConsumableOfferings: the demo lists postgresql 17.2.0, signed under
 // its publisher rule, objectstore 1.0.0, accepted by dana's declaration, and
 // every starter offering but postgresql as the offerings a caller may consume; postgresql-ha's signer is not accepted
 // (source_starter.go) and every other provider is unchecked, so the answer is
@@ -24,8 +24,8 @@ func TestDemoConsumableOfferings(t *testing.T) {
 		rows[e.Key] = e.Consumable
 	}
 	starters := consumableStarters(t, res)
-	if len(rows) != 2+starters || starters != 14 || rows["postgresql"] == nil || rows["objectstore"] == nil {
-		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 14 starter offerings (%d)", rows, starters)
+	if len(rows) != 2+starters || starters != 17 || rows["postgresql"] == nil || rows["objectstore"] == nil {
+		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 17 starter offerings (%d)", rows, starters)
 	}
 	if p := rows["objectstore"].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
 		t.Fatalf("objectstore providers = %+v", p)
@@ -49,13 +49,13 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	}
 }
 
-// checkDemoPostgresql: postgresql 17.1.0, which implements the catalog's
+// checkDemoPostgresql: postgresql 17.2.0, which implements the catalog's
 // postgresql interface, is accepted by its publisher, its parameters are the
 // interface's core with their tiers, its classes are the core's and its
 // snippet fills the class and version the core requires.
 func checkDemoPostgresql(t *testing.T, p fleet.ConsumableProvider) {
 	t.Helper()
-	if p.Version != "17.1.0" || p.Acceptance != "publisher" || fmt.Sprint(p.Classes) != "[large medium small]" {
+	if p.Version != "17.2.0" || p.Acceptance != "publisher" || fmt.Sprint(p.Classes) != "[large medium small]" {
 		t.Fatalf("postgresql provider = %+v", p)
 	}
 	tiers := map[string]string{}
@@ -63,7 +63,7 @@ func checkDemoPostgresql(t *testing.T, p fleet.ConsumableProvider) {
 		tiers[par.Path] = par.Tier
 	}
 	want := map[string]string{"class": "contract", "version": "contract", "storageGi": "tunable", "backupRetentionDays": "tunable",
-		"backupBucket": "contract", "extensions": "contract"}
+		"backupBucket": "contract", "backup": "contract", "extensions": "contract"}
 	if fmt.Sprint(tiers) != fmt.Sprint(want) {
 		t.Errorf("parameter tiers = %v, want %v", tiers, want)
 	}

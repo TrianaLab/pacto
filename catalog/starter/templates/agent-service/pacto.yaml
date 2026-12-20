@@ -58,7 +58,7 @@ configurations:
       class: granite-3-1-8b
       requestsPerMinute: 60
   - name: secrets
-    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/secrets-store:1.1.0
     configuration: provisioning
     required: true
     values:

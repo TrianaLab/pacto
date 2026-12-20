@@ -9,7 +9,7 @@ service:
   name: agent-sandbox
   version: 2.0.0
   offering: agent-sandbox
-  summary: Isolated sandboxes for an agent's code, under gVisor or Kata, with a warm pool and default-deny egress
+  summary: Isolated sandboxes that run an agent's code, ready to start and with no outbound network by default
   owner:
     team: platform
   implements:

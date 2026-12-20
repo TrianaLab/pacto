@@ -113,3 +113,17 @@ func TestDemoProducerPlannerRefusesUnpinnedAndUntrusted(t *testing.T) {
 		}
 	}
 }
+
+// Round 9 B6: the cloud identity sends only the identity of a published
+// producer, and the plan reads the package from its newest declaration
+// instead of asking for a package the identity section has no field for.
+func TestDemoProducerPlanKeepsItsPublishedPackage(t *testing.T) {
+	p, err := demoProducerPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindProducer, Name: "provider-aws",
+		Edit: &block.Edit{Values: map[string]any{"identity": []any{map[string]any{"member": "eu-prod", "cloud": "aws", "source": "IRSA", "principal": "arn:aws:iam::999999999999:role/x"}}}}})
+	if err != nil || len(p.Refusals) > 0 || !strings.Contains(string(p.Declarations), "xpkg.upbound.io/upbound/provider-aws@") || !strings.Contains(string(p.Declarations), "999999999999") {
+		t.Fatalf("plan = %+v, %v", p, err)
+	}
+	if got := demoProducerSpec("nobody"); len(got) != 0 {
+		t.Errorf("an undeclared producer's spec = %v", got)
+	}
+}

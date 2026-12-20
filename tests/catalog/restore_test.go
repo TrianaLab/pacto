@@ -31,7 +31,7 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 	t.Parallel()
 	backup := backupXR("team-a-orders-backups-prod-1a2b3c4d", "team-a", "velero", "method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, "+
 		"restore: {snapshot: nightly, targetNamespace: team-a-restore}")
-	r := render(t, renderCase{pkg: "backup", composition: "velero", xr: backup})
+	r := render(t, renderCase{pkg: "backup", composition: "velero", xr: backup, required: []string{acmeLists}})
 	restore := r.composed["Restore"]
 	spec, _ := restore["spec"].(map[string]any)
 	meta, _ := restore["metadata"].(map[string]any)
@@ -79,7 +79,7 @@ func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 		return backupXR("team-a-b-1a2b3c4d", "team-a", "velero", "schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, "+extra)
 	}
 	for method, want := range map[string]string{"csiSnapshot": "snapshotVolumes", "fileCopy": "defaultVolumesToFsBackup", "databaseNative": "excludedResources"} {
-		r := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method)})
+		r := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method), required: []string{acmeLists}})
 		s := r.composed["Schedule"]
 		if _, ok := s["spec"].(map[string]any)["template"].(map[string]any)[want]; !ok {
 			t.Fatalf("%s: schedule %v has no %s", method, s, want)
@@ -92,7 +92,7 @@ func TestBackupMethodsAndSnapshotClass(t *testing.T) {
 			t.Fatalf("%s: schedule %v, status %v", method, s, r.xr["status"])
 		}
 	}
-	s := render(t, renderCase{pkg: "backup", composition: "velero",
+	s := render(t, renderCase{pkg: "backup", composition: "velero", required: []string{acmeLists},
 		xr: xr("method: csiSnapshot, volumeSnapshotClass: {name: fast-snaps, driver: ebs.csi.aws.com}")}).composed["Schedule"]
 	ann, _ := s["metadata"].(map[string]any)["annotations"].(map[string]any)
 	if ann["velero.io/csi-volumesnapshot-class_ebs.csi.aws.com"] != "fast-snaps" {

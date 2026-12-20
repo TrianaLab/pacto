@@ -1,6 +1,8 @@
 # The shared-gateway golden path: a workload-less service that owns one shared
 # gateway the routes of other services attach to (their gateway field names
-# this service). It runs no workload, so it carries no skeleton. Its new
+# this service). It serves https with the certificate gateway-tls issues,
+# so a public route through it is accepted. It runs no workload, so it
+# carries no skeleton. Its new
 # services follow the ladder named default: rename it to your platform
 # map's ladder in your copy. pacto block plan golden-path copies it into a
 # new service. The configuration reference names the gateway interface of
@@ -22,9 +24,17 @@ configurations:
     configuration: provisioning
     required: true
     values:
-      class: internal
+      class: public
       listeners:
-        - {protocol: http, port: 80, hostname: edge.apps.example.io}
+        - {protocol: https, port: 443, hostname: edge.apps.example.io}
+      tls: {certificate: gateway-tls}
+  - name: gateway-tls
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.1.0
+    configuration: provisioning
+    required: true
+    values:
+      host: edge.apps.example.io
+      issuer: public-ca
 state:
   type: stateless
   persistence:

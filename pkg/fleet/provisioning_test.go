@@ -524,6 +524,9 @@ func TestMismatchRaisesNonconformant(t *testing.T) {
 		items[0].Label != "orders: postgresql in production differs from its request at spec.storageGi, spec.version" {
 		t.Errorf("items = %+v", items)
 	}
+	if !strings.Contains(items[0].Reason, "differs from what orders asked for") || !strings.HasPrefix(items[0].NextStep, "Change the request") {
+		t.Errorf("words = %q / %q", items[0].Reason, items[0].NextStep)
+	}
 	// A stale mismatch is stale, never nonconformant: the phase is Unknown.
 	q = NewQuery(provisioningSnap(t, 2*time.Hour, ordersFleet(), []RawProvisioning{report(staleAt, func(r *RawProvisioning) { r.Mismatches = []string{"spec.storageGi"} })}))
 	if items := provisioningItems(t, q); len(items) != 1 || items[0].Code != codeProvisioningStale {

@@ -13,7 +13,8 @@ import (
 
 // Day2Facts reads, as the caller, the replicas the Stage's workload runs,
 // the ResourceQuota of its namespace that leaves the least room for pods
-// (Quota), the backups a restore there can name (Backups) and how far back
+// (Quota), the backups a restore there can name (Snapshots), every backup
+// that completed or failed there (Runs) and how far back
 // a point-in-time restore reaches (PointInTime). With no stage it reads the
 // namespace alone: a service with no Stage still names its backups. What
 // the caller may not read stays unread, with why.
@@ -46,12 +47,12 @@ func (d *Delivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Da
 	if b, err := d.Backups(ctx, ns); err != nil {
 		why = append(why, "the backups: "+err.Error())
 	} else {
-		out.Snapshots = b
+		out.Snapshots, out.Runs = delivery.Completed(b), append([]delivery.Backup{}, b...)
 	}
-	if n, via, err := d.PointInTime(ctx, ns); err != nil {
+	if logs, err := d.ContinuousLogs(ctx, ns); err != nil {
 		why = append(why, "the point-in-time window: "+err.Error())
-	} else if n > 0 {
-		out.PointInTimeDays, out.PointInTimeVia = &n, via
+	} else if l, ok := delivery.LongestLog(logs); ok {
+		out.PointInTimeDays, out.PointInTimeVia, out.Logs = &l.Days, l.Via, logs
 	}
 	out.Why = strings.Join(why, "; ")
 	return out, nil

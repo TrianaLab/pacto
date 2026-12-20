@@ -156,12 +156,21 @@ func TestCheckInterfaces(t *testing.T) {
 // TestStartInlineInterfaces: a scratch and an external start carry the
 // interfaces they name inline.
 func TestStartInlineInterfaces(t *testing.T) {
-	c, err := ChangeArgs{Kind: "service", Start: []byte(`{"scratch":{"interfaces":[{"name":"api","port":8080,"protocol":"http"}]}}`)}.Change()
-	if err != nil || len(c.Start.Scratch.Interfaces) != 1 || c.Start.Scratch.Interfaces[0].Port != 8080 {
+	c, err := ChangeArgs{Kind: "service", Start: []byte(`{"scratch":{"interfaces":[{"name":"api","port":8080,"protocol":"http"}],"domain":"shop"}}`)}.Change()
+	if err != nil || len(c.Start.Scratch.Interfaces) != 1 || c.Start.Scratch.Interfaces[0].Port != 8080 || c.Start.Scratch.Domain != "shop" {
 		t.Fatalf("%+v %v", c.Start, err)
 	}
 	c, err = ChangeArgs{Kind: "service", Start: []byte(`{"external":{"identity":"stripe","interfaces":[{"name":"api","port":443,"protocol":"http"}]}}`)}.Change()
 	if err != nil || len(c.Start.External.Interfaces) != 1 || c.Start.External.Interfaces[0].Name != "api" {
 		t.Fatalf("%+v %v", c.Start, err)
+	}
+}
+
+// TestDraftTagged (cold test r14): a step written under a draft tag is
+// drafted, never published; a version stays published.
+func TestDraftTagged(t *testing.T) {
+	got := DraftTagged([]PublishStep{{Status: StepPublished, Ref: "oci://reg.io/acme/orders:draft-1@sha256:d"}, {Status: StepPublished, Ref: "oci://reg.io/acme/orders:1.0.0@sha256:d"}, {Status: StepFailed}})
+	if got[0].Status != StepDrafted || got[1].Status != StepPublished || got[2].Status != StepFailed {
+		t.Fatalf("%+v", got)
 	}
 }

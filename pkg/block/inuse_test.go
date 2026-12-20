@@ -220,6 +220,9 @@ func TestIntentDigestCoversBase(t *testing.T) {
 	if p.IntentDigest != folded("sha256:intent", "sha256:1", "") || p.plannerIntent != "sha256:intent" {
 		t.Fatalf("%+v", p)
 	}
+	if ReviewedIntent(Plan{IntentDigest: p.plannerIntent, BaseDigest: p.BaseDigest, FactsDigest: p.FactsDigest}) != p.IntentDigest {
+		t.Fatal("the reviewed intent is not the plan's")
+	}
 	other := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: "sha256:intent"}
 	if _, err := k.Publish(t.Context(), other, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "the plan you passed") {
 		t.Fatal(err)
@@ -465,5 +468,22 @@ func TestUsesStillWording(t *testing.T) {
 		if got := usesStill(slices.Repeat([]Use{use}, n), "edge-gw"); got != want {
 			t.Errorf("%d: %q", n, got)
 		}
+	}
+}
+
+// TestBase: the block a plan was planned on is its repository at the plan's
+// base digest; a plan that read no head has none, and an unreadable base is
+// the registry's refusal.
+func TestBase(t *testing.T) {
+	k, reg, _, p := servicePlanAt(t)
+	if b, err := k.Base(t.Context(), p); err != nil || b.Ref.Digest != "sha256:1" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if _, err := k.Base(t.Context(), Plan{Kind: KindService, Name: "new"}); codeOf(err) != refusal.NotPublished {
+		t.Fatal(err)
+	}
+	reg.err = errors.New("down")
+	if _, err := k.Base(t.Context(), p); codeOf(err) != refusal.RegistryUnreadable {
+		t.Fatal(err)
 	}
 }

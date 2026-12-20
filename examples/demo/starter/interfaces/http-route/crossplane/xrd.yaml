@@ -78,6 +78,16 @@ spec:
                   minimum: 1
                   maximum: 300
                   default: 30
+                dns:
+                  type: object
+                  description: The DNS name that points at the route.
+                  required: [record]
+                  properties:
+                    record:
+                      type: string
+                      description: The dns-record resource, named the route's host and with no target, that the adapter points at the address of the route's gateway.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
                 gateway:
                   type: string
                   description: The gateway service the route attaches to, as <service>, <service>/<configuration> or either with @<environment>; unset, the route runs a Gateway of its own.

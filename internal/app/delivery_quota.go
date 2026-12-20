@@ -1,9 +1,7 @@
 package app
 
 import (
-	"cmp"
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 var gvrResourceQuotas = schema.GroupVersionResource{Version: "v1", Resource: "resourcequotas"}
@@ -77,108 +76,41 @@ func pods(m map[string]string) (int, bool) {
 	return int(q.Value()), err == nil
 }
 
-var (
-	gvrVolumeSnapshots = schema.GroupVersionResource{Group: "snapshot.storage.k8s.io", Version: "v1", Resource: "volumesnapshots"}
-	gvrVeleroBackups   = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backups"}
-	gvrCNPGBackups     = schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "backups"}
-	gvrCNPGClusters    = schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}
-)
+// gvrOf is k as a resource of the dynamic client.
+func gvrOf(k delivery.ListedKind) schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}
+}
 
-// retentionDays reads a CloudNativePG retention policy (30d, 4w, 3m) as days.
-func retentionDays(p string) (int32, bool) {
-	if len(p) < 2 {
-		return 0, false
+// lister lists a backup inventory kind through d's dynamic client, as the
+// caller: nil with no error when the cluster does not serve it.
+func (d *Delivery) lister() delivery.ObjectLister {
+	return func(ctx context.Context, k delivery.ListedKind, ns string) ([]map[string]any, error) {
+		list, err := listInto[map[string]any](ctx, d.Dynamic.Resource(gvrOf(k)), ns, k.Resource+"."+k.Group)
+		if apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return list, err
 	}
-	// 16 bits bound the count, so a month count in days still fits an int32.
-	n64, err := strconv.ParseInt(p[:len(p)-1], 10, 16)
-	if err != nil || n64 <= 0 {
-		return 0, false
-	}
-	n := int32(n64)
-	switch p[len(p)-1] {
-	case 'd':
-		return n, true
-	case 'w':
-		return n * 7, true
-	case 'm':
-		return n * 30, true
-	}
-	return 0, false
 }
 
 // PointInTime is how many days back a point-in-time restore in ns reaches:
-// the longest retention policy of the CloudNativePG clusters there, which
-// keep a continuous WAL archive for that long, and what keeps it. Zero when
-// none does or the cluster does not serve the kind.
+// the longest continuous log there (ContinuousLogs), and what keeps it.
+// Zero when none does or the cluster does not serve the kind.
 func (d *Delivery) PointInTime(ctx context.Context, ns string) (int32, string, error) {
-	type obj struct {
-		Metadata struct {
-			Name string `json:"name"`
-		} `json:"metadata"`
-		Spec struct {
-			Backup struct {
-				RetentionPolicy string `json:"retentionPolicy"`
-			} `json:"backup"`
-		} `json:"spec"`
-	}
-	list, err := listInto[obj](ctx, d.Dynamic.Resource(gvrCNPGClusters), ns, gvrCNPGClusters.Resource+"."+gvrCNPGClusters.Group)
-	if apierrors.IsNotFound(err) {
-		return 0, "", nil
-	} else if err != nil {
-		return 0, "", err
-	}
-	var days int32
-	var via string
-	for _, o := range list {
-		if n, ok := retentionDays(o.Spec.Backup.RetentionPolicy); ok && n > days {
-			days, via = n, "Cluster.postgresql.cnpg.io "+o.Metadata.Name+" retentionPolicy "+o.Spec.Backup.RetentionPolicy
-		}
-	}
-	return days, via, nil
+	logs, err := d.ContinuousLogs(ctx, ns)
+	l, _ := delivery.LongestLog(logs)
+	return l.Days, l.Via, err
 }
 
-// Backups lists the backups a restore in ns can name: the VolumeSnapshots
-// and CloudNativePG Backups there and the Velero Backups (in any namespace)
-// that include it, newest first. A kind the cluster does not serve lists
-// none; any other failure is the error, so none listed is never a guess.
+// ContinuousLogs is the continuous logs in ns a point-in-time restore
+// replays (delivery.ListContinuousLogs), so the restore gate reads the
+// record the restore dialog reads (delivery.BackupSource).
+func (d *Delivery) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return delivery.ListContinuousLogs(ctx, d.lister(), ns)
+}
+
+// Backups lists the backups in ns that completed or failed
+// (delivery.ListBackups).
 func (d *Delivery) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
-	type obj struct {
-		Metadata struct {
-			Name string `json:"name"`
-		} `json:"metadata"`
-		Spec struct {
-			IncludedNamespaces []string `json:"includedNamespaces"`
-		} `json:"spec"`
-		Status struct {
-			CreationTime        string `json:"creationTime"`
-			StoppedAt           string `json:"stoppedAt"`
-			CompletionTimestamp string `json:"completionTimestamp"`
-			ReadyToUse          *bool  `json:"readyToUse"`
-			Phase               string `json:"phase"`
-		} `json:"status"`
-	}
-	var out []delivery.Backup
-	for _, k := range []struct {
-		gvr  schema.GroupVersionResource
-		ns   string
-		kind string
-	}{{gvrVolumeSnapshots, ns, "VolumeSnapshot"}, {gvrCNPGBackups, ns, "Backup.postgresql.cnpg.io"}, {gvrVeleroBackups, "", "Backup.velero.io"}} {
-		list, err := listInto[obj](ctx, d.Dynamic.Resource(k.gvr), k.ns, k.gvr.Resource+"."+k.gvr.Group)
-		switch {
-		case apierrors.IsNotFound(err):
-			continue
-		case err != nil:
-			return nil, err
-		}
-		for _, o := range list {
-			if k.kind == "Backup.velero.io" && !slices.Contains(o.Spec.IncludedNamespaces, ns) && !slices.Contains(o.Spec.IncludedNamespaces, "*") {
-				continue
-			}
-			if o.Status.ReadyToUse != nil && !*o.Status.ReadyToUse || o.Status.Phase != "" && o.Status.Phase != "Completed" && o.Status.Phase != "completed" {
-				continue
-			}
-			out = append(out, delivery.Backup{Name: o.Metadata.Name, Kind: k.kind, Taken: cmp.Or(o.Status.CompletionTimestamp, o.Status.StoppedAt, o.Status.CreationTime)})
-		}
-	}
-	return delivery.NewestBackups(out), nil
+	return delivery.ListBackups(ctx, d.lister(), ns)
 }

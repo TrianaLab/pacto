@@ -234,6 +234,7 @@ describes how the stage picks a configuration from the referenced contract.
 | The chain of refs comes back to a ref it already followed | `CONFIG_REF_CYCLE` |
 | A dependency on the same repository has a `compatibility` the resolved version is outside of | `CONFIG_REF_VERSION_OUTSIDE_RANGE` |
 | The inline `values` fail the selected schema | `CONFIG_VALUES_VALIDATION_FAILED` |
+| `env` maps a key the offering does not give the workload, or a name another key is read as | `ConnectionEnvInvalid` |
 | The referenced contract declares a [service lifecycle](sections.md#service-lifecycle) | `DEPENDENCY_SERVICE_DEPRECATED` (warning) |
 | That service has reached its sunset | `DEPENDENCY_SERVICE_SUNSET` (warning) |
 

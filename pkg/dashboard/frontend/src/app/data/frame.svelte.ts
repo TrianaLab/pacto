@@ -11,16 +11,18 @@ type Caps = components['schemas']['CapabilitiesOutputBody'];
 
 export const frame = $state<{
   version: string;
-  user: { email: string; name: string } | null;
+  // undefined until the session answers (the top bar's placeholder), null when nobody is signed in
+  user: { email: string; name: string } | null | undefined;
   level: string;
   portal: { name: string; host: string } | null;
   inbox: number | null;
   // down: the sources that did not answer, the only thing that puts a dot on Data sources
-  sources: { current: number; total: number; down: number } | null;
+  // affects: what the sources that did not answer read, in each kind's words (r4 M1)
+  sources: { current: number; total: number; down: number; affects?: string[] } | null;
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
-}>({ version: '', user: null, level: '', portal: null, inbox: null, sources: null, caps: null, unreachable: false });
+}>({ version: '', user: undefined, level: '', portal: null, inbox: null, sources: null, caps: null, unreachable: false });
 
 // The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
 export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
@@ -52,6 +54,10 @@ export function levelOf(c: Caps | null) {
   return p.some((v) => v === 'platform' || v === 'idp') ? 'platform' : p.includes('hardened') ? 'observe' : 'govern';
 }
 
+// Home's tally of the data sources: how many did not answer and what Pacto may miss because of it (r4 M1)
+export const srcTally = (s: { total: number; down: number; affects?: string[] }) =>
+  s.down ? `${s.down} of ${s.total} data sources did not answer${s.affects?.length ? `, so Pacto may miss ${s.affects.length > 1 ? `${s.affects.slice(0, -1).join('; ')} and ${s.affects.at(-1)}` : s.affects[0]}` : ''}` : `all ${s.total} data sources answer`;
+
 // fromOverview takes one poll's overview: the sources that answered. The Home count is the attention model's
 // (data/attention.svelte.ts), which the poll reads after it.
 export function fromOverview(o: ProductOverview) {
@@ -59,7 +65,7 @@ export function fromOverview(o: ProductOverview) {
   const sc = o.meta?.sourceCounts;
   frame.sources = sc && sc.total ? { current: sc.available, total: sc.total, down: sc.total - sc.available } : null;
   // the count the Data sources page draws (kinds connected of every kind), once its read answers: one unit on both
-  void import('./api/ops.ts').then(async (o) => { const K = o.srcModel(await o.readSources()); frame.sources = { current: o.srcConnected(K), total: K.length, down: o.srcDown(K).length }; }).catch(() => {});
+  void import('./api/ops.ts').then(async (o) => { const K = o.srcModel(await o.readSources()); frame.sources = { current: o.srcConnected(K), total: K.length, down: o.srcDown(K).length, affects: o.srcAffects(K) }; }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
 }
@@ -78,9 +84,12 @@ export async function loadFrame() {
     scope.teams = mine.map((t) => t.label);
     scope.keys = mine.map((t) => t.ownerKey);
   });
+  // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
+  const sessionRead = api.session().catch(() => null);
+  void sessionRead.then((s) => { auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = u; });
   const [health, session, me, caps] = await Promise.all([
     api.health().catch(() => null),
-    api.session().catch(() => null),
+    sessionRead,
     meRead,
     api.capabilities().catch(() => null),
   ]);

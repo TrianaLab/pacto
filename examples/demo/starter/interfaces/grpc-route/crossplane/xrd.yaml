@@ -1,0 +1,109 @@
+# The XRD of the grpc-route interface: a gRPC route to one service at a
+# host under the installation's allowed domains, through a Gateway of its
+# own or the shared one of the gateway service it names. The core every
+# adapter honours sits at spec, each adapter's extensions at
+# spec.extensions.<adapterKey>, which Pacto validates against that adapter's
+# schema; the adapter picks the Composition. Status carries the outputs the
+# interface declares.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: grpcroutes.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: grpc-route
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: GRPCRoute, plural: grpcroutes}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A gRPC route to one service at a host under the installation's allowed domains.
+          properties:
+            spec:
+              type: object
+              required: [host, visibility]
+              x-kubernetes-validations:
+                - {rule: "self.visibility != 'public' || has(self.tls) || has(self.gateway)", message: a public route needs tls.certificate or a gateway}
+              properties:
+                host:
+                  type: string
+                  description: The host the route serves, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: host is set once}
+                visibility:
+                  type: string
+                  description: public serves the route outside the cluster, internal inside it only.
+                  enum: [internal, public]
+                tls:
+                  type: object
+                  description: The certificate the route serves.
+                  required: [certificate]
+                  properties:
+                    certificate:
+                      type: string
+                      description: The certificate resource whose Secret holds the route's certificate.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                dns:
+                  type: object
+                  description: The DNS name that points at the route.
+                  required: [record]
+                  properties:
+                    record:
+                      type: string
+                      description: The dns-record resource, named the route's host and with no target, that the adapter points at the address of the route's gateway.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                gateway:
+                  type: string
+                  description: The gateway service the route attaches to, as <service>, <service>/<configuration> or either with @<environment>; unset, the route runs a Gateway of its own.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?(@[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$"
+                  maxLength: 191
+                interface:
+                  type: string
+                  description: The service's gRPC interface the route sends calls to; Pacto sets port from it.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
+                port:
+                  type: integer
+                  description: The port of the service's Kubernetes Service the route sends calls to.
+                  minimum: 1
+                  maximum: 65535
+                  default: 9090
+                backend:
+                  type: object
+                  description: Where a route that is part of another configuration sends calls; Pacto sets it, and the route selects the Kubernetes Service labelled with this claim and served name.
+                  required: [claim, serves, port]
+                  properties:
+                    claim:
+                      type: string
+                      description: The resource name of the configuration the route is part of.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                    serves:
+                      type: string
+                      description: The name that configuration serves through this route.
+                      pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                      maxLength: 63
+                    port:
+                      type: integer
+                      description: The port of the Kubernetes Service the served name listens on.
+                      minimum: 1
+                      maximum: 65535
+                extensions:
+                  type: object
+                  description: Each adapter's extensions under its adapter key, validated by Pacto against that adapter's schema.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                url:
+                  type: string
+                  description: The URL the route serves.

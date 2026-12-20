@@ -12,6 +12,7 @@ type Claim struct {
 	Configuration, Ref string
 	Values             map[string]any
 	Environments       map[string]map[string]any
+	Env                map[string]string // the configuration's env: the name the workload reads each connection key as
 }
 
 // ClaimsOf is every claim of c, read from fsys: each configuration that
@@ -33,7 +34,7 @@ func ClaimsOf(c *Contract, fsys fs.FS) ([]Claim, error) {
 		if cfg.Ref == "" {
 			continue
 		}
-		claim := Claim{Configuration: cfg.Name, Ref: cfg.Ref, Values: cfg.Values, Environments: map[string]map[string]any{}}
+		claim := Claim{Configuration: cfg.Name, Ref: cfg.Ref, Values: cfg.Values, Environments: map[string]map[string]any{}, Env: cfg.Env}
 		for _, e := range c.Environments {
 			given := files[e.Name][cfg.Name]
 			if given == nil {

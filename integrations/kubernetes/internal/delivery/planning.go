@@ -14,6 +14,7 @@ import (
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -377,6 +378,41 @@ func (p planSources) Namespace(ctx context.Context, name string) delivery.Namesp
 		}
 	}
 	return v
+}
+
+// list lists a backup inventory kind with the promoter's client, nil when
+// the cluster does not serve it (delivery.ObjectLister).
+func (p planSources) list(ctx context.Context, k delivery.ListedKind, ns string) ([]map[string]any, error) {
+	l := &unstructured.UnstructuredList{}
+	l.SetGroupVersionKind(schema.GroupVersionKind{Group: k.Group, Version: k.Version, Kind: k.Kind + "List"})
+	var opts []client.ListOption
+	if ns != "" {
+		opts = append(opts, client.InNamespace(ns))
+	}
+	if err := p.c.Client.List(ctx, l, opts...); err != nil {
+		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]map[string]any, len(l.Items))
+	for i := range l.Items {
+		out[i] = l.Items[i].Object
+	}
+	return out, nil
+}
+
+// Backups lists the backups in ns, so the restore gate judges the
+// inventory the restore dialog lists (delivery.BackupSource, cold test 11
+// B3).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return delivery.ListBackups(ctx, p.list, ns)
+}
+
+// ContinuousLogs lists the continuous logs in ns, so the restore gate
+// judges a point in time by the recovery record the dialog reads.
+func (p planSources) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return delivery.ListContinuousLogs(ctx, p.list, ns)
 }
 
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {

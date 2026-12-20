@@ -324,18 +324,18 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
-		return refuse(refusal.OfferingSourceInvalid, noInferredStart(c))
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", noInferredStart(c)).WithCLI(wrapCLI(c))
 	case !ok:
-		return refuse(refusal.OfferingSourceInvalid, from+" is no inferred offering this tab read")
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
 		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
 	case len(open) > 0:
 		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
 	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
-		return refuse(refusal.VersionConflict, c.Version+" is no release version above "+declared)
+		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version above "+declared)
 	case c.Owner == "" && declared == "":
-		return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is accepted for the first time")
+		return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is accepted for the first time")
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
@@ -367,9 +367,18 @@ func inferredStart(c block.Change) string {
 func noInferredStart(c block.Change) string {
 	switch {
 	case c.Start != nil && c.Start.Wrap != nil:
-		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
+		return "the tab reads no values of a running release, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only, where Pacto reads them"
 	}
-	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
+	return "the demo plans an offering only from one Pacto found running, as start inferred, or from the starter catalog"
+}
+
+// wrapCLI is the command that plans c's wrap on a live host, "" for any other
+// start.
+func wrapCLI(c block.Change) string {
+	if c.Start == nil || c.Start.Wrap == nil {
+		return ""
+	}
+	return "pacto block plan offering/" + c.Name + " --start wrap"
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published
@@ -428,7 +437,25 @@ func (embedBlocks) List(context.Context, block.ListQuery) (block.ListPage, error
 	return block.ListPage{}, errors.New("the demo lists no blocks")
 }
 
-func (embedBlocks) Head(context.Context, string) (string, error) { return "", nil }
+// Head is the digest of the newest release the fleet holds of repo (the
+// bookings stack's shared gateway, which a route names, is one), "" for none.
+func (g embedBlocks) Head(_ context.Context, repo string) (string, error) {
+	var digest string
+	var top *semver.Version
+	for k, b := range g {
+		d, ok := strings.CutPrefix(k, contract.OCIScheme+repo+"@")
+		if !ok || b == nil || b.Contract == nil {
+			continue
+		}
+		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+			continue // a preview's prerelease is never a head (block.WithoutPreviews)
+		}
+		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {
+			digest, top = d, v
+		}
+	}
+	return digest, nil
+}
 
 func (embedBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
@@ -451,18 +478,32 @@ type demoBlockWriter struct {
 // demoPlatformTeam is the group whose people remove platform objects.
 const demoPlatformTeam = "team-platform"
 
-// mayRemove refuses a person who is not on the platform team a delete or
-// retire of a platform object (every kind but a service), as the dashboard
-// hides those items from them (canChange): a plan forged past the page is
-// refused here too. An agent's change stays a draft a person publishes.
+// MayPublish implements dashboard.BlockPermissions, the one check of who
+// publishes a change (cold test 12 B8): a person who is not on the platform
+// team publishes no platform object (every kind but a service), as the
+// dashboard turns those controls into a proposal for them (canChange); a
+// publish forged past the page is refused here too. A new service from a
+// golden path (kind golden-path with its start) is a service. An agent's
+// change stays a draft a person publishes, and a test's writer (no groups)
+// checks no team.
+func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
+	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
+		return nil
+	}
+	a := "a "
+	if strings.ContainsAny(string(c.Kind)[:1], "aeiou") {
+		a = "an "
+	}
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+a+strings.ReplaceAll(string(c.Kind), "-", " ")+": your change goes to them as a draft they review")
+}
+
+// mayRemove is MayPublish for a delete or retire, checked when it is
+// planned: a person off team platform asks for it instead.
 func (w demoBlockWriter) mayRemove(r *http.Request, c block.Change) error {
-	if w.groups == nil || c.Kind == block.KindService || (c.Action != block.ActionDelete && c.Action != block.ActionRetire) || !w.person(r) {
+	if c.Action != block.ActionDelete && c.Action != block.ActionRetire {
 		return nil
 	}
-	if slices.Contains(w.groups(r), demoPlatformTeam) {
-		return nil
-	}
-	return refusal.New(refusal.NotAllowed, "kind", "only the platform team removes a "+string(c.Kind)+": ask for this change, and a person on team platform publishes it")
+	return w.MayPublish(r, c)
 }
 
 // fixesRange says c sets only dependency ranges of a published service:
@@ -508,9 +549,8 @@ func reqContext(r *http.Request) context.Context {
 }
 
 // Publish plans the change again and publishes it only when it is still the
-// plan the person reviewed. The demo writes no audit record, so the change
-// set it is published under is not kept.
-func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan, _ string) (block.Ref, bool, error) {
+// plan the person reviewed, under the change set changeSet names.
+func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan, changeSet string) (block.Ref, bool, error) {
 	now, _, err := w.Plan(r, s, p.Change)
 	if err != nil {
 		return block.Ref{}, false, err
@@ -521,53 +561,77 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 	if w.person(r) {
 		return w.publishAs(w.who(r), now)
 	}
-	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
+	ref, err := w.k.Publish(reqContext(r), now, block.Approval{ChangeSet: changeSet})
 	return ref, true, err
 }
 
 // publishAs publishes the plan now a person who signed: a ladder or gate
 // the tab keeps; a request from Offerings, or a Fix of a dependency's range,
 // as the service's next revision, read by every page at once (the promoter
-// carries a Fix up the service's Stages, the demo story's chapters 2 and 3); a
+// carries it up the service's Stages, the demo story's chapters 2 and 3); a
 // new offering from the starter catalog or one that implements an interface,
 // listed in Offerings at once (the "Offer something to teams" demo); anything
 // else answers the reference a
 // live host would write.
 func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool, error) {
 	folds := w.tab != nil && w.tab.onRevision != nil
+	if gone, err := w.retireOwn(now.Change, who); gone || err != nil {
+		return block.Ref{Repo: now.Change.Registry + "/" + now.Change.Name, Version: now.Change.Version}, false, err
+	}
 	fix := fixesRange(now.Change)
 	switch {
 	case w.tab.stores(now):
 		return w.tab.publish(now, who), false, nil
+	case folds && now.Change.Preview != "":
+		return w.previewRevision(now, who)
+	case folds && newService(now.Change):
+		return w.foldNew(requestRevision(now, who))(who)
 	case folds && (fix || isRequest(now.Change)):
 		return w.nextRevision(now, who, fix)
 	case folds && (startsFromStarter(now.Change) || implementsInterface(now.Change)):
-		rev, err := starterRevision(now, who)
+		return w.foldNew(starterRevision(now, who))(who)
+	}
+	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
+}
+
+// retireOwn drops from the fleet the tab reads a service version the tab
+// published itself, which nothing else holds, reporting whether it did.
+func (w demoBlockWriter) retireOwn(c block.Change, who string) (bool, error) {
+	if w.tab == nil || w.tab.onRetire == nil || c.Kind != block.KindService || c.Action != block.ActionRetire {
+		return false, nil
+	}
+	return w.tab.onRetire(c, who)
+}
+
+// foldNew folds rev, a block's first revision who published, into the
+// fleet the tab reads and answers its reference; err, from drafting it,
+// folds nothing.
+func (w demoBlockWriter) foldNew(rev fleet.RawRevision, err error) func(who string) (block.Ref, bool, error) {
+	return func(who string) (block.Ref, bool, error) {
 		if err == nil {
-			err = w.tab.onRevision(rev)
+			err = w.tab.fold(rev, who)
 		}
 		if err != nil {
 			return block.Ref{}, false, err
 		}
 		return refOf(rev), false, nil
 	}
-	return block.Ref{Repo: now.Change.Registry + "/" + now.Name, Version: now.Change.Version, Digest: digestOf(string(now.Declarations))}, false, nil
 }
 
 // nextRevision folds the service's next revision, a Fix (fix) or a request
-// from Offerings, published by who: the promoter carries a Fix up the
-// service's Stages and the provider creates what a request asks for.
+// from Offerings, published by who: the provider creates what a request
+// asks for and the promoter carries every published version up the
+// service's Stages.
 func (w demoBlockWriter) nextRevision(now block.Plan, who string, fix bool) (block.Ref, bool, error) {
 	rev, err := requestRevision(now, who)
 	if err == nil {
-		err = w.tab.onRevision(rev)
+		err = w.tab.fold(rev, who)
 	}
-	switch {
-	case err != nil:
-	case fix && w.tab.onRelease != nil:
-		w.tab.onRelease(rev, who)
-	case !fix && w.tab.onRequest != nil:
+	if err == nil && !fix && w.tab.onRequest != nil {
 		w.tab.onRequest(rev, now.Change)
+	}
+	if err == nil && w.tab.onRelease != nil { // the promoter carries every published version up the service's Stages
+		w.tab.onRelease(rev, who)
 	}
 	return refOf(rev), false, err
 }

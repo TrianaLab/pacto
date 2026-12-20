@@ -27,8 +27,8 @@ const published = "testdata/starter-1.0.0"
 // the core; the other twelve lose their class (the adapter now picks the
 // Composition) and five fields leave a core for an adapter's extensions.
 var migrated = map[string]string{"postgresql": "1.2.0", "vcluster": "2.0.0", "model": "2.0.0",
-	"bucket": "2.1.0", "queue": "2.1.0", "cache": "2.1.0", "certificate": "2.0.0", "dns-record": "2.2.0", "http-route": "2.2.0",
-	"oidc-auth": "2.0.0", "secrets-store": "2.0.0", "observability": "2.1.0", "backup": "2.0.0", "agent-sandbox": "2.0.0", "pacto": "2.0.0"}
+	"bucket": "2.1.0", "queue": "2.1.0", "cache": "2.1.1", "certificate": "2.1.0", "dns-record": "2.2.0", "http-route": "2.2.0",
+	"oidc-auth": "2.1.0", "secrets-store": "2.1.0", "observability": "2.1.0", "backup": "2.2.0", "agent-sandbox": "2.0.0", "pacto": "2.0.0"}
 
 // bundleDir reads the contract in dir and its files.
 func bundleDir(t *testing.T, dir string) *contract.Contract {

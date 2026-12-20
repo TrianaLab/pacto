@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // writePattern is the pattern every write prompt states.
@@ -71,7 +73,7 @@ func (s served) call(name, cond string) stepCall {
 		c.Tool = name
 	}
 	if !s(name) {
-		c.Required, c.When = false, "this server does not serve it: "+whereServed(name)
+		c.Required, c.When = false, strings.TrimPrefix(cond+"; ", "; ")+"this server does not serve it: "+whereServed(name)
 	}
 	return c
 }
@@ -102,12 +104,33 @@ func (f flowStep) stopsWhen(cond string) flowStep {
 	return f
 }
 
+// merged is p's flow with each step that calls nothing joined to the step
+// before it (the first one's to the step after it), so every numbered step
+// carries a call and _meta numbers them without a gap (cold test r3 C14).
+func (p flowPrompt) merged(args map[string]string, s served) []flowStep {
+	var out []flowStep
+	lead := ""
+	for _, f := range p.flow(args, s) {
+		switch {
+		case len(f.calls) > 0:
+			f.text = strings.TrimSpace(lead + " " + f.text)
+			lead = ""
+			out = append(out, f)
+		case len(out) > 0:
+			out[len(out)-1].text += " " + f.text
+		default:
+			lead += f.text
+		}
+	}
+	return out
+}
+
 // text is the text of p's steps.
 func (p flowPrompt) text(args map[string]string, s served) []string {
 	if p.flow == nil {
 		return p.steps(args, s)
 	}
-	fs := p.flow(args, s)
+	fs := p.merged(args, s)
 	out := make([]string, len(fs))
 	for i, f := range fs {
 		out[i] = f.text
@@ -122,7 +145,7 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 		return nil
 	}
 	calls := []stepCall{}
-	for i, f := range p.flow(args, s) {
+	for i, f := range p.merged(args, s) {
 		for _, c := range f.calls {
 			c.Step = i + 1
 			calls = append(calls, c)
@@ -136,11 +159,11 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and propose it unless a gate fails; a person decides what stays Unknown. " +
+		Description: "Give a service infrastructure through one or more platform offerings: find them, add them to the contract with tunable parameters only and stop once a person accepts the draft; only when the person asked for a running change, promote the new revision, plan the provision and propose it unless a gate fails. A person decides what stays Unknown. " +
 			"It reads the fleet (pacto mcp --fleet) and plans through delivery (pacto mcp --delivery), or the dashboard /mcp that serves both; each step names where its tool is served when this server does not serve it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
-			{Name: "offering", Description: "The offering to use, when you know it"},
+			{Name: "offering", Description: "The offerings to use, comma-separated, when you know them"},
 		}}, nil, createInfrastructureSteps},
 	{&mcpsdk.Prompt{Name: "pacto_promote", Title: "Promote through a Stage",
 		Description: "Promote a service's version on a Stage: read its readiness, plan the promote, name the consumers it affects, propose it and follow the outcome.",
@@ -166,7 +189,10 @@ func registerPrompts(server *mcpsdk.Server) {
 				return nil, err
 			}
 			s := servedNames(ctx, server)
-			text := promptText(p.prompt.Title, p.text(req.Params.Arguments, s))
+			text := markUnserved(promptText(p.prompt.Title, p.text(req.Params.Arguments, s)), s)
+			if line := restartLine(s); line != "" {
+				text += "\n\n" + line
+			}
 			return &mcpsdk.GetPromptResult{Meta: p.meta(req.Params.Arguments, s), Description: p.prompt.Description,
 				Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: text}}}}, nil
 		})
@@ -183,31 +209,62 @@ func promptText(title string, steps []string) string {
 	return b.String()
 }
 
-// step is text, followed by where each name s does not serve runs.
+// step is text; when s does not serve the propose tool it names, followed
+// by the command the person runs instead (cold test r2 B8). Every other
+// unserved tool is marked once (markUnserved) and the prompt's restart
+// line says where it runs.
 func (s served) step(text string, names ...string) string {
 	for _, n := range names {
-		if !s(n) {
-			text += " This server does not serve " + n + ": " + whereServed(n) + "."
+		if !s(n) && n == "pacto_delivery_operation_propose" {
+			text += " Without " + n + ", hand the person the command " + proposeCommand + "."
 		}
 	}
 	return text
 }
 
+// proposeCommand is what a person runs to propose the plan an agent made.
+const proposeCommand = "pacto delivery propose --stage <the plan's Stage> --type <the plan's type> --to <the plan's to> --reason <the plan's reason> " +
+	"--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>"
+
+// askRestart opens where a tool runs that only another server serves: an
+// agent cannot restart its own server, so the person reads the flags from
+// the agent (cold test r2 B6).
+const askRestart = "you cannot restart your own server, so ask the person to restart it as "
+
+// serverFor is the pacto mcp that serves name.
+func serverFor(name string) string {
+	switch {
+	case strings.HasPrefix(name, "pacto_delivery_"):
+		return "pacto mcp --delivery"
+	case strings.HasPrefix(name, changesURI):
+		return "pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
+	case name == "pacto_publish" || name == "pacto_publish_plan":
+		return "pacto mcp --publish"
+	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+		return "pacto mcp --transport http --fleet --drafts-registry <registry>"
+	case name == "pacto_catalog_revision":
+		return "pacto mcp --root <contract root>"
+	case name == "pacto_skill":
+		return "pacto mcp <bundle-ref>"
+	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
+		return "pacto mcp --transport stdio"
+	}
+	return "pacto mcp --fleet --index <registry>/pacto-index (add --k8s to read what the cluster runs)"
+}
+
 // whereServed says how to reach a server that serves name.
 func whereServed(name string) string {
 	switch {
-	case strings.HasPrefix(name, "pacto_delivery_"):
-		return "connect to the dashboard /mcp or start pacto mcp --delivery"
+	case name == "pacto_delivery_operation_propose":
+		return serverFor(name) + " serves it only when the apiserver says the caller is an agent; otherwise hand the person the command " + proposeCommand
 	case strings.HasPrefix(name, changesURI):
-		return "connect to the dashboard /mcp or start pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
-	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
-		return "connect to the dashboard /mcp or start pacto mcp --fleet --transport http --drafts-registry <registry>"
-	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
-		return "start pacto mcp --transport stdio beside the contract files"
-	case strings.HasPrefix(name, "pacto_publish"):
-		return "start pacto mcp --publish"
+		return "connect to the dashboard /mcp or start " + serverFor(name)
+	case name == "pacto_edit" || name == "pacto_check":
+		return "start " + serverFor(name) + " beside the contract files"
+	case strings.HasPrefix(name, "pacto_block_") && name != "pacto_block_drafts" && name != "pacto_block_withdraw":
+		return "start " + serverFor(name)
 	}
-	return "start pacto mcp --fleet"
+	return askRestart + serverFor(name) + ", or connect you to the dashboard's /mcp"
 }
 
 // arg is a prompt argument, or a placeholder naming it.
@@ -216,37 +273,97 @@ func arg(args map[string]string, name string) string {
 }
 
 // Conditions of pacto_create_infrastructure's steps that one agent turn may
-// not meet: the offering may already be in the contract, and on a draft
-// server the provision waits for a person to publish the draft.
+// not meet: the offering may already be in the contract, on a draft server
+// the provision waits for a person to publish the draft, and a server with
+// both edit paths takes the plan only when the agent holds no checkout.
 const (
 	notDeclared = "the contract does not already use the offering"
 	published   = "the revision that uses the offering is published"
+	// running is the one stopping rule block.RuleDeliver states: past the draft only when the person asked for it
+	running    = published + " and the person asked for a running change"
+	noCheckout = "you hold no checkout of the service"
+	checkout   = "you hold a checkout of the service"
+	afterEdit  = "after pacto_edit on a local folder"
+	tryFirst   = "you hold no checkout and the person wants to try the change before it publishes"
+	needParams = "you need an offering's parameters, enums or defaults"
 )
+
+// tunableOnly is what every edit step of pacto_create_infrastructure says
+// of an offering's values: the one tier rule the examples state.
+const tunableOnly = "Values marked x-pacto-tier contract are set once for every environment and tunable ones may also differ per environment; never invent a value with no default and no enum. "
+
+// several is what the create flow says of more than one offering.
+const several = "Several offerings go in one change; put one on another with edit.attach [{attachable, target}], such as a backup on its database. " + block.RuleSharedTLS + " "
 
 func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	svc := arg(args, "service")
-	steps := []flowStep{
-		s.do("Find the offering: call pacto_fleet_entities with consumable true"+textFilter(args["offering"])+". "+
-			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities"),
-	}
+	steps := []flowStep{say(block.RuleTwoPeople), findOfferingsStep(args["offering"], s)}
+	planEdit := "pacto_block_plan with kind service, name " + svc + " and edit {add_configuration_refs: [{name, ref, values}]} with each offering's ref " +
+		"(environment values with set_environment_values)"
+	deliver := strings.ReplaceAll(block.RuleDeliver, "<name>", svc)
 	if !s("pacto_edit") && s("pacto_block_plan") {
-		steps = append(steps, s.do("Add the offering to the published contract of "+svc+" as a draft: call pacto_block_plan with kind service, name "+svc+
-			" and edit {add_configuration_refs: [{name, ref, configuration, values}]} from the row's snippet (environment values with set_environment_values). "+
-			"Set only the parameters the offering schema marks x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. "+
-			"The plan checks the edit, names who it affects and stores a draft a person publishes; plan the provision once the new revision is published. "+
-			"Fill each slot the plan returns, with the call in its next field. "+
-			"Skip this step when the contract already uses the offering.", "pacto_block_plan").onlyWhen(notDeclared))
-		for _, f := range provisionSteps(s) {
-			steps = append(steps, f.onlyWhen(published))
+		steps = append(steps, s.do("Add the offerings to the published contract of "+svc+" as a draft: call "+planEdit+". "+tunableOnly+several+
+			"The plan checks the edit, names who it affects and stores a draft a person publishes in the dashboard or with pacto block publish; "+
+			"accepting it publishes the revision, so no pacto publish follows. Fill each slot the plan returns, with the call in its next field. Skip this step when the contract already uses the offerings. "+deliver,
+			"pacto_block_plan").onlyWhen(notDeclared))
+		for _, f := range append([]flowStep{promoteStep(s)}, provisionSteps(s)...) {
+			steps = append(steps, f.onlyWhen(running))
 		}
 		return steps
 	}
-	return append(append(steps,
-		s.do("Add the offering to the contract of "+svc+" with pacto_edit, from the row's snippet. Set only the parameters the offering schema marks "+
-			"x-pacto-tier: tunable; contract-tier values come from the offering and you never set them. A person without a stdio server copies the snippet into pacto.yaml. "+
-			"Skip this step when the contract already uses the offering.", "pacto_edit").onlyWhen(notDeclared),
-		s.do("Check the contract with pacto_check until it reports valid.", "pacto_check")),
-		provisionSteps(s)...)
+	edit := s.do("With a checkout of "+svc+", add the offerings with pacto_edit in the service's folder. "+tunableOnly+several+
+		"A person without a stdio server copies the snippet into pacto.yaml. Skip this step when the contract already uses the offerings.", "pacto_edit").onlyWhen(notDeclared)
+	edit = edit.callsWhen(s, "pacto_impact", afterEdit)
+	edit.text += " " + block.RuleImpact[strings.Index(block.RuleImpact, "After "):]
+	edit = edit.callsWhen(s, "pacto_check", checkout)
+	edit.text += " Then check the contract with pacto_check until it reports valid."
+	if s("pacto_block_plan") {
+		edit.text += " With no checkout, call " + planEdit + " instead: it checks the edit and names who it affects, so no pacto_check or pacto_impact call follows."
+		edit = edit.callsWhen(s, "pacto_block_plan", noCheckout)
+	}
+	steps = append(steps, edit)
+	if s("pacto_block_publish") {
+		steps = append(steps, s.do("Preview, with no checkout only (a preview takes the intent_digest pacto_block_plan answers, which a checkout's pacto_edit never makes): before a person publishes, try the plan with pacto_block_publish preview. "+block.RulePreview+" "+block.RulePreviewValues,
+			"pacto_block_publish").onlyWhen(tryFirst))
+	}
+	publish := say("Publish with a checkout: run pacto publish in the folder so a Stage can take the revision. Skip this step when the contract already used the offerings.")
+	if s("pacto_publish") {
+		publish = s.do("Publish with a checkout: call pacto_publish so a Stage can take the revision. Skip this step when the contract already used the offerings.", "pacto_publish").onlyWhen(notDeclared)
+	}
+	if s("pacto_block_publish") {
+		publish.text += " With no checkout, publish the plan with pacto_block_publish: it writes a draft and the person runs the acceptCommand it answers; " +
+			"accepting it publishes the revision, so no pacto publish follows."
+		publish = publish.callsWhen(s, "pacto_block_publish", noCheckout)
+	}
+	publish.text += " " + deliver
+	return append(append(steps, publish, promoteStep(s).onlyWhen(notDeclared)), provisionSteps(s)...)
+}
+
+// findOfferingsStep finds offerings, the comma-separated names the
+// person gave (all when none): over the fleet when s serves it, else in
+// the registry's organization index.
+func findOfferingsStep(offerings string, s served) flowStep {
+	f := s.do("Find the offerings: call pacto_block_list with kind offering, consumable true"+eachOf("q", offerings)+". "+
+		"Each block's ref is what add_configuration_refs takes.", "pacto_block_list")
+	if s("pacto_fleet_entities") {
+		f = s.do("Find the offerings: call pacto_fleet_entities with consumable true"+eachOf("text", offerings)+". "+
+			"Each row's consumable lists the providers with version, digest, parameters and a snippet. A partial answer means a missing offering is unknown.", "pacto_fleet_entities")
+	}
+	if !s("pacto_block_get") {
+		f.text += " An installation that imported the starter catalog offers " + block.StarterOfferings + "."
+		return f
+	}
+	f.text += " " + block.RuleOfferings
+	return f.callsWhen(s, "pacto_block_get", needParams)
+}
+
+// promoteStep moves the published revision onto the Stage: a provision
+// plans the revision the Stage runs, never a newer one.
+func promoteStep(s served) flowStep {
+	return s.do("Promote the new revision onto the Stage, since a provision plans the revision the Stage runs: call pacto_delivery_operation_plan "+
+		"with type delivery.pacto.trianalab.io/promote, the Stage and to the new version, then propose it with pacto_delivery_operation_propose. "+
+		"A person approves it when floor.human is true. When "+planRefused+", stop and act on the refusal code's next step.",
+		"pacto_delivery_operation_plan", "pacto_delivery_operation_propose").stopsWhen(planRefused)
 }
 
 // planRefused is when a provision or promote plan stops the flow. An
@@ -265,23 +382,23 @@ func provisionSteps(s served) []flowStep {
 			"pacto.impact and pacto.destructive) reads Fail. "+heldOnUnknown+" When "+planRefused+", stop and act on the "+
 			"refusal code's next step; pacto_delivery_refusals lists refused provisions with every code and next.", "pacto_delivery_operation_plan").
 			callsWhen(s, "pacto_delivery_refusals", planRefused).stopsWhen(planRefused),
-		s.do("To tell the person which consumers the change affects, call pacto_impact. It is context for your summary; the plan's verdicts decide.", "pacto_impact"),
-		say("Confirm: show the person the resources the plan creates, updates, replaces or deletes, its verdicts and, when floor.human is true, the question. " +
-			"A person approves production and destructive provisioning; you never approve."),
-		s.do("Propose with pacto_delivery_operation_propose: pass the plan's intent_digest, the same reason, on_behalf_of the person you act for and a correlation_id you keep.",
+		s.do("Confirm and propose: show the person the resources the plan creates, updates, replaces or deletes, its verdicts (the pacto.impact gate names "+
+			"the consumers it affects) and, when floor.human is true, the question; a person approves production and destructive provisioning, and you never approve. "+
+			"Then propose with pacto_delivery_operation_propose: pass the plan's intent_digest, the same reason, on_behalf_of the person you act for and a correlation_id you keep.",
 			"pacto_delivery_operation_propose"),
 		s.do("Follow the outcome: subscribe to pacto://changes/delivery; the notice that the operation concluded carries your correlation_id and its outcome. "+
-			"Then read the offering use's provisioning status (ResourceProvisioned evidence) on pacto_fleet_entity.", changesURI+"delivery", "pacto_fleet_entity"),
+			"Then read each offering's provisioning status (ResourceProvisioned evidence) with pacto_fleet_get {offering}.", changesURI+"delivery", "pacto_fleet_get"),
 		say(writePattern),
 	}
 }
 
-// textFilter narrows an entities call to offering, when one is named.
-func textFilter(offering string) string {
-	if offering == "" {
+// eachOf narrows a list call by key to each offering of offerings, when
+// any is named.
+func eachOf(key, offerings string) string {
+	if offerings == "" {
 		return ""
 	}
-	return " and text " + offering
+	return ", once with " + key + " set to each of " + offerings
 }
 
 func promoteSteps(args map[string]string, s served) []flowStep {

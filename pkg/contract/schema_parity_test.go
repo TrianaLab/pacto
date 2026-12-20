@@ -266,6 +266,7 @@ var vocabulariesWithoutSchemaEnum = map[string]string{
 	"dependency,interface":                          "DeclarationKind*: which section a repeated name was declared in",
 	"extensions,provisioning":                       "CoreConfiguration and ExtensionsConfiguration: the configuration names Pacto reads an interface core and an adapter's extensions from",
 	"dri,team":                                      "OwnerKind*: which of owner's mutually exclusive fields was set",
+	"environment,service":                           "Attach*: the reserved words of interface.attaches.to, beside open interface names and families",
 	// Coverage* states live in pacto.inferred.yaml, a non-contract format the
 	// strict decoder checks, never in pacto.yaml.
 	"complete,failed,partial":  "Coverage*: how completely a cluster read saw a source, in the inferred record",

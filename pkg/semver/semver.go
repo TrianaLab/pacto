@@ -7,6 +7,8 @@ package semver
 import (
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Masterminds/semver/v3"
 )
@@ -60,8 +62,8 @@ func Newest(tags []string) string {
 // Callers that need a total order get an explicit "equal" signal (e.g. for a
 // content-digest tie-break) rather than a bare less-func.
 func Compare(a, b string) int {
-	va, ea := semver.NewVersion(a)
-	vb, eb := semver.NewVersion(b)
+	va, ea := lenient(a)
+	vb, eb := lenient(b)
 	switch {
 	case ea == nil && eb == nil:
 		return va.Compare(vb)
@@ -73,6 +75,34 @@ func Compare(a, b string) int {
 		return 0 // both non-semver: equal for ordering; caller tie-breaks
 	}
 }
+
+// lenient is semver.NewVersion, each version parsed once: a sort compares the same few versions over and over, and
+// parsing one (a regular expression) was most of a fleet build's sorting in the WASM demo. The parsed version never
+// leaves this package, so the kept one is never changed.
+// ponytail: up to memoMax versions, the rest parsed each time; an LRU if a host ever compares more distinct versions.
+func lenient(s string) (*semver.Version, error) {
+	if v, ok := versionMemo.Load(s); ok {
+		p := v.(parsed)
+		return p.v, p.err
+	}
+	v, err := semver.NewVersion(s)
+	if memoN.Add(1) <= memoMax {
+		versionMemo.Store(s, parsed{v, err})
+	}
+	return v, err
+}
+
+type parsed struct {
+	v   *semver.Version
+	err error
+}
+
+const memoMax = 4096
+
+var (
+	versionMemo sync.Map
+	memoN       atomic.Int64
+)
 
 // Version is a parsed semantic version.
 type Version = semver.Version

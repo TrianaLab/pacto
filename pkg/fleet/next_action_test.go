@@ -151,7 +151,7 @@ var preAdoptionCodes = map[string]string{
 	codeProvisioningStale:                       "the provider reports again",
 	codeProvisioningExpiring:                    "a provision Operation on its Stage renews it (provisionAction; TestProvisionNextAction)",
 	codeProvisioningNotReady:                    "the provider or its composition makes the resource ready; no contract edit answers it",
-	codeProvisioningNonconformant:               "a resource that differs from its request is re-applied by a provision Operation (provisionAction); an unwired Secret is a workload edit",
+	codeProvisioningNonconformant:               "a resource that differs from its request is re-applied by a provision Operation (provisionAction); an unwired Secret is a contract edit (editContract)",
 	string(finding.CodeWrapWouldChangeWorkload): "the wrapped offering's render is fixed until it matches what runs; no contract edit answers it",
 	string(finding.CodeWrapValuesUnobservable):  "a person re-captures the draft or edits the wrap's values; the planner then offers the switch",
 	codeCrossEnvironmentCall:                    "a person finds out why the workload calls across environments; no contract edit stops the call",

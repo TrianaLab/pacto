@@ -1,11 +1,14 @@
 package validation
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -142,6 +145,11 @@ func TestDependencyKeywordNamesConfiguration(t *testing.T) {
 		}
 	}
 	if got := rules(t, tls(5), refs, acme); got != nil {
+		t.Fatal(got)
+	}
+	// An offering named otherwise provides the interface it implements.
+	tlsOffering := ConfigRefs{"tls": {Offering: offering("tls"), Interface: &adapterkit.Bundle{Contract: offering("certificate")}}}
+	if got := rules(t, tls("tls"), tlsOffering, acme); got != nil {
 		t.Fatal(got)
 	}
 }
@@ -332,5 +340,44 @@ func TestInterfaceKeywordRefusesARouteToNoInterface(t *testing.T) {
 	checkInterfaceRefs(&res, "at", &contract.Contract{}, contract.Configuration{Values: map[string]any{"interface": "x"}}, ResolvedConfigRef{})
 	if len(res.Errors) != 0 {
 		t.Fatalf("no offering: %+v", res.Errors)
+	}
+}
+
+// TestAllowedRefusalsJudgeEachConfiguration (cold test r2 C4): planning a
+// service whose configuration sets a host outside the installation's
+// allowed domains is refused with HostNotAllowed at the value and the
+// allowed domains in the next step; an allowed host and unread lists
+// refuse nothing.
+func TestAllowedRefusalsJudgeEachConfiguration(t *testing.T) {
+	route := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"},
+		Configurations: []contract.Configuration{{Name: "provisioning", Schema: "p.json"}}}, FS: fstest.MapFS{"p.json": {Data: []byte(routeSchema)}}}
+	refsOf := func(c *contract.Contract) ConfigRefs {
+		refs, _ := ResolveConfigRefs(context.Background(), c, fstest.MapFS{}, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{"oci://r/route:1.0.0": route})})
+		return refs
+	}
+	c := refConsumer("2.4", "oci://r/route:1.0.0", map[string]any{"host": "web.example.com", "visibility": "internal"})
+	rs := AllowedRefusals(c, refsOf(c), acme)
+	if len(rs) != 1 || rs[0].Code != refusal.HostNotAllowed || rs[0].Path != "configurations.db.values.host" || !strings.Contains(rs[0].Message, "use a host under apps.acme.io") {
+		t.Fatalf("%+v", rs)
+	}
+	if AllowedHostsSentence([]string{"a.io", "b.io"}) != "The installation allows hosts under a.io, b.io." {
+		t.Error("the allowed hosts sentence")
+	}
+	if rs := AllowedRefusals(c, refsOf(c), nil); rs != nil {
+		t.Errorf("unread lists: %+v", rs)
+	}
+	ok := refConsumer("2.4", "oci://r/route:1.0.0", map[string]any{"host": "web.apps.acme.io", "visibility": "internal"})
+	ok.Configurations = append(ok.Configurations, contract.Configuration{Name: "plain", Schema: "plain.json"}) // no offering: nothing to judge
+	if rs := AllowedRefusals(ok, refsOf(ok), acme); rs != nil {
+		t.Errorf("an allowed host: %+v", rs)
+	}
+	// With no list read, each changed value a list closes is noted unread
+	// (cold test r13 M16); an unchanged one and a plain configuration are not.
+	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{"db": true, "plain": true}); len(ns) != 1 || ns[0].Code != refusal.AllowedListUnchecked ||
+		strings.Join(ns[0].Path, ".") != "configurations.db.values.host" {
+		t.Fatalf("%+v", ns)
+	}
+	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{}); ns != nil {
+		t.Errorf("an unchanged value: %+v", ns)
 	}
 }

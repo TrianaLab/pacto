@@ -1,0 +1,279 @@
+# The gatewayApi adapter of the grpc-route interface: a Gateway API GRPCRoute
+# to the consuming service's Kubernetes Service (named by the XR's
+# pacto.trianalab.io/service label) on port. With gateway unset it also
+# composes a Gateway of its own with one listener for the route's host: a
+# public route uses GatewayClass pacto, an internal one pacto-internal, and
+# with tls the listener serves HTTPS from the Secret <tls.certificate>-tls.
+# With gateway set the route attaches to the shared Gateway of that gateway
+# service instead: it composes only the GRPCRoute, with a parentRef to the
+# Gateway the gateway service's Gateway resource composed in the
+# environment gateway names, its own by default (found by its
+# pacto.trianalab.io/service and pacto.trianalab.io/environment labels in
+# any namespace, and pacto.trianalab.io/configuration when gateway names
+# one: gateway reads <service>, <service>/<configuration> or either with
+# @<environment>), and serves HTTPS when that gateway has a certificate.
+# Until that Gateway resource exists it composes nothing and reads Composed
+# False with reason GatewayMissing.
+#
+# With backend set (Pacto sets it on a route that is part of another
+# configuration, which serves through it) the route sends to the Kubernetes
+# Service in its namespace labelled pacto.trianalab.io/claim and
+# pacto.trianalab.io/serves with backend's claim and served name, on
+# backend's port; until that Service exists it composes nothing and reads
+# Composed False with reason BackendMissing. Without backend it sends to the
+# Service the XR's pacto.trianalab.io/service label names.
+#
+# It never trusts its input: it reads the installation's lists from the
+# operator chart's ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system (the chart installed as release pacto-operator in
+# that namespace) and composes nothing for a host outside the allowed
+# domains or when the lists cannot be read. It sets condition Composed to
+# False with the reason, and the XR reads Ready False.
+#
+# With dns.record it publishes the host through that DNSRecord resource
+# instead of the annotation: once the DNSRecord reads Composed True with
+# the route's host as its name and the route's gateway (its own or the
+# shared one) reports an address, it composes an external-dns DNSEndpoint
+# that points the host at that address. Until the DNSRecord does, the route
+# reads Composed False with reason DNSRecordMissing.
+#
+# With gateway and tls.certificate both set the route serves its own
+# certificate on the shared proxy: it composes a Gateway of its own on the
+# GatewayClass its visibility names, with one HTTPS listener for its host
+# serving the Secret <tls.certificate>-tls in its own namespace, and parents
+# the route on it. Envoy Gateway merges that Gateway into the shared proxy
+# (the operator's EnvoyProxy sets mergeGateways), so the host serves on the
+# shared gateway's address and the certificate never leaves its namespace.
+# It still waits for the shared Gateway resource.
+#
+# Every Gateway of a class shares one proxy, so two routes with the same
+# host and class whose listeners match would share one listener and one
+# would take the other's traffic, and a listener for a host captures the
+# traffic of a route that serves that host through a shared gateway. The
+# route created first holds the host: a later one,
+# among the GRPCRoutes Pacto wrote (app.kubernetes.io/managed-by: pacto) in
+# any namespace, composes nothing and reads Composed False with reason
+# HostClaimed, naming the GRPCRoute that holds it.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: grpc-route-gateway-api
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: GRPCRoute}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $host := lower (trimSuffix "." $spec.host) }}
+            {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
+            {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
+            {{- /* gateway is <service>, <service>/<configuration> or either with @<environment>; a bare value means the route's environment */}}
+            {{- $gwAt := splitList "@" (toString (default "" $spec.gateway)) }}
+            {{- $gwRef := splitList "/" (first $gwAt) }}
+            {{- $gwService := first $gwRef }}
+            {{- $gwConfig := ternary (last $gwRef) "" (gt (len $gwRef) 1) }}
+            {{- $gwEnv := ternary (last $gwAt) $env (gt (len $gwAt) 1) }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              {{- with $spec.dns }}
+              record: {apiVersion: catalog.pacto.trianalab.io/v1, kind: DNSRecord, matchName: {{ .record }}, namespace: {{ $xr.metadata.namespace }}}
+              {{- end }}
+              {{- with $spec.gateway }}
+              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ $gwService }}, pacto.trianalab.io/environment: {{ $gwEnv | quote }}{{ with $gwConfig }}, pacto.trianalab.io/configuration: {{ . }}{{ end }}}}
+              {{- end }}
+              routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: GRPCRoute, matchLabels: {app.kubernetes.io/managed-by: pacto}}
+              {{- with $spec.backend }}
+              backend: {apiVersion: v1, kind: Service, matchLabels: {pacto.trianalab.io/claim: {{ .claim }}, pacto.trianalab.io/serves: {{ .serves }}}, namespace: {{ $ns }}}
+              {{- end }}
+            {{- /* the Service the route sends to and its port: the head's, by its claim and served name, when backend is set, else the one named after the service */}}
+            {{- $backendName := $service }}
+            {{- $backendPort := default 9090 $spec.port }}
+            {{- with $spec.backend }}
+            {{- $backendName = "" }}
+            {{- $backendPort = .port }}
+            {{- with getExtraResources $ "backend" }}{{ $backendName = dig "resource" "metadata" "name" "" (index . 0) }}{{ end }}
+            {{- end }}
+            {{- $shared := dict }}
+            {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
+            {{- /* The GRPCRoute that already serves this host on the merged proxy, created before this one (the earliest when there are several), with the same host and visibility (class). A route composes a listener of its own when it names no gateway, or names one and a certificate (a per-host listener on the shared proxy). Two such routes clash when their listeners match (tls or not); a route with a listener and one attached to a shared gateway always clash, since the listener for the host would capture the other's traffic. Two routes attached to shared gateways never clash here. */}}
+            {{- $listener := or (not $spec.gateway) (not (empty $spec.tls)) }}
+            {{- $holder := "" }}
+            {{- $key := printf "%s %s/%s" (default "~" $xr.metadata.creationTimestamp) $ns $name }}
+            {{- $heldKey := "" }}
+            {{- range getExtraResources . "routes" }}
+            {{- $o := .resource }}
+            {{- $oName := printf "%s/%s" (dig "metadata" "namespace" "" $o) (dig "metadata" "name" "" $o) }}
+            {{- $oKey := printf "%s %s" (default "~" (dig "metadata" "creationTimestamp" "" $o)) $oName }}
+            {{- $oTLS := not (empty (dig "spec" "tls" (dict) $o)) }}
+            {{- $oListener := or (not (dig "spec" "gateway" "" $o)) $oTLS }}
+            {{- $clash := or (ne $listener $oListener) (and $listener (eq $oTLS (not (empty $spec.tls)))) }}
+            {{- if and $clash (eq (lower (trimSuffix "." (toString (dig "spec" "host" "" $o)))) $host) (eq (toString (dig "spec" "visibility" "" $o)) (toString $spec.visibility)) (lt $oKey $key) (or (not $heldKey) (lt $oKey $heldKey)) }}
+            {{- $heldKey = $oKey }}
+            {{- $holder = $oName }}
+            {{- end }}
+            {{- end }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else }}
+            {{- $domains := fromYaml (dig "resource" "data" "domains" "[]" (index $lists 0)) }}
+            {{- $ok := false }}
+            {{- if not (contains "*" $host) }}
+            {{- range $domains }}
+            {{- $d := lower (trimSuffix "." (toString .)) }}
+            {{- if and $d (or (eq $host $d) (hasSuffix (printf ".%s" $d) $host)) }}{{ $ok = true }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- if not $ok }}
+            {{- $reason = "HostNotAllowed" }}
+            {{- $message = printf "host %s is outside the installation's allowed domains" $host }}
+            {{- else if not $service }}
+            {{- $reason = "BackendUnknown" }}
+            {{- $message = "the route names no service: the label pacto.trianalab.io/service is missing" }}
+            {{- else if and $spec.gateway (not $shared) }}
+            {{- $reason = "GatewayMissing" }}
+            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $gwService $gwEnv }}
+            {{- else if not $backendName }}
+            {{- $reason = "BackendMissing" }}
+            {{- $message = printf "the route waits for the Service of %s that serves %s in namespace %s" $spec.backend.claim $spec.backend.serves $ns }}
+            {{- else if $holder }}
+            {{- $reason = "HostClaimed" }}
+            {{- $message = printf "host %s is already served by GRPCRoute %s on GatewayClass %s, which merges every Gateway into one proxy: give this route another host, such as one per environment" $host $holder (ternary "pacto" "pacto-internal" (eq $spec.visibility "public")) }}
+            {{- end }}
+            {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: GRPCRoute
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $scheme := ternary "https" "http" (not (empty $spec.tls)) }}
+            {{- if and $shared (not $spec.tls) }}{{ $scheme = ternary "https" "http" (not (empty $shared.spec.tls)) }}{{ end }}
+            {{- $gatewayReady := "False" }}
+            {{- with index $observed "gateway" }}
+            {{- if eq (getResourceCondition "Programmed" .).Status "True" }}{{ $gatewayReady = "True" }}{{ end }}
+            {{- end }}
+            {{- $routeReady := "False" }}
+            {{- with index $observed "route" }}
+            {{- range dig "resource" "status" "parents" (list) . }}
+            {{- range (default (list) .conditions) }}
+            {{- if and (eq .type "Accepted") (eq .status "True") }}{{ $routeReady = "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- /* the address the host points at: the route's own Gateway's, or the shared gateway's */}}
+            {{- $address := "" }}
+            {{- with index $observed "gateway" }}{{ with dig "resource" "status" "addresses" (list) . }}{{ $address = (index . 0).value }}{{ end }}{{ end }}
+            {{- if $shared }}{{ $address = dig "status" "address" "" $shared }}{{ end }}
+            {{- $record := dict }}
+            {{- with $spec.dns }}{{ with getExtraResources $ "record" }}{{ if and (eq (getResourceCondition "Composed" (index . 0)).Status "True") (eq (lower (trimSuffix "." (index . 0).resource.spec.name)) $host) }}{{ $record = (index . 0).resource }}{{ end }}{{ end }}{{ end }}
+            {{- if or (not $shared) $spec.tls }}
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: gateway
+                gotemplating.fn.crossplane.io/ready: {{ $gatewayReady | quote }}
+            spec:
+              gatewayClassName: {{ ternary "pacto" "pacto-internal" (eq $spec.visibility "public") }}
+              listeners:
+                {{- if $spec.tls }}
+                - name: https
+                  protocol: HTTPS
+                  port: 443
+                  hostname: {{ $host }}
+                  tls:
+                    mode: Terminate
+                    certificateRefs: [{name: {{ $spec.tls.certificate }}-tls}]
+                  allowedRoutes: {namespaces: {from: Same}}
+                {{- else }}
+                - name: http
+                  protocol: HTTP
+                  port: 80
+                  hostname: {{ $host }}
+                  allowedRoutes: {namespaces: {from: Same}}
+                {{- end }}
+            {{- end }}
+            ---
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: GRPCRoute
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route
+                gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
+                {{- if not $spec.dns }}
+                external-dns.alpha.kubernetes.io/hostname: {{ $host }}
+                {{- end }}
+            spec:
+              {{- if and $shared (not $spec.tls) }}
+              parentRefs: [{name: {{ $shared.metadata.name }}, namespace: {{ $shared.metadata.namespace }}}]
+              {{- else }}
+              parentRefs: [{name: {{ $name }}}]
+              {{- end }}
+              hostnames: [{{ $host }}]
+              rules:
+                - backendRefs: [{name: {{ $backendName }}, port: {{ $backendPort }}}]
+            {{- if and $record $address }}
+            ---
+            apiVersion: externaldns.k8s.io/v1alpha1
+            kind: DNSEndpoint
+            metadata:
+              name: {{ $name }}-dns
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: dns
+            spec:
+              endpoints:
+                - dnsName: {{ $host }}
+                  recordType: {{ $record.spec.type }}
+                  targets: [{{ $address | quote }}]
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if and $spec.dns (not $record) }}
+              - {type: Composed, status: "False", reason: DNSRecordMissing, message: {{ printf "the route waits for dns-record resource %s, composed with the route's host %s as its name" $spec.dns.record $host | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: GRPCRoute
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (and (not (empty $spec.dns)) (not $record)) | quote }}
+            status:
+              url: {{ printf "%s://%s" $scheme $host }}
+            {{- end }}

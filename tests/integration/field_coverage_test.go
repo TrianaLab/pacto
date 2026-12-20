@@ -278,6 +278,10 @@ var fieldCoverageCases = []fcCase{
 	invalid("configurations[].values/invalid", "CONFIG_VALUES_VALIDATION_FAILED", set("configurations.0.values.port", "eighty")),
 	valid("configurations[].required/valid", set("configurations.0.required", false)),
 	invalid("configurations[].required/invalid", schemaViolation, del("configurations.0.required")),
+	resolved(valid("configurations[].env/valid", envRef(map[string]any{"uri": "DB_URL"})...)),
+	invalid("configurations[].env/invalid", schemaViolation, envRef(map[string]any{"uri": "1-bad"})...),
+	resolved(invalid("configurations[].env/unknown-key", "ConnectionEnvInvalid", envRef(map[string]any{"host": "DB_HOST"})...)),
+	invalid("configurations[].env/needs-2.6", needs26, append(v25(), envRef(map[string]any{"uri": "DB_URL"})...)...),
 
 	valid("environments/valid", del("environments")),
 	invalid("environments/invalid", parseError, set("environments", "staging")),
@@ -698,6 +702,14 @@ var fieldCoverageCases = []fcCase{
 	invalid("interface.serves[].route/invalid", invalidIface, iface(set("interface.serves", []any{serve("route", "storageGi")}))...),
 	valid("interface.serves[].allow/valid", iface(set("interface.serves", []any{serve("allow", "any")}))...),
 	invalid("interface.serves[].allow/invalid", invalidIface, iface(set("interface.serves", []any{serve("allow", "storageGi")}))...),
+	valid("interface.attaches/valid", iface(set("interface.attaches", map[string]any{"to": []any{"gateway", "service"}, "hint": "gateway"}))...),
+	invalid("interface.attaches/invalid", schemaViolation, iface(set("interface.attaches", map[string]any{"hint": "gateway"}))...),
+	valid("interface.attaches.to/valid", iface(set("interface.attaches", map[string]any{"to": []any{"relational", "environment"}}))...),
+	invalid("interface.attaches.to/invalid", schemaViolation, iface(set("interface.attaches", map[string]any{"to": []any{"gateway", "gateway"}}))...),
+	valid("interface.attaches.to[]/valid", iface(set("interface.attaches", map[string]any{"to": []any{"dns-record"}}))...),
+	invalid("interface.attaches.to[]/invalid", schemaViolation, iface(set("interface.attaches", map[string]any{"to": []any{"Gateway"}}))...),
+	valid("interface.attaches.hint/valid", iface(set("interface.attaches", map[string]any{"to": []any{"gateway", "postgresql"}, "hint": "postgresql"}))...),
+	invalid("interface.attaches.hint/invalid", invalidIface, iface(set("interface.attaches", map[string]any{"to": []any{"gateway"}, "hint": "service"}))...),
 	valid("interface.creates/valid", iface(set("interface.creates", []any{map[string]any{"group": "rds.aws.upbound.io"}}))...),
 	invalid("interface.creates/invalid", schemaViolation, iface(set("interface.creates", []any{}))...),
 	valid("interface.creates[]/valid", iface(set("interface.creates.0", map[string]any{"group": "postgresql.cnpg.io", "kind": "Cluster"}))...),
@@ -745,6 +757,12 @@ func serve(kv ...any) map[string]any {
 // declares.
 func v25() []fcOp {
 	return []fcOp{set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("publish.artifacts.3.scan")}
+}
+
+// envRef turns the first configuration into a claim of the bundle's
+// plain-offering, whose outputs give the key uri, read with env.
+func envRef(env map[string]any) []fcOp {
+	return []fcOp{del("environments"), del("service.offering"), del("configurations.0.schema"), del("configurations.0.values"), set("configurations.0.ref", "plain-offering"), set("configurations.0.env", env)}
 }
 
 // envOffering is an environment offering the bundle's env-offering folder
@@ -972,6 +990,7 @@ var fieldCoverageFiles = map[string]string{
 	"env-offering/configuration/schema.json":   `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","enum":["in-cluster"]},"size":{"type":"integer","minimum":1,"maximum":4}}}`,
 	"plain-offering/pacto.yaml":                "pactoVersion: \"2.6\"\nservice:\n  name: postgresql\n  version: 1.0.0\n  offering: postgresql\nconfigurations:\n  - name: db\n    schema: configuration/schema.json\n",
 	"plain-offering/configuration/schema.json": `{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string"},"size":{"type":"integer"}}}`,
+	"plain-offering/producers.yaml":            "outputs: {keys: [uri], secret: '{name}-app'}\n",
 	"ledger/pacto.yaml": "pactoVersion: \"2.2\"\nservice:\n  name: ledger\n  version: 1.0.0\ninterfaces:\n  - name: events\n    type: asyncapi\n    ref: events.yaml\n" +
 		"    guarantees: {delivery: at-least-once, ordering: per-key, dedupeWindow: 10m, retention: 168h, idempotent: true, timeout: 2s}\n",
 	"interface/core.json": `{"type":"object","additionalProperties":false,"required":["class"],"properties":{` +

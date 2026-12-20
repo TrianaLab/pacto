@@ -141,7 +141,11 @@ macros:
     - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
       cluster: member
       save: {var: BEFORE, path: '{.installation.lastPush.at}|{.installation.lastPush.ref}|{.installation.lastPush.error}'}
-  # pushed-since: the member pushed its snapshot again since BEFORE.
+  # pushed-since: the member pushed its snapshot again since BEFORE. Every
+  # attempt is reported, a failed one too (an operator just started may try
+  # before it can read or push): one with an error pushed nothing, so the
+  # registry still holds the snapshot from before and an approval then reads
+  # the old key (ClusterKeyMismatch). Only an attempt with no error counts.
   pushed-since:
     - wait:
         timeout: 180s
@@ -149,7 +153,7 @@ macros:
           all:
             - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
               cluster: member
-              expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}]}
+              expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}, {path: '{.installation.lastPush.error}', empty: true}]}
             - not:
                 run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
                 cluster: member
@@ -185,6 +189,16 @@ macros:
           cluster: member
           expect: {json: [{path: '{.status.replicas}', matches: '^0?$'}]}
           because: the member operator stops
+    # status.replicas leaves out a pod still terminating, which keeps
+    # publishing in its grace period: a snapshot it pushes after the next
+    # operator's would hold the old key. Stopped means no controller pod is left.
+    - wait:
+        timeout: 120s
+        check:
+          run: [kubectl, -n, "${NS}", get, pods, -l, "control-plane=controller-manager,app.kubernetes.io/name=pacto-operator", -o, json]
+          cluster: member
+          expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+          because: no member operator pod is left to publish
   start-member:
     - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=1]
       cluster: member

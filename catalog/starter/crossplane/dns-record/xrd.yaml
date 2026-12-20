@@ -41,7 +41,7 @@ spec:
                     - {rule: self == oldSelf, message: type is set once}
                 target:
                   type: string
-                  description: The address, host or text the record points to; empty, the gateway whose dns.record names this resource points it at its address.
+                  description: The address, host or text the record points to; empty, the gateway or route whose dns.record names this resource points it at its address.
                   pattern: "^([!-~]+( [!-~]+)*)?$"
                   maxLength: 255
                   default: ""

@@ -23,7 +23,7 @@ const next = (page: Page) => coach(page).getByRole('button', { name: 'Next' });
 const app = (page: Page) => page.locator('#app');
 
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?story');
   await page.getByTestId('story-start').click({ timeout: T });
   await expect.poll(() => frameOf(page), { timeout: T }).toBe('fix');
 }
@@ -94,8 +94,13 @@ test.describe('the demo story', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  test('a bare address opens the story; Open the dashboard without the story lands on Home', async ({ page }) => {
+  test('a bare address opens the dashboard as Alice; ?story opens the story, and Open the dashboard without the story lands on Home', async ({ page }) => {
+    // a signed-in person lands on the dashboard, never on a menu of demos (cold test C9)
     await page.goto('/');
+    await expect(page.locator('.view.on h1').first()).toContainText('Home', { timeout: T });
+    await expect(page.locator('#user-btn')).toContainText('Alice', { timeout: T }); // the shell names the person once the engine answers, after Home's heading
+    await expect(page.getByTestId('story-opening')).toHaveCount(0);
+    await page.goto('/?story');
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('story-opening')).toContainText('Let agents change your platform safely.');
     await page.getByTestId('story-skip-all').click();
@@ -116,21 +121,26 @@ test.describe('the demo story', () => {
     await fix.click({ timeout: T });
     await expect(page.locator('[data-fix-line]')).toContainText('compatibility: ^16.0.0');
     await held(page, 'fix', 'publish');
-    // 2: review, then publish 2.2.1 as the reader.
+    // 2: review, then publish 2.2.1 as the reader, who signs in again first.
     await page.locator('[data-cf-review]').click({ timeout: T });
     await page.locator('[data-cf-publish]').click({ timeout: T });
-    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE}:2.2.1`, { timeout: T });
+    await page.getByTestId('demo-signin-submit').click({ timeout: T });
+    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE} 2.2.1 is published.`, { timeout: T });
     await held(page, 'publish', 'prod');
-    // 3: the service reads 2.2.1 waiting at prod once the promoter brings it there; 2.2.0 waits no more.
-    await expect(app(page).locator('.ph-verdict')).toHaveText('2.2.1 is waiting for you at prod.', { timeout: T });
-    await app(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
+    // 3: the service names approving 2.2.1 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
+    await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.2.1 into prod.', { timeout: T });
+    await app(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
     await expect(app(page).locator('h1')).toHaveText(`${SERVICE} 2.2.1 to prod`, { timeout: T });
     await expect(app(page).locator('.ph-verdict')).toHaveText('Waiting for you because prod needs a person from team payments-leads to approve.');
     await held(page, 'prod', 'approve');
     // 4: the reader approves, through the confirm step.
     await app(page).locator('.ph [data-act^="approve:"]').click({ timeout: T });
+    await page.locator('[data-confirm]').waitFor({ timeout: T });
+    for (const b of await page.locator('[data-accept-gate]').all()) await b.check(); // the reader accepts each unknown gate first
     await page.locator('[data-confirm]').click({ timeout: T });
-    await expect(app(page).locator('.ph-verdict')).toHaveText(/^Approved by .+, starting once the Undo window closes\.$/, { timeout: T });
+    await expect(app(page).locator('.ph-verdict')).toHaveText('Your approval sends when the Undo window closes; nothing is signed yet.', { timeout: T });
+    // the approval is written when the 10 s Undo window closes: the operation runs from then on
+    await expect(app(page).locator('.ph-verdict')).toHaveText(/^(Running|Verifying|Done)\b/, { timeout: T });
     await held(page, 'approve', 'audit');
     // 5: the Audit log about payments-service, the reader's approval and publish at the top.
     await app(page).locator(`a[href^="#/audit?q=${SERVICE}"]`).first().click({ timeout: T });
@@ -174,12 +184,12 @@ test.describe('the demo story', () => {
   });
 
   test('the opening offers one Show me how menu, one demo per user story and no shorter story', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/?story');
     await expect(page.getByTestId('story-start')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('story-short')).toHaveCount(0);
     await expect(page.getByText('Shorter story')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Show me how' })).toBeVisible();
-    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/]);
+    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/, /^Try a change before it ships/]);
     await expect(page.getByTestId('story-start')).toHaveAttribute('data-story-pick', 'fix');
   });
 
@@ -266,7 +276,7 @@ test.describe('the demo story, for every reader', () => {
     expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([
       "Home lists what your team has to do. payments-service accepts only postgresql 16, so it cannot take the platform's 17. Open its Fix.",
       'Detected: Fix opened ✓',
-      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1 as yourself.',
+      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
       'Detected: 2.2.1 published ✓',
     ]);
   });
@@ -349,7 +359,7 @@ test.describe('the demo story by touch', () => {
     const phone = page.viewportSize()!.width <= 640;
     // A phone acts from the thumb bar; wider, the coach line carries the controls.
     const bar = phone ? page.getByTestId('story-thumb') : coach(page);
-    await page.goto('/');
+    await page.goto('/?story');
     await expect(page.getByTestId('story-opening')).toBeVisible({ timeout: T });
     expect(await touchProblems(page, 44, STORY), 'opening: touch targets').toEqual([]);
     await page.getByTestId('story-start').tap({ timeout: T });
@@ -425,16 +435,17 @@ test.describe('the short demos', () => {
     await expect(app(page).locator('#off-impl [data-impl-adapters]')).toContainText('queue', { timeout: T });
   });
 
-  test('request infrastructure: the request goes Ready and the service uses the offering', async ({ page }) => {
+  test('request infrastructure: the request goes Ready and the service keeps its data in the offering', async ({ page }) => {
     test.setTimeout(420_000);
     const problems: string[] = [];
     expect(await walkDemo(page, 'request', problems)).toEqual(['find', 'pick', 'review', 'ready', 'uses', 'requested']);
     expect(problems).toEqual([]);
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
-    await page.evaluate(() => { location.hash = '#/offerings/requests/payments-webhooks.postgresql'; });
+    await page.evaluate(() => { location.hash = '#/offerings/requests/settlement-reports.postgresql'; });
     await expect(app(page).locator('[data-rq-at]')).toHaveAttribute('data-rq-at', 'Ready', { timeout: T });
-    await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });
-    await expect(app(page).locator('#svc-infra a[href="#/offerings/postgresql"]')).toBeVisible({ timeout: T });
+    await page.evaluate(() => { location.hash = '#/services/settlement-reports'; });
+    // a database is listed under Data (cold test 3 M11)
+    await expect(app(page).locator('[data-svc-box] a[href="#/offerings/postgresql"]')).toBeVisible({ timeout: T });
   });
 
   test('add an environment: staging goes between test and prod and Delivery draws the new ladder', async ({ page }) => {
@@ -445,6 +456,13 @@ test.describe('the short demos', () => {
     await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
     await page.evaluate(() => { location.hash = '#/delivery'; });
     await expect(app(page).locator('#lm-host [data-mseg^="test>staging>prod|staging>prod"]').first()).toBeAttached({ timeout: T });
+  });
+
+  test('try a change before it ships: a new service runs in a preview, turns ready and is discarded', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'preview', problems)).toEqual(['place', 'preview', 'ready', 'discard']);
+    expect(problems).toEqual([]);
   });
 
   // A curious reader (demo QA, #600 M16 phase 13b-1): a reader who leaves the step's page is offered the way back, browser
@@ -471,12 +489,16 @@ test.describe('the short demos', () => {
     await expect(page.getByTestId('story-bar')).toBeInViewport();
   });
 
-  test("an area's Show me how opens its demo at the first step, and stands aside while a demo runs", async ({ page }) => {
+  test("an area's Show me how opens help in place, its demo only on request, and stands aside while a demo runs", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('/#/delivery');
     const show = app(page).locator('[data-show-me]');
     await expect(show).toHaveText('Show me how', { timeout: T });
     await show.click();
+    // help for this page, in place: the page and the engine stay as they are (cold test minor 8)
+    await expect(app(page).locator('.ph-help')).toContainText('Delivery shows each change');
+    expect(new URL(page.url()).hash).toBe('#/delivery');
+    await app(page).locator('[data-show-me-demo]').click();
     await expect.poll(() => new URL(page.url()).searchParams.get('frame'), { timeout: 60_000 }).toBe('see');
     expect(new URL(page.url()).searchParams.get('story')).toBe('delivery');
     await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });

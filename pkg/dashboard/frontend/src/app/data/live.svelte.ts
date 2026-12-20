@@ -1,15 +1,15 @@
 // Live data from the real poll (#600, phase M3): liveTick, fed by fleet-overview instead of simulated events.
 // Every 10 s (2 s while Pacto is still discovering) the poll reads the overview, keyed on meta.snapshotId and meta.asOf.
-// A new snapshot empties the answer cache; the page re-reads in place when the reader is not touching a live region,
-// otherwise the update waits behind the "n updates waiting" bar (lib/live.svelte.ts holds that state and the 30 s
-// announcement throttle). ?live=0 keeps the poll paused (the journeys and screenshots read a still page).
+// A new snapshot empties the answer cache; the page re-reads in place unless the reader is editing a field in a live
+// region, where it waits until they leave the field (lib/live.svelte.ts holds that state, the top bar's "New data
+// available" and the 30 s announcement throttle). ?live=0 keeps the poll paused (the journeys and screenshots read a still page).
 import { api } from '../../lib/api.ts';
-import { live, observe, touching } from '../../lib/live.svelte.ts';
+import { live, observe, editing } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
 import { frame, fromOverview, loadInbox, loadFrame } from './frame.svelte.ts';
 import { isOffline } from '../router.ts';
 
-export { live, touching };
+export { live, editing };
 export const POLL_FAST = 2000;
 export const POLL_NORMAL = 10000;
 
@@ -53,9 +53,11 @@ export async function liveTick(asked = false): Promise<void> {
 }
 
 export function startLive() {
-  // A host whose state moves outside the page (the browser demo's promoter after each step, or a switch of person)
-  // dispatches pacto:refresh: the page reads again now, as a new snapshot would, not at the next poll.
-  window.addEventListener('pacto:refresh', () => { forceTick(true); void loadInbox(); });
+  // pacto:refresh: something moved that the page did not poll for. A page control dispatches it after the person's own
+  // write (a publish, a request, a removal): what they did lands at once, wherever they read (cold test 1 B2). A host whose
+  // state moves outside the page (the browser demo's promoter after each step) sends it with detail.host: it lands now too,
+  // unless the reader is editing a field, where it waits until they leave it.
+  window.addEventListener('pacto:refresh', (e) => { forceTick(true, !(e as CustomEvent).detail?.host); void loadInbox(); });
   // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
   // decisions waiting for them are read again with the new identity, then the page.
   window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });
@@ -64,16 +66,31 @@ export function startLive() {
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.
   window.addEventListener('pacto:moved', () => { if (!poll.paused && drawsMoves(location.hash)) { forceTick(true); void loadInbox(); } });
   void liveTick();
+  streamLive();
+}
+
+// streamLive follows GET /api/live/stream (Server-Sent Events): each change event reads the page again now, as the poll's
+// next pass would. A host that serves no stream (the browser demo, a static export) or one that drops it leaves the poll as
+// the only reader; the browser reconnects a stream the server closes after a while.
+export function streamLive(ES: typeof EventSource | undefined = globalThis.EventSource): EventSource | null {
+  // the browser demo answers the API in the tab and serves no stream: asking would only log a 404. Its boot.js sets
+  // __pactoReady before the app loads (__pactoServe comes only once the engine is up, after the first pass)
+  if (poll.paused || !ES || isOffline() || (window as unknown as { __pactoReady?: unknown }).__pactoReady) return null;
+  const es = new ES(api.liveStreamURL());
+  es.addEventListener('change', () => void liveTick());
+  es.onerror = () => { if (es.readyState === 2) es.close(); };
+  return es;
 }
 
 // forceTick is the suite's __liveTick(changed): changed lands a new snapshot (the cache empties and the page re-reads),
-// unchanged re-applies the same answer. It runs while paused too, and never moves focus or remounts the page.
-export function forceTick(changed: boolean) {
+// unchanged re-applies the same answer; own lands it even while the reader edits a field (their own write). It runs while
+// paused too, and never moves focus or remounts the page.
+export function forceTick(changed: boolean, own = false) {
   if (changed) {
     forget();
     seen = `${snapshot}~${++forced}`;
   }
-  observe(seen, live.asOf);
+  observe(seen, live.asOf, own);
 }
 
 export const stopLive = () => clearTimeout(timer);

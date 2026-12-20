@@ -86,16 +86,8 @@ func (p *planner) fromTemplate(ctx context.Context) error {
 	}
 	var m map[string]any
 	_ = contract.DecodeYAML(raw, &m) // ponytail: Parse just read the same bytes
-	m["service"].(map[string]any)["version"] = "0.1.0"
-	for _, k := range dropped {
-		deletePath(m, k)
-	}
-	if r := requiredReadiness(path, cmp.Or(t.Now, time.Now())); r != nil {
-		m["readiness"] = r
-		p.next("readiness: %d checks required by %s %s, not done: add evidence for each", len(path.Readiness.Claims), path.Service.Name, path.Service.Version)
-	}
-	if md, ok := m["metadata"].(map[string]any); ok && len(md) == 0 {
-		delete(m, "metadata")
+	if err := p.reset(path, m); err != nil {
+		return err
 	}
 	registry := strings.Trim(strings.TrimPrefix(p.opts.Registry, "oci://"), "/")
 	for _, f := range rewritePublish(m, path.Service.Name, p.r.Service, registry, p.opts.DescribeOnly) {
@@ -124,6 +116,27 @@ func (p *planner) fromTemplate(ctx context.Context) error {
 	}
 	p.templateLines(path, c, m, registry)
 	p.creationSteps(c, steps)
+	return nil
+}
+
+// reset starts the created contract m from the golden path's: version
+// 0.1.0, what the caller leaves out removed, what never carries over dropped
+// and the readiness the path requires, not done.
+func (p *planner) reset(path *contract.Contract, m map[string]any) error {
+	m["service"].(map[string]any)["version"] = "0.1.0"
+	if err := p.leaveOut(m); err != nil {
+		return err
+	}
+	for _, k := range dropped {
+		deletePath(m, k)
+	}
+	if r := requiredReadiness(path, cmp.Or(p.opts.Template.Now, time.Now())); r != nil {
+		m["readiness"] = r
+		p.next("readiness: %d checks required by %s %s, not done: add evidence for each", len(path.Readiness.Claims), path.Service.Name, path.Service.Version)
+	}
+	if md, ok := m["metadata"].(map[string]any); ok && len(md) == 0 {
+		delete(m, "metadata")
+	}
 	return nil
 }
 
@@ -215,6 +228,9 @@ func (p *planner) copyTemplate() error {
 		data, err := fs.ReadFile(t.FS, name)
 		if err != nil {
 			return fmt.Errorf("reading %s from the golden path %s: %w", name, t.Ref, err)
+		}
+		if slices.Contains(p.envFiles, name) {
+			data = p.withoutLeftOut(data)
 		}
 		if bytes.Contains(data, []byte("PRIVATE KEY-----")) {
 			return fmt.Errorf("the golden path %s ships a private key at %s: a service created from it signs with its own key, so the path is refused", t.Ref, name)
@@ -665,12 +681,78 @@ func pickSkeleton(t *Template, offered []contract.TemplateSkeleton) error {
 func bundlesOf(c *contract.Contract) []string {
 	var out []string
 	for _, cfg := range c.Configurations {
-		if !strings.HasPrefix(cfg.Ref, contract.OCIScheme) {
-			continue
+		if b := BundleOf(cfg.Ref); b != "" {
+			out = append(out, b)
 		}
-		repo := contract.OCIRepository(cfg.Ref)
-		out = append(out, path.Base(repo))
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// BundleOf is the offering an oci:// configuration ref bundles, named as
+// its repository's last segment; "" for any other ref.
+func BundleOf(ref string) string {
+	if !strings.HasPrefix(ref, contract.OCIScheme) {
+		return ""
+	}
+	return path.Base(contract.OCIRepository(ref))
+}
+
+// leaveOut removes from m each offering Template.Without names: the
+// configurations and dependencies whose ref is its repository, and (in
+// copyTemplate) their values in each environment file. An offering the path
+// does not bundle is ArgumentInvalid at without, with the ones it does.
+func (p *planner) leaveOut(m map[string]any) error {
+	t := p.opts.Template
+	for _, name := range t.Without {
+		if !slices.Contains(p.r.Bundles, name) {
+			return refusal.New(refusal.ArgumentInvalid, "without", fmt.Sprintf("the golden path %s does not request %s, so there is nothing to leave out", t.Ref, name)).
+				WithClosest(strings.Join(p.r.Bundles, ", "))
+		}
+	}
+	if len(t.Without) == 0 {
+		return nil
+	}
+	out := func(x any) bool {
+		e, _ := x.(map[string]any)
+		ref, _ := e["ref"].(string)
+		return slices.Contains(t.Without, BundleOf(ref))
+	}
+	for _, k := range []string{"configurations", "dependencies"} {
+		list, _ := m[k].([]any)
+		for _, x := range list {
+			if name, _ := x.(map[string]any)["name"].(string); out(x) && k == "configurations" {
+				p.leftOut = append(p.leftOut, name)
+			}
+		}
+		if list = slices.DeleteFunc(list, out); len(list) == 0 {
+			delete(m, k)
+		} else {
+			m[k] = list
+		}
+	}
+	envs, _ := m["environments"].([]any)
+	for _, e := range envs {
+		if file, _ := e.(map[string]any)["file"].(string); file != "" {
+			p.envFiles = append(p.envFiles, path.Clean(file))
+		}
+	}
+	p.r.Bundles = slices.DeleteFunc(p.r.Bundles, func(b string) bool { return slices.Contains(t.Without, b) })
+	p.found("left out %s, which the golden path requests", strings.Join(t.Without, ", "))
+	return nil
+}
+
+// withoutLeftOut is an environment file's values with the left-out
+// configurations' values dropped; a file that does not decode as a mapping
+// is kept as it is, for validation to judge.
+func (p *planner) withoutLeftOut(data []byte) []byte {
+	var values map[string]any
+	if contract.DecodeYAML(data, &values) != nil {
+		return data
+	}
+	for _, name := range p.leftOut {
+		delete(values, name)
+	}
+	out, _ := yaml.Marshal(values) // ponytail: decoded values always marshal
+	return out
 }

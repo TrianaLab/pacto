@@ -18,7 +18,7 @@
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
   import OwnerEdit from './OwnerEdit.svelte';
-  import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam } from '../../kit/kit.ts';
+  import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
@@ -54,7 +54,7 @@
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
   const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
-  const decHref = (x: (typeof pending)[number]) => `#/delivery/decisions/${encodeURIComponent(x.name)}`;
+  const decHref = (x: (typeof pending)[number]) => decisionHref(x.namespace, x.name);
 </script>
 
 <Crumb parts={[[m.name]]} />

@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -285,7 +286,10 @@ func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
 	// starts with ("PointerBusy: ...") or returns as is: the operator and
 	// the chart's admission write the code at the start of their messages.
 	_, files := refusalFiles(t)
-	used := map[string]bool{"ClusterRefused": true} // refusal.FromAPIStatus answers it
+	// refusal.FromAPIStatus answers ClusterRefused; CERTIFICATE_NEVER_SERVED
+	// is retired (the codes stay append only): per-host listeners on the
+	// shared gateway serve a route's own certificate
+	used := map[string]bool{"ClusterRefused": true, "CertificateNeverServed": true}
 	var strs strings.Builder
 	strs.WriteString(readRepoFile(t, "integrations", "kubernetes", "charts", "pacto-operator", "templates", "delivery", "_refusal-messages.tpl"))
 	for _, rf := range files {
@@ -303,6 +307,7 @@ func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
 			return true
 		})
 	}
+	strs.WriteString(frontendFindingCodes(t))
 	all := strs.String()
 	for c, value := range constants {
 		if !used[c] && !strings.Contains(all, "\n"+value+":") {
@@ -310,6 +315,31 @@ func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
 		}
 	}
 }
+
+// frontendFindingCodes lists, one per line as "\n<code>:", the finding codes
+// the dashboard's review raises in the browser (a check's code: 'X' in
+// pkg/dashboard/frontend/src, tests aside): the builder emits them, so they
+// count as emitted.
+func frontendFindingCodes(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	root := filepath.Join(repoRoot(t), "pkg", "dashboard", "frontend", "src", "app")
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.Contains(p, ".test.") || (!strings.HasSuffix(p, ".ts") && !strings.HasSuffix(p, ".svelte")) {
+			return err
+		}
+		for _, m := range frontendCode.FindAllStringSubmatch(readRepoFile(t, strings.TrimPrefix(p, repoRoot(t)+string(filepath.Separator))), -1) {
+			b.WriteString("\n" + m[1] + ":")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+var frontendCode = regexp.MustCompile(`code: '([A-Za-z_]+)'`)
 
 // catalogConstants maps each Code constant catalog.go declares to its
 // string.

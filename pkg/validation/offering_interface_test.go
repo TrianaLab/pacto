@@ -86,6 +86,12 @@ func TestInterfaceCoreRules(t *testing.T) {
 		want string // a part of the InterfaceInvalid message; "" for none
 	}{
 		"valid": {func(map[string]any, *contract.Contract, fstest.MapFS) {}, ""},
+		"attaches a hint outside to": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
+			c.Interface.Attaches = &contract.InterfaceAttaches{To: []string{"gateway"}, Hint: "service"}
+		}, "attaches.hint service is none of attaches.to"},
+		"attaches a hint in to": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
+			c.Interface.Attaches = &contract.InterfaceAttaches{To: []string{"gateway"}, Hint: "gateway"}
+		}, ""},
 		"open core": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			delete(core, "additionalProperties")
 		}, "is open"},

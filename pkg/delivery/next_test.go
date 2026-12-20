@@ -6,13 +6,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 func TestPlanNext(t *testing.T) {
 	stage := StageSpec{Service: ServiceRef{Name: "payments"}, Approval: ApprovalPolicy{Always: true}, Deadlines: Deadlines{Approval: "90m"}}
 	for p, want := range map[Prediction]string{
 		PredictRejected: "Proposing this is refused and nothing changes",
-		PredictProceeds: "Nobody needs to approve it",
+		PredictProceeds: "Nobody else needs to approve it: once you send it, Pacto makes this change",
 		PredictWaits:    "it waits until the conflict clears",
 	} {
 		if got := PlanNext(Plan{Predicted: p}, ClassAgent, stage); len(got) != 1 || !strings.Contains(got[0], want) {
@@ -137,5 +139,21 @@ func TestPlanAnswerMemberJSON(t *testing.T) {
 	}
 	if b, _ := json.Marshal(PlanAnswer{Plan: Plan{IntentDigest: "sha256:i"}}); !strings.Contains(string(b), `"intentDigest":"sha256:i"`) || strings.Contains(string(b), "members") {
 		t.Fatalf("%s", b)
+	}
+}
+
+// TestAnswerPlanWordsTheCitedCodes: every code a plan verdict cites reaches
+// each surface with the refusal catalog's plain sentence, the one place a
+// code is worded; a verdict that cites no code gains none.
+func TestAnswerPlanWordsTheCitedCodes(t *testing.T) {
+	p := Plan{Verdicts: []Verdict{{Gate: GateBackup, Result: Fail, Citation: map[string]string{"code": "BackupNotAllowed,PlanStale", "next": "deliver it first"}}, {Gate: GateDiff, Result: Pass}}}
+	a := AnswerPlan(p, ClassHuman, StageSpec{})
+	b, _ := refusal.Lookup(refusal.BackupNotAllowed)
+	s, _ := refusal.Lookup(refusal.PlanStale)
+	if got := a.Verdicts[0].Citation; got["meaning"] != b.Meaning+"; "+s.Meaning || got["next"] != "deliver it first" {
+		t.Fatalf("citation %v", got)
+	}
+	if a.Verdicts[1].Citation != nil {
+		t.Fatalf("a verdict that cites no code gains none: %v", a.Verdicts[1])
 	}
 }

@@ -43,7 +43,8 @@ type bindingPlanner struct{ s *Service }
 type bindingDraft struct {
 	repo, version, from string
 	files               map[string][]byte
-	old                 []byte // the producers file of from, nil for new
+	old                 []byte       // the producers file of from, nil for new
+	dropped             []block.Note // the values the edit's adapter switch removes
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
@@ -54,6 +55,7 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
 	p.NeedsPerson = pl.person(ctx, c, d)
+	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
 }
@@ -114,6 +116,9 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 		d.files[DefaultContractPath] = raw
 		d.files[producer.OfferingFile], err = producer.EditBinding(d.files[producer.OfferingFile], c.Edit.Set)
 	}
+	if err == nil {
+		pl.dropUndeclared(ctx, &d, c.Edit.Set)
+	}
 	if err != nil {
 		return d, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
 	}
@@ -121,6 +126,16 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
 	return d, nil
+}
+
+// dropUndeclared applies block.DropUndeclared to d, each adapter read
+// from the registry by digest.
+func (pl bindingPlanner) dropUndeclared(ctx context.Context, d *bindingDraft, set map[string]any) {
+	store := pl.s.store(BlockCallerOf(ctx).Declare)
+	d.files[producer.OfferingFile], d.dropped = block.DropUndeclared(d.files[producer.OfferingFile], set, func(r block.Ref) *contract.Bundle {
+		b, _ := store.Pull(ctx, r.Repo+"@"+r.Digest) // an adapter that does not read drops nothing where it is bound
+		return b
+	})
 }
 
 // validBinding refuses a drafted offering whose contract does not

@@ -7,7 +7,6 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -34,11 +33,11 @@ func planStarter(c block.Change) (block.Plan, error) {
 	v, verr := semver.StrictNewVersion(c.Version)
 	switch {
 	case c.Version == "":
-		return block.Plan{}, refusal.New(refusal.VersionRequired, dashboard.RequestPath, "set the version the offering is published at")
+		return block.Plan{}, refusal.New(refusal.VersionRequired, "version", "set the version the offering is published at")
 	case verr != nil || v.Prerelease() != "":
-		return block.Plan{}, refusal.New(refusal.VersionConflict, dashboard.RequestPath, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case c.Owner == "":
-		return block.Plan{}, refusal.New(refusal.OwnerRequired, dashboard.RequestPath, "name the team that owns "+c.Name+": it is offered for the first time")
+		return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is offered for the first time")
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s, copied from the starter catalog Pacto ships\n  domain: platform\n  owner:\n    team: %s\nconfigurations:\n- name: provisioning\n  schema: %s\n  required: true\n",
 		contract.Current(), c.Name, c.Version, c.Name, c.Name, c.Owner, demoOfferingSchema)

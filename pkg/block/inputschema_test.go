@@ -1,14 +1,17 @@
 package block
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // TestInputSchemaMirrorsParams: the input schema stays closed with its
@@ -94,4 +97,79 @@ func TestClusterMemberKindSchemaIsItsDocument(t *testing.T) {
 	if err != nil || rev != "1" || string(doc) != string(memberDocument) {
 		t.Fatalf("%q %v", rev, err)
 	}
+}
+
+// TestInputSchemaForReadsTheInstallationLists (cold test r2 C4): with the
+// installation's allowed lists, a field closed against one reads them as
+// its schema: an issuer as an enum, a host with the allowed domains in its
+// description. An empty or unread list leaves the field as published.
+func TestInputSchemaForReadsTheInstallationLists(t *testing.T) {
+	var params schemax.Doc
+	_ = json.Unmarshal([]byte(`{"type":"object","properties":{
+	  "host":{"type":"string","description":"The host.","x-pacto-allowed":"domains"},
+	  "issuer":{"type":"string","x-pacto-allowed":"issuers"},
+	  "provider":{"type":"string","x-pacto-allowed":"identity-providers"}}}`), &params)
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io", "shop.acme.io"}, Issuers: []string{"internal-ca"}}
+	var got struct {
+		Properties map[string]map[string]any `json:"properties"`
+	}
+	if err := json.Unmarshal(InputSchemaFor(Block{Params: params}, lists), &got); err != nil {
+		t.Fatal(err)
+	}
+	p := got.Properties
+	if !reflect.DeepEqual(p["issuer"]["enum"], []any{"internal-ca"}) || p["host"]["description"] != "The host. The installation allows hosts under apps.acme.io, shop.acme.io." ||
+		p["provider"]["enum"] != nil || p["host"]["enum"] != nil {
+		t.Errorf("got %v", p)
+	}
+	if string(InputSchemaFor(Block{Params: params}, nil)) != string(InputSchema(Block{Params: params})) {
+		t.Error("with no lists read the schema is as published")
+	}
+}
+
+// TestRefOfLooksUpKindName (cold test r2 M15): <kind>/<name> is found in
+// the organization index, page after page; any other arg is a reference.
+func TestRefOfLooksUpKindName(t *testing.T) {
+	pg := Block{Ref: Ref{Repo: "r/acme/postgresql", Version: "1.0.0", Digest: "sha256:pg"}, Kind: KindOffering, Name: "postgresql"}
+	other := Block{Ref: Ref{Repo: "r/acme/cache", Version: "1.0.0", Digest: "sha256:c"}, Kind: KindOffering, Name: "cache"}
+	k := NewKernel(Options{Registry: &pagedRegistry{pages: [][]Block{{other}, {pg}}}})
+	if r, err := k.RefOf(t.Context(), "r/acme", "offering/postgresql"); err != nil || r != pg.Ref {
+		t.Errorf("found %v %v", r, err)
+	}
+	if r, _ := k.RefOf(t.Context(), "", "oci://r/acme/x:1.0.0@sha256:x"); r.Digest != "sha256:x" {
+		t.Errorf("a reference: %v", r)
+	}
+	_, err := k.RefOf(t.Context(), "", "offering/mysql")
+	if rf, ok := refusal.As(err); !ok || rf.Code != refusal.NotFound || !strings.Contains(rf.Message, "the configured registry") || !strings.Contains(rf.Message, "read in part") {
+		t.Errorf("unknown: %v", err)
+	}
+	k = NewKernel(Options{Registry: &pagedRegistry{err: refusal.New(refusal.RegistryUnreadable, "r", "down")}})
+	if _, err := k.RefOf(t.Context(), "r", "offering/postgresql"); err == nil {
+		t.Error("an unreadable index")
+	}
+}
+
+// pagedRegistry lists pages one per cursor, the last one partial.
+type pagedRegistry struct {
+	pages [][]Block
+	err   error
+}
+
+func (p *pagedRegistry) Resolve(context.Context, Ref) (Block, error)  { return Block{}, nil }
+func (p *pagedRegistry) Head(context.Context, string) (string, error) { return "", nil }
+func (p *pagedRegistry) Previous(context.Context, Ref) (Ref, error)   { return Ref{}, nil }
+func (p *pagedRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
+	if p.err != nil {
+		return ListPage{}, p.err
+	}
+	i := 0
+	if q.Cursor != "" {
+		i = 1
+	}
+	page := ListPage{Blocks: p.pages[i]}
+	if i == 0 {
+		page.Next = "1"
+	} else {
+		page.Partial = "one repository unread"
+	}
+	return page, nil
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
+import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
 import { navKey } from './ui.svelte.ts';
 
 const PORTED = { ...AREAS };
@@ -17,10 +17,10 @@ describe('the port router', () => {
     expect(route('#/fleet/services/payments-service')).toEqual({ kind: 'redirect', to: '#/services/payments-service' });
     expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/' });
     expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
-    expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+    // a bare catalog kind lands on Build's catalog door, where what no offering uses is edited (maintainer, 2026-12-17)
     // a bare catalog kind lands on Build's Offer something, where what no offering uses is edited (#600 M16 phase 10)
-    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/build/offer' });
-    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/build/offer' });
+    expect(route('#/interfaces')).toEqual({ kind: 'redirect', to: '#/build/catalog' });
+    expect(route('#/adapters/')).toEqual({ kind: 'redirect', to: '#/build/catalog' });
     expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
     expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
     expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
@@ -71,7 +71,7 @@ describe('the port router', () => {
 
   it('routes the catalog to its area and lands a golden paths list on the Offerings tab', () => {
     expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
-    expect(route('#/offerings/postgresql/request')).toMatchObject({ kind: 'area' });
+    expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql' });
     expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
     expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
     expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
@@ -118,11 +118,19 @@ const DELETED: [from: string, to: string][] = [
   ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
   ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
-  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/offer'], ['#/adapters', '#/build/offer'], ['#/connect', '#/settings/agents'],
-  ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/offer'], ['#/offerings?tab=offerings', '#/offerings'],
-  ['#/offerings/postgresql/create?step=1&svc=gifts', '#/offerings/postgresql/request?step=1&svc=gifts'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
+  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/catalog'], ['#/adapters', '#/build/catalog'], ['#/connect', '#/settings/agents'],
+  ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/catalog'], ['#/offerings?tab=offerings', '#/offerings'],
+  ['#/offerings/postgresql/create?step=1&svc=gifts', '#/services/gifts?edit=1&add=postgresql'],
+  // Request is the service builder with the offering added (cold test 1, R3)
+  ['#/offerings/postgresql/request?for=gifts', '#/services/gifts?edit=1&add=postgresql'], ['#/offerings/postgresql/request', '#/build/service?add=postgresql'], ['#/offerings/-/create?step=0', '#/offerings?tab=add&step=0'],
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
+  // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
+  // chooser (r4 C15)
+  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
+  // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
+  ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
+  ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/build/catalog?import=producer'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.
@@ -174,5 +182,37 @@ describe('the route inventory (#600 M16 phase 3)', () => {
     expect(land('#/nowhere')).toBe('missing');
     expect(land('#/teams/payments')).toBe('area');
     expect(land('#/people/alice@example.com')).toBe('area');
+  });
+});
+
+// The sidebar and the breadcrumb name the same section for a page (cold test minor 3): an interface or adapter page is
+// Build's, as its breadcrumb says, and a page whose breadcrumb starts at no section starts at the sidebar's.
+describe('the section of a page', () => {
+  it('is the same in the sidebar and the breadcrumb', async () => {
+    const { navKey } = await import('./ui.svelte.ts');
+    expect([navKey('/interfaces/backup'), navKey('/adapters/cnpg'), navKey('/services/a'), navKey('/golden-paths/x'), navKey('/clusters/c')]).toEqual(['build', 'build', 'home', 'offerings', 'sources']);
+    const { mount, unmount, flushSync } = await import('svelte');
+    const { default: Crumb } = await import('./kit/Crumb.svelte');
+    location.hash = '#/clusters/c1';
+    const app = mount(Crumb, { target: document.body, props: { parts: [['c1']] } });
+    flushSync();
+    expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Data sources', 'c1']);
+    unmount(app); document.body.innerHTML = '';
+  });
+});
+
+// cold test 5 M14: one in-app leave guard; a page with unpublished work registers what to say, and only its own release
+// drops it
+describe('guardLeave', () => {
+  it('asks what the registered page says about the address, until it lets go', () => {
+    expect(leaveAsk('#/delivery')).toBe('');
+    const off = guardLeave((to) => (to.startsWith('#/build') ? '' : 'Two changes are not published.'));
+    expect(leaveAsk('#/delivery')).toBe('Two changes are not published.');
+    expect(leaveAsk('#/build/service')).toBe('');
+    const other = guardLeave(() => 'other');
+    off();
+    expect(leaveAsk('#/delivery'), 'an older release never drops a newer guard').toBe('other');
+    other();
+    expect(leaveAsk('#/delivery')).toBe('');
   });
 });

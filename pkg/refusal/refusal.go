@@ -60,6 +60,18 @@ type Entry struct {
 	MCP       string
 	Person    bool
 	NoClosest bool
+	// Warning marks an info note that says the change will not work as
+	// meant (a certificate never served, a route that answers nowhere),
+	// beside the notes that only say what was not checked.
+	Warning bool
+}
+
+// Warns reports whether a note of code c warns: a refusal code, or an info
+// note marked Warning. A budget that must leave notes out drops the rest
+// first (cold test r14 C20).
+func Warns(c Code) bool {
+	e, ok := Lookup(c)
+	return !ok || e.Family != FamilyInfo || e.Warning
 }
 
 // Refusal is the one shape of a refusal on every surface: its code, the
@@ -176,6 +188,17 @@ func New(code Code, path, message string) *Refusal {
 		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
 	}
 	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
+}
+
+// DeliveryAbsentMessage is the one sentence every surface (the dashboard,
+// the CLI, every delivery tool and pacto_capabilities) gives for a cluster
+// that does not serve delivery (cold test 10, C27).
+const DeliveryAbsentMessage = "this cluster does not serve delivery.pacto.trianalab.io: install pacto-operator with delivery.enabled=true"
+
+// DeliveryAbsent is the refusal of a delivery call to a cluster that does
+// not serve delivery, at path.
+func DeliveryAbsent(path string) *Refusal {
+	return New(DeliveryNotInstalled, path, DeliveryAbsentMessage)
 }
 
 // genericOf is the entry whose next step an uncatalogued code of a family
@@ -302,6 +325,18 @@ func (r *Refusal) Text() string {
 		lines = append(lines, "  valid: "+r.Closest)
 	}
 	return strings.Join(append(lines, "  Next: "+r.CLI), "\n")
+}
+
+// MCPText is r as an MCP tool answers it (cold test 9, M17): Text with the
+// next step an agent takes, the tool call, first, and the command a
+// person runs after it, so an agent never reads a CLI flag as its own step.
+// A refusal with no tool call, or one the same as its command, is Text.
+func (r *Refusal) MCPText() string {
+	if r.MCP == "" || r.MCP == r.CLI {
+		return r.Text()
+	}
+	text := strings.TrimSuffix(r.Text(), "  Next: "+r.CLI)
+	return text + "  Next: " + r.MCP + "\n  On the CLI: " + r.CLI
 }
 
 // transportCodes are the codes whose message carries the error of a

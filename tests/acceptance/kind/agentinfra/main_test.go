@@ -203,6 +203,11 @@ func TestOverBudgetFailsRun(t *testing.T) {
 }
 
 func TestPromptOrderFollowed(t *testing.T) {
+	steps := []any{map[string]any{"tool": "pacto_fleet_entities", "required": true}, map[string]any{"tool": "pacto_block_get", "required": false, "when": "params"},
+		map[string]any{"tool": "pacto_delivery_operation_plan", "required": true}, map[string]any{"resource": "pacto://changes/delivery", "required": true}}
+	if got, err := agentmcp.RequiredToolsOf(steps); err != nil || !slices.Equal(got, []string{"pacto_fleet_entities", "pacto_delivery_operation_plan"}) {
+		t.Fatalf("required tools = %v %v", got, err)
+	}
 	prompt := []string{"pacto_fleet_entities", "pacto_delivery_operation_plan", "pacto_impact", "pacto_fleet_entity"}
 	calls := []agentmcp.Call{{Tool: "pacto_fleet_entities"}, {Tool: "pacto_block_plan"}, {Tool: "pacto_delivery_operation_plan"},
 		{Tool: "pacto_impact"}, {Tool: "pacto_delivery_operation_plan"}, {Tool: "pacto_fleet_entity"}}

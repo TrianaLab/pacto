@@ -373,3 +373,20 @@ func TestServiceRefUsesNameEnvironmentAndCluster(t *testing.T) {
 		t.Fatalf("%+v %q", uses, why)
 	}
 }
+
+// TestRoutesBehind (cold test 2, B1): a gateway service's detail lists each
+// route a service's newest contract sends through it; a service nothing
+// sends to lists none.
+func TestRoutesBehind(t *testing.T) {
+	snap := routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`)
+	if got := routesBehind(snap, snap.Services[NewServiceKeyDomain("reg.io/acme", "edge-gw")]); !slices.Equal(got, []RouteBehind{{Service: "shop", Configuration: "route-a"}, {Service: "shop", Configuration: "route-b"}}) {
+		t.Errorf("gw routes %+v", got)
+	}
+	for key, rec := range snap.Services {
+		if rec.Name != "edge-gw" {
+			if got := routesBehind(snap, rec); got != nil {
+				t.Errorf("%s lists %+v", key, got)
+			}
+		}
+	}
+}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestCompactJSONSameValue: every answer is compact JSON whose value is
@@ -480,5 +481,65 @@ func TestSingleItemPageTrimmed(t *testing.T) {
 	}
 	if r := a.Capped.Rest; r == nil || r.Tool != "detail_tool" || r.Arguments["key"] != "postgresql" {
 		t.Errorf("rest %+v", r)
+	}
+}
+
+// TestCappedNext: a capped answer with a rest call says in one sentence
+// that more exists and how to get it; one with none says nothing (cold
+// test r11 M14).
+func TestCappedNext(t *testing.T) {
+	for _, tc := range []struct {
+		c    capped
+		want string
+	}{
+		{capped{Cap: 8192, Rest: &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"detail": detailFull}}}, "left out what omitted lists: call rest, with detail full, for all of it"},
+		{capped{Cap: 8192, Rest: &restCall{Arguments: map[string]any{"cursor": "c"}}}, "call rest for the next page"},
+		{capped{Cap: 8192}, ""},
+	} {
+		c, want := tc.c, tc.want
+		b, err := json.Marshal(c)
+		var got struct{ Next string }
+		if err != nil || json.Unmarshal(b, &got) != nil || !strings.Contains(got.Next, want) || (want == "") != (got.Next == "") {
+			t.Errorf("%s: want %q", b, want)
+		}
+	}
+}
+
+// TestFitAnswerKeepsWarningsAndNext (cold test r14 C20): a capped plan
+// leaves out the echoed change, then the declarations and files, then the
+// notes that only say what was not checked; its warnings and next steps
+// survive.
+func TestFitAnswerKeepsWarningsAndNext(t *testing.T) {
+	big := strings.Repeat("x", 3000)
+	ans := map[string]any{
+		"kind": "service", "grade": "NON_BREAKING",
+		"change":       map[string]any{"Edit": map[string]any{"Set": map[string]any{"add_configuration_refs": []any{big}}}},
+		"declarations": big,
+		"files":        []any{big},
+		"notes": []any{
+			map[string]any{"code": string(refusal.AllowedListUnchecked), "message": strings.Repeat("i", 900)},
+			map[string]any{"code": string(refusal.CertificateNeverServed), "message": "the route's certificate is never served"},
+		},
+		"next": []any{map[string]any{"tool": "pacto_block_publish", "why": strings.Repeat("n", 600)}},
+	}
+	res, _ := jsonResult(ans)
+	got, omitted := fitAnswer(res, 2500, "")
+	m, _ := decodeAnswer(got)
+	notes, _ := m["notes"].([]any)
+	if len(notes) != 1 || notes[0].(map[string]any)["code"] != string(refusal.CertificateNeverServed) {
+		t.Errorf("notes = %v", m["notes"])
+	}
+	if next, _ := m["next"].([]any); len(next) != 1 {
+		t.Errorf("next = %v", m["next"])
+	}
+	for _, k := range []string{"change.Edit.Set.add_configuration_refs", "declarations", "files", "notes"} {
+		if _, ok := omitted[k]; !ok {
+			t.Errorf("omitted lacks %s: %v", k, omitted)
+		}
+	}
+	// A smaller answer gives up the echo alone.
+	res, _ = jsonResult(map[string]any{"change": map[string]any{"x": []any{big}}, "declarations": strings.Repeat("d", 500), "notes": ans["notes"]})
+	if _, omitted = fitAnswer(res, 5000, ""); len(omitted) != 1 || omitted["change.x"] == 0 {
+		t.Errorf("omitted = %v", omitted)
 	}
 }

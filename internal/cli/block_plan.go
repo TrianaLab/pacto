@@ -40,6 +40,7 @@ type blockArgs struct {
 	block, action string
 	language      string
 	variables     string
+	without       []string
 	envValues     []string
 	// accept names, with a workload start, the dependencies whose proposed
 	// range is accepted, else the proposed fields an accept edit accepts.
@@ -49,8 +50,11 @@ type blockArgs struct {
 	set, reset []string
 	// implements is the interface an offering implements (--implements).
 	implements string
-	proposed   bool
-	upgrade    bool
+	// attach are the attachments a service edit makes, as
+	// <attachable>=<target> (--attach).
+	attach   []string
+	proposed bool
+	upgrade  bool
 	// vuln is the vulnerability an accept edit accepts, its until date and why.
 	vuln block.AcceptVulnerability
 	// withdrawVuln is the vulnerability whose exception a withdraw edit ends.
@@ -76,6 +80,10 @@ type blockArgs struct {
 }
 
 // register adds the shared flags to f.
+// planFileUsage is what every --plan flag takes: a file path (cold test r3
+// M26).
+const planFileUsage = "a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json"
+
 func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
@@ -89,6 +97,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Dir, "dir", "", "with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)")
 	f.StringVar(&a.variables, "variables", "", "with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&a.language, "language", "", "with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists")
+	f.StringSliceVar(&a.without, "without", nil, "with golden-path:, an offering the golden path requests that the service leaves out, such as postgresql; repeat it for more")
 	f.BoolVar(&a.upgrade, "upgrade-origin", false, "move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref")
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
@@ -99,7 +108,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; with workload:, the catalog whose owner and domain the declaration proposes; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
 	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared, or service.owner or service.domain for the owner and domain its team label or catalog proposes; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
-	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings or a service's service.lifecycle.deprecated (null drops a path, or a service's dependencies.<name>); repeat it for more")
+	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings, a service's service.lifecycle.deprecated or one of pacto_edit's fields, add_configuration_refs='[...]' (null drops a path, or a service's dependencies.<name>); repeat it for more")
 	f.StringVar(&a.implements, "implements", "", "with offering/<name>, the interface the offering implements, pinned by digest: a new offering's core is copied from it; the binding is set with --set adapter=<ref>, --set adapters.<env>.ref=<ref> and the other binding paths. With adapter/<name> --start inferred:<ref>, the interface the platform's XRD is drafted as an adapter of")
 	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
@@ -125,6 +134,12 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringArrayVar(&a.acceptUnsigned, "accept-unsigned", nil, "with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more")
 	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
 	f.StringArrayVar(&a.interfaces, "interface", nil, "with scratch (no folder) or external:, an interface the service exposes, as <name>:<port>/<protocol> (http or grpc); repeat it for more")
+}
+
+// registerAttach adds --attach to f, on pacto block plan and publish
+// (pacto block test's --attach attaches its report).
+func (a *blockArgs) registerAttach(f *pflag.FlagSet) {
+	f.StringArrayVar(&a.attach, "attach", nil, "with service/<name>, attach a configuration of the service that claims an attachable offering (a certificate, a DNS record) to the configuration whose input takes it, as <attachable>=<target>; <attachable>= attaches it to the service itself. A target that does not take it is refused AttachmentNotAccepted; repeat it for more")
 }
 
 // inlineInterfaces sets the interfaces --interface names on start, a
@@ -255,10 +270,17 @@ func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
 		k == block.KindProducer || k == block.KindEnvironmentOffering || k == block.KindSource || slices.Contains(block.WholeDocumentKinds, k)
 }
 
-// goldenPathOptions sets the skeleton (--language) and the template
-// variables (--variables) a golden-path start creates with; either one on
-// another start is ArgumentInvalid.
+// goldenPathOptions sets the skeleton (--language), the template
+// variables (--variables) and the offerings left out (--without) a
+// golden-path start creates with; any of them on another start is
+// ArgumentInvalid.
 func (a *blockArgs) goldenPathOptions(start *block.Start) error {
+	if len(a.without) > 0 {
+		if start.Name() != "golden-path" {
+			return refusal.New(refusal.ArgumentInvalid, "--without", "--without leaves out what a golden path requests: it goes with --start golden-path:<ref>")
+		}
+		start.Without = a.without
+	}
 	if a.language != "" {
 		if start.Name() != "golden-path" {
 			return refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
@@ -352,13 +374,24 @@ func (a *blockArgs) paths(c *block.Change) error {
 	if a.implements != "" {
 		a.set = append(a.set, "implements="+a.implements) // pacto_block_plan sends it as edit.implements
 	}
-	if len(a.set) == 0 && len(a.reset) == 0 {
+	if len(a.set) == 0 && len(a.reset) == 0 && len(a.attach) == 0 {
 		return nil
 	}
 	if c.Edit == nil {
 		c.Edit = &block.Edit{}
 	}
 	c.Edit.Reset = a.reset
+	var attach []any
+	for _, kv := range a.attach {
+		attachable, target, ok := strings.Cut(kv, "=")
+		if !ok || attachable == "" {
+			return refusal.New(refusal.ArgumentInvalid, "--attach", kv+" is no <attachable>=<target>")
+		}
+		attach = append(attach, map[string]any{"attachable": attachable, "target": target}) // pacto_block_plan sends it as edit.attach
+	}
+	if attach != nil {
+		c.Edit.Set = map[string]any{block.AttachPath: attach}
+	}
 	for _, kv := range a.set {
 		key, raw, ok := strings.Cut(kv, "=")
 		if !ok || key == "" {
@@ -497,6 +530,13 @@ func revisionEditor(svc *app.Service) app.ContractEditor {
 	})
 }
 
+// checkoutPlanExample and checkoutPublishExample are the help's checkout
+// edit, run as they are by TestBlockPlanCheckout (cold test r12 B7).
+const (
+	checkoutPlanExample    = `pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json`
+	checkoutPublishExample = `pacto block publish --plan plan.json`
+)
+
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
 	var explain string
@@ -543,7 +583,9 @@ system for --owner, published under the block's name (default: the
 identity's last segment). inferred:<ref> accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (<namespace>/<name>), wrap:<file> drafts an offering from a running workload
-read into a file, golden-path:<ref> creates a service from a golden path,
+read into a file, golden-path:<ref> creates a service from a golden path
+with kind golden-path (golden-path/<service> --start golden-path:<ref>,
+the ref pinned by digest as pacto block list --kind golden-path answers it),
 catalog:<ref> copies a signed catalog of offerings and golden paths into
 --registry (never over a repository that holds a tag).
 
@@ -560,8 +602,13 @@ record per id wins, so a new --until supersedes it and
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
 installation's owner policy, read from the signed target snapshots in
-<registry>/pacto-targets and verified with --delivery-trust. Values are
-typed: a file or a JSON object, never key=value.
+<registry>/pacto-targets and verified with --delivery-trust.
+
+` + wrapHelp(block.RuleValues) + `
+
+` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
+
+` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers+" "+block.RuleSharedTLS) + `
 
 upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -588,8 +635,13 @@ publisher for this run only.
 
 --explain <path> plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
-block get --detail schema --path does.`,
-		Example: `  # What declaring the workload invoices would publish
+block get --detail schema --path does.
+
+` + blockFlowGuide,
+		Example: `  # Add a PostgreSQL database with a nightly backup and a route through the shared gateway to a published service
+  ` + block.ServiceEditCLIExample + `
+
+  # What declaring the workload invoices would publish
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme
 
   # What claiming stripe for team-platform would publish
@@ -597,6 +649,10 @@ block get --detail schema --path does.`,
 
   # Plan accepting every proposed range of reports
   pacto block plan service/oci://ghcr.io/acme/reports --proposed
+
+  # Plan an edit of the checkout pacto init wrote, then write it into the folder (pacto publish pushes it)
+  ` + checkoutPlanExample + `
+  ` + checkoutPublishExample + `
 
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
@@ -669,6 +725,7 @@ block get --detail schema --path does.`,
 		},
 	}
 	a.register(cmd.Flags())
+	a.registerAttach(cmd.Flags())
 	a.adopt.register(cmd.Flags())
 	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
@@ -704,6 +761,9 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	case blockJSON(v, output):
 		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
+		if err != nil {
+			view.Next = nil // a refused plan's next step is its refusal's
+		}
 		return printJSONExit(cmd, view, err)
 	case output == "patch":
 		_, _ = io.WriteString(w, adoptionPatch(p))
@@ -719,6 +779,11 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
 		_, _ = fmt.Fprintf(w, "nothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
+		for _, s := range app.BlockPlanNext(p) {
+			if strings.Contains(s.Command, " preview ") {
+				_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
+			}
+		}
 	}
 	return err
 }
@@ -752,13 +817,14 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	if g := p.Grade(); g != "" {
 		_, _ = fmt.Fprintf(w, "grade: %s\n", g)
+		for _, why := range p.GradeWhy() {
+			_, _ = fmt.Fprintf(w, "  because %s\n", why)
+		}
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
 	}
-	for _, n := range p.Notes {
-		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
-	}
+	printNotes(w, p.Notes)
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
@@ -787,6 +853,36 @@ func printSlots(w io.Writer, p block.Plan) {
 		}
 		_, _ = fmt.Fprintln(w)
 	}
+}
+
+// printNotes prints notes apart from the grade's reasons (cold test r14
+// M24): the warnings first, each with its code, field and next step.
+func printNotes(w io.Writer, notes []block.Note) {
+	sorted := slices.Clone(notes)
+	slices.SortStableFunc(sorted, func(a, b block.Note) int {
+		return cmp.Compare(b2i(!refusal.Warns(a.Code)), b2i(!refusal.Warns(b.Code)))
+	})
+	for _, n := range sorted {
+		label := "note"
+		if refusal.Warns(n.Code) {
+			label = "warning"
+		}
+		_, _ = fmt.Fprintf(w, "%s %s at %s: %s\n", label, n.Code, cmp.Or(n.Path, "(root)"), n.Message)
+		if n.Next != "" {
+			_, _ = fmt.Fprintf(w, "  next: %s\n", n.Next)
+		}
+		if n.Command != "" {
+			_, _ = fmt.Fprintf(w, "  run: %s\n", n.Command)
+		}
+	}
+}
+
+// b2i is 1 for true, 0 for false.
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // printRender prints the objects the draft writes at its defaults, one
@@ -874,8 +970,9 @@ pending list.`,
 		},
 	}
 	a.register(cmd.Flags())
+	a.registerAttach(cmd.Flags())
 	f := cmd.Flags()
-	f.StringArrayVar(&planFiles, "plan", nil, "the plan pacto block plan -o json printed; repeat it to publish several in dependency order under one --change-set")
+	f.StringArrayVar(&planFiles, "plan", nil, planFileUsage+"; repeat it to publish several in dependency order under one --change-set")
 	f.IntVar(&resumeFrom, "resume-from", 0, "with several --plan, the step to resume from: the failed step of the previous run")
 	f.StringVar(&approval.ChangeSet, "change-set", "", "the change set the publish belongs to, named in its audit record; with several --plan, a fresh one when unset")
 	f.StringVar(&pending, "pending", "", "the id of a pending draft an agent planned (pacto block drafts), stored under --registry")
@@ -962,24 +1059,29 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 	if err != nil {
 		return err
 	}
-	return printPublishSet(cmd, v, a.output, approval.ChangeSet, steps)
+	return printPublishSet(cmd, v, a.output, approval.ChangeSet, "", steps)
 }
 
 // printPublishSet prints each step of an ordered publish, and fails when
 // one failed, naming the step a retry resumes from.
-func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet string, steps []block.PublishStep) error {
+func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep) error {
 	var err error
+	steps = block.DraftTagged(steps)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
 	}
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, struct {
 			ChangeSet string              `json:"changeSet"`
+			Expires   string              `json:"expires,omitempty"`
 			Steps     []block.PublishStep `json:"steps"`
-		}{changeSet, steps}, err)
+		}{changeSet, expires, steps}, err)
 	}
 	w := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(w, "change set %s\n", changeSet)
+	if expires != "" {
+		_, _ = fmt.Fprintf(w, "preview until %s\n", expires)
+	}
 	for i, s := range steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
 	}
@@ -1042,13 +1144,17 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	res, acc := seen.Declared, seen.Accepted
 	if blockJSON(v, output) {
 		rf, _ := refusal.As(err)
+		draft, _ := app.CheckoutDraftOf(r)
 		return printJSONExit(cmd, struct {
 			Ref      string                 `json:"ref,omitempty"`
+			Checkout string                 `json:"checkout,omitempty"`
+			Draft    string                 `json:"draft,omitempty"`
+			Next     string                 `json:"next,omitempty"`
 			Result   *app.DeclareResult     `json:"result,omitempty"`
 			Accepted *app.AcceptResult      `json:"accepted,omitempty"`
 			Catalog  []app.CatalogPublished `json:"catalog,omitempty"`
 			Refusal  *refusal.Refusal       `json:"refusal,omitempty"`
-		}{refText(r), res, acc, seen.Catalog, rf}, err)
+		}{refText(r), checkoutOf(r), draft, checkoutNext(r), res, acc, seen.Catalog, rf}, err)
 	}
 	w := cmd.OutOrStdout()
 	for _, c := range seen.Catalog {
@@ -1063,16 +1169,51 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	case acc != nil && acc.Executed:
 		_, _ = fmt.Fprintln(w, acceptOutcome(acc))
 	case seen.Catalog != nil:
+	case err == nil && isCheckoutDraft(r):
+		_, _ = fmt.Fprintf(w, "wrote a draft into %s; the checkout is unchanged: a key, an ambient token or --draft names no person\n  Next: %s\n", r.Repo, checkoutNext(r))
+	case err == nil && checkoutOf(r) != "":
+		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
+	case err == nil && strings.HasPrefix(r.Version, block.DraftTagPrefix):
+		_, _ = fmt.Fprintf(w, "wrote the draft %s; nothing is published: a key, an ambient token or --draft names no person\n  Next: a person publishes the same plan signed as them: pacto block publish --plan plan.json\n", refText(r))
 	case err == nil:
 		_, _ = fmt.Fprintf(w, "published %s\n", refText(r))
 	}
 	return err
 }
 
-// refText is r as printed, "" for none.
+// refText is r as printed, "" for none or for a checkout, which is no
+// registry reference.
 func refText(r block.Ref) string {
-	if r.Repo == "" {
+	if r.Repo == "" || checkoutOf(r) != "" || isCheckoutDraft(r) {
 		return ""
 	}
 	return "oci://" + r.String()
+}
+
+// checkoutOf is the folder r names when a publish wrote a checkout (cold
+// test r12 B7), else "".
+func checkoutOf(r block.Ref) string {
+	if dir, ok := app.CheckoutDir(r.Repo); ok && !isCheckoutDraft(r) {
+		return dir
+	}
+	return ""
+}
+
+// isCheckoutDraft says a publish wrote the draft of a checkout edit
+// (cold test r13 B2), which names neither a checkout nor a registry ref.
+func isCheckoutDraft(r block.Ref) bool {
+	_, ok := app.CheckoutDraftOf(r)
+	return ok
+}
+
+// checkoutNext is the command that pushes the checkout r names, "" for
+// any other ref.
+func checkoutNext(r block.Ref) string {
+	if dir, ok := app.CheckoutDraftOf(r); ok {
+		return app.CheckoutDraftNext(dir)
+	}
+	if dir := checkoutOf(r); dir != "" {
+		return "pacto publish " + dir
+	}
+	return ""
 }

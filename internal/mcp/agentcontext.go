@@ -44,7 +44,7 @@ var toolFamilies = []toolFamily{
 	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
 		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",
 			"pacto_delivery_operation_plan", "pacto_delivery_operation_propose", "pacto_delivery_get", "pacto_delivery_explain", "pacto_delivery_cancel",
-			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
+			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_logs", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
 			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
 			"pacto_delivery_refusals", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
@@ -52,20 +52,91 @@ var toolFamilies = []toolFamily{
 		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},
 }
 
+// familyModes are the pacto mcp flag each family needs; a family missing
+// here is served by every stdio server.
+var familyModes = map[string]string{"Registry writes": "--publish", "Fleet reads": "--fleet", "Delivery": "--delivery",
+	"Catalog": "--root <ref>"}
+
+// toolModes are the tools a server other than their family's serves.
+var toolModes = map[string]string{
+	"pacto_block_drafts":   "-t http --fleet --drafts-registry <registry>",
+	"pacto_block_withdraw": "-t http --fleet --drafts-registry <registry>",
+	"pacto_skill":          "<bundle-ref>",
+}
+
+// modeOf is the pacto mcp flags that serve tool, "" for every stdio
+// server. TestEveryToolIsServedByItsDocumentedMode pins each answer to the
+// server those flags build.
+func modeOf(tool string) string {
+	if m, ok := toolModes[tool]; ok {
+		return m
+	}
+	for _, f := range toolFamilies {
+		if slices.Contains(f.tools, tool) {
+			return familyModes[f.name]
+		}
+	}
+	return ""
+}
+
+// ToolFamilyModes is every tool family with the pacto mcp flag that serves
+// it, the tools of a family another server serves, and the one command that
+// serves a whole change, as pacto --help and pacto_capabilities say it (cold
+// test 9, B7; cold test 10, B8).
+func ToolFamilyModes() string {
+	parts := make([]string, len(toolFamilies))
+	for i, f := range toolFamilies {
+		mode := "every pacto mcp over stdio"
+		if m := familyModes[f.name]; m != "" {
+			mode = "pacto mcp " + m
+		}
+		for _, tool := range f.tools {
+			if m := modeOf(tool); m != familyModes[f.name] {
+				mode += "; " + tool + ": pacto mcp " + m
+			}
+		}
+		parts[i] = f.name + " (" + mode + ")"
+	}
+	return "Agent tool families and the server that serves them: " + strings.Join(parts, ", ") +
+		". One server does a whole change: " + RestartCommand("<registry>") + "."
+}
+
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they
 // read and write this machine's folders or push with its credentials.
 var remoteOnlyAbsent = []string{"pacto_edit", "pacto_check", "pacto_publish_plan", "pacto_publish", "pacto_block_publish"}
 
-// ServedOver is what a server over transport (stdio or http) may serve, for
-// pacto skills: stdio is the widest server.
-func ServedOver(transport string) (func(string) bool, error) {
-	switch transport {
-	case "stdio":
-		return func(string) bool { return true }, nil
-	case "http":
-		return func(name string) bool { return !slices.Contains(remoteOnlyAbsent, name) }, nil
+// separateServers are the tools only a server of their own serves: pacto
+// mcp --publish, --root or a bundle reference, and over stdio the drafts
+// a server over HTTP stores.
+var separateServers = []string{"pacto_publish_plan", "pacto_publish", "pacto_catalog_revision", "pacto_skill"}
+
+// ServedOver is what pacto mcp over transport (stdio or http) serves, with
+// --fleet and --delivery as given, for pacto skills (cold test r3 C14):
+// exactly the tools that server lists, TestServedOverIsWhatServersServe
+// pins it.
+func ServedOver(transport string, withFleet, withDelivery bool) (func(string) bool, error) {
+	if transport != "stdio" && transport != "http" {
+		return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
 	}
-	return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
+	http := transport == "http"
+	return func(name string) bool {
+		switch {
+		case http && slices.Contains(remoteOnlyAbsent, name), slices.Contains(separateServers, name):
+			return false
+		case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+			return http && withFleet
+		case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
+			return withDelivery
+		case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):
+			return withFleet
+		}
+		return true
+	}, nil
+}
+
+// inFamily reports whether tool name is in the tool family named family.
+func inFamily(family, name string) bool {
+	return slices.ContainsFunc(toolFamilies, func(f toolFamily) bool { return f.name == family && slices.Contains(f.tools, name) })
 }
 
 // AgentContext is the one text that tells an agent how to work with Pacto:
@@ -76,14 +147,28 @@ func ServedOver(transport string) (func(string) bool, error) {
 func AgentContext(s func(string) bool) string {
 	var b strings.Builder
 	b.WriteString(agentContextIntro)
+	writeRules(&b)
 	writeToolFamilies(&b, s)
+	writeTasks(&b)
 	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
 	writeResources(&b, s)
 	writeBudgets(&b)
 	b.WriteString(agentContextWrites)
+	if s("pacto_block_plan") && s("pacto_edit") && s("pacto_impact") {
+		b.WriteString("\n" + block.RuleImpact + "\n")
+	}
 	writeRefusals(&b)
-	return b.String()
+	return markUnserved(b.String(), s)
+}
+
+// writeRules states the rules every change an agent makes follows, from
+// the one copy every surface reuses (cold test r3 C14, M25, M26).
+func writeRules(b *strings.Builder) {
+	b.WriteString("\n## Rules for every change\n\n")
+	for _, r := range []string{block.RuleTwoPeople, block.RuleReads, block.RuleOfferings, block.RulePreview, block.RulePreviewValues, block.RuleDeliver} {
+		b.WriteString("- " + r + "\n")
+	}
 }
 
 const agentContextIntro = `# Pacto for agents
@@ -140,6 +225,18 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 		if len(names) > 0 {
 			fmt.Fprintf(b, "- %s (%s): %s.\n", f.name, f.about, strings.Join(names, ", "))
 		}
+	}
+	if line := restartLine(s); line != "" {
+		b.WriteString("\n" + line + "\n")
+	}
+}
+
+// writeTasks lists every builder task with its tool call and its CLI
+// command, from the one task registry (cold test 9, B7).
+func writeTasks(b *strings.Builder) {
+	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
+	for _, t := range block.Tasks() {
+		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
 	}
 }
 
@@ -209,7 +306,10 @@ the outcome by subscription with the correlation id.
 5. Outcome: on a server with a live source, subscribe to the delivery change
    topic; the notice that the operation concluded carries your
    correlation_id.
-`
+
+"Publish" names more than one step.
+
+` + "```text\n" + block.ChangeChain + "\n```\n"
 
 func writeRefusals(b *strings.Builder) {
 	b.WriteString("\n## Refusals\n\nA refusal carries its code, the input it is about (path), what happened, the closest valid value when you may see one, " +
@@ -268,3 +368,12 @@ func registerAgentContext(server *mcpsdk.Server) {
 		}}, nil
 	})
 }
+
+// RestartCommand is the one pacto mcp that serves a whole change.
+func RestartCommand(registry string) string {
+	return "pacto mcp --fleet --delivery --index " + IndexOf(registry) + " --registry " + registry
+}
+
+// IndexOf is the organization index of registry, the one every pacto push
+// there writes.
+func IndexOf(registry string) string { return registry + "/pacto-index" }

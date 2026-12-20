@@ -202,7 +202,8 @@ func (s Service) Bundle(version, golden string, now time.Time) (*contract.Bundle
 	if s.I%2 == 0 && golden != "" {
 		fmt.Fprintf(&b, "  origin:\n    ref: oci://ghcr.io/trianalab/pacto/http-service:1.0.0\n    digest: %s\n", golden)
 	}
-	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n    visibility: internal\n")
+	// every service listens on 8080, so a gateway can route its api (the service builder's Route through a gateway)
+	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    port: 8080\n    ref: interfaces/openapi.yaml\n    visibility: internal\n")
 	// Showcase also publishes its events
 	if s.Name == Showcase {
 		b.WriteString("  - name: events\n    type: asyncapi\n    ref: interfaces/asyncapi.yaml\n    visibility: internal\n")

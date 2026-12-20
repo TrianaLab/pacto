@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget } from './palette.ts';
+import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
 const items = [
@@ -27,6 +28,32 @@ describe('paletteGroups', () => {
     const m = paletteGroups('svc', many, [], () => []);
     expect([m.groups[0].list.length, m.more.length]).toEqual([TOP, 20 - TOP]);
   });
+  it('ranks names and commands above words found inside a name, and never matches inside an address (cold test minor 7)', () => {
+    const its = [
+      { k: 'Service', t: 'payments-webhooks', s: 'oci://registry.example.com/payments', h: '#/services/payments-webhooks' },
+      { k: 'Offering', t: 'environment-vcluster', s: 'a temporary environment for a change', h: '#/offerings/environment-vcluster' },
+      { k: 'Action', t: 'Try a change in a temporary environment', s: 'preview temporary', h: '#/try' },
+      { k: 'Service', t: 'entry-gate', h: '#/services/entry-gate' },
+      { k: 'Service', t: 'country', h: '#/services/country' },
+    ];
+    const try_ = paletteGroups('try', its, [], () => []);
+    // a name or command that starts with the word leads; a word inside a name comes after; an address never matches
+    expect(try_.groups[0].list.map((r) => r.h)).toEqual(['#/try', '#/services/country', '#/services/entry-gate']);
+    expect(paletteGroups('regis', its, [], () => []).groups).toEqual([]);
+    expect(paletteGroups('temporary', its, [], () => []).groups[0].list[0].h).toBe('#/try');
+  });
+  it('puts an exact name first, above a pinned command, and every result that signs or approves after the rest (cold test 11 B1)', () => {
+    const its = [
+      { k: 'Action', t: 'Promote: payments-webhooks 1.8.0 to prod', h: 'act:approve:x', signs: true },
+      { k: 'Action', t: 'Go to payments-webhooks', h: '#/pinned', pin: 1 },
+      { k: 'Service', t: 'payments-webhooks', h: '#/services/payments-webhooks' },
+    ];
+    expect(paletteGroups('payments-webhooks', its, [], () => []).groups[0].list.map((r) => r.h)).toEqual(['#/services/payments-webhooks', '#/pinned', 'act:approve:x']);
+  });
+  it('finds a command to change an offering\'s adapter (cold test 11 m10)', () => {
+    expect(paletteGroups('change adapter', PAL_ACTIONS, [], () => []).groups[0].list[0]).toMatchObject({ t: 'Change the adapter of an offering', h: '#/build/catalog' });
+    expect(offCommands('postgresql')).toEqual([{ k: 'Action', t: 'Change the adapter of postgresql', h: '#/build/offer/postgresql?tab=built', s: expect.any(String) }]);
+  });
   it('answers name@major from the versions callback', () => {
     const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
     expect(v.groups[0].list.map((r) => r.t)).toEqual(['billing@1.2.0']);
@@ -40,7 +67,7 @@ describe('catalog kinds (#600 M15l D15)', () => {
     const adp = paletteItem({ kind: 'adapter', key: 'acme/aws-rds', label: 'aws-rds', href: '/fleet/adapters/aws-rds' } as never);
     expect([gp, ifc, adp].map((x) => [x.k, x.h])).toEqual([['Golden path', '#/golden-paths/http-service'], ['Interface', '#/interfaces/postgresql'], ['Adapter', '#/adapters/aws-rds']]);
     expect(paletteGroups('p', [gp, ifc, adp], [], () => []).groups[0].list.map((r) => r.k)).toEqual(['Interface', 'Golden path']);
-    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/offer?import=interface', '#/build/offer?import=adapter', '#/sources?focus=src:crossplane&install=1', '#/build/offer?import=catalog']);
+    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/catalog?import=interface', '#/build/catalog?import=adapter', '#/build/catalog?import=producer', '#/build/catalog?import=catalog']);
     expect(PAL_ACTIONS.find((a) => a.t === 'Request an offering for a service')?.h).toBe('#/offerings?tab=add');
   });
 });
@@ -82,5 +109,50 @@ describe('palette answers (#600 M16 phase 3)', () => {
   it('opens a person by email address or @handle', () => {
     expect(paletteGroups('alice@example.com', [], [], () => []).groups[0].list[0]).toMatchObject({ k: 'Person', h: '#/people/alice%40example.com' });
     expect(paletteGroups('@alice', [], [], () => []).groups[0].list[0]).toMatchObject({ k: 'Person', t: 'alice', h: '#/people/alice' });
+  });
+});
+
+describe('cold test 1: a service\'s commands (B4, B5)', () => {
+  const items = [...PAL_ACTIONS, ...svcCommands('payments-webhooks')];
+  const titles = (q: string) => paletteGroups(q, items, [], () => []).groups.flatMap((g) => g.list.map((r) => r.t));
+  it('finds Change, Add a database and Preview a change for the service, each opening its builder', () => {
+    expect(titles('change payments')).toContain('Change payments-webhooks');
+    expect(titles('database')).toContain('Add a database to payments-webhooks');
+    expect(titles('preview')).toEqual(expect.arrayContaining(['Preview a change', 'Preview a change to payments-webhooks']));
+    expect(titles('temporary')).toContain('Preview a change to payments-webhooks');
+    expect(svcCommands('payments-webhooks')[1].h).toBe('#/services/payments-webhooks?edit=1&find=database');
+  });
+  it('M22 (cold test 3): deliver and promote find the service\'s delivery under the product\'s own verbs', () => {
+    for (const q of ['deliver payments-webhooks', 'promote payments-webhooks']) expect(titles(q)[0], q).toBe('Deliver payments-webhooks');
+    expect(svcCommands('payments-webhooks').find((x) => x.t === 'Deliver payments-webhooks')!.h, 'its page, where the decision and what runs where are').toBe('#/services/payments-webhooks');
+  });
+  it('offers Restore only on a data box with a backup, opening the restore on that box\'s page (cold test 2, B4)', () => {
+    expect(PAL_ACTIONS.map((x) => x.t).filter((t) => /restore/i.test(t)), 'no restore that names no backed-up box').toEqual([]);
+    expect(svcCommands('edge-gateway').map((x) => x.t).filter((t) => /restore|backup/i.test(t)), 'a service names no restore by itself').toEqual([]);
+    expect(boxCommands('edge-gateway', []), 'a service with no data store offers no backup command').toEqual([]);
+    const stores = [{ name: 'database', offering: 'postgresql', status: 'backed up', tone: 'ok' as const, backed: true }, { name: 'reports', offering: 'postgresql', status: 'no backup', tone: 'wait' as const, backed: false }];
+    const cmds = boxCommands('subscriptions', stores);
+    expect(cmds.map((x) => [x.t, x.h])).toEqual([
+      ['Restore the postgresql database of subscriptions', '#/services/subscriptions/data/database?op=restore'],
+      ['Backups of the postgresql database of subscriptions', '#/services/subscriptions/data/database'],
+      ['Add a backup to the postgresql reports of subscriptions', '#/services/subscriptions?edit=1&focus=reports']]);
+    expect(boxCommands('subscriptions', stores, true).map((x) => x.t), 'with no service named, only the backed-up boxes').toEqual(['Restore the postgresql database of subscriptions', 'Backups of the postgresql database of subscriptions']);
+    const titles = (q: string) => paletteGroups(q, [...PAL_ACTIONS, ...cmds], [], () => []).groups.flatMap((g) => g.list.map((r) => r.t));
+    for (const q of ['restore', 'recover', 'point in time', 'snapshot', 'restore database', 'last backup']) expect(titles(q).some((t) => t.includes('of subscriptions')), q).toBe(true);
+    for (const q of ['restore', 'recover', 'Back up', 'backup', 'snapshot', 'point in time']) expect(asksRestore(q), q).toBe(true);
+    expect(asksRestore('payments')).toBe(false);
+  });
+});
+
+// cold test 4 M11: another team's service brings only its delivery, never Change or Add; cold test 5 C1: a restore search
+// names its service besides the verb
+describe('svcCommands and restoreTarget', () => {
+  it('offers Change, Add and Preview only on a service the person may change', () => {
+    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Deliver gw']);
+    expect(svcCommands('mine').map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Preview a change to mine', 'Deliver mine']);
+  });
+  it('reads the service a restore search names', () => {
+    expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
+    expect(restoreTarget('back up orders')).toBe('orders');
   });
 });

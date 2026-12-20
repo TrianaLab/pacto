@@ -318,3 +318,19 @@ func TestKeyBound(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// TestRequiredDefaultCountsAsGiven: a required parameter with a schema
+// default is never missing, as the starter vcluster's kubernetesVersion
+// (cold test r11 C26); one with no default still is.
+func TestRequiredDefaultCountsAsGiven(t *testing.T) {
+	doc := map[string]any{"type": "object", "additionalProperties": false, "required": []any{"class", "kubernetesVersion"}, "properties": map[string]any{
+		"class":             map[string]any{"type": "string", "enum": []any{"small"}},
+		"kubernetesVersion": map[string]any{"type": "string", "enum": []any{"1.36"}, "default": "1.36"},
+	}}
+	if got := BlockFindings(doc, map[string]any{"class": "small"}, nil, nil, nil); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if got := BlockFindings(doc, map[string]any{}, map[string]map[string]any{"test": {}}, nil, nil); len(got) != 1 || got[0].Field != "environments[test].values.class" {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -234,8 +234,8 @@ func TestTemporaryEnvironments(t *testing.T) {
 		Targets: []RawTarget{pay, pay2, cart, orders},
 	})))
 	got := q.TemporaryEnvironments(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
-	want := []TemporaryEnvironment{{Name: "pr-12", Service: "cart", Expires: "2026-11-01T00:00:00Z", Expired: true},
-		{Name: "pr-12", Service: "payments", Expires: "2026-12-01T00:00:00Z"}, {Name: "pr-9", Service: "payments"}}
+	want := []TemporaryEnvironment{{Name: "pr-12", Service: "cart", Expires: "2026-11-01T00:00:00Z", Expired: true, Owner: publisherNotChecked},
+		{Name: "pr-12", Service: "payments", Expires: "2026-12-01T00:00:00Z", Owner: publisherNotChecked}, {Name: "pr-9", Service: "payments", Owner: publisherNotChecked}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("temporary environments %+v", got)
 	}

@@ -12,7 +12,7 @@
   import Table, { type Col } from '../../kit/Table.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Sankey, { type SkNode, type SkFlow } from './Sankey.svelte';
-  import { detailHref, plural, withQ, pathOf, classWords, short } from '../../kit/kit.ts';
+  import { detailHref, plural, withQ, pathOf, classWords, asOfText, shortHashes, limitWords, short } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { ProductImpact } from '../../../lib/api.ts';
   import { tallyOf, verdictOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/api/changes.ts';
@@ -22,7 +22,7 @@
   // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
   // becomes unavailable, is removed or regressed; rev is the revision a regression names (a version or an artifact digest)
   // proposal: the reference of a proposed contract no fleet source names yet, compared with what runs (pair[1] is it)
-  type Props = { svc: Svc; revs: Rev[]; pair: [Rev, Rev] | null; mode: EventKind | ''; rev?: string; offering?: boolean; imp: ProductImpact | null; landed: { key: string; label: string; href: string; at: string }[]; code: CodeSpec | null; page: number; refs?: string[]; proposal?: string };
+  type Props = { svc: Svc; revs: Rev[]; pair: [Rev, Rev] | null; mode: EventKind | ''; rev?: string; offering?: boolean; imp: ProductImpact | null; landed: { key: string; label: string; svc?: string; href: string; at: string }[]; code: CodeSpec | null; page: number; refs?: string[]; proposal?: string };
   let { svc, revs, pair, mode, rev = '', offering = false, imp, landed, code, page, refs = [], proposal = '' }: Props = $props();
   // the catalog refusals a blocked change gets, the ones pacto ci gives (at most 50 of refusalsTotal)
   const refusals = $derived(imp?.refusals ?? []);
@@ -30,6 +30,8 @@
   const EVW: Record<EventKind, [opt: string, reach: string, gate: string]> = { unavailable: ['If it becomes unavailable', 'reach if it goes away', 'becomes unavailable'], removed: ['If it is removed', 'reach if it is removed', 'is removed'], regressed: ['If a revision regressed', 'reach if a revision regressed', 'regressed'] };
   const modes = $derived((offering ? ['unavailable', 'removed'] : ['unavailable', 'removed', 'regressed']) as EventKind[]);
   const limits = $derived(imp?.limitations.items ?? []);
+  // the publishes that landed of this service only (cold test minor 5)
+  const mine = $derived(landed.filter((l) => !l.svc || l.svc === svc.name || l.svc === svc.key));
   const evidence = $derived(imp?.regression ?? []);
 
   const fr = $derived(pair?.[0].v ?? ''), to = $derived(pair?.[1].v ?? '');
@@ -98,7 +100,7 @@
 <h2 class="h4" id="chg-next-h">{isNext ? 'What would my next change break?' : 'Who a change would break'}</h2>
 {:else}<Crumb parts={[[svc.name, `#/offerings/${encodeURIComponent(svc.name)}`], ['Impact']]} /><PageHeader title="{svc.name} · Impact" asOf={imp?.meta.asOf} purpose="Who a change would break, before it ships." {code} />{/if}
 <div class="filters chg-f" data-mode={mode || 'compare'} data-from={fr}><label>Mode<select data-chg="event" onchange={onMode}>{#if !offering}<option value="">Compare two revisions</option>{/if}{#each modes as m (m)}<option value={m} selected={mode === m}>{EVW[m][0]}</option>{/each}</select></label>{#if mode === 'regressed'}<form class="chg-rev" onsubmit={onRev}><label>Revision<input name="rev" data-chg="rev" value={rev} placeholder="sha256:… or 1.2.3" autocomplete="off" spellcheck="false"></label><button type="submit" class="btn">Ask</button></form>{/if}{#if proposal && pair}<span class="chg-prop">{fr} → {to} <span class="more">proposed, not published</span></span>{:else if !ev && revs.length > 1}<label>From<select data-chg="from" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === cf}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><label>To<select data-chg="to" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === ct}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><a class="btn" href="#/services/{encodeURIComponent(svc.name)}/contract?compare={cf}..{ct}">Contract diff</a>{/if}<a class="btn" href="#/changes">Check another</a></div>
-<div class="landed" data-live="landed">{#if landed.length}<b>Just landed</b> {#each landed.slice(0, 3) as l (l.key)}<span class="chipl"><span class="g g-ok">✓</span>{l.label} · {l.at}</span>{/each}{:else}<span class="more">No change landed in this session yet. New changes appear here as they arrive.</span>{/if}</div>
+<div class="landed" data-live="landed">{#if mine.length}<b>Just landed</b> {#each mine.slice(0, 3) as l (l.key)}<span class="chipl" title={l.at}><span class="g g-ok">✓</span>{l.label} · {asOfText(l.at)}</span>{/each}{:else}<span class="more">No change landed in this session yet. New changes appear here as they arrive.</span>{/if}</div>
 {#if imp}
   <Fig question="Who does {svc.name} {mode ? EVW[mode][1] : `${to} break`}, in every cluster?" answer="Bands run from the change to each verdict, sized by consumers. A cluster Pacto cannot see right now counts as unknown, never as compatible.">
     {#snippet aside()}<details class="md"><summary>What changed ({imp.changes.total}, {imp.changes.breaking} breaking)</summary><pre class="code">{#each changes as c, i (i)}{#if isBreaking(c)}<span class="d">- {changeText(c)}</span>{:else}<span class="a">+ {changeText(c)}</span>{/if}{'\n'}{/each}</pre></details>{/snippet}
@@ -109,7 +111,7 @@
   </Fig>
   {#if held.length}<section class="sec" aria-labelledby="chg-res-h"><h2 id="chg-res-h" class="h4">What they hold <span class="more">resources each consumer asked {svc.name} for</span></h2><ul class="rows">{#each held as c (c.service.key)}<li><a class="t1" href={detailHref('svc', c.service.label)}>{c.service.label}</a><span class="s">{#each named(c) as x, i (i)}{#if i}{' · '}{/if}{x.entry || x.externalRef}{x.environment ? ` in ${x.environment}` : ''}: {x.phase}{/each}{#if (c.resourcesTotal ?? 0) > named(c).length}{' · '}{(c.resourcesTotal ?? 0) - named(c).length} more Pacto cannot name{/if}</span></li>{/each}</ul></section>{/if}
   {#if mode === 'regressed'}<section class="sec" aria-labelledby="chg-ev-h"><h2 id="chg-ev-h" class="h4">Delivery evidence <span class="more">what delivery recorded against {rev}</span></h2>{#if evidence.length}<ul class="rows">{#each evidence as x, i (i)}<li><span class="t1">{x.kind === 'failed' ? 'listed as failed' : x.kind === 'rollback' ? 'rolled back' : 'failed a re-check'}{x.namespace || x.stage ? ` in ${x.namespace || ''}${x.stage ? '/' + x.stage : ''}` : ''}</span><span class="s">{x.message || x.result || ''}{x.operation ? ` · ${x.operation}` : ''}{x.record ? ` · record ${short(x.record)}` : ''}</span></li>{/each}</ul>{:else}<p class="more">Delivery recorded nothing Pacto can cite against {rev}; Incomplete evidence says why.</p>{/if}</section>{/if}
-  {#if limits.length}<section class="callout warn" role="note" aria-labelledby="chg-lim-h"><b id="chg-lim-h">Incomplete evidence</b>{#snippet lim(l: (typeof limits)[number])}<li><code class="t1 mono">{l.code}</code><span class="s"><Prose s={l.message} /></span></li>{/snippet}<ul class="rows">{#each limits.slice(0, 2) as l, i (i)}{@render lim(l)}{/each}</ul>{#if limits.length > 2}<details class="md"><summary>More details ({limits.length - 2})</summary><ul class="rows">{#each limits.slice(2) as l, i (i)}{@render lim(l)}{/each}</ul></details>{/if}</section>{/if}
+  {#if limits.length}<section class="callout warn" role="note" aria-labelledby="chg-lim-h"><b id="chg-lim-h">Incomplete evidence</b>{#snippet lim(l: (typeof limits)[number])}<li><span class="t1">{limitWords(l.code)}:</span> <span class="s"><Prose s={shortHashes(l.message)} /></span><details class="md"><summary>Details</summary><code class="mono">{l.code}</code> <span class="s">{l.message}</span></details></li>{/snippet}<ul class="rows">{#each limits.slice(0, 2) as l, i (i)}{@render lim(l)}{/each}</ul>{#if limits.length > 2}<details class="md"><summary>More details ({limits.length - 2})</summary><ul class="rows">{#each limits.slice(2) as l, i (i)}{@render lim(l)}{/each}</ul></details>{/if}</section>{/if}
   {#if imp.portability}<PortLines p={imp.portability} />{/if}
   <Tv n={total}><Table {cols} rows={items} {page} total={imp.consumers.matching ?? total} label="Affected consumers" /></Tv>
 {:else}

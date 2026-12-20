@@ -1,0 +1,42 @@
+// cold test 7 C1: an unknown or failing gate is pinned next to Approve with "I accept: <reason>", and Approve stays
+// disabled until each is ticked; a gate that passes or a person's approval the change waits for asks nothing
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ActionConfirm from './ActionConfirm.svelte';
+import { ui } from '../ui.svelte.ts';
+
+let app: ReturnType<typeof mount> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+const checks = [
+  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. You accept it in the Approve dialog", why: 'at least 25% of the error budget remains' },
+  { gate: 'check', label: 'Contract', tri: 'OK', text: 'Contract: OK' },
+  { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
+];
+const put = (id: string) => { ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d); app = mount(ActionConfirm, { target: d, props: { id, plan: { title: 'Approve: pw 1.10.0 into prod', plan: ['moves prod'], checks } as never } }); flushSync(); return d; };
+
+describe('the confirm step accepts each gate it cannot tell', () => {
+  it('pins one I accept box per unknown gate next to Approve and enables Approve once all are ticked', () => {
+    const d = put('approve:payments/op-1');
+    // cold test 8 C2: in the dialog's own flow, never in the sticky foot, and worded so 25% never reads as known
+    expect(d.querySelector('.dlg-foot [data-accept-gate]')).toBeNull();
+    const boxes = [...d.querySelectorAll<HTMLInputElement>('[data-accept-gate]')];
+    expect(boxes.map((b) => b.dataset.acceptGate)).toEqual(['waves']);
+    expect(d.querySelector('[data-accept] label')!.textContent!.trim()).toBe("Progressive rollout. Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
+    const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
+    expect(btn.disabled).toBe(true);
+    boxes[0].click(); flushSync();
+    expect(btn.disabled).toBe(false);
+  });
+  it('asks nothing on a Reject', () => {
+    const d = put('hold:payments/op-1');
+    expect(d.querySelectorAll('[data-accept-gate]')).toHaveLength(0);
+    expect(d.querySelector<HTMLButtonElement>('[data-confirm]')!.disabled).toBe(false);
+  });
+  // cold test 14 C4: the shared dialog opens at its top with its title focused, never on the Approve button at its foot
+  it('opens at its top with the title focused', () => {
+    const d = put('approve:payments/op-1');
+    const dlg = d.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(document.activeElement).toBe(dlg.querySelector('h2'));
+    expect(dlg.scrollTop).toBe(0);
+  });
+});

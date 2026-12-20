@@ -9,7 +9,42 @@ export const U = 30;
 const KP = U / 22, CX = Math.cos(Math.PI / 6) * U, SY = U / 2, R2 = Math.SQRT2;
 export type V3 = [number, number, number?];
 export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * CX, (x + y) * SY - z * U];
+// the ground point (z 0) a screen point in SVG units projects from: P's inverse, for dragging a model on the ground
+export const Pinv = (sx: number, sy: number): [number, number] => [(sx / CX + sy / SY) / 2, (sy / SY - sx / CX) / 2];
 const f1 = (n: number) => Math.round(n * 10) / 10;
+// whether the view box b lies inside the view box a ([x, y, w, h]): a scene that still fits keeps the camera
+// (to a millionth of a unit: a camera slid onto the scene's edge by keepScale still holds it)
+const EPS = 1e-6;
+export const fits = (a: readonly number[], b: readonly number[]) => b[0] >= a[0] - EPS && b[1] >= a[1] - EPS && b[0] + b[2] <= a[0] + a[2] + EPS && b[1] + b[3] <= a[1] + a[3] + EPS;
+// The edit mode's camera (cold test 3 C11), in px per SVG unit for a stage w x h px. EDIT_MIN: the scale an edit never
+// zooms out past, so labels stay readable.
+export const EDIT_MIN = 0.9;
+export const scaleIn = (w: number, h: number, b: readonly number[]) => Math.min(w / b[2], h / b[3]);
+// keepScale: the camera at scale s centred where cur was, slid to show v whole where it fits (else centred on v)
+const keepScale = (w: number, h: number, cur: readonly number[], v: readonly number[], s: number) => {
+  const at = (o: number, size: number, vo: number, vs: number) => (vs <= size ? Math.min(Math.max(o, vo + vs - size), vo) : vo + vs / 2 - size / 2);
+  return [at(cur[0] + cur[2] / 2 - w / s / 2, w / s, v[0], v[2]), at(cur[1] + cur[3] / 2 - h / s / 2, h / s, v[1], v[3]), w / s, h / s];
+};
+// grown: a framed scene v that outgrows the camera cur zooms out no further than EDIT_MIN, or than the scale it has
+// when that is smaller (a scope framed whole on entry never jumps in on an edit): past it the camera keeps that scale
+// and moves. null: frame v whole.
+export const grown = (w: number, h: number, cur: readonly number[], v: readonly number[]) => {
+  const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
+  return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
+};
+// cold test 14 M2, the edit camera after each draft change: the whole drawing inside the stage, centred. The scale stays
+// where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
+// the largest scale that shows it whole, up to 1.1x, never below EDIT_MIN (then centred where the drawing grew,
+// keepScale), so labels stay readable
+export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  const floor = !keep && f < EDIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
+  return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];
+}
+// resized: a stage that changes size keeps the scale s it was framed at; a scene the camera showed whole stays whole,
+// under the floor if the stage got too small for it (the stage changed, not the scene), and back to s when it grows
+export const resized = (w: number, h: number, cur: readonly number[], scene: readonly number[], s: number) =>
+  fits(cur, scene) ? keepScale(w, h, cur, scene, Math.min(s, scaleIn(w, h, scene))) : keepScale(w, h, cur, cur, s);
 const pts = (a: V3[]) => a.map((p) => P(p[0], p[1], p[2]).map(f1).join(',')).join(' ');
 const F2 = (p: [number, number]) => p.map(f1).join(',');
 
@@ -133,7 +168,7 @@ export const kindOfOffering = (n: string, fam = '') => (OFF_FAM[fam.toLowerCase(
 export type Q = [number, number][];
 const rectQ = (x: number, y: number, w: number, h: number): Q => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const aabb = (q: Q) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of q) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
-export const sat = (A: Q, B: Q) => { for (const Qd of [A, B]) for (let i = 0; i < 4; i++) { const [x1, y1] = Qd[i], [x2, y2] = Qd[(i + 1) % 4]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } if (a1 <= b0 || b1 <= a0) return false; } return true; };
+export const sat = (A: Q, B: Q) => { for (const Qd of [A, B]) for (let i = 0; i < Qd.length; i++) { const [x1, y1] = Qd[i], [x2, y2] = Qd[(i + 1) % Qd.length]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } if (a1 <= b0 || b1 <= a0) return false; } return true; };
 function Occ() { const L: { q: Q; b: number[]; id?: string }[] = []; return { add(q: Q, id?: string) { L.push({ q, b: aabb(q), id }); }, hit(q: Q, ignore?: string) { const b = aabb(q); for (const o of L) { if (o.id != null && o.id === ignore) continue; if (o.b[0] >= b[2] || o.b[2] <= b[0] || o.b[1] >= b[3] || o.b[3] <= b[1]) continue; if (sat(o.q, q)) return true; } return false; }, all: L }; }
 const grow = (q: Q, m = 3): Q => [[q[0][0] - m, q[0][1] - m], [q[1][0] + m, q[1][1] - m], [q[2][0] + m, q[2][1] + m], [q[3][0] - m, q[3][1] + m]];
 const autoPath = (a: number[], b: number[]) => (Math.abs(a[0] - b[0]) < 1e-6 || Math.abs(a[1] - b[1]) < 1e-6 ? [a, b] : [a, [b[0], a[1]], b]); // x first, then y
@@ -142,27 +177,53 @@ const PH = 0.5; // platform thickness: deep enough for the engraved name
 /* ── Scene input ── */
 export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
-  x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
+  // stw: the state in the page's own words, for the tooltip (the builder's 'Not published yet' instead of Unknown)
+  stw?: string;
+  // glyph: the plate's and badge's mark in the page's own words, over the state's (the builder's ⧗ for published and not
+  // running here yet, none for a draft, so a "?" never stands for something Pacto knows: cold test 12 m2)
+  glyph?: string;
+  key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
 // hover: a label another conduit of the same side already says; it waits for hover, never claiming space
-export type IEdge = { path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
+// key and aria: an edge a person may pick (the canvas's connections), its id and its accessible name
+export type IEdge = { key?: string; aria?: string; path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
 // more: the lists an aggregate model opens in the side panel; far: the scene can draw one more hop (true: it does)
 export type MoreItem = { name: string; href?: string | null; sub?: string; state: St };
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean };
+// IsoEdit is the edit mode of a drawing (the canvas of Build): a model drags on the ground, a model's port drags onto
+// another model to connect them, a palette item drops onto the stage or a model, keys act on a focused model and a
+// conduit is picked
+export type IsoEdit = {
+  move: (n: INode, x: number, y: number, done: boolean) => void;
+  // absent: models move but draw no port (a person who may not change the room)
+  connect?: (from: INode, to: INode) => void;
+  drop?: (e: DragEvent, at: INode | null, ground: [number, number]) => void;
+  key?: (e: KeyboardEvent, n: INode) => boolean;
+  // a click on a connection (no event) or a key on a focused one; true when the key was taken
+  edge?: (key: string, e?: KeyboardEvent) => boolean;
+};
+// fresh: an edit mode scene nobody has changed yet (the builder before its first edit): every new one is framed whole
+// keep: every model's name plate is drawn, never hidden for want of room (an edit mode drawing, cold test 5 C15): a plate
+// that would touch another moves to the nearest free spot above or beside its model, else draws where it is; gen: the
+// count of edits to what the drawing models, so the stage frames it again after each (cold test 5 C15)
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number;
+  // focus: the model a person just placed or selected (its key): a scene too large to frame whole at the edit floor keeps it in view (cold test 13 M1)
+  focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
-export type OEdge = { cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string } | null };
+export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string; tf?: string } | null };
 // text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
 export type OPlate = { cls: string; tf: string; w: number; ph: number; text: string; text2?: string; kl?: string; ky?: number; g?: string; gx: number };
 export type ONode = { i: number; n: INode; cls: string; aria: string | null; sel: string | null; tf: string; bdg: { tf: string; g: string } | null; plate: OPlate | null };
 // occ: every shown label and model silhouette the collision pass placed (a model's id is 'n<id>'; a label has none)
-export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONode[]; flags: OFlag[]; occ: { q: Q; id?: string }[] };
+// cut: a clip path (even-odd) that holds everything but the models and their rings: the connections' hit areas, drawn
+// above the name plates, never take a click meant for a model (cold test 5 B5)
+export type Layout = { vb: number[]; plats: OPlat[]; edges: OEdge[]; nodes: ONode[]; flags: OFlag[]; occ: { q: Q; id?: string }[]; cut: string };
 
 // How wide a label draws: measured on a hidden copy of its own markup, so every rule that reaches it counts (the copy
 // estimated a width per character, and a plate's kind line, drawn in small capitals with letter spacing, ran under its
@@ -193,7 +254,9 @@ const fmt0 = (n: number) => n.toLocaleString('en-US');
 // a model's accessible name holds the words its plate shows (axe label-content-name-mismatch): the name as the plate
 // draws it, its second line, its state, and the whole name after them when the plate shortened it
 const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${ST_WORD[n.state]}${shown !== n.name ? `, full name ${n.name}` : ''}`;
-export function scene(sc: Scene): Layout {
+// ls: how much larger every label draws, so it stays readable in a drawing framed small (cold test 3, M12): each is laid
+// out and checked for collisions at that size (IsoStage asks for it)
+export function scene(sc: Scene, ls = 1): Layout {
   const { plats, nodes, edges } = sc; const labels = sc.plates !== false; const occ = Occ(); const vbq: Q[] = [];
   nodes.forEach((n, i) => { n.id ??= i; if (!M[n.kind]) n.kind = 'service'; });
   // conduits: world polylines with z, shortened at both ends so arrows show
@@ -208,14 +271,20 @@ export function scene(sc: Scene): Layout {
   const NQ = nodes.map((n) => { const [sx, sy] = P(n.x ?? 0, n.y ?? 0, n.z || 0); const s = n.scale || 1; const q = rectQ(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s); vbq.push(q); if (labels) occ.add(q, 'n' + n.id); return { sx, sy, s }; });
   // 2. platform names on a stretch of a side face that no conduit crosses
   const crosses = (p: IPlat) => { const L: number[] = [], R: number[] = []; const fy = p.y + p.d, rx = p.x + p.w; for (const { pp } of EP) for (let k = 1; k < pp.length; k++) { const [x1, y1] = pp[k - 1], [x2, y2] = pp[k]; if ((y1 - fy) * (y2 - fy) < 0 || Math.abs(y1 - fy) < 1e-6) { const x = y1 === y2 ? null : x1 + ((fy - y1) * (x2 - x1)) / (y2 - y1); if (x === null) L.push(-1e9); else if (x >= p.x && x <= rx) L.push(x - p.x); } if ((x1 - rx) * (x2 - rx) < 0) { const y = y1 + ((rx - x1) * (y2 - y1)) / (x2 - x1); if (y >= p.y && y <= fy) R.push(fy - y); } } return { L, R }; };
-  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const z = (p.z || 0) - PH + 0.12; const fs = p.big ? 1.35 : 1; const Lpx = engW(txt, p.big) + 4; const Lu = Lpx / U;
+  // a platform's outline on screen: a name on a face another platform draws over is hidden (cold test 3, M12)
+  const hull = (p: IPlat): Q => { const zt = p.z || 0, zb = zt - (p.h ?? PH); return [P(p.x, p.y, zt), P(p.x + p.w, p.y, zt), P(p.x + p.w, p.y, zb), P(p.x + p.w, p.y + p.d, zb), P(p.x, p.y + p.d, zb), P(p.x, p.y + p.d, zt)]; };
+  const inside = (o: IPlat, p: IPlat) => o.x >= p.x && o.y >= p.y && o.x + o.w <= p.x + p.w && o.y + o.d <= p.y + p.d; // a platform standing on p
+  const ahead = (p: IPlat) => plats.filter((o) => o !== p && o.x + o.y > p.x + p.y && !inside(o, p)).map(hull);
+  const nameAt = (p: IPlat, txt: string): OPlat['name'] => { const cr = crosses(p); const front = ahead(p); const z = (p.z || 0) - PH + 0.12;
+    // at the labels' size: a name that does not fit at it waits for hover, never drawn smaller (cold test 3, M12)
+    { const k = ls; const fs = (p.big ? 1.35 : 1) * k; const Lpx = (engW(txt, p.big) + 4) * k; const Lu = Lpx / U;
     for (const [face, len, list] of [['l', p.w, cr.L], ['r', p.d, cr.R]] as const) for (let u = 0.3; u + Lu <= len - 0.15; u += 0.25) {
       if (list.some((c) => c > u - 0.35 && c < u + Lu + 0.35)) continue;
       const S = face === 'l' ? P(p.x + u, p.y + p.d, z) : P(p.x + p.w, p.y + p.d - u, z); const dx = 0.866 * Lpx, dy = (face === 'l' ? 0.5 : -0.5) * Lpx;
       const q: Q = [[S[0], S[1] - 11 * fs], [S[0] + dx, S[1] + dy - 11 * fs], [S[0] + dx, S[1] + dy + 1], [S[0], S[1] + 1]];
-      if (occ.hit(q)) continue; occ.add(q); vbq.push(q);
-      return { cls: 'eng' + (p.big ? ' big' : ''), m: `matrix(.866,${face === 'l' ? '.5' : '-.5'},0,1,${f1(S[0])},${f1(S[1])})`, text: txt };
-    } return null; };
+      if (occ.hit(q) || front.some((f) => sat(f, q))) continue; occ.add(q); vbq.push(q);
+      return { cls: 'eng' + (p.big ? ' big' : ''), m: k === 1 ? `matrix(.866,${face === 'l' ? '.5' : '-.5'},0,1,${f1(S[0])},${f1(S[1])})` : `matrix(${+(0.866 * k).toFixed(3)},${+((face === 'l' ? 0.5 : -0.5) * k).toFixed(3)},0,${+k.toFixed(3)},${f1(S[0])},${f1(S[1])})`, text: txt };
+    } } return null; };
   const PS = plats.map((p, i) => [p, i] as const).sort((a, b) => a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p]): OPlat => {
     const z0 = p.z || 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - (p.h ?? PH)); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
     const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; if (!nm && want && p.count != null) nm = nameAt(p, p.label); // a name that does not fit whole drops its count, then waits for hover (its title), never shortened
@@ -231,32 +300,44 @@ export function scene(sc: Scene): Layout {
   // 3. plates float above their model, worst state and selection first; a plate that would touch waits for hover
   const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
   const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
+  // keep (cold test 5 C15): a plate that would touch moves up, then beside its model, by its own size; past those it draws
+  // where it is, never hidden
+  const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0]];
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0); const top = sy - (1.15 * U + 6) * s - ph; const q = rectQ(sx - w / 2, top, w, ph);
-    const hide = occ.hit(grow(q, 2), 'n' + n.id); if (!hide) { occ.add(q); vbq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(sx - w / 2)},${f1(top)})`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: ST_G[n.state], gx: f1(w - 11) }; }
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? ST_G[n.state]) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
+    let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
+    let hide = occ.hit(grow(q, 2), 'n' + n.id);
+    if (hide && sc.keep) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), 'n' + n.id)); if (at) { [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); } hide = false; }
+    if (!hide) { occ.add(q); vbq.push(q); }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
-      // a hover label claims no space: drawn hidden at the middle, shown while its conduit is lit
-      const prefer = e.hover ? [] : e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
+      // a hover label claims no space: drawn hidden, shown while its conduit is lit, at the first spot along it that no
+      // plate, model or shown label covers (the middle when none is free)
+      const prefer = e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
       const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
-      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - w / 2, my - 8.5, w, 17); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
-      const [mx, my] = best || at(0.5); if (best) { occ.add(best[2]); vbq.push(best[2]); }
-      lb = { hide: !best, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label }; }
-    return { cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
+      // cold test 13 M1 (round 12 edge routing around labels): no free spot on the conduit itself, the label stands just above
+      // or below it, never under a plate
+      let best: [number, number, Q] | null = null; for (const dy of [0, -19, 19]) { for (const f of prefer) { const [mx, y0] = at(f), my = y0 + dy * ls; const q = rectQ(mx - (w * ls) / 2, my - 8.5 * ls, w * ls, 17 * ls); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } } if (best) break; }
+      const [mx, my] = best || at(0.5); if (best && !e.hover) { occ.add(best[2]); vbq.push(best[2]); }
+      lb = { hide: !best || !!e.hover, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label, ...(ls !== 1 ? { tf: `matrix(${+ls.toFixed(3)},0,0,${+ls.toFixed(3)},${f1(mx * (1 - ls))},${f1(my * (1 - ls))})` } : {}) }; }
+    return { ...(e.key ? { key: e.key, aria: e.aria } : {}), cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
   });
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
-    const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
+    const g = n.glyph ?? ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
     return { i, n, cls: `iso-n s-${n.state}${n.kind === 'external' ? ' ext' : ''}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
   const pad = 28; const vb = [a - pad, b - pad, c - a + 2 * pad, dd - b + 2 * pad].map(f1);
-  return { vb, plats: PS, edges: ED, nodes: ND, flags: FL, occ: occ.all };
+  // the hit areas' clip: the whole drawing less each model's silhouette and its ring (IsoStage draws the ring here)
+  const hole = (x: number, y: number, w: number, h: number) => `M${f1(x)},${f1(y)}h${f1(w)}v${f1(h)}h${f1(-w)}Z`;
+  const cut = `M${f1(a - 1e4)},${f1(b - 1e4)}H${f1(c + 1e4)}V${f1(dd + 1e4)}H${f1(a - 1e4)}Z` + nodes.map((n, i) => { const { sx, sy, s } = NQ[i]; const [rx, ry] = P((n.x ?? 0) + 0.55, (n.y ?? 0) - 0.55, 0.3); return hole(sx - 0.56 * U * s, sy - 1.15 * U * s, 1.12 * U * s, 1.5 * U * s) + hole(rx - 13, ry - 13, 26, 26); }).join('');
+  return { vb, plats: PS, edges: ED, nodes: ND, flags: FL, occ: occ.all, cut };
 }
 
 /* ── Grid packing on a platform ── */

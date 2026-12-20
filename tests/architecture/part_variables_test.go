@@ -42,7 +42,9 @@ func TestNoReaderOfPartVariables(t *testing.T) {
 	}
 	for _, dir := range []string{starter, filepath.Join(root, "examples")} {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || strings.HasSuffix(p, ".md") {
+			// a .wasm is the demo compiled from the sources this walk reads,
+			// with the docs it embeds: a key named in a doc is no reader
+			if err != nil || d.IsDir() || strings.HasSuffix(p, ".md") || strings.HasSuffix(p, ".wasm") {
 				return err
 			}
 			data, err := os.ReadFile(p) //nolint:gosec // a path under the repository root

@@ -19,7 +19,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 58 | 1 |
+| After the review | 59 | 1 |
 
 ## Naming pattern
 
@@ -98,6 +98,7 @@ with the same handler and annotations, and its description reads
 | `pacto_delivery_explain` | keep | Explains an operation gate by gate. |
 | `pacto_delivery_get` | keep | Reads back an operation; the read-back of every delivery write. |
 | `pacto_delivery_history` | keep | Lists what happened on one Stage. |
+| `pacto_delivery_logs` | keep | Reads the newest lines each pod of a service writes, as the caller. |
 | `pacto_delivery_inbox` | keep | Lists the held operations a person may decide. |
 | `pacto_delivery_lifecycle` | keep | Follows one version through every Stage. |
 | `pacto_delivery_operation_plan` | keep | Plans an operation; the first step of every delivery write. |

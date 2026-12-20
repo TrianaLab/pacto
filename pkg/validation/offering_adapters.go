@@ -195,6 +195,40 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 	return refusals
 }
 
+// UndeclaredBindingValues is every platform value a's binding sets that no
+// adapter bound where it applies declares, by the path that holds it
+// (adapterValues.<field> or adapters.<env>.values.<field>), in path order:
+// what an adapter switch drops (builder round 10 B6), so a value only the
+// old adapter took never refuses the switch. An environment with an
+// adapter not read is skipped: what it declares is unknown.
+// ponytail: an adapterValues field is judged where it sits, the defaults;
+// an environment inheriting it through a class adapter that declares it
+// still loses it, and keeps it by setting it at adapters.<env>.values.
+func UndeclaredBindingValues(a OfferingAdapters) []string {
+	var out []string
+	for _, env := range append([]string{""}, slices.Sorted(maps.Keys(a.Binding.Adapters))...) {
+		refs := a.refsIn(env)
+		ads := a.adaptersIn(env)
+		if len(ads) != len(refs) || len(refs) == 0 {
+			continue
+		}
+		values, at := a.Binding.ValuesFor(env)
+		for name := range values {
+			if !slices.ContainsFunc(ads, func(ad OfferingAdapter) bool { _, ok := propsOf(ad.Ext)[name]; return ok }) {
+				out = append(out, at(name))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// propsOf is the properties of the schema node ext.
+func propsOf(ext map[string]any) map[string]any {
+	props, _ := ext["properties"].(map[string]any)
+	return props
+}
+
 // adaptersIn is every adapter read that a class may resolve to in env.
 func (a OfferingAdapters) adaptersIn(env string) []OfferingAdapter {
 	var out []OfferingAdapter
@@ -338,7 +372,8 @@ func ReadOfferingAdapter(c *contract.Contract, fsys fs.FS) (OfferingAdapter, pro
 func checkAdapterValues(res *ValidationResult, c *contract.Contract, at string, cfg contract.Configuration, r ResolvedConfigRef, refs ConfigRefs) {
 	if p := r.Provider; p != nil && p.Service.Implements != nil && p.Service.Implements.Adapter == "" {
 		res.AddWarning(at+".ref", string(finding.CodeOfferingNotPortable), "configuration "+cfg.Name+" references the offering "+p.Service.Name+
-			", which implements "+p.Service.Implements.Ref+": it only works where that offering is available; reference the interface to stay portable")
+			", which implements "+p.Service.Implements.Ref+": it works where that offering is available, as the offering ref pacto block list answers is meant to; "+
+			"only when the service must also run on another offering of that interface, reference the interface with a version range instead")
 	}
 	if _, set := cfg.Values[schemax.ExtensionsProperty]; set && r.Provider != nil && r.Provider.Interface != nil {
 		res.AddError(at+".values."+schemax.ExtensionsProperty, string(finding.CodeParameterNotDeclared), "configuration "+cfg.Name+

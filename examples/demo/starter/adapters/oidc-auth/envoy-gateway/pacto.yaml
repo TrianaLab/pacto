@@ -4,7 +4,7 @@
 pactoVersion: "2.6"
 service:
   name: oidc-auth-envoy-gateway
-  version: 1.0.0
+  version: 1.1.0
   summary: OpenID Connect login through an Envoy Gateway SecurityPolicy on the route
   owner:
     team: platform

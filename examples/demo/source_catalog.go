@@ -15,8 +15,10 @@ import (
 )
 
 // embeddedCatalog holds the Pacto catalog the demo platform builds on: the
-// postgresql interface and two of its adapters, cloudnativepg (1.0.0 and
-// 1.0.1) and awsRds, copied from catalog/starter. They live apart from
+// postgresql interface (1.0.0 and 1.1.0, which takes a backup) and two of its
+// adapters, cloudnativepg (1.0.0 and 1.0.1, then 1.1.0, which takes a
+// certificate, and 1.1.1) and awsRds (1.0.0 and 1.1.0), copied from
+// catalog/starter. They live apart from
 // ./bundles because the interface is another "postgresql": the offering
 // in ./bundles implements it, and only a second domain keeps the two apart.
 //

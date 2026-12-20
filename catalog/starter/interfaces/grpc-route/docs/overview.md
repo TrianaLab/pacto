@@ -20,6 +20,7 @@ catalog.
 | `host` | tunable | a host under one of the allowed domains; an environment may set its own |
 | `visibility` | contract | `public` or `internal` |
 | `tls.certificate` | contract | the name of another configuration of the service that provisions a `certificate` for the host |
+| `dns.record` | contract | the name of another configuration of the service that provisions a `dns-record` with the host as its name and no target |
 | `gateway` | contract | `<service>`, `<service>/<configuration>` or either with `@<environment>`: the service that owns the shared `gateway` configuration the route attaches to |
 | `interface` | contract | one of the service's `grpc` interfaces with a port; its port replaces `port` |
 | `port` | tunable | the port of the service's Kubernetes Service, default 9090 |
@@ -52,6 +53,11 @@ and reads `Ready` False with the reason `HostClaimed`, naming that route.
 Calls to the host reach the Kubernetes Service named after the consuming
 service on the interface's port. The resource status names the URL in
 `url`.
+
+With `dns.record` the DNS record of that name points the host at the
+address of the route's gateway, and the route waits until the record
+exists with the host as its name. Without it, external-dns publishes the
+host from the route itself.
 
 ## Exposing a gRPC interface
 

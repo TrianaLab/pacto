@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -11,6 +12,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
+
+// ErrReadInPart is the error BlockUses answers, alone, when the fleet it
+// read holds no fault of its own but was read in part: who uses the block
+// beyond what it shows is unknown.
+var ErrReadInPart = errors.New("the fleet was read in part")
 
 // BlockUses is who uses the block r names in snap, the in-use answer of
 // the block kernel: the consumers of an offering's providers, or of a
@@ -26,7 +32,7 @@ import (
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		gapErr = errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = fmt.Errorf("%w (%s)", ErrReadInPart, gap)
 	}
 	uses, err := blockUses(snap, kind, r)
 	return uses, cmp.Or(err, gapErr)
@@ -71,6 +77,27 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 		return out, &block.PartialUses{Uses: out, Reason: partial}
 	}
 	return out, nil
+}
+
+// RouteBehind is one configuration that sends to a service through a use:
+// the service whose newest contract sets it and the configuration. On a
+// gateway service these are the routes behind it.
+type RouteBehind struct {
+	Service       string `json:"service"`
+	Configuration string `json:"route"`
+}
+
+// routesBehind are the configurations that send to the service s through
+// a use (serviceRefUses), as its detail lists them; none when nothing
+// does.
+func routesBehind(snap *FleetSnapshot, s *ServiceRecord) []RouteBehind {
+	uses, _ := serviceRefUses(snap, s.Key)
+	var out []RouteBehind
+	for _, u := range uses {
+		cfg, _, _ := strings.Cut(u.Via, ".")
+		out = append(out, RouteBehind{Service: u.Service, Configuration: cfg})
+	}
+	return out
 }
 
 // serviceRefUses is a use per service reference (RelationshipServiceRef)

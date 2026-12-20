@@ -16,6 +16,8 @@ import { machineFactor, walkDemo } from './page';
 //   iPhone                open-ready 38 ms after DOMContentLoaded; frame 1 2.33 s after the wasm response
 // Measured on 2026-11-30 before the redesign: desktop frame 1 p50 2.49 s and p95 2.90 s after the wasm response, the
 // iPhone's p50 2.21 s and p95 5.4 s. The budgets are never loosened silently.
+// Measured locally on 2026-12-16 with the engine's worker throttled too: download 8.55 s; frame 1 2.50 s after the wasm
+// response (416 ms after engine-ready).
 const OPEN_MS = 1_500;
 const FRAME1_MS = { desktop: 3_000, webkit: 6_000 } as const;
 // Start to frame 1: what is left of the download when Start is pressed, plus the boot
@@ -55,7 +57,7 @@ function wasmDownload(page: Page): () => { start: number; end: number; bytes: nu
 
 async function walkToFrame1(page: Page) {
   const wasm = wasmDownload(page);
-  await page.goto('/');
+  await page.goto('/?story');
   const start = page.getByTestId('story-start');
   await start.click({ timeout: 60_000 });
   const clicked = Date.now();
@@ -220,7 +222,7 @@ for (const [w, h] of [[1440, 900], [1280, 800]] as const) for (const theme of ['
       };
       requestAnimationFrame(tick);
     });
-    await page.goto('/');
+    await page.goto('/?story');
     await page.getByTestId('story-start').click({ timeout: 60_000 });
     const coach = page.getByTestId('story-coach');
     const spot = page.getByTestId('story-spotlight');
@@ -259,7 +261,7 @@ test('with reduced motion the spotlight is a still highlight', async ({ page }, 
 // what the story points at shows, unclipped and on top, the spotlight outlines it to within 2px and the coach line never
 // covers it (spotProblems). A target below the fold of a dialog's own scroll box (the Fix's Publish, the story's
 // chapter 2 before 2026-12-12) fails here.
-const DEMOS = ['fix', 'delivery', 'offer', 'request', 'environment'] as const;
+const DEMOS = ['fix', 'delivery', 'offer', 'request', 'environment', 'preview'] as const;
 for (const [w, h] of [[1280, 800], [1440, 900]] as const) for (const id of DEMOS) {
   test(`every step of the ${id} demo shows what it points at, at ${w}x${h}`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'the desktop and laptop windows');

@@ -45,6 +45,8 @@ data:
     {{- $providers | toYaml | nindent 4 }}
   models: |
     {{- $a.models | default list | toYaml | nindent 4 }}
+  storageLocations: |
+    {{- $a.storageLocations | default list | toYaml | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap

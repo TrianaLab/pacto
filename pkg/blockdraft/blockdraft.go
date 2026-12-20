@@ -10,7 +10,10 @@
 package blockdraft
 
 import (
+	"cmp"
+	"maps"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -36,6 +39,10 @@ type Draft struct {
 	Name         string       `json:"name,omitempty"`
 	Change       block.Change `json:"change"`
 	IntentDigest string       `json:"intentDigest"`
+	// BaseDigest is the head of the block's repository the draft was
+	// planned on ("" for a new block): the revision its review diffs
+	// against, and a draft whose block moved since is stale.
+	BaseDigest string `json:"baseDigest,omitempty"`
 	// Author is the caller as the server knew them, AuthorSource how
 	// (reviewed by the apiserver, a verified token subject or local).
 	Author       string    `json:"author"`
@@ -126,4 +133,120 @@ func subjectRepo(c block.Change) string {
 		return block.ParseRef(name).Repo
 	}
 	return path.Join(c.Registry, c.Name)
+}
+
+// Open is the pending draft of ds that author holds on the block kind and
+// name name, nil when they hold none: the one draft a person keeps per
+// object, which every new change of theirs joins (Join).
+func Open(ds []Draft, author string, kind block.Kind, name string) *Draft {
+	for i := range ds {
+		if d := &ds[i]; d.Author == author && d.Kind == kind && d.Name == name && name != "" {
+			return d
+		}
+	}
+	return nil
+}
+
+// Join is change next planned on top of open, the change of a person's open
+// draft on the same block: one edit holding both, next winning where both set
+// the same field. It reports false when the two cannot be one change: either
+// starts or removes the block, they name different blocks or previews, or
+// both set a different overlay, values block or vulnerability exception.
+func Join(open, next block.Change) (block.Change, bool) {
+	edits := func(c block.Change) bool { return c.Start == nil && (c.Action == "" || c.Action == block.ActionEdit) }
+	if !edits(open) || !edits(next) || open.Kind != next.Kind || open.Name != next.Name || open.Registry != next.Registry || open.Preview != next.Preview {
+		return next, false
+	}
+	j := open
+	j.Version, j.Owner = cmp.Or(next.Version, open.Version), cmp.Or(next.Owner, open.Owner)
+	j.Origin, j.OnBehalfOf = cmp.Or(next.Origin, open.Origin), cmp.Or(next.OnBehalfOf, open.OnBehalfOf)
+	a, b := open.Edit, next.Edit
+	if a == nil || b == nil {
+		j.Edit = cmpPtr(b, a)
+		return j, true
+	}
+	e, ok := joinEdits(a, b)
+	if !ok {
+		return next, false
+	}
+	j.Edit = e
+	return j, true
+}
+
+// joinEdits is edit b planned on top of edit a, false when both set a
+// different overlay, values block or vulnerability exception.
+func joinEdits(a, b *block.Edit) (*block.Edit, bool) {
+	for _, pair := range [][2]any{{a.Overlay, b.Overlay}, {a.Block, b.Block}, {a.Vulnerability, b.Vulnerability}} {
+		if !empty(pair[0]) && !empty(pair[1]) && !reflect.DeepEqual(pair[0], pair[1]) {
+			return nil, false
+		}
+	}
+	e := &block.Edit{}
+	e.Overlay = cmpBytes(b.Overlay, a.Overlay)
+	e.Block, e.Vulnerability = cmpPtr(b.Block, a.Block), cmpPtr(b.Vulnerability, a.Vulnerability)
+	e.Set = joined(a.Set, b.Set)
+	e.Values = joined(a.Values, b.Values)
+	e.Environments = joinedEnvironments(a.Environments, b.Environments)
+	for _, r := range a.Accept {
+		if !slices.ContainsFunc(b.Accept, func(x block.AcceptRange) bool { return x.Field == r.Field }) {
+			e.Accept = append(e.Accept, r)
+		}
+	}
+	e.Accept = append(e.Accept, b.Accept...)
+	// a key b sets is no longer reset, and a key b resets is no longer set
+	for _, k := range a.Reset {
+		if _, set := b.Set[k]; !set && !slices.Contains(b.Reset, k) {
+			e.Reset = append(e.Reset, k)
+		}
+	}
+	e.Reset = append(e.Reset, b.Reset...)
+	for _, k := range b.Reset {
+		delete(e.Set, k)
+	}
+	return e, true
+}
+
+func joinedEnvironments(a, b map[string]map[string]any) map[string]map[string]any {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := map[string]map[string]any{}
+	for env, v := range a {
+		out[env] = maps.Clone(v)
+	}
+	for env, v := range b {
+		out[env] = joined(out[env], v)
+	}
+	return out
+}
+
+func joined(a, b map[string]any) map[string]any {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := maps.Clone(a)
+	if out == nil {
+		out = map[string]any{}
+	}
+	maps.Copy(out, b)
+	return out
+}
+
+func empty(v any) bool {
+	r := reflect.ValueOf(v)
+	return !r.IsValid() || r.IsZero() || (r.Kind() == reflect.Slice && r.Len() == 0)
+}
+
+func cmpBytes(a, b []byte) []byte {
+	if len(a) > 0 {
+		return a
+	}
+	return b
+}
+
+func cmpPtr[T any](a, b *T) *T {
+	if a != nil {
+		return a
+	}
+	return b
 }

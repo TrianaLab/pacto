@@ -78,9 +78,12 @@ test.describe('UC-HOME', () => {
       const q = page.locator('#me-queue'), g = page.locator('#mapwrap .graph');
       await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is beside the map`).toBeAttached();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
+      // measured once both are drawn: the map draws after its own read, which this reload may hold back
+      await expect(g, `reload ${n}: the map is drawn`).toBeVisible({ timeout: 30_000 });
+      // measured at once, the held-back read still out: the list keeps its floor while it reads, so the layout never waits on it
       const [a, b] = [await q.boundingBox(), await g.boundingBox()];
       expect(a && b && a.x + a.width <= b.x + 1, `reload ${n}: the queue is left of the map (${JSON.stringify([a, b])})`).toBe(true);
-      expect(a && b && a.y < b.y + b.height && b.y < a.y + a.height, `reload ${n}: on the same row`).toBe(true);
+      expect(a && b && a.y < b.y + b.height && b.y < a.y + a.height, `reload ${n}: on the same row (${JSON.stringify([a, b])})`).toBe(true);
     }
   });
 });
@@ -150,8 +153,13 @@ test.describe('UC-HOME unowned', () => {
     await open(page, '#/?show=all&lens=unowned');
     const fold = view(page).locator('#ov-needs');
     await fold.locator('> summary').click();
-    await expect(fold.locator('> summary')).toContainText(/\d+ services? in this view/);
+    await expect(fold.locator('> summary')).toContainText(/\d+ services? with a problem in this view/);
     await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
+  });
+  // cold test 12 C4: the List fold says whom its count is over
+  test('[UC-HOME] edge: the list says whom it searches over', async ({ page }) => {
+    await open(page, '#/');
+    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over \d+ services? in \S/);
   });
 });
 
@@ -469,14 +477,15 @@ test.describe('UC-HOME rebuilt', () => {
     await expect(page.locator('main .home-skel'), 'the page replaces it').toHaveCount(0);
   });
   // FIND WHAT BLOCKS A SERVICE: from #/, "Why is chargebacks-service 1.3.0 not reaching prod?" in 3 clicks or fewer, by the
-  // Fix row or by the node; the Why? drawer names the failing check, its owner and Fix
+  // Fix row or by the node; the Why? drawer names the failing check, its owner and the Agent prompt
   test('[UC-HOME] happy: why chargebacks-service 1.3.0 is not reaching prod takes 3 clicks or fewer, from the Fix row or the node', async ({ page }) => {
     test.skip(LIVE, 'the seeded chargebacks-service story is the demo\'s');
     const check = async () => {
       const c = page.locator('.drill .dcause').first();
       await expect(c.locator('.dc-keeps'), 'the release it keeps waiting and the failing check').toContainText(/Keeps chargebacks-service 1\.3\.0 waiting at prod: Readiness 50 of 80/);
       await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team will be asked to fix it\.$/);
-      await expect(c.locator('[data-fix]'), 'and Fix').toBeVisible();
+      await expect(c.locator('[data-fix]'), 'no Fix: the dashboard cannot change a readiness score, so it offers no action it cannot carry out').toHaveCount(0);
+      await expect(c.locator('.dc-acts .apb'), 'the Agent prompt instead').toBeVisible();
     };
     await open(page, '#/');
     const row = view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first();
@@ -490,7 +499,7 @@ test.describe('UC-HOME rebuilt', () => {
     await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2
     await check();
   });
-  test('[UC-HOME] edge: Fix opens the change on the exact contract line, and a finding with no such line says what to do', async ({ page }) => {
+  test('[UC-HOME] edge: Fix opens the change on the exact contract line, and a finding with no such line offers no Fix', async ({ page }) => {
     await open(page, '#/');
     const q = view(page).locator('#me-queue');
     await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
@@ -505,10 +514,7 @@ test.describe('UC-HOME rebuilt', () => {
     await expect(d.locator('[data-cf-publish]')).toBeVisible();
     await d.locator('[data-dclose]').last().click();
     const other = q.locator('#mq-fix ~ ol .mq-i', { hasText: 'raise readiness' }).first();
-    if (await other.count()) {
-      await other.locator('[data-fix]').click();
-      await expect(dialog(page).locator('[data-fix-next]'), 'what to do, in words').not.toBeEmpty();
-    }
+    if (await other.count()) await expect(other.locator('[data-fix]'), 'never a Fix the dashboard cannot carry out').toHaveCount(0);
   });
 });
 
@@ -536,6 +542,8 @@ test.describe('the view a page keeps', () => {
     const fold = view(page).locator('#ov-ext');
     await fold.locator(':scope > summary').click();
     await expect(fold).toHaveAttribute('open', '');
+    // the fold's toggle event writes the address a task later: the reload comes once the address names it
+    await expect(page).toHaveURL(/folds=ov-ext/);
     await page.reload();
     await settled(page);
     await expect(page, 'the overview\'s choices stay in the address').toHaveURL(/group=team/);

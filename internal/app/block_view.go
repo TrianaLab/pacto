@@ -23,8 +23,10 @@ type BlockPlanDoc struct {
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
 	Refusals []refusal.Refusal `json:"refusals,omitempty"`
-	// Grade is how the declarations grade against the block's head.
-	Grade string `json:"grade,omitempty"`
+	// Grade is how the declarations grade against the block's head, and
+	// GradeWhy the changes that give it.
+	Grade    string   `json:"grade,omitempty"`
+	GradeWhy []string `json:"gradeWhy,omitempty"`
 	// Declare and Accept are the engine's own plan, when it drafted one:
 	// every range, who signs, the cluster read's coverage and the drafts.
 	Declare *DeclarePlan `json:"declare,omitempty"`
@@ -44,6 +46,42 @@ type BlockPlanDoc struct {
 	// unset, each with the call that fills it.
 	Parts map[string][]string `json:"parts,omitempty"`
 	Slots []block.EmptySlot   `json:"slots,omitempty"`
+	// Next is what follows a plan that holds an intent digest and needs
+	// no person (BlockPlanNext).
+	Next []BlockPlanStep `json:"next,omitempty"`
+}
+
+// BlockPlanStep is one step after a plan, the same on every surface: the
+// MCP call an agent makes, the command a person runs and why.
+type BlockPlanStep struct {
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments"`
+	Command   string         `json:"command"`
+	Why       string         `json:"why"`
+}
+
+// BlockPlanNext is what follows plan p: publish it, and, for a change a
+// preview runs (block.Previewable), try it in a preview first (cold test r11, lane agent). None for a plan with
+// no intent digest or one that needs a person, whose next step is the
+// decision it prepares.
+func BlockPlanNext(p block.Plan) []BlockPlanStep {
+	if p.IntentDigest == "" || len(p.NeedsPerson) > 0 {
+		return nil
+	}
+	args := func(preview bool) map[string]any {
+		a := map[string]any{"intent_digest": p.IntentDigest, "on_behalf_of": "<ask the person>"}
+		if preview {
+			a["preview"] = map[string]any{}
+		}
+		return a
+	}
+	steps := []BlockPlanStep{{Tool: "pacto_block_publish", Arguments: args(false), Command: "pacto block publish --plan plan.json",
+		Why: "publish it: a person runs the command over this plan saved as plan.json; an agent writes a draft the person accepts"}}
+	if block.Previewable(p.Change) {
+		steps = append(steps, BlockPlanStep{Tool: "pacto_block_publish", Arguments: args(true), Command: "pacto block preview --plan plan.json",
+			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
+	}
+	return steps
 }
 
 // BlockPlanView is p as every surface shows it, with the engine's own plan
@@ -51,13 +89,24 @@ type BlockPlanDoc struct {
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail, RemoveParts: p.RemoveParts,
-		Parts: p.Parts, Slots: p.Slots}
+		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		RemoveParts: p.RemoveParts, Parts: p.Parts, Slots: p.Slots, Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
-		if seen.DeclarePlan != nil {
-			v.PullRequest = seen.DeclarePlan.PullRequest
+		// An engine plan refused before it planned a version is no plan:
+		// it is left out, never printed as empty fields (cold test r12).
+		if dp := v.Declare; dp != nil && dp.Version == "" && dp.IntentDigest == "" {
+			v.Declare = nil
 		}
+		if ap := v.Accept; ap != nil && ap.Version == "" && ap.IntentDigest == "" {
+			v.Accept = nil
+		}
+		if v.Declare != nil {
+			v.PullRequest = v.Declare.PullRequest
+		}
+	}
+	if len(p.Refusals) > 0 {
+		v.IntentDigest, v.Next = "", nil // a refused plan names nothing to publish (cold test r13 B2)
 	}
 	for name, data := range p.Files {
 		if v.Files == nil {

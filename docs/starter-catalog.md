@@ -25,7 +25,7 @@ with no catalog at all: set `starterCatalog.import=false` and
 | `gateway` | offering | One shared Gateway API gateway the routes of many services attach to; see [Share a gateway](expose-a-service.md#share-a-gateway) |
 | `certificate` | offering | A cert-manager certificate from an allowed issuer |
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
-| `dns-record` | offering | A DNS record published by external-dns, pointed at a gateway's address when the gateway names it |
+| `dns-record` | offering | A DNS record published by external-dns, pointed at a gateway's or a route's address when the gateway or route names it |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
 | `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
 | `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
