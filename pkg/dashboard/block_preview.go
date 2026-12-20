@@ -142,7 +142,7 @@ func (s *Server) preview(ctx context.Context, w BlockWriter, in BlockPreviewInpu
 			return p, err
 		},
 		func(i int, p block.Plan) (block.Ref, error) {
-			ref, _, err := w.Publish(r, subjects[i], p, set)
+			ref, _, err := publishChecked(r, w, subjects[i], p, set)
 			return ref, err
 		})
 	if err != nil {
@@ -209,7 +209,7 @@ func previewWriter(r *http.Request, w BlockWriter, set string) (func(block.Chang
 			p.Kind, p.Change = c.Kind, c
 			return p, err
 		}, func(_ int, p block.Plan) (block.Ref, error) {
-			ref, _, err := w.Publish(r, nil, p, set)
+			ref, _, err := publishChecked(r, w, nil, p, set)
 			return ref, err
 		}
 }

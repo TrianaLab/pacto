@@ -487,7 +487,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		if err != nil {
 			return nil, err
 		}
-		ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest}, in.Body.ChangeSet)
+		ref, draft, err := publishChecked(requestFrom(ctx), w, subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest}, in.Body.ChangeSet)
 		if err != nil {
 			return nil, blockError(err)
 		}
@@ -512,7 +512,7 @@ func (s *Server) publishSet(ctx context.Context, w BlockWriter, in BlockPublishS
 		return nil, err
 	}
 	steps, err := block.PublishSet(plans, in.ResumeFrom, func(i int, p block.Plan) (block.Ref, error) {
-		ref, _, err := w.Publish(requestFrom(ctx), subjects[i], p, set)
+		ref, _, err := publishChecked(requestFrom(ctx), w, subjects[i], p, set)
 		return ref, err
 	})
 	if err != nil {

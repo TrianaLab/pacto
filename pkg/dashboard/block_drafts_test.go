@@ -380,3 +380,23 @@ func TestPlanViewSaysEachMeaningOnce(t *testing.T) {
 	v := planView(block.Plan{NeedsPerson: []refusal.Code{refusal.NotAllowed, refusal.NotAllowed}}, "")
 	expect(t, v.NeedsPersonWhy == e.Meaning && len(v.NeedsPerson) == 2, "why = %q", v.NeedsPersonWhy)
 }
+
+// TestPlainPublishPermission: the plain publish and a set ask the same
+// permission check a draft's publish asks (cold test 12 B8): a person who
+// may not publish an offering is refused on the server, a service passes.
+func TestPlainPublishPermission(t *testing.T) {
+	_, _, w, o := draftHost(t)
+	o.BlockWrites = permWriter{w}
+	base := serveOptions(t, o)
+	off := BlockChangeInput{Kind: "offering", Name: "pg", Edit: map[string]any{"summary": "x"}}
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: off, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
+	var set BlockPublishedSet
+	postJSON(t, base+"/api/block/publish/set", BlockPublishSetInput{Changes: []BlockPublishInput{{BlockChangeInput: off, IntentDigest: "sha256:i"}}}, http.StatusOK, &set)
+	expect(t, len(set.Steps) == 1 && set.Steps[0].Code == "NotAllowed", "set = %+v", set)
+	expect(t, len(w.got) == 0, "a refused offering was published: %+v", w.got)
+	svc := BlockChangeInput{Kind: "service", Name: "pay", Start: map[string]any{"workload": "pay"}}
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: svc, IntentDigest: "sha256:i"}, http.StatusOK, nil)
+	expect(t, len(w.got) == 1, "the service was not published: %+v", w.got)
+	_, _, err := publishChecked(nil, w, nil, block.Plan{Change: block.Change{Kind: block.KindOffering}}, "")
+	expect(t, err == nil, "a writer that checks nothing refused: %v", err)
+}

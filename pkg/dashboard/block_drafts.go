@@ -45,6 +45,25 @@ type BlockPermissions interface {
 	MayPublish(r *http.Request, c block.Change) error
 }
 
+// mayPublish is the one permission check of every publish (cold test 12 B8):
+// a draft's, the plain publish of a service, an offering or any other kind,
+// a set and a preview all ask it before they write.
+func mayPublish(r *http.Request, w any, c block.Change) error {
+	if p, ok := w.(BlockPermissions); ok {
+		return p.MayPublish(r, c)
+	}
+	return nil
+}
+
+// publishChecked publishes p through w once the permission check lets the
+// caller: the one publish path the routes take.
+func publishChecked(r *http.Request, w BlockWriter, subject *DeclareWorkload, p block.Plan, set string) (block.Ref, bool, error) {
+	if err := mayPublish(r, w, p.Change); err != nil {
+		return block.Ref{}, false, err
+	}
+	return w.Publish(r, subject, p, set)
+}
+
 // BlockDraftView is one pending agent draft.
 type BlockDraftView struct {
 	ID             string    `json:"id" doc:"The draft's id"`
@@ -301,10 +320,7 @@ func (s *Server) mayPublishDraft(ctx context.Context, d blockdraft.Draft) error 
 	if who := s.draftPerson(ctx); d.ActorClass == "person" && who == d.Author {
 		return refusal.New(refusal.NotAllowed, "draft", "you planned this draft yourself: a person who may publish "+string(d.Kind)+" "+d.Name+" reviews and publishes it")
 	}
-	if p, ok := s.opts.BlockWrites.(BlockPermissions); ok {
-		return p.MayPublish(requestFrom(ctx), d.Change)
-	}
-	return nil
+	return mayPublish(requestFrom(ctx), s.opts.BlockWrites, d.Change)
 }
 
 // draftConflict is the refusal of a change that may not join the person's
@@ -415,7 +431,7 @@ func (s *Server) publishDraft(ctx context.Context, st BlockDrafts, w BlockWriter
 		if sw, err = s.declareWorkload(ctx, in.ServiceKey); err != nil {
 			return nil, err
 		}
-		ref, draft, err = w.Publish(requestFrom(ctx), &sw, p, "")
+		ref, draft, err = publishChecked(requestFrom(ctx), w, &sw, p, "")
 	}
 	if err != nil {
 		return nil, blockError(err)
