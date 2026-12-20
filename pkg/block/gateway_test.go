@@ -281,3 +281,29 @@ func TestRouteCertificateNamesTheGateway(t *testing.T) {
 		t.Fatalf("%+v %v", p.Notes, err)
 	}
 }
+
+// TestMissingGatewayNamesThePinnedGoldenPath (cold test r13 C30): a route
+// through a gateway the registry does not hold names, as its next step on
+// the CLI and over MCP, the shared-gateway golden path pinned at the
+// digest the registry holds; with none held it says where to list it.
+// pacto validate answers the same refusal through RouteRefusals.
+func TestMissingGatewayNamesThePinnedGoldenPath(t *testing.T) {
+	reg := gatewayRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/" + GatewayGoldenPath, Digest: "sha256:gp"}, Kind: KindGoldenPath})
+	_, err := planRoute(t, reg, routeService("nowhere", "internal"))
+	r, _ := refusal.As(err)
+	pinned := "reg.io/acme/" + GatewayGoldenPath + "@sha256:gp"
+	if r == nil || !strings.Contains(r.CLI, "--start golden-path:"+pinned) || !strings.Contains(r.CLI, "--owner <team>") || !strings.Contains(r.MCP, `"golden_path":"`+pinned+`"`) {
+		t.Fatalf("%+v", r)
+	}
+	_, err = planRoute(t, gatewayRegistry(), routeService("nowhere", "internal"))
+	if r, _ := refusal.As(err); r == nil || !strings.Contains(r.CLI, "pacto block list --kind golden-path") {
+		t.Fatalf("%+v", r)
+	}
+	k := NewKernel(Options{Registry: reg})
+	if rs := k.RouteRefusals(t.Context(), "orders", "reg.io/acme", []byte(routeService("nowhere", "internal"))); len(rs) != 1 || !strings.Contains(rs[0].CLI, pinned) {
+		t.Fatalf("validate and plan disagree: %+v", rs)
+	}
+	if rs := NewKernel(Options{}).RouteRefusals(t.Context(), "orders", "reg.io/acme", []byte(routeService("nowhere", "internal"))); rs != nil {
+		t.Fatalf("no registry judged: %+v", rs)
+	}
+}

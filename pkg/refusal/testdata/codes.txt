@@ -44,6 +44,7 @@ TemplateCatalogUnavailable
 TemplateSourceUnverified
 ServiceExists
 GoldenPathNotDeclared
+GoldenPathRefNotPinned
 GoldenPathUnknown
 RepositoryOutsideRegistry
 DraftNotOffered

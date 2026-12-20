@@ -277,7 +277,7 @@ func TestBlockCLIPlanRefused(t *testing.T) {
 	if out, _, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe"); !isCode(err, refusal.OwnerRequired) || strings.Contains(out, "nothing was written") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if _, stderr, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "yaml"); !isCode(err, refusal.OwnerRequired) || stderr != "intent: sha256:i\n" {
+	if _, stderr, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "yaml"); !isCode(err, refusal.OwnerRequired) || stderr != "" { // a refused plan carries no intent (cold test r13 B2)
 		t.Fatalf("%v %q", err, stderr)
 	}
 }
