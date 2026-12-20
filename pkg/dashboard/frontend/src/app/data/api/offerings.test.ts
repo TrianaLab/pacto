@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf, blockRows, templateRows } = await import('./offerings.ts');
 const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -230,5 +230,19 @@ describe('the request steps', () => {
   it('lists no connection Secret for a kind that produces none', async () => {
     const { producesSecret } = await import('./offerings.ts');
     expect([producesSecret('backup'), producesSecret('route'), producesSecret('relational')]).toEqual([false, false, true]);
+  });
+});
+
+describe('what a block needs and serves', () => {
+  it('reads the rows from the block, counting each offering once and naming who may send', () => {
+    const needs = ['postgresql', 'bucket', 'http-route', 'http-route', 'oidc-login'].map((offering, i) => ({ path: 'p' + i, offering, required: offering !== 'oidc-login' }));
+    const serves = [{ name: 'otlp', protocol: 'grpc', port: 4317, allow: 'allowed' }, { name: 'ui', protocol: 'http', port: 80 }, { name: 'metrics', protocol: 'http', port: 9090, allow: 'any' }];
+    expect(blockRows({ needs, serves })).toEqual(['Needs: a postgresql, a bucket, 2 http-routes and an oidc-login (optional)', 'Serves: otlp (to services you allow) · ui · metrics (to any service)']);
+    expect(blockRows(null)).toEqual([]);
+    expect(blockRows({}, [{ n: 'a', v: '1.0.0', behind: false }, { n: 'b', v: '', behind: true }])).toEqual(['Stacks: a 1.0.0 · b Behind']);
+  });
+  it('reads a golden path\'s rows from its template: the offerings it requests and the services created from it', () => {
+    const t = { requirements: { items: [{ offering: 'postgresql' }] }, createdServices: { items: [{ key: 'k1', label: 'obs-platform', version: '1.0.0' }, { key: 'k2', label: 'obs-payments', version: '1.0.0' }] }, createdBehind: { k2: { version: '1.0.0', newest: '1.1.0', upgrade: '' } } };
+    expect(templateRows(t as never)).toEqual(['Needs: a postgresql', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
   });
 });

@@ -328,6 +328,34 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).not.toContain('3 services request it');
   });
 
+  it('needs and serves rows come from block get data', async () => {
+    // a user-made offering with two slots: the rows read its block, never its name
+    const block = { needs: [{ path: 'db', offering: 'postgresql', required: true }, { path: 'store', offering: 'bucket', required: true }], serves: [{ name: 'otlp', protocol: 'grpc', port: 4317, allow: 'allowed' }, { name: 'ui', protocol: 'http', port: 80 }] };
+    show('#/offerings/acme-telemetry', { page: { ...page({ n: 'acme-telemetry', key: 'acme-telemetry' }), block } });
+    expect([...document.querySelectorAll('[data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // its card in Offerings reads the same rows from block get of the reference a service consumes it by
+    const get = vi.spyOn((await import('../../../lib/api.ts')).api, 'blockGet').mockResolvedValue(block as never);
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ n: 'acme-telemetry', key: 'acme-telemetry', snippet: { yaml: '', ref: 'oci://r/acme-telemetry', digest: 'sha256:ab' } })] } });
+    await settle();
+    expect(get).toHaveBeenCalledWith({ ref: 'oci://r/acme-telemetry:17.0.0' });
+    expect([...document.querySelectorAll('[data-ent="off:acme-telemetry"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
+    get.mockRestore();
+  });
+
+  it('golden path card lists stacks with Behind', async () => {
+    const t = { requirements: { items: [{ offering: 'postgresql' }, { offering: 'bucket' }] }, createdServices: { total: 2, items: [{ key: 'svc:obs-platform', label: 'obs-platform', version: '1.0.0' }, { key: 'svc:obs-payments', label: 'obs-payments', version: '1.0.0' }] }, createdBehind: { 'svc:obs-payments': { version: '1.0.0', newest: '1.1.0', upgrade: 'pacto upgrade' } } };
+    detailRead.mockResolvedValue({ entity: { kind: 'service', key: 'gp:acme-stack', label: 'acme-stack', template: true }, service: { template: t } });
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [{ n: 'acme-stack', key: 'gp:acme-stack', v: '1.1.0', prov: 'declared', pub: 'platform', sig: 'signed', created: 2 }] } });
+    await settle();
+    expect(detailRead).toHaveBeenCalledWith('service', 'gp:acme-stack');
+    expect([...document.querySelectorAll('[data-ent="gp:acme-stack"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // its page reads the same rows from its template
+    show('#/golden-paths/acme-stack', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: { ...gp.d.service.template, ...t } } } } });
+    expect(document.body.textContent).toContain('obs-payments 1.0.0 Behind');
+  });
+
   it('flow audit B1, C15: Used by reads the server\'s distinct services; nobody using it reads so; an offering you cannot request asks for access', () => {
     // TODO PR #680: offering.consumers.services is the one count once the server sends it
     const d64 = { ...detail, offering: { ...detail.offering, consumers: { ...detail.offering.consumers, services: 64 } } };

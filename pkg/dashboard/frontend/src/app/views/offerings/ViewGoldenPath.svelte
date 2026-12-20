@@ -25,7 +25,7 @@
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { W } from '../../kit/words.ts';
-  import { sigOf, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
+  import { sigOf, templateRows, type GoldenPathPage, type InferredGoldenPath } from '../../data/api/offerings.ts';
   import { cfAcceptHref, followsWords, type PlatformMap } from '../../data/api/arrives.ts';
   import { startHref } from '../../router.ts';
 
@@ -53,6 +53,8 @@
   const kids = $derived(t?.createdServices?.items ?? []);
   const nKids = $derived(t?.createdServices?.total ?? kids.length);
   const gaps = $derived(t?.unresolvedRequirements?.items ?? []);
+  // what it needs and the stacks created from it, the rows its card reads
+  const rows = $derived(t ? templateRows(t) : []);
   const cmd = $derived(t?.instantiate?.cli ?? '');
   const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
   const left = $derived<FocusNode[]>([
@@ -78,6 +80,7 @@
   <BuiltBy />
   {@render edit?.drafts?.()}
   <p class="purpose">A golden path and what came from it.</p>
+  {#each rows as r (r)}<p class="more" data-block-row>{r}</p>{/each}
   {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-copytext={cmd} onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div><p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
