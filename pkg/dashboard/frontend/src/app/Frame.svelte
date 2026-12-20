@@ -4,6 +4,7 @@
   // as props from the data layer; a figure it cannot answer is left out.
   import type { Snippet } from 'svelte';
   import { hostPeople } from './data/approvalRule.ts';
+  import { setTheme } from '../lib/theme.ts';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
@@ -53,9 +54,7 @@
   // they pick; public/theme.js applied the same rule before first paint.
   const os = matchMedia?.('(prefers-color-scheme: dark)');
   let theme = $state(themeOf(localStorage.getItem(THEME_KEY), new URLSearchParams(location.search).get('theme'), document.documentElement.dataset.theme === 'dark'));
-  $effect(() => {
-    document.documentElement.dataset.theme = theme;
-  });
+  $effect(() => setTheme(theme));
   $effect(() => {
     if (!os?.addEventListener) return;
     const f = (e: MediaQueryListEvent) => { if (!localStorage.getItem(THEME_KEY)) theme = e.matches ? 'dark' : 'light'; };
