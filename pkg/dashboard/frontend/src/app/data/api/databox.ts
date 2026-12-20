@@ -249,13 +249,15 @@ export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
 // how a box is named in a label: "postgresql database" for a box named after its offering or its kind, else
 // "postgresql database reports": never "postgresql postgresql"
 export const boxLabel = (b: Pick<Store, 'name' | 'offering' | 'kind'>) => [...new Set([b.offering, b.kind, b.name].filter(Boolean))].join(' ');
+// cold test 13 B6: the one selector that sorts a service's blocks: a block is data from its catalog kind (DATA), never from
+// where it is delivered; a kind that could not be read rejects, so no reader ever files a database under Uses
 export async function storesOf(service: string): Promise<Store[] | null> {
   const cfgs = await boxesOf(service);
   if (!cfgs) return null;
   // offerings.ts loads with the first read that needs it: the page and palette that import this file stay in the first load
   const { familyOf, requestStatus } = await import('./offerings.ts');
   // each offering looked up by its name, never off the catalog's first page
-  const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o)] as const)));
+  const fams = new Map(await Promise.all([...new Set(cfgs.map((c) => c.offering))].map(async (o) => [o, await familyOf(o, true)] as const)));
   // cold test 12 C8: the environments it runs in, each read as its data page reads it, so the summary never says "no run
   // yet" for a backup the page lists in another environment
   const dlv = await readEnvironments({ service }).catch(() => null);

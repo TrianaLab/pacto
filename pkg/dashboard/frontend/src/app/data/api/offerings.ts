@@ -375,8 +375,10 @@ async function readWholeCatalog(): Promise<Catalog> {
 // page it carries none, and a page reads the facts of the cards it draws.
 // The family of the offering name names (relational, keyValue...), read by that name alone so a catalog past its first
 // page still answers; '' when no offering of that name is read.
-export async function familyOf(name: string): Promise<string> {
-  const page = await cached(`off:fam:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch(() => null);
+// strict: a failed read rejects instead of answering '' (cold test 13 B6: a block whose kind could not be read is never
+// classified as a use; the service page reads it again)
+export async function familyOf(name: string, strict = false): Promise<string> {
+  const page = await cached(`off:fam:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch((e) => { if (strict) throw e; return null; });
   return (page?.entities ?? []).find((x) => x.label === name && x.family)?.family ?? '';
 }
 export async function catalogWithFacts(): Promise<Catalog> {

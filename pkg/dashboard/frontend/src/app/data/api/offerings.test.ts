@@ -210,6 +210,9 @@ describe('familyOf', () => {
     expect(entities).toHaveBeenCalledWith({ kinds: ['offering'], text: 'postgresql', limit: 50 });
     entities.mockRejectedValueOnce(new Error('down'));
     expect(await familyOf('cache')).toBe('');
+    // cold test 13 B6: the service page's selector asks strictly, so a failed read is never "not data"
+    entities.mockRejectedValueOnce(new Error('down'));
+    await expect(familyOf('bucket', true)).rejects.toThrow('down');
   });
 });
 

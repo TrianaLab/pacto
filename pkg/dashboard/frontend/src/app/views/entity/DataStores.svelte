@@ -7,9 +7,9 @@
   import { storesOf, boxHref, type Store } from '../../data/api/databox.ts';
   import { addDataHref } from '../../kit/kit.ts';
 
-  // add: may the person change the service (Add opens its builder); given: the stores the page already read (null: unread,
-  // undefined: read them here)
-  let { svc, add = false, given }: { svc: string; add?: boolean; given?: Store[] | null } = $props();
+  // add: may the person change the service (Add opens its builder); given: the stores the page already read (null: still
+  // reading, 'unread': Pacto could not read them, undefined: read them here)
+  let { svc, add = false, given }: { svc: string; add?: boolean; given?: Store[] | 'unread' | null } = $props();
   // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
   let read = $state<Store[] | 'unread' | null>(null);
   $effect(() => { if (given !== undefined) return; const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) read = r ?? 'unread'; })); });

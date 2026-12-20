@@ -29,4 +29,14 @@ describe('DataStores', () => {
     const rows = [...t.querySelectorAll('[data-svc-box-env]')].map((e) => [e.getAttribute('data-svc-box-env'), e.textContent!.trim()]);
     expect(rows).toEqual([['test', '✓ test: Ready · backed up 2026-12-14 13:02'], ['prod', '○ prod: Creating']]);
   });
+  it('cold test 13 B6: reads the stores the page sorted, saying while it reads and when it could not', () => {
+    const t = document.createElement('div'); document.body.append(t);
+    const a = mount(DataStores, { target: t, props: { svc: 'pw', given: null } }); apps.push(a);
+    flushSync();
+    expect(t.querySelector('[role=status]')!.textContent).toBe('Reading what pw stores…');
+    unmount(a); apps.pop();
+    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: 'unread' } }));
+    flushSync();
+    expect(t.querySelector('[data-svc-data-unread]')).not.toBeNull();
+  });
 });
