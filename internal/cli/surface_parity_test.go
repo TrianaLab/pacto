@@ -1179,7 +1179,7 @@ func surfaceMCPServer(t *testing.T) *mcpsdk.Server {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
-	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps())
+	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), nil)
 	// The drafts tools an HTTP server that stores drafts serves; opening the
 	// store dials nothing.
 	blocks.Pending, _ = draftstore.Open("reg.invalid/acme", nil, nil)

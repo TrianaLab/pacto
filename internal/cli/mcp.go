@@ -296,7 +296,7 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 	m.Feedback = mcpFeedbackSink(cmd, d)
 	switch {
 	case transport == "stdio":
-		m.Blocks = mcpBlocks(cmd, svc, d)
+		m.Blocks = mcpBlocks(cmd, svc, d, m.Fleet)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
 		drafts, derr := mcpDrafts(cmd, "")
 		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), flagString(cmd)("registry"), flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
@@ -308,8 +308,11 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 // planners read this machine's cluster and folders, and every write is an
 // agent's draft signed only by an ambient OIDC token, as pacto block
 // publish --draft writes it. Over HTTP a caller would borrow those, so
-// there only the reads serve, narrowed by each caller's fleet view.
-func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode {
+// there only the reads serve, narrowed by each caller's fleet view. With
+// the fleet f a plan reads f's snapshot, as over HTTP, so an edit's impact
+// and the plan's impact come from the one snapshot capabilities reports as
+// fleet (cold test r15 C19).
+func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps, f *pactomcp.FleetMode) *pactomcp.BlockMode {
 	trust, _ := cmd.Flags().GetString("delivery-trust")
 	detected, _ := cmd.Flags().GetString("detected")
 	backstageURL, _ := cmd.Flags().GetString("backstage-url")
@@ -331,6 +334,11 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Registry: registry, Pending: pending, PreviewOffering: svc.PreviewOffering, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		req := base
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
+		if f != nil {
+			if q, qerr := f.Src(ctx); qerr == nil {
+				req.Fleet = q.Snapshot() // a fleet that fails to read leaves the impact unknown, never none
+			}
+		}
 		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
 		bc.Accept = accept
 		if err == nil && c.Kind == block.KindAdoption {
