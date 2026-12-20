@@ -314,7 +314,7 @@ details.md > summary + * { margin-top: var(--sp-3); }
 .rows li:last-child { border-bottom: 0; }
 .rows li .t1 { color: var(--c-text); font-weight: var(--weight-medium); overflow-wrap: anywhere; min-width: 0; }
 .rows li .r { margin-left: auto; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; } /* a digest or a reference on the right breaks inside the row, never past the page (D-160) */
-.rows { container-type: inline-size; } @container (max-width: 560px) { .rows li .r { margin-left: 0; flex-basis: 100%; } } /* a narrow list puts the actions under the text, at its start edge (one alignment rule) */
+.rows { container-type: inline-size; } .rows li .r:empty { display: none; } /* a row with no action draws no empty action cell */ @container (max-width: 560px) { .rows li .r { margin-left: 0; flex-basis: 100%; } } /* a narrow list puts the actions under the text, at its start edge (one alignment rule) */
 .cost-src .rows li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); } .cost-src .rows li .r { margin-left: 0; } .cost-src .rows li .s { grid-column: 1 / -1; } @container (max-width: 560px) { .cost-src .rows li { grid-template-columns: minmax(0, 1fr); } } /* one row per cluster, the status of every row in one column */
 .bg-grants li { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .bg-grants li .r { margin-left: 0; } @container (max-width: 560px) { .bg-grants li { grid-template-columns: minmax(0, 1fr); } } /* a break-glass grant's state sits in one column on every row */
 /* cold test 14 M9: a data store's status reads right after its name, never at the far edge of a wide row */
@@ -1128,7 +1128,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .dec-facts { margin: 0; }
 .dlg .dlg-facts { margin: 6px 0; }
 /* the confirm stays at the foot of its dialog: what it confirms scrolls above it, never the button out of sight */
-@media (max-width: 479px) { #dlg-root .dlg { padding-inline: var(--sp-3); } } /* a phone gives a dialog's labels the room: a Stage link keeps to one line beside its siblings */
+@media (max-width: 479px) { #dlg-root .dlg { padding-inline: var(--sp-3); } #dlg-root .dlg .actions .btn { padding-inline: var(--sp-2); } } /* a phone gives a dialog's labels the room: a Stage link keeps to one line beside its siblings */
 #dlg-root .dlg { scroll-padding-block-end: calc(var(--sp-4) * 4); } /* a control scrolled into view stops above the sticky last row, never under it */
 #dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); }
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
