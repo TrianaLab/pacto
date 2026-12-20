@@ -454,3 +454,14 @@ func TestDeliveryAbsent(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// TestWarns: a refusal code and an info note marked Warning warn, an info
+// note that only says what was not checked does not, and a code the catalog
+// lacks warns (a budget never drops what it cannot judge).
+func TestWarns(t *testing.T) {
+	for c, want := range map[Code]bool{NameInvalid: true, CertificateNeverServed: true, AllowedListUnchecked: false, Code("NotInTheCatalog"): true} {
+		if Warns(c) != want {
+			t.Errorf("Warns(%s) = %v", c, !want)
+		}
+	}
+}

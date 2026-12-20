@@ -198,3 +198,29 @@ func TestMCPBlocksLiveLeg(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestMCPSignKey: pacto mcp --sign-key signs an agent's drafts with that
+// key and records them in no transparency log, on stdio alone: over HTTP
+// every caller would sign with this process's key, so it is refused.
+func TestMCPSignKey(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	cmd := newMCPCommand(svc, "v", defaultDeps())
+	if err := cmd.Flags().Set("sign-key", "agent.key"); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindOffering, Registry: "reg.example", Start: &block.Start{Catalog: &block.Ref{Repo: "vendor.io/catalog", Version: "1.0.0"}}}
+	ctx, err := mcpBlocks(cmd, svc, defaultDeps()).Caller(t.Context(), c, block.Approval{Agent: true})
+	if s := app.BlockCallerOf(ctx).Accept.Signing; err != nil || s.Key != "agent.key" || s.RekorURL != "" {
+		t.Fatalf("signing = %+v %v", s, err)
+	}
+	over := newMCPCommand(svc, "v", defaultDeps())
+	over.SetArgs([]string{"--sign-key", "agent.key", "-t", "http"})
+	over.SetOut(io.Discard)
+	over.SetErr(io.Discard)
+	if err := over.Execute(); !errors.Is(err, errSignKeyOverHTTP) {
+		t.Fatalf("--sign-key over HTTP: %v", err)
+	}
+}
