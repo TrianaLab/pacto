@@ -77,7 +77,7 @@ func camel(kebab string) string {
 const (
 	whyMemberModePerson = "only a person signs a member request, through the CLI: the MCP propose tool refuses it with MemberRequestNeedsPerson and the command, and the dashboard hands off that command"
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
-	whyLogsCLI          = "a person at a terminal reads a pod's logs with kubectl logs, which the dashboard's temporary environment panel prints; the dashboard and an agent read them as the caller"
+	whyLogsCLI          = "a person at a terminal reads a pod's logs with kubectl logs, which the dashboard prints beside each temporary environment; the dashboard and an agent read them as the caller"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
 	whyRestoreObject    = "the dashboard body carries a restore as one object, body.restore, which the --configuration row names"
 	whyDeleteData       = "the CLI names a delete-data's configuration with --configuration, the flag of the restore_configuration row"

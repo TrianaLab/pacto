@@ -160,6 +160,8 @@ test.describe('UC-CONTRACT', () => {
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
+    // cold test 13 B6: Uses lists once the one read that sorts the blocks answered, and says it is reading until then
+    await expect(view(page).locator('[data-svc-uses-reading]')).toHaveCount(0, { timeout: 30_000 });
     await unfold(page);
     const t = await view(page).locator('#svc-infra').innerText();
     const claims = await view(page).locator('#svc-infra li[data-claim]').count();

@@ -11,6 +11,8 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { api } from '../../../lib/api.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { proposalOf } from '../../kit/propose.ts';
   type Doc = { name: string; ref: string; identity: string; issuer: string };
   const EMPTY: Doc = { name: '', ref: '', identity: '', issuer: 'https://token.actions.githubusercontent.com' };
   let d = $state<Doc>({ ...EMPTY });
@@ -18,7 +20,9 @@
   let imported = $state<Doc[] | null>(null);
   const values = $derived({ name: d.name.trim(), ref: d.ref.trim(), identity: d.identity.trim(), issuer: d.issuer.trim() });
   const ready = $derived(!!(values.name && values.ref && values.identity && values.issuer));
-  const flow = createBlockFlow(() => (ready ? [{ kind: 'catalog', name: values.name, values: $state.snapshot(values) }] : []));
+  // a catalog is the platform team's: who is not on it sends the import to them as a draft they review (kit/propose.ts)
+  const prop = $derived(proposalOf(PLATFORM, 'the catalogs this platform imports'));
+  const flow = createBlockFlow(() => (ready ? [{ kind: 'catalog', name: values.name, values: $state.snapshot(values) }] : []), { propose: () => prop?.team ?? '' });
   const was = $derived(imported?.find((c) => c.name === editing));
   const sentences = $derived<Sentence[]>(!ready ? [] : editing && was ? [{ text: was.ref !== values.ref ? `${editing}: reference ${was.ref} → ${values.ref}` : `${editing}: signer ${values.identity}` }] : [{ text: `Import the catalog ${values.name} from ${values.ref}, signed by ${values.identity}` }]);
   const cli = $derived(`pacto block plan catalog/${values.name || '<name>'} --values catalog.yaml`);

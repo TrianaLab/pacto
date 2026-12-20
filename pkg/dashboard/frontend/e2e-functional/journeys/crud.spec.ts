@@ -1005,8 +1005,8 @@ test.describe('CRUD: waves', () => {
 });
 
 // ---- catalogs the installation imports (Where your platform lives) ----
-const catalogDialog = async (page: Page) => {
-  await open(page, '#/build/registry');
+const catalogDialog = async (page: Page, as = '') => {
+  await open(page, '#/build/registry', { as });
   await view(page).locator('[data-cat-import="catalog"]').click();
   // the link lands on Offer something with ?import=catalog, which opens the dialog itself
   if (!(await dlg(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) await view(page).locator('[data-catopen]').click();
@@ -1016,7 +1016,8 @@ const catalogDialog = async (page: Page) => {
 };
 test.describe('CRUD: catalogs', () => {
   test('[UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest', async ({ page }) => {
-    const d = await catalogDialog(page);
+    // a catalog is the platform team's: pat publishes it (anyone else sends it to them as a draft)
+    const d = await catalogDialog(page, 'pat');
     await expect(d.locator('[data-cf-review]'), 'nothing to publish before every field').toBeDisabled();
     await d.locator('[data-catf="name"]').fill('partner-e2e');
     await d.locator('[data-catf="ref"]').fill('ghcr.io/partner/catalogs/platform:2.0.0');
