@@ -7,8 +7,8 @@ import { pack, blocks, nameUnits, ladderStack, kindOfOffering, type Group, type 
 import { detailHref, withQ, complianceTone, plural, domainName } from '../kit/kit.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import { byEnvOrder, type Gate } from '../data/api/delivery.ts';
-import { checkCount, changeGates, gatesTone, type Check, type CheckCount } from '../data/verdict.ts';
+import { byEnvOrder, gateRecordOf, type Gate } from '../data/api/delivery.ts';
+import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 
 const enc = encodeURIComponent;
 // the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown
@@ -26,7 +26,7 @@ const tHref = (key: string) => `#/targets/${key.split('/').map(enc).join('/')}`;
 type Builder = () => { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; add: (o: INode) => INode };
 const builder: Builder = () => { const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; return { nodes, plats, edges, add: (o) => { o.id = nodes.length; nodes.push(o); return o; } }; };
 
-export type DlvSvc = Pick<ServiceModel, 'name' | 'version' | 'targets' | 'dlv'>;
+export type DlvSvc = Pick<ServiceModel, 'name' | 'version' | 'targets' | 'dlv'> & Partial<Pick<ServiceModel, 'security'>>;
 const CW: Record<string, number> = { NonCompliant: 0, Warning: 1, Unknown: 2, Compliant: 3 };
 // the environments of a service's ladder in its promotion order (then any it runs in off the ladder), and the gates on the
 // step into each: the ladder's own gates, never one when the rungs come from its targets (no Stage applies a gate)
@@ -42,7 +42,10 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
    gate on the step into it, the version and compliance of what runs there and its clusters; each rung opens its Stage, or
    its target when no Stage of the service is read. The same delivery read the isometric rungs and the Stage page draw. ── */
 // gate: the gates that apply to a change on the step into env (changeGates), their one mark and the count rule's count
-export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; held: boolean; unknown: boolean; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
+// wait: the version that waits there for a decision, when read (cold test 14 C9)
+export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; held: boolean; unknown: boolean; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
+// the service's open vulnerabilities, null when no source read them (cold test 14 C14: a passing check names them)
+const openOf = (m: DlvSvc) => (m.security ? Object.values(m.security.open).reduce((a, b) => a + b, 0) : null);
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
   const d = m.dlv; if (!d?.rows.length) return null;
   const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets';
@@ -51,12 +54,16 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     // the worst compliance of what runs there; no target read there is unknown, never compliant
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
-      held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown),
-      gate: gs.length ? (({ checks }) => ({ checks, count: checkCount(gs), tone: gatesTone(checks) }))({ checks: changeGates(gs) }) : null,
+      held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown), wait: rs.find((r) => r.held && r.wait)?.wait ?? '',
+      // a change of the service waiting here reads its gates from the one evaluator's record (cold test 10 B1)
+      gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: (rs.some((r) => r.held) && gateRecordOf(m.name, env)) || changeGates(gs.map((g) => ({ ...g, open: openOf(m) }))) }) : null,
       clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === 'this cluster' ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };
 }
+// Where version runs (cold test 10 C16): the environments of Where it runs whose rung runs it, from the same rows, so a
+// route, a data store or a header never names an environment that still runs an older version.
+export const versionRunsIn = (m: DlvSvc, version: string): string[] => (ladderRows(m)?.rows ?? []).filter((r) => r.vers.includes(version)).map((r) => r.env);
 /* ── One service's delivery ladder as ladderStack rungs, shared by the service, contract and revision scenes and the
    Stage page: its environments in the ladder's promotion order, each with its Stages, the clusters they run on and the
    targets running there (opt.targets), the gates on the ladder's step into each, and where this revision stands now.
@@ -74,7 +81,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
       gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: lr.vers.length ? `v${lr.vers.join(', v')}` : 'nothing read running',
-      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: a change waits here' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
+      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'stage', name: rows.length > 1 ? `${env} (${r.cluster})` : env, state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: r.held ? 'Stage: a change waits here for a person to decide' : 'Stage', href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: [...new Set(rows.map((r) => r.cluster))].map(clNode), targets: [], moreHref: lr.href || undefined,
     };
   });

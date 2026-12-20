@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -58,7 +59,7 @@ func TestBackupRefusedOrUnknown(t *testing.T) {
 	in.RunningWhy = "no Pacto"
 	p = planOf(in)
 	if v := verdictOf(t, p, GateBackup); v.Result != Unknown || !p.Floor.Human || p.Floor.Decision != AcceptUnknown ||
-		!strings.HasPrefix(p.Question, "Back up invoices configuration that keeps a backup now. pacto.backup: ") {
+		!strings.HasPrefix(p.Question, "Back up the data of invoices now. pacto.backup: ") {
 		t.Fatalf("unknown: %+v", p)
 	}
 }
@@ -96,7 +97,8 @@ func TestAssemblePlanInputBackup(t *testing.T) {
 // could not read, or a read that fails, is the error.
 func TestBackupReader(t *testing.T) {
 	days := int32(7)
-	facts := Day2Facts{Runs: []Backup{{Name: "a", Kind: "VolumeSnapshot", Taken: "2026-12-14T02:00:00Z"}, {Name: "b", Kind: "VolumeSnapshot", Failed: "no space"}}, PointInTimeDays: &days}
+	logs := []fleet.ContinuousLog{{Name: "shop-db", Days: 7, Since: "2026-12-10T00:00:00Z"}}
+	facts := Day2Facts{Runs: []Backup{{Name: "a", Kind: "VolumeSnapshot", Taken: "2026-12-14T02:00:00Z"}, {Name: "b", Kind: "VolumeSnapshot", Failed: "no space"}}, PointInTimeDays: &days, Logs: logs}
 	read := BackupReader(func(_ context.Context, ns, stage string) (Day2Facts, error) {
 		if ns != "shop" || stage != "" {
 			t.Fatalf("read %s %s", ns, stage)
@@ -106,15 +108,15 @@ func TestBackupReader(t *testing.T) {
 	runs, n, err := read(context.Background(), "shop")
 	want := []fleet.BackupRun{{Name: "a", Kind: "VolumeSnapshot", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded},
 		{Name: "b", Kind: "VolumeSnapshot", Status: fleet.BackupFailed, Reason: "no space"}}
-	if err != nil || n != 7 || !reflect.DeepEqual(runs, want) {
-		t.Fatalf("got %+v %d %v", runs, n, err)
+	if err != nil || !reflect.DeepEqual(n, logs) || !reflect.DeepEqual(runs, want) {
+		t.Fatalf("got %+v %v %v", runs, n, err)
 	}
 	if c := Completed(facts.Runs); len(c) != 1 || c[0].Name != "a" {
 		t.Fatalf("completed %+v", c)
 	}
 	facts = Day2Facts{Runs: []Backup{}}
-	if runs, n, err = read(context.Background(), "shop"); err != nil || n != 0 || len(runs) != 0 {
-		t.Fatalf("none: %+v %d %v", runs, n, err)
+	if runs, n, err = read(context.Background(), "shop"); err != nil || n != nil || len(runs) != 0 {
+		t.Fatalf("none: %+v %v %v", runs, n, err)
 	}
 	facts = Day2Facts{Why: "the backups: forbidden"}
 	if _, _, err = read(context.Background(), "shop"); err == nil || err.Error() != "the backups: forbidden" {
@@ -123,5 +125,43 @@ func TestBackupReader(t *testing.T) {
 	failing := BackupReader(func(context.Context, string, string) (Day2Facts, error) { return Day2Facts{}, errors.New("no Stage") })
 	if _, _, err = failing(context.Background(), "shop"); err == nil {
 		t.Fatal("a failed read is the error")
+	}
+}
+
+// TestBackupNamesWhatItProtects is cold test 12 C10: a backup that names
+// the backup policy attached to a database is said as a backup of the
+// database, never "a backup of backup"; a configuration nothing names is
+// said as itself.
+func TestBackupNamesWhatItProtects(t *testing.T) {
+	rev := Revision{Bundle: &contract.Bundle{Contract: &contract.Contract{Configurations: []contract.Configuration{
+		{Name: "postgresql", Values: map[string]any{"backup": "backup", "class": "small"}},
+		{Name: "backup", Values: map[string]any{"schedule": "0 2 * * *"}},
+		{Name: "cache"},
+	}}}}
+	for conf, want := range map[string]string{"backup": "postgresql", "cache": "cache", "postgresql": "postgresql"} {
+		if got := protectedBy(rev, conf); got != want {
+			t.Errorf("protectedBy(%q) = %q, want %q", conf, got, want)
+		}
+	}
+	if got := protectedBy(Revision{}, "backup"); got != "backup" {
+		t.Errorf("an unread revision: %q", got)
+	}
+	in := backupIn(pgRestoreSchema, &RestoreParams{Configuration: "database"})
+	in.RunningWhy = "no Pacto"
+	if p := planOf(in); !strings.HasPrefix(p.Question, "Back up database of invoices now. ") {
+		t.Errorf("question %q", p.Question)
+	}
+}
+
+// TestRestoreQuestionNamesTheData: a restore Pacto cannot judge asks about
+// the data by its name and the service, never "configuration <name>"
+// (cold test 12 C11), and one that names none asks about the service's data.
+func TestRestoreQuestionNamesTheData(t *testing.T) {
+	for conf, want := range map[string]string{"database": "Restore database of invoices from ", "": "Restore the data of invoices from "} {
+		in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{})
+		in.Spec.Params.Restore.Configuration, in.RunningWhy = conf, "no Pacto"
+		if p := planOf(in); !strings.HasPrefix(p.Question, want) {
+			t.Errorf("%q: %q, want prefix %q", conf, p.Question, want)
+		}
 	}
 }

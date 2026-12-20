@@ -1,24 +1,10 @@
 // The change flow's words (#600 M16 phase 5): edit, plan, Review and publish, result. One verb per outcome, the change
 // as before and after, and what the result says, so every page that changes something says it the same way.
-import { api, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
-import { parseYaml } from '../yaml.ts';
+import type { BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
 
 // One field the change sets: its dotted key, what it was and what it becomes ('' before: the field is new; '' after: removed).
 export type Delta = { key: string; from: string; to: string };
-const word = (v: unknown): string => (v == null ? '' : typeof v === 'string' ? v : Array.isArray(v) && v.every((x) => typeof x !== 'object' || x == null) ? v.join(', ') : JSON.stringify(v));
-function flat(v: unknown, at: string, out: Map<string, string>) {
-  if (v && typeof v === 'object' && !Array.isArray(v)) { for (const [k, x] of Object.entries(v)) flat(x, at ? `${at}.${k}` : k, out); return; }
-  if (at) out.set(at, word(v));
-}
-const tree = (y: unknown): unknown => { if (typeof y !== 'string') return y ?? {}; try { return parseYaml(y) ?? {}; } catch { return {}; } };
-// beforeAfter lists every field that differs between two documents (YAML text or parsed), in the order the new one names them.
-export function beforeAfter(before: unknown, after: unknown): Delta[] {
-  const a = new Map<string, string>(), b = new Map<string, string>();
-  flat(tree(before), '', a); flat(tree(after), '', b);
-  const keys = [...new Set([...b.keys(), ...a.keys()])];
-  return keys.filter((k) => (a.get(k) ?? '') !== (b.get(k) ?? '')).map((k) => ({ key: k, from: a.get(k) ?? '', to: b.get(k) ?? '' }));
-}
 
 // The one verb a change ends with: Request for what someone else provides, Approve and publish for a draft someone else
 // planned, Send for approval when an agent plans what only a person changes (the plan's needsPerson codes and
@@ -41,7 +27,13 @@ export function whoPublishes(o: { agent?: boolean; plan?: Pick<BlockPlan, 'needs
 }
 // why the owner of a shared gateway does not sign a route through it, the one wording the review and the route's notes use
 export const teamWords = (owner: string) => (/^team\b/i.test(owner) ? owner.replace(/^team-/i, 'team ') : `team ${owner}`);
-export const routeSign = (g: { name: string; owner: string }) => `${g.name} belongs to ${teamWords(g.owner)}, who do not need to sign: routes are owned by the service that calls the gateway`;
+// cold test 13 C15: a route is the service's own (the gateway sends traffic to it); the gateway's team keeps the gateway
+export const routeSign = (g: { name: string; owner: string }) => `${g.name} belongs to ${teamWords(g.owner)}, who do not need to sign: a route is owned by the service the gateway sends traffic to, and ${teamWords(g.owner)} keeps the shared gateway running for every service that routes through it`;
+// cold test 13 C15 and M3, the one publish label: the verb with the version it makes (Publish payments-webhooks 1.9.0),
+// else with what it adds (Request database), else with how many changes it holds, so no button reads a bare Publish
+// here and Publish 2 changes elsewhere
+export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string }) =>
+  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to
@@ -52,12 +44,4 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>): Result {
   return p.draft
     ? { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest }
     : { state: 'Published', text: publishedSaid(rev), ref: rev, digest };
-}
-
-// publishedOf reads the declarations the block publishes now: '' for a block not published yet or a read that failed.
-export async function publishedOf(kind: string, name: string, a: Pick<typeof api, 'blockList' | 'blockGet'> = api): Promise<string> {
-  const l = await Promise.resolve().then(() => a.blockList({ kind, q: name, pageSize: 50 })).catch(() => null);
-  const b = l?.blocks?.find((x) => x.name === name);
-  if (!b) return '';
-  return (await Promise.resolve().then(() => a.blockGet({ ref: b.ref, detail: 'code' })).catch(() => null))?.declarations ?? '';
 }

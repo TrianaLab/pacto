@@ -388,6 +388,39 @@
   "button:Export": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
   }
  },
  "audit-chain@390": {
@@ -779,6 +812,39 @@
   "button:approvedagent:claudesha#cafa#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
   }
  },
  "audit@1440": {
@@ -1142,6 +1208,39 @@
   "button:Export": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
   }
  },
  "audit@390": {
@@ -1505,6 +1604,39 @@
   "button:Copy sha#f#e#d#c#a#a#da#df#d#": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
   }
  },
  "build-goal-offer@1440": {
@@ -1651,6 +1783,39 @@
   "tab:Interface #": {
    "kind": "tab",
    "eff": "text"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-goal-offer@390": {
@@ -1696,7 +1861,9 @@
    "opens": {
     "title": "Teams will see",
     "buttons": [
-     "Close the summary"
+     "Agent prompt",
+     "Close the summary",
+     "Pick what to offer."
     ],
     "headings": [
      "Available in",
@@ -1817,6 +1984,10 @@
   "tab:Interface #": {
    "kind": "tab",
    "eff": "text"
+  },
+  "button:offering · # to do > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "build-registry@1440": {
@@ -1962,6 +2133,39 @@
   "button:Ask for this change": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-registry@390": {
@@ -2107,6 +2311,39 @@
   "link:*#-#-# # · *:*:ref:refs": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "cluster@1440": {
@@ -3161,6 +3398,59 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Remove request *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Remove request * * of *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Remove request *"
+    ],
+    "headings": [
+     "Impact #",
+     "Remove request * * of *"
+    ]
+   }
+  },
+  "button:Remove request * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "compare@390": {
@@ -3785,6 +4075,59 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Remove request *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Remove request * * of *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Remove request *"
+    ],
+    "headings": [
+     "Impact #",
+     "Remove request * * of *"
+    ]
+   }
+  },
+  "button:Remove request * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "contract@1440": {
@@ -4429,6 +4772,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "contract@390": {
@@ -5041,6 +5417,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "delivery-autonomy@1440": {
@@ -5244,9 +5653,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Vulnerability check * → *",
+    "title": "Vulnerability check test → *",
     "buttons": [
-     "Ask an agent: Explain why each change waits at t",
+     "Agent prompt",
      "Close",
      "Open vulnerabilities"
     ],
@@ -5258,7 +5667,7 @@
      "Scans",
      "Set in",
      "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
+     "Vulnerability check test → *"
     ]
    }
   },
@@ -5450,7 +5859,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -6005,6 +6414,47 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Gate into *: vulnerabilities > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "delivery-autonomy@390": {
@@ -6050,7 +6500,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -6324,6 +6774,43 @@
   "button:*# change · # target": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "delivery-decision@1440": {
@@ -6509,6 +6996,39 @@
   "button:Withdraw request > button:Cancel": {
    "kind": "button",
    "eff": "none"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "delivery-decision@390": {
@@ -6690,6 +7210,39 @@
    "eff": "external"
   },
   "text:Reason, if you rejectRecorded with the decision,": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -7729,9 +8282,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Vulnerability check * → *",
+    "title": "Vulnerability check test → *",
     "buttons": [
-     "Ask an agent: Explain why each change waits at t",
+     "Agent prompt",
      "Close",
      "Open vulnerabilities"
     ],
@@ -7743,7 +8296,7 @@
      "Scans",
      "Set in",
      "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
+     "Vulnerability check test → *"
     ]
    }
   },
@@ -7935,7 +8488,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -8490,6 +9043,47 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Gate into *: vulnerabilities > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "delivery-stages@390": {
@@ -8535,7 +9129,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -8809,6 +9403,43 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "delivery@1440": {
@@ -8990,9 +9621,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Vulnerability check * → *",
+    "title": "Vulnerability check test → *",
     "buttons": [
-     "Ask an agent: Explain why each change waits at t",
+     "Agent prompt",
      "Close",
      "Open vulnerabilities"
     ],
@@ -9004,7 +9635,7 @@
      "Scans",
      "Set in",
      "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
+     "Vulnerability check test → *"
     ]
    }
   },
@@ -9056,7 +9687,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -9469,6 +10100,47 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Gate into *: vulnerabilities > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "delivery@390": {
@@ -9510,7 +10182,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -9764,6 +10436,43 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "domain@1440": {
@@ -10511,6 +11220,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "external@390": {
@@ -10694,6 +11436,39 @@
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "golden-path-create@1440": {
@@ -10839,6 +11614,39 @@
   "link:Learn moreabout golden paths in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "golden-path-create@390": {
@@ -10984,6 +11792,39 @@
   "link:Learn moreabout golden paths in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "golden-path@1440": {
@@ -11239,6 +12080,59 @@
   "button:*#a#a#c#e…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "golden-path@390": {
@@ -11482,6 +12376,59 @@
   "button:*#a#a#c#e…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "golden-paths@1440": {
@@ -11692,7 +12639,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -11869,6 +12816,10 @@
   "button:Fix > button:Ask an agent: Resolve on *: Its range excludes ": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "graph@390": {
@@ -11953,7 +12904,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -12126,6 +13077,10 @@
   "button:Fix > button:Ask an agent: Resolve on *: Its range excludes ": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home-env@1440": {
@@ -12218,7 +13173,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -12262,10 +13217,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -12574,6 +13525,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home-env@390": {
@@ -12666,7 +13658,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -12710,10 +13702,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -13022,6 +14010,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home-drill@1440": {
@@ -13121,6 +14150,39 @@
      "Agent prompt"
     ]
    }
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "home-drill@390": {
@@ -13220,6 +14282,39 @@
      "Agent prompt"
     ]
    }
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "home-externals@1440": {
@@ -13312,7 +14407,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -13356,10 +14451,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -13656,6 +14747,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home-externals@390": {
@@ -13748,7 +14880,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -13792,10 +14924,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -14088,6 +15216,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home-security@1440": {
@@ -14230,10 +15399,6 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Review and publish": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -14587,6 +15752,43 @@
   "link:Browse teams on *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "home-security@390": {
@@ -14729,10 +15931,6 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Review and publish": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -15086,6 +16284,43 @@
   "link:Browse teams on *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "home-team@1440": {
@@ -15178,7 +16413,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -15222,10 +16457,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -15518,6 +16749,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home-team@390": {
@@ -15610,7 +16882,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -15654,10 +16926,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -15950,6 +17218,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home@1440": {
@@ -16042,7 +17351,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -16086,10 +17395,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -16386,6 +17691,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "home@390": {
@@ -16478,7 +17824,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -16522,10 +17868,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -16818,6 +18160,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "metrics-runs@1440": {
@@ -17984,6 +19367,26 @@
   "button:What a * may set# parameters; anything else is r": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "offering@390": {
@@ -18195,6 +19598,26 @@
   "button:What a * may set# parameters; anything else is r": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "offerings@1440": {
@@ -18885,6 +20308,59 @@
   "button:*#c#caaee#d…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "owner@390": {
@@ -19425,6 +20901,59 @@
   "button:*#c#caaee#d…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "person@1440": {
@@ -19748,6 +21277,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "repository@390": {
@@ -19855,6 +21417,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "revision@1440": {
@@ -20499,6 +22094,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "revision@390": {
@@ -21111,6 +22739,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "service-changes@1440": {
@@ -21696,7 +23357,7 @@
    "opens": {
     "title": "Withdraw draft * draft-#",
     "buttons": [
-     "Agent prompt: Prepare this deletion: withdraw dr",
+     "Agent prompt",
      "Close",
      "Withdraw draft"
     ],
@@ -21827,6 +23488,234 @@
   "link:* → legacy-…* → *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Emergency access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Emergency access * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Send for approval"
+    ],
+    "headings": [
+     "Emergency access * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Emergency access > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Freeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Freeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Freeze"
+    ],
+    "headings": [
+     "Freeze * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Freeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Promote": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Promote * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Promote"
+    ],
+    "headings": [
+     "Promote * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Promote > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Restart": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Restart * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Restart"
+    ],
+    "headings": [
+     "Restart * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Restart > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Roll back": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Roll back * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Request approval"
+    ],
+    "headings": [
+     "Roll back * in production",
+     "Stage",
+     "impact",
+     "level",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Roll back > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Rotate secret": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Rotate secret * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Rotate secret"
+    ],
+    "headings": [
+     "Rotate secret * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Rotate secret > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Scale": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Scale * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Scale"
+    ],
+    "headings": [
+     "Scale * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Scale > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Unfreeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Unfreeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Unfreeze"
+    ],
+    "headings": [
+     "Stage",
+     "Unfreeze * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Unfreeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Withdraw draft > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "service-declare@390": {
@@ -21960,7 +23849,7 @@
    "opens": {
     "title": "Withdraw draft * draft-#",
     "buttons": [
-     "Ask an agent: Prepare this deletion: withdraw dr",
+     "Agent prompt",
      "Close",
      "Withdraw draft"
     ],
@@ -22103,6 +23992,234 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Emergency access": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Emergency access * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Send for approval"
+    ],
+    "headings": [
+     "Emergency access * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Emergency access > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Freeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Freeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Freeze"
+    ],
+    "headings": [
+     "Freeze * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Freeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Promote": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Promote * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Promote"
+    ],
+    "headings": [
+     "Promote * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Promote > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Restart": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Restart * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Restart"
+    ],
+    "headings": [
+     "Restart * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Restart > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Roll back": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Roll back * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Request approval"
+    ],
+    "headings": [
+     "Roll back * in production",
+     "Stage",
+     "impact",
+     "level",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Roll back > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Rotate secret": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Rotate secret * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Rotate secret"
+    ],
+    "headings": [
+     "Rotate secret * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Rotate secret > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Scale": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Scale * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Scale"
+    ],
+    "headings": [
+     "Scale * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Scale > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Unfreeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Unfreeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Unfreeze"
+    ],
+    "headings": [
+     "Stage",
+     "Unfreeze * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Unfreeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Withdraw draft > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "service-inferred@1440": {
@@ -22343,6 +24460,230 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Emergency access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Emergency access * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Send for approval"
+    ],
+    "headings": [
+     "Emergency access * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Emergency access > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Freeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Freeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Freeze"
+    ],
+    "headings": [
+     "Freeze * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Freeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Promote": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Promote * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Promote"
+    ],
+    "headings": [
+     "Promote * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Promote > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Restart": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Restart * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Restart"
+    ],
+    "headings": [
+     "Restart * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Restart > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Roll back": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Roll back * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Request approval"
+    ],
+    "headings": [
+     "Roll back * in production",
+     "Stage",
+     "impact",
+     "level",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Roll back > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Rotate secret": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Rotate secret * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Rotate secret"
+    ],
+    "headings": [
+     "Rotate secret * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Rotate secret > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Scale": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Scale * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Scale"
+    ],
+    "headings": [
+     "Scale * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Scale > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Unfreeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Unfreeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Unfreeze"
+    ],
+    "headings": [
+     "Stage",
+     "Unfreeze * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Unfreeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
   }
  },
  "service-inferred@390": {
@@ -22583,6 +24924,230 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Emergency access": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Emergency access * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Send for approval"
+    ],
+    "headings": [
+     "Emergency access * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Emergency access > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Freeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Freeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Freeze"
+    ],
+    "headings": [
+     "Freeze * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Freeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Promote": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Promote * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Promote"
+    ],
+    "headings": [
+     "Promote * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Promote > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Restart": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Restart * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Restart"
+    ],
+    "headings": [
+     "Restart * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Restart > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Roll back": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Roll back * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Request approval"
+    ],
+    "headings": [
+     "Roll back * in production",
+     "Stage",
+     "impact",
+     "level",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Roll back > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Rotate secret": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Rotate secret * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Rotate secret"
+    ],
+    "headings": [
+     "Rotate secret * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Rotate secret > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Scale": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Scale * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Scale"
+    ],
+    "headings": [
+     "Scale * in production",
+     "Stage",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Scale > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Unfreeze": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Unfreeze * in production",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Unfreeze"
+    ],
+    "headings": [
+     "Stage",
+     "Unfreeze * in production",
+     "how it runs",
+     "impact",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Unfreeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
   }
  },
  "service@1440": {
@@ -22597,7 +25162,7 @@
     "title": "Change owner *",
     "buttons": [
      "+ Add a contact route",
-     "Ask an agent: Change the owner and contact route",
+     "Agent prompt",
      "Close",
      "Nothing to publish",
      "Remove contact #"
@@ -22666,7 +25231,7 @@
    "opens": {
     "title": "Deprecate service *",
     "buttons": [
-     "Ask an agent: Prepare this deletion: deprecate s",
+     "Agent prompt",
      "Close",
      "Deprecate service"
     ],
@@ -22724,7 +25289,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excl",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -22809,7 +25374,7 @@
    "opens": {
     "title": "Remove request * * of *",
     "buttons": [
-     "Ask an agent: Prepare this deletion: remove requ",
+     "Agent prompt",
      "Close",
      "Remove request *"
     ],
@@ -22841,12 +25406,11 @@
    "opens": {
     "title": "Retire version # * #",
     "buttons": [
-     "Ask an agent: Prepare this deletion: retire vers",
-     "Close",
-     "Retire version #"
+     "Agent prompt",
+     "Close"
     ],
     "headings": [
-     "Consumers #",
+     "Consumers unknown",
      "Retire version # * #"
     ]
    }
@@ -23299,6 +25863,59 @@
   "button:Change owner > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Deprecate service > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Remove request * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Retire version # > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "service@390": {
@@ -23313,7 +25930,7 @@
     "title": "Change owner *",
     "buttons": [
      "+ Add a contact route",
-     "Ask an agent: Change the owner and contact route",
+     "Agent prompt",
      "Close",
      "Nothing to publish",
      "Remove contact #"
@@ -23402,7 +26019,7 @@
    "opens": {
     "title": "Deprecate service *",
     "buttons": [
-     "Ask an agent: Prepare this deletion: deprecate s",
+     "Agent prompt",
      "Close",
      "Deprecate service"
     ],
@@ -23460,7 +26077,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excl",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -23549,7 +26166,7 @@
    "opens": {
     "title": "Remove request * * of *",
     "buttons": [
-     "Ask an agent: Prepare this deletion: remove requ",
+     "Agent prompt",
      "Close",
      "Remove request *"
     ],
@@ -23581,12 +26198,11 @@
    "opens": {
     "title": "Retire version # * #",
     "buttons": [
-     "Ask an agent: Prepare this deletion: retire vers",
-     "Close",
-     "Retire version #"
+     "Agent prompt",
+     "Close"
     ],
     "headings": [
-     "Consumers #",
+     "Consumers unknown",
      "Retire version # * #"
     ]
    }
@@ -23983,6 +26599,59 @@
   "link:*: open its Stage": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Deprecate service > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Remove request * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Retire version # > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "settings@1440": {
@@ -24145,6 +26814,39 @@
   "link:Learn moreabout settings in the docs (opens a ne": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "settings@390": {
@@ -24307,6 +27009,39 @@
   "link:Learn moreabout settings in the docs (opens a ne": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "source@1440": {
@@ -24792,6 +27527,39 @@
   "link:Back": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "sources-connect@390": {
@@ -24891,6 +27659,39 @@
   "link:Back": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "sources@1440": {
@@ -25046,6 +27847,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "sources@390": {
@@ -25201,6 +28035,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "stage@1440": {
@@ -25258,14 +28125,14 @@
    "opens": {
     "title": "Emergency access * in *",
     "buttons": [
-     "Ask an agent: Emergency access * in * through Pa",
+     "Agent prompt",
      "Cancel",
      "Send for approval"
     ],
     "headings": [
      "Emergency access * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25317,14 +28184,14 @@
    "opens": {
     "title": "Freeze * in *",
     "buttons": [
-     "Ask an agent: Freeze * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Freeze"
     ],
     "headings": [
      "Freeze * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25345,14 +28212,14 @@
    "opens": {
     "title": "Promote * in *",
     "buttons": [
-     "Ask an agent: Promote * in * through Pacto",
+     "Agent prompt",
      "Cancel",
-     "Promote"
+     "Send for approval"
     ],
     "headings": [
      "Promote * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25373,14 +28240,14 @@
    "opens": {
     "title": "Restart * in *",
     "buttons": [
-     "Ask an agent: Restart * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Restart"
     ],
     "headings": [
      "Restart * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25401,14 +28268,14 @@
    "opens": {
     "title": "Rotate secret * in *",
     "buttons": [
-     "Ask an agent: Rotate secret * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25442,14 +28309,14 @@
    "opens": {
     "title": "Scale * in *",
     "buttons": [
-     "Ask an agent: Scale * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Scale"
     ],
     "headings": [
      "Scale * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25710,6 +28577,87 @@
   "button:Emergency access > button:Cancel": {
    "kind": "button",
    "eff": "none"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Emergency access > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Freeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Promote > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Restart > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Roll back": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Roll back * in *",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Request approval"
+    ],
+    "headings": [
+     "Roll back * in *",
+     "Stage",
+     "impact",
+     "level",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Roll back > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Rotate secret > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Scale > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "stage@390": {
@@ -25767,14 +28715,14 @@
    "opens": {
     "title": "Emergency access * in *",
     "buttons": [
-     "Ask an agent: Emergency access * in * through Pa",
+     "Agent prompt",
      "Cancel",
      "Send for approval"
     ],
     "headings": [
      "Emergency access * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25844,14 +28792,14 @@
    "opens": {
     "title": "Freeze * in *",
     "buttons": [
-     "Ask an agent: Freeze * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Freeze"
     ],
     "headings": [
      "Freeze * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25876,14 +28824,14 @@
    "opens": {
     "title": "Promote * in *",
     "buttons": [
-     "Ask an agent: Promote * in * through Pacto",
+     "Agent prompt",
      "Cancel",
-     "Promote"
+     "Send for approval"
     ],
     "headings": [
      "Promote * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25904,14 +28852,14 @@
    "opens": {
     "title": "Restart * in *",
     "buttons": [
-     "Ask an agent: Restart * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Restart"
     ],
     "headings": [
      "Restart * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25932,14 +28880,14 @@
    "opens": {
     "title": "Rotate secret * in *",
     "buttons": [
-     "Ask an agent: Rotate secret * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Rotate secret"
     ],
     "headings": [
      "Rotate secret * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -25973,14 +28921,14 @@
    "opens": {
     "title": "Scale * in *",
     "buttons": [
-     "Ask an agent: Scale * in * through Pacto",
+     "Agent prompt",
      "Cancel",
      "Scale"
     ],
     "headings": [
      "Scale * in *",
      "Stage",
-     "how it *",
+     "how it runs",
      "impact",
      "recorded",
      "who may run it"
@@ -26211,6 +29159,87 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Emergency access > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Freeze > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Promote > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Restart > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Roll back": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Roll back * in *",
+    "buttons": [
+     "Agent prompt",
+     "Cancel",
+     "Request approval"
+    ],
+    "headings": [
+     "Roll back * in *",
+     "Stage",
+     "impact",
+     "level",
+     "recorded",
+     "who may run it"
+    ]
+   }
+  },
+  "button:Roll back > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+focus"
+  },
+  "button:Rotate secret > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Scale > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "target@1440": {
@@ -26748,6 +29777,39 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "vulnerability@390": {
@@ -27023,6 +30085,39 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-add-cluster-found@1440": {
@@ -27139,6 +30234,39 @@
   "link:Connect Flux": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-add-cluster-found@390": {
@@ -27255,6 +30383,39 @@
   "link:Connect Flux": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-add-cluster@1440": {
@@ -27367,6 +30528,39 @@
   "link:Connect Flux": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-add-cluster@390": {
@@ -27479,6 +30673,39 @@
   "link:Connect Flux": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-agent-step1@1440": {
@@ -27568,6 +30795,14 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "link:The platform": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-agent-step1@390": {
@@ -27661,6 +30896,10 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "link:The platform": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-clusters@1440": {
@@ -27732,6 +30971,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-clusters@390": {
@@ -27803,6 +31075,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-argocd2@1440": {
@@ -27930,6 +31235,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-argocd2@390": {
@@ -28057,6 +31395,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-argocd3@1440": {
@@ -28155,6 +31526,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-argocd3@390": {
@@ -28253,6 +31657,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-cloud2@1440": {
@@ -28404,6 +31841,28 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-cloud2@390": {
@@ -28555,6 +32014,28 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-k8s2@1440": {
@@ -28675,6 +32156,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-connect-k8s2@390": {
@@ -28795,6 +32309,39 @@
   "link:Learn moreabout data sources in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-contract-2@1440": {
@@ -29427,6 +32974,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-contract-2@390": {
@@ -30027,6 +33607,39 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-contract-dep@1440": {
@@ -30671,6 +34284,59 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Remove request *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Remove request * * of *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Remove request *"
+    ],
+    "headings": [
+     "Impact #",
+     "Remove request * * of *"
+    ]
+   }
+  },
+  "button:Remove request * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-contract-dep@390": {
@@ -31283,6 +34949,59 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Remove request *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Remove request * * of *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Remove request *"
+    ],
+    "headings": [
+     "Impact #",
+     "Remove request * * of *"
+    ]
+   }
+  },
+  "button:Remove request * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-delivery-env@1440": {
@@ -31446,9 +35165,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Vulnerability check * → *",
+    "title": "Vulnerability check test → *",
     "buttons": [
-     "Ask an agent: Explain why each change waits at t",
+     "Agent prompt",
      "Close",
      "Open vulnerabilities"
     ],
@@ -31460,7 +35179,7 @@
      "Scans",
      "Set in",
      "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
+     "Vulnerability check test → *"
     ]
    }
   },
@@ -31508,7 +35227,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -32001,6 +35720,47 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Gate into *: vulnerabilities > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-delivery-env@390": {
@@ -32164,9 +35924,9 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Vulnerability check * → *",
+    "title": "Vulnerability check test → *",
     "buttons": [
-     "Ask an agent: Explain why each change waits at t",
+     "Agent prompt",
      "Close",
      "Open vulnerabilities"
     ],
@@ -32178,7 +35938,7 @@
      "Scans",
      "Set in",
      "Verdicts severity critical, scans within # hours",
-     "Vulnerability check * → *"
+     "Vulnerability check test → *"
     ]
    }
   },
@@ -32226,7 +35986,7 @@
    "opens": {
     "title": "Temporary environments #",
     "buttons": [
-     "Ask an agent: Renew or expire the temporary envi",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -32719,6 +36479,47 @@
   "link:# * # → testpromoting to *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Gate into *: vulnerabilities > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Temporary > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-gp-step2@1440": {
@@ -32817,6 +36618,39 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-gp-step2@390": {
@@ -32838,7 +36672,9 @@
    "opens": {
     "title": "Teams will see",
     "buttons": [
-     "Close the summary"
+     "Agent prompt",
+     "Close the summary",
+     "Pick a template."
     ],
     "headings": [
      "A new service gets",
@@ -32935,6 +36771,10 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:golden path · # to do > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-gp-step3@1440": {
@@ -33033,6 +36873,39 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-gp-step3@390": {
@@ -33054,7 +36927,9 @@
    "opens": {
     "title": "Teams will see",
     "buttons": [
-     "Close the summary"
+     "Agent prompt",
+     "Close the summary",
+     "Pick a template."
     ],
     "headings": [
      "A new service gets",
@@ -33151,6 +37026,10 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:golden path · # to do > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-gp-step4@1440": {
@@ -33249,6 +37128,39 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-gp-step4@390": {
@@ -33270,7 +37182,9 @@
    "opens": {
     "title": "Teams will see",
     "buttons": [
-     "Close the summary"
+     "Agent prompt",
+     "Close the summary",
+     "Pick a template."
     ],
     "headings": [
      "A new service gets",
@@ -33367,6 +37281,10 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:golden path · # to do > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-home-inferred@1440": {
@@ -33846,6 +37764,43 @@
   "link:Browse teams on *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# service with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-home-inferred@390": {
@@ -34325,6 +38280,43 @@
   "link:Browse teams on *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# service with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-home-scope-team@1440": {
@@ -34421,7 +38413,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -34465,10 +38457,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -34761,6 +38749,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-home-scope-team@390": {
@@ -34857,7 +38886,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -34901,10 +38930,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -35197,6 +39222,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-home-scope@1440": {
@@ -35293,7 +39359,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -35337,10 +39403,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -35637,6 +39699,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-home-scope@390": {
@@ -35733,7 +39836,7 @@
    "opens": {
     "title": "Fix *",
     "buttons": [
-     "Ask an agent: Resolve on *: Its range excludes ",
+     "Agent prompt",
      "Close",
      "Review and publish (#)"
     ],
@@ -35777,10 +39880,6 @@
   "button:Only what contracts declare": {
    "kind": "button",
    "eff": "nav"
-  },
-  "button:Problems# services in this view": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:Review and publish": {
    "kind": "button",
@@ -36073,6 +40172,47 @@
   "button:✕ * Its range excludes the provider's replacem": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Problems# services with a problem in this view": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Fix > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-metrics-cost@1440": {
@@ -36160,6 +40300,39 @@
   "link:See its data source": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-metrics-cost@390": {
@@ -36247,6 +40420,39 @@
   "link:See its data source": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-metrics-runs@1440": {
@@ -36951,6 +41157,39 @@
   "tab:Interface #": {
    "kind": "tab",
    "eff": "text"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-offer-step3@390": {
@@ -36996,7 +41235,9 @@
    "opens": {
     "title": "Teams will see",
     "buttons": [
-     "Close the summary"
+     "Agent prompt",
+     "Close the summary",
+     "Pick what to offer."
     ],
     "headings": [
      "Available in",
@@ -37117,6 +41358,10 @@
   "tab:Interface #": {
    "kind": "tab",
    "eff": "text"
+  },
+  "button:offering · # to do > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-offer-step4@1440": {
@@ -37263,6 +41508,39 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-offer-step4@390": {
@@ -37308,7 +41586,9 @@
    "opens": {
     "title": "Teams will see",
     "buttons": [
-     "Close the summary"
+     "Agent prompt",
+     "Close the summary",
+     "Pick what to offer."
     ],
     "headings": [
      "Available in",
@@ -37429,6 +41709,10 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:offering · # to do > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
   }
  },
  "x-offerings-cat@1440": {
@@ -37768,7 +42052,7 @@
   }
  },
  "x-request-step2@1440": {
-  "button:Agent prompt: Preview the impact for offerings *": {
+  "button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -37783,19 +42067,19 @@
     ]
    }
   },
-  "button:Agent prompt: Preview the impact for offerings * > button:Close": {
+  "button:Agent prompt > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent prompt: Preview the impact for offerings * > button:Copy prompt": {
+  "button:Agent prompt > button:Copy prompt": {
    "kind": "button",
    "eff": "focus+toast"
   },
-  "button:Agent prompt: Preview the impact for offerings * > button:Not connected yet? Connect an agent": {
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Preview the impact for offerings * > text:Prompt text, editable": {
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -37896,7 +42180,7 @@
   }
  },
  "x-request-step2@390": {
-  "button:Agent prompt: Preview the impact for offerings *": {
+  "button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -37911,19 +42195,19 @@
     ]
    }
   },
-  "button:Agent prompt: Preview the impact for offerings * > button:Close": {
+  "button:Agent prompt > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent prompt: Preview the impact for offerings * > button:Copy prompt": {
+  "button:Agent prompt > button:Copy prompt": {
    "kind": "button",
    "eff": "focus+toast"
   },
-  "button:Agent prompt: Preview the impact for offerings * > button:Not connected yet? Connect an agent": {
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Preview the impact for offerings * > text:Prompt text, editable": {
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -38024,7 +42308,7 @@
   }
  },
  "x-request-step3@1440": {
-  "button:Agent prompt: Review the request for offerings *": {
+  "button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -38039,19 +42323,19 @@
     ]
    }
   },
-  "button:Agent prompt: Review the request for offerings * > button:Close": {
+  "button:Agent prompt > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent prompt: Review the request for offerings * > button:Copy prompt": {
+  "button:Agent prompt > button:Copy prompt": {
    "kind": "button",
    "eff": "focus+toast"
   },
-  "button:Agent prompt: Review the request for offerings * > button:Not connected yet? Connect an agent": {
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Review the request for offerings * > text:Prompt text, editable": {
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -38148,7 +42432,7 @@
   }
  },
  "x-request-step3@390": {
-  "button:Agent prompt: Review the request for offerings *": {
+  "button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -38163,19 +42447,19 @@
     ]
    }
   },
-  "button:Agent prompt: Review the request for offerings * > button:Close": {
+  "button:Agent prompt > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent prompt: Review the request for offerings * > button:Copy prompt": {
+  "button:Agent prompt > button:Copy prompt": {
    "kind": "button",
    "eff": "focus+toast"
   },
-  "button:Agent prompt: Review the request for offerings * > button:Not connected yet? Connect an agent": {
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Review the request for offerings * > text:Prompt text, editable": {
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -38272,7 +42556,7 @@
   }
  },
  "x-request-step4@1440": {
-  "button:Agent prompt: Apply * for * in staging": {
+  "button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -38287,19 +42571,19 @@
     ]
    }
   },
-  "button:Agent prompt: Apply * for * in staging > button:Close": {
+  "button:Agent prompt > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent prompt: Apply * for * in staging > button:Copy prompt": {
+  "button:Agent prompt > button:Copy prompt": {
    "kind": "button",
    "eff": "focus+toast"
   },
-  "button:Agent prompt: Apply * for * in staging > button:Not connected yet? Connect an agent": {
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Apply * for * in staging > text:Prompt text, editable": {
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -38419,7 +42703,7 @@
   }
  },
  "x-request-step4@390": {
-  "button:Agent prompt: Apply * for * in staging": {
+  "button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
@@ -38434,19 +42718,19 @@
     ]
    }
   },
-  "button:Agent prompt: Apply * for * in staging > button:Close": {
+  "button:Agent prompt > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Agent prompt: Apply * for * in staging > button:Copy prompt": {
+  "button:Agent prompt > button:Copy prompt": {
    "kind": "button",
    "eff": "focus+toast"
   },
-  "button:Agent prompt: Apply * for * in staging > button:Not connected yet? Connect an agent": {
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   },
-  "button:Agent prompt: Apply * for * in staging > text:Prompt text, editable": {
+  "button:Agent prompt > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -39510,6 +43794,39 @@
   "button:Ask for this change": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-service-2@390": {
@@ -40033,6 +44350,39 @@
   "link:*: open its Stage": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-settings-breakglass@1440": {
@@ -40195,6 +44545,39 @@
   "link:Learn moreabout settings in the docs (opens a ne": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-settings-breakglass@390": {
@@ -40357,6 +44740,39 @@
   "link:Learn moreabout settings in the docs (opens a ne": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-sources-cluster@1440": {
@@ -40500,6 +44916,39 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-sources-cluster@390": {
@@ -40643,6 +45092,39 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-sources-crossplane@1440": {
@@ -40652,7 +45134,7 @@
    "opens": {
     "title": "* on * installed",
     "buttons": [
-     "Ask an agent: Producer * # installs on hub",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -40689,7 +45171,7 @@
    "opens": {
     "title": "Edit producer *",
     "buttons": [
-     "Ask an agent: Change the producer *",
+     "Agent prompt",
      "Close",
      "Plan the change"
     ],
@@ -40761,15 +45243,15 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Upgrade * * v# *",
+    "title": "Upgrade * from v# *",
     "buttons": [
-     "Ask an agent: Prepare this upgrade: upgrade * f",
+     "Agent prompt",
      "Close",
-     "Upgrade * * v#"
+     "Upgrade * from v#"
     ],
     "headings": [
      "Impact #",
-     "Upgrade * * v# *"
+     "Upgrade * from v# *"
     ]
    }
   },
@@ -40964,6 +45446,51 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:* > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Edit > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Upgrade > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-sources-crossplane@390": {
@@ -40973,7 +45500,7 @@
    "opens": {
     "title": "* on * installed",
     "buttons": [
-     "Ask an agent: Producer * # installs on hub",
+     "Agent prompt",
      "Close"
     ],
     "headings": [
@@ -41010,7 +45537,7 @@
    "opens": {
     "title": "Edit producer *",
     "buttons": [
-     "Ask an agent: Change the producer *",
+     "Agent prompt",
      "Close",
      "Plan the change"
     ],
@@ -41082,15 +45609,15 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Upgrade * * v# *",
+    "title": "Upgrade * from v# *",
     "buttons": [
-     "Ask an agent: Prepare this upgrade: upgrade * f",
+     "Agent prompt",
      "Close",
-     "Upgrade * * v#"
+     "Upgrade * from v#"
     ],
     "headings": [
      "Impact #",
-     "Upgrade * * v# *"
+     "Upgrade * from v# *"
     ]
    }
   },
@@ -41285,6 +45812,51 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:* > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt to prepare this decision",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt to prepare this decision"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Edit > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Upgrade > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-sources-touched@1440": {
@@ -41326,7 +45898,7 @@
    "opens": {
     "title": "Adopt *",
     "buttons": [
-     "Ask an agent: Plan adopting Application *",
+     "Agent prompt",
      "Close",
      "Review (#)"
     ],
@@ -41374,7 +45946,7 @@
    "opens": {
     "title": "Change the adoption step *",
     "buttons": [
-     "Ask an agent: Plan adopting Application *",
+     "Agent prompt",
      "Close",
      "Review (#)"
     ],
@@ -41442,7 +46014,7 @@
    "opens": {
     "title": "Release *",
     "buttons": [
-     "Ask an agent: Hand Application * back to its G",
+     "Agent prompt",
      "Close",
      "Follow the release in Delivery"
     ],
@@ -41539,6 +46111,51 @@
    "eff": "open+text+ctl+focus"
   },
   "button:Adopt > button:Ask an agent: Plan adopting Application *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Adopt > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change step > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Release > button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   }
@@ -41582,7 +46199,7 @@
    "opens": {
     "title": "Adopt *",
     "buttons": [
-     "Ask an agent: Plan adopting Application *",
+     "Agent prompt",
      "Close",
      "Review (#)"
     ],
@@ -41630,7 +46247,7 @@
    "opens": {
     "title": "Change the adoption step *",
     "buttons": [
-     "Ask an agent: Plan adopting Application *",
+     "Agent prompt",
      "Close",
      "Review (#)"
     ],
@@ -41698,7 +46315,7 @@
    "opens": {
     "title": "Release *",
     "buttons": [
-     "Ask an agent: Hand Application * back to its G",
+     "Agent prompt",
      "Close",
      "Follow the release in Delivery"
     ],
@@ -41795,6 +46412,51 @@
    "eff": "open+text+ctl+focus"
   },
   "button:Adopt > button:Ask an agent: Plan adopting Application *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Adopt > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
+  },
+  "button:Change step > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Release > button:Agent prompt": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
   }
@@ -42443,6 +47105,39 @@
   "button:production# ladder · # Stages": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-path@390": {
@@ -42731,6 +47426,39 @@
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-offer@390": {
@@ -42740,7 +47468,7 @@
    "opens": {
     "title": "Import a catalog",
     "buttons": [
-     "Ask an agent: Import the catalog (reference) int",
+     "Agent prompt",
      "Change",
      "Close",
      "Nothing to publish"
@@ -42792,7 +47520,7 @@
    "opens": {
     "title": "Import an adapter",
     "buttons": [
-     "Ask an agent: Import the adapter (reference) int",
+     "Agent prompt",
      "Close",
      "Name a reference first"
     ],
@@ -42827,7 +47555,7 @@
    "opens": {
     "title": "Import an interface",
     "buttons": [
-     "Ask an agent: Import the interface (reference) i",
+     "Agent prompt",
      "Close",
      "Name a reference first"
     ],
@@ -42922,6 +47650,18 @@
    "eff": "none"
   },
   "button:Import an adapter > button:Ask an agent: Import the adapter (reference) int": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Import a catalog > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Import an adapter > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Import an interface > button:Agent prompt": {
    "kind": "button",
    "eff": "none"
   }
@@ -42933,7 +47673,7 @@
    "opens": {
     "title": "Import a catalog",
     "buttons": [
-     "Ask an agent: Import the catalog (reference) int",
+     "Agent prompt",
      "Change",
      "Close",
      "Nothing to publish"
@@ -42985,7 +47725,7 @@
    "opens": {
     "title": "Import an adapter",
     "buttons": [
-     "Ask an agent: Import the adapter (reference) int",
+     "Agent prompt",
      "Close",
      "Name a reference first"
     ],
@@ -43020,7 +47760,7 @@
    "opens": {
     "title": "Import an interface",
     "buttons": [
-     "Ask an agent: Import the interface (reference) i",
+     "Agent prompt",
      "Close",
      "Name a reference first"
     ],
@@ -43115,6 +47855,18 @@
    "eff": "none"
   },
   "button:Import an adapter > button:Ask an agent: Import the adapter (reference) int": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Import a catalog > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Import an adapter > button:Agent prompt": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Import an interface > button:Agent prompt": {
    "kind": "button",
    "eff": "none"
   }
@@ -43301,6 +48053,39 @@
   "link:Learn moreabout the levels of building in the do": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-advanced@1440": {
@@ -43485,6 +48270,39 @@
   "link:Learn moreabout the levels of building in the do": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "build-golden@390": {
@@ -44025,6 +48843,39 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-env@1440": {
@@ -44455,6 +49306,39 @@
   "button:Command": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-ladder@390": {
@@ -44810,6 +49694,39 @@
   "button:Service +# more offerings, OK": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-ladder@1440": {
@@ -45185,6 +50102,39 @@
   "button:Zoom to prod · prod · environment": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-gate@390": {
@@ -45501,6 +50451,39 @@
   "button:*@check-#published · #-#-# #*#e": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-gate@1440": {
@@ -45817,6 +50800,39 @@
   "button:*@check-#published · #-#-# #*#e": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-list@1440": {
@@ -46001,6 +51017,39 @@
   "link:Learn moreabout the levels of building in the do": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-list@390": {
@@ -46185,6 +51234,39 @@
   "link:Learn moreabout the levels of building in the do": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-insert@1440": {
@@ -46456,6 +51538,39 @@
    "kind": "toggle",
    "eff": "selected",
    "editable": false
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-insert@390": {
@@ -46727,6 +51842,39 @@
    "kind": "toggle",
    "eff": "selected",
    "editable": false
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-step@390": {
@@ -46972,6 +52120,39 @@
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-step@1440": {
@@ -47217,6 +52398,39 @@
   "link:Learn moreabout ladders and gates in the docs (o": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Agent prompt",
+    "buttons": [
+     "Close",
+     "Copy prompt",
+     "Not connected yet? Connect an agent"
+    ],
+    "headings": [
+     "Agent prompt"
+    ]
+   }
+  },
+  "button:Agent prompt > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Agent prompt > button:Copy prompt": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Agent prompt > button:Not connected yet? Connect an agent": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Agent prompt > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-request-result@390": {
@@ -47511,6 +52725,83 @@
   "button:More actions": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:Change *": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change the * * · prod",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the * * · prod"
+    ]
+   }
+  },
+  "button:Change * (every environment)": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change the * * · every environment",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the * * · every environment"
+    ]
+   }
+  },
+  "button:Change * (every environment) > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change * (test)": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change the * * · test",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the * * · test"
+    ]
+   }
+  },
+  "button:Change * (test) > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "x-request-built@390": {
@@ -47695,6 +52986,83 @@
   "link:Learn moreabout offerings in the docs (opens a n": {
    "kind": "link",
    "eff": "external"
+  },
+  "button:Change *": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Change the * * · prod",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the * * · prod"
+    ]
+   }
+  },
+  "button:Change * (every environment)": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Change the * * · every environment",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the * * · every environment"
+    ]
+   }
+  },
+  "button:Change * (every environment) > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change * (test)": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll+focus",
+   "opens": {
+    "title": "Change the * * · test",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Plan the change"
+    ],
+    "headings": [
+     "Change the * * · test"
+    ]
+   }
+  },
+  "button:Change * (test) > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change * > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Change owner": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Change owner *",
+    "buttons": [
+     "Agent prompt",
+     "Close",
+     "Nothing to publish"
+    ],
+    "headings": [
+     "Change owner *",
+     "Contact routes Pacto does not list them all here"
+    ]
+   }
+  },
+  "button:Change owner > button:Agent prompt": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
   }
  },
  "service-data-box@1440": {

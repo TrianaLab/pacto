@@ -97,7 +97,7 @@ enums:
       docs: [docs/cli-reference.md]
   operation-type:
     model: kinds.operation.types
-    values: [restart, scale-override, rotate-secret, pause, resume, restore, backup, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release, unplanned-change]
+    values: [restart, scale-override, rotate-secret, pause, resume, restore, backup, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, delete-data, adopt, release, unplanned-change]
     surface_only:
       backup: "back up now on a data box, the restore's companion; the model's restore operation and its backup offering own it"
       promote: "the promote journey's operation; the model's operation kind lists the day-2 verbs"
@@ -109,6 +109,7 @@ enums:
       trust: "confirming a CI identity, part of the promote journey"
       autonomy-ramp: "the service-wide raise of the autonomy ladder, part of the promote journey"
       provision: "the provisioning journey's operation; the model's offering and claim kinds own it"
+      delete-data: "deleting what a retire of a stateful offering kept, part of the provisioning journey; the model's offering and claim kinds own it"
       adopt: "taking over what another applier runs (the model's adoption kind, 511-S9 declarative adoption), raised as an operation"
       release: "handing a workload back to its applier, the reverse of adopt (511-S9)"
       unplanned-change: "a change made outside Pacto that the promoter records (511-S9 day-2), never raised by a caller"
@@ -195,8 +196,8 @@ enums:
 # another concept, each with why.
 distinct:
   "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
-  "api Fleet.PendingOperation.type": "what a pending operation on a data box asked for (restore, backup), read from its operation record: the two data operations a data box page lists as not done yet, not every operation type a person can plan"
-  "api Delivery.ProvisionChange.action": "what one resource change does (create, update, replace, delete, restore, backup); a restore or a backup operation carries one change of its own name"
+  "api Fleet.PendingOperation.type": "which of a data box's own operations waits (restore, backup): the two operation types a data box lists as pending on its page, never the whole operation type list"
+  "api Delivery.ProvisionChange.action": "what happens to one resource of a provision plan (create, update, replace, delete, restore, backup, delete-data); restore, backup and delete-data are the one change of the operation of that name, not the operation type"
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
   "api Delivery.Offer.action": "the actions a Stage offers its caller (promote, unfreeze, freeze, undo); each plans an operation of that type, and undo plans the one that reverses the last"
@@ -369,7 +370,7 @@ crud:
       mcp: pacto_fleet_entity
       cli: fleet get
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "data-gp-start={name}"}
-      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > Golden paths lists paths"
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > The catalog lists golden paths"
     update:
       api: block-plan
       mcp: pacto_block_plan
@@ -975,7 +976,7 @@ crud:
       api: block-drafts
       mcp: pacto_block_drafts
       cli: block drafts
-      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "an agent's draft to review"}
+      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "'a draft'} to review"}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person"
     update:
       api: block-draft-plan

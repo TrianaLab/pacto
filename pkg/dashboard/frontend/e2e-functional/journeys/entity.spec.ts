@@ -84,7 +84,7 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
         await expect(dialog(page).locator('[data-del-confirm]'), `${sel} asks to confirm before anything is published`).toBeVisible();
         await dialog(page).locator('[data-del-back]').click();
       }
-      await expect(dialog(page).getByRole('button', { name: /^Ask an agent: Prepare this deletion/ }), `${sel} hands over to an agent`).toBeVisible();
+      await expect(dialog(page).getByRole('button', { name: 'Ask an agent', exact: true }).and(page.locator('[title*="Prepare this deletion"]')), `${sel} hands over to an agent`).toBeVisible();
       await expect(dialog(page).locator('summary', { hasText: /^Code$/ }), 'the lifecycle dialog shows its declaration as Code').toBeVisible();
       await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0);
     }
@@ -406,6 +406,8 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
     await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
     await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
+    // its latest changes: a published version or an operation record, newest first (operations leave a record too)
+    await expect(view(page).getByRole('button', { name: /^[a-z0-9-]+@/ }).first(), 'the domain lists its latest changes').toBeVisible();
   });
   test('[UC-OWNERS] edge: unknown team, person and domain are said so; the owned services page', async ({ page }) => {
     await unknownEntity(page, '#/owners/no-such-team-e2e');

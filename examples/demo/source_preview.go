@@ -289,6 +289,28 @@ func previewKept(ready []fleet.RawProvisioning, rev fleet.RawRevision) bool {
 	})
 }
 
+// demoReadyAfter is how long the platform's adapter takes, in the tab, to
+// create what a person's request asked for (#600 M16 phase 12b: the
+// "Request infrastructure" demo watches its request go Creating, then Ready).
+const demoReadyAfter = 4 * time.Second
+
+// previewWait is how long the adapter takes to report preview revision rev
+// Ready (cold test 10 B9): demoReadyAfter for a preview a person just asked
+// for, none for a discard and none for a preview boot.js replays into a new
+// engine. It never compares the write's time with the engine's clock: each
+// load starts the tab's clock at the demo's epoch again, so a preview asked
+// a minute into one load would wait a minute more after every reload and
+// never be ready before publish.
+func previewWait(rev fleet.RawRevision, replaying bool) time.Duration {
+	if replaying || len(previewEnvs(rev)) == 0 {
+		return 0
+	}
+	return demoReadyAfter
+}
+
+// replayed says boot.js is replaying the browser's writes into this engine.
+func (f *demoFolder) replayed() bool { return f.replaying != nil && f.replaying() }
+
 // previewTurn is ready after the adapter's turn on preview revision rev at
 // now: the reports of each preview environment rev runs in added, or, for
 // a discard (rev runs in none), the reports of the environment it ends

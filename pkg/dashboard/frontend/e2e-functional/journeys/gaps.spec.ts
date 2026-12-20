@@ -48,12 +48,12 @@ test.describe('UC-DAY2-OP', () => {
     test(`[UC-DAY2-OP] happy: ${op} names the service and environment, its impact, who may run it and the level, then plans`, async ({ page }) => {
       const d = await day2(page, op);
       const svc = op === 'Restore' ? BOXED : SVC;
-      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(`${op} ${svc} in \\w+`), { timeout: 3000 });
+      await expect(d, `${op}: the dialog title names the service and its environment`).toContainText(new RegExp(op === 'Restore' ? `Restore database \\(${svc}, \\w+\\)` : `${op} ${svc} in \\w+`), { timeout: 3000 });
       await expect(d, `${op}: an impact line names what happens to the consumers`).toContainText(/impact[\s\S]*consumers?/i, { timeout: 3000 });
-      await expect(d, `${op}: who may run it (the operation policy) and how it runs`).toContainText(/who may run it[\s\S]*operation policy[\s\S]*how it runs/i, { timeout: 3000 });
+      await expect(d, `${op}: who approves and how it runs`).toContainText(/who approves[\s\S]*how it runs/i, { timeout: 3000 });
       // the button says what happens: the operation itself, or Send for approval where a person always approves (cold test 3, C6)
-      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^${op}$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
-      await expect(d.getByRole('button', { name: new RegExp(`^Ask an agent: ${op} ${svc} in \\w+ through Pacto`) }), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
+      { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^(${op}|Send for approval|Ask for restore)$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
+      await expect(d.getByRole('button', { name: 'Ask an agent', exact: true }).and(d.locator(`[title^="A prompt for your coding agent: ${op} ${svc} in "]`)), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
       await expect(dlg(page)).toHaveCount(0);
@@ -78,7 +78,7 @@ test.describe('UC-DAY2-OP', () => {
     await selects(fld(d, /^Backup/));
     { const pit = d.getByRole('radio', { name: /point in time/i }); await toggles(pit); }
     await expect(d.getByLabel(/^Backup/).visible(), 'r5 M5: a point in time hides the Backup list').toHaveCount(0);
-    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d).toContainText(/Any moment in the last \d+ days?|Any moment the database still keeps/); }
+    { const t = d.locator('input[type=datetime-local]').first(); await expect(t, 'the point in time is a date-time inside the retention').toBeVisible({ timeout: 3000 }); await expect(d, 'cold test 11 B3: the recovery record in words').toContainText(/You can return to any moment from .+ to now/); }
     await expect(d, 'the current data is snapshotted first').toContainText(/snapshotted before anything changes/i, { timeout: 3000 });
   });
 });
@@ -474,7 +474,8 @@ test.describe('UC-BUILD-WRITE', () => {
     });
     let refreshed = false, netReads = 0;
     page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
-    await open(page, '#/build/new?goal=agent&step=1');
+    // who grants agents access is team platform (cold test 12 B8: the server refuses anyone else's publish)
+    await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' });
     await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
     await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
@@ -551,12 +552,16 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: Build\'s Create menu lists only what Build builds, under Build\'s names; a data source connects from Data sources (flow audit C2)', async ({ page }) => {
+  test('[UC-CONNECT-SOURCE] edge: The platform names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
     await open(page, '#/build');
-    await view(page).locator('[data-createm]').click({ timeout: 3000 });
-    await expect(page.getByRole('menuitem', { name: /^Build a service/ })).toBeVisible({ timeout: 3000 });
-    for (const away of [/^Connect a data source/, /^Install a producer/, /^Let agents act/, /^Change settings/]) await expect(page.getByRole('menuitem', { name: away })).toHaveCount(0);
-    await expect(page.locator('.create-l')).not.toContainText('four short steps');
+    await view(page).locator('[data-bk-door="platform"]').click({ timeout: 3000 });
+    await expect(page).toHaveURL(/#\/build\/path$/);
+    const go = view(page).locator('[data-bk-plane-go="source"]');
+    await expect(go).toHaveText('Connect a data source', { timeout: 5000 });
+    await expect(go).toHaveAttribute('href', '#/sources/connect?step=1');
+    // the platform page also links Agent permissions beside it (the platform door holds both)
+    await expect(view(page).locator('[data-bk-plane-go="agent"]')).toHaveText('Agent permissions');
+    await expect(view(page).locator('[data-bk-plane]')).not.toContainText('four short steps');
   });
 });
 test.describe('UC-WELCOME', () => {

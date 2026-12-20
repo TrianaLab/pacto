@@ -2,7 +2,7 @@
 // guiding motion as the long tour (frames.ts). Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action.
 //   delivery     ship a change through Delivery: see it wait at prod, read why, approve it, watch it move, find the record
-//   offer        offer something to teams: Build > Offer something > + New offering > an interface and its name > the adapter > Publish > Offerings
+//   offer        offer something to teams: Build > The catalog > Offer to teams > an interface and its name > the adapter > Publish > Offerings
 //   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Data and Requested by
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
@@ -75,6 +75,7 @@ export const DELIVERY: Story = {
         await goto(decision, () => q('[data-confirm]') || approve());
         if (!q('[data-confirm]')) { click(approve()); await until(() => q('[data-confirm]')); }
         document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
+        await until(() => !q<HTMLButtonElement>('[data-confirm]')?.disabled); // Approve enables a render after the ticks
         click(q('[data-confirm]'));
         await until(approved);
       },
@@ -103,7 +104,7 @@ export const DELIVERY: Story = {
 };
 
 // ---- Offer something to teams ----
-// Build > Offer something > + New offering, built from an interface (#600 M16 phase 13b-2): the starter catalog's queue
+// Build > The catalog > Offer to teams, built from an interface (#600 M16 phase 13b-2): the starter catalog's queue
 // interface, the adapter that builds it in every environment, then Review and publish; teams find it in Offerings.
 const IFACE = 'queue'; // a starter interface the demo's platform imported, with its adapter
 const NEWOFF = 'jobs-queue'; // the starter catalog's own queue offering already takes the name queue
@@ -133,7 +134,7 @@ export const OFFER: Story = {
   id: 'offer', title: 'Offer something to teams', line: 'Build a new offering from an interface, with the adapter each environment uses, and publish it for every team.',
   acts: { build: 'Build', pick: 'Start', built: 'How it is built', publish: 'Publish', see: 'Offerings' },
   recap: [
-    ['Build', 'Offer something to teams > + New offering'],
+    ['Build', 'The catalog > Offer to teams'],
     ['Start', `${NEWOFF}, from the ${IFACE} interface teams ask for on every platform`],
     ['How it is built', 'the adapter that builds it in every environment'],
     ['Publish', `${NEWOFF} 0.1.0, signed as you`],
@@ -143,18 +144,18 @@ export const OFFER: Story = {
   frames: [
     bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Offer something to teams.' }),
     step({
-      id: 'build', act: 'build', pace: 'hold', action: 'Open Offer something to teams.', detected: 'Offer something opened',
-      narration: 'You are Pat, of the platform team. Build is where the platform team builds what teams get. Open Offer something to teams.',
-      route: () => stay(path() === '/build/offer', '#/build'),
-      target: () => q<HTMLElement>('#app [data-bk-job="offer"]'),
-      done: () => path() === '/build/offer' || onNew(),
+      id: 'build', act: 'build', pace: 'hold', action: 'Open The catalog.', detected: 'The catalog opened',
+      narration: 'You are Pat, of the platform team. Build is where the platform team builds what teams get. Open The catalog.',
+      route: () => stay(path() === '/build/catalog', '#/build'),
+      target: () => q<HTMLElement>('#app [data-bk-door="catalog"]'),
+      done: () => path() === '/build/catalog' || onNew(),
       // the list the next step talks about, never the next step's control
       result: () => q<HTMLElement>('#app .bk-offs'),
     }),
     step({
-      id: 'new', act: 'build', pace: 'hold', action: 'Start a new offering.', detected: 'New offering opened',
-      narration: 'It lists what teams can request today, the starter catalog included. Start a new offering.',
-      route: () => stay(path() === '/build/offer' || onNew(), '#/build/offer'),
+      id: 'new', act: 'build', pace: 'hold', action: 'Offer something to teams.', detected: 'New offering opened',
+      narration: 'It lists what teams can request today, the starter catalog included. Choose Offer to teams.',
+      route: () => stay(path() === '/build/catalog' || onNew(), '#/build/catalog'),
       target: () => q<HTMLElement>('#app [data-bk-newo]'),
       done: onNew,
       // the tabs the next step opens, never the heading above them

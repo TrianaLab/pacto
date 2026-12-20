@@ -22,7 +22,7 @@
   import { checkCount } from '../../data/verdict.ts';
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { LEXICON } from '../../kit/vocab.ts';
+  import { LEXICON, doorOf, BUILD_GOALS } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -87,13 +87,14 @@
 {#snippet avail(r: Rung)}{@const av = availIn(r)}<h3 class="h4">Available here <span class="more">{av ? av.length : 'unknown'}</span></h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? 'Nothing yet.' : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
-<Crumb parts={[['Build', '#/build'], ['Path to production']]} />
+<Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <PageHeader title="Path to production">
   {#snippet actions()}<a class="btn" data-bk-service="1" href={withQ('#/build/service', { env: F?.env ? (M?.rungs.find((r) => r.id === F.env)?.name ?? '') : '' })}>Build a service</a>{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}<AgentPrompt {spec} />{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && !canChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
+<p class="more bk-plane" data-bk-plane="1">Also on the platform: <a href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</a> · <a href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</a></p>
 
 {#if !map || !M}<div class="empty"><b>Pacto could not read the environments</b>The map is unknown, not empty.</div>
 {:else if !M.rungs.length}<div class="empty"><b>No environment yet</b>Add the first one with New environment.</div>

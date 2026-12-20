@@ -6,6 +6,7 @@ AlreadyDeclared
 RangeNotProposed
 NoRegistry
 RegistryUnreadable
+IndexMissing
 VersionConflict
 SignerNotAllowed
 SignerUnverified
@@ -43,6 +44,7 @@ TemplateCatalogUnavailable
 TemplateSourceUnverified
 ServiceExists
 GoldenPathNotDeclared
+GoldenPathRefNotPinned
 GoldenPathUnknown
 RepositoryOutsideRegistry
 DraftNotOffered
@@ -171,6 +173,7 @@ ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
 AttachmentNotAccepted
+GatewayUnknown
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -319,3 +322,7 @@ PLACEMENT_HAND_WRITTEN
 RouteServesNoEnvironment
 VersionOutOfRange
 GatewayHasNoBaseDomain
+PlannedOnCheckout
+DATA_KEPT
+CERTIFICATE_NEVER_SERVED
+STATE_STILL_STATELESS

@@ -32,7 +32,10 @@ func newBlockCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 one kernel: pacto block lists and reads published blocks, checks a block's
 document, plans a change from a start or an edit, publishes the plan a person
 reviewed and runs a block's conformance suite. pacto validate and pacto init
---from call the same kernel.`,
+--from call the same kernel.
+
+What you can build:
+` + block.TaskIndexCLI(),
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
 		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockPreviewCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d), newBlockStarterCommand(svc, v, d))
@@ -156,6 +159,13 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			}
 			if page.Partial != "" {
 				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
+			}
+			switch {
+			case len(views) == 0 && page.Next != "":
+				// A page reads a bounded number of entries, matching or not (cold test r13 M18).
+				_, _ = fmt.Fprintln(w, "no block matched on this page; the index holds more entries, which the next page reads")
+			case len(views) == 0:
+				_, _ = fmt.Fprintln(w, "no block matches")
 			}
 			if page.Next != "" {
 				_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
@@ -588,7 +598,17 @@ adapter it records the hashes of the target XRD and of each class
 Composition and the cluster's identity. With --attach the conformance proof
 is signed with your signer and attached to the adapter's digest. The
 dashboard and the shared HTTP /mcp never run it
-(LiveTestNeedsLocalCredentials).`,
+(LiveTestNeedsLocalCredentials).
+
+Each composite it creates is in the live test scope: named pacto-live-<class>,
+labelled pacto.trianalab.io/live-test and pacto.trianalab.io/expires (an
+hour on) and annotated pacto.trianalab.io/live-tester with the username the
+cluster knows you by. Under profile platform the chart admits a Pacto
+catalog composite in that scope from a person in
+crossplane.adapter.liveTestGroups (pacto:live-testers by default), never an
+agent, who deletes only their own; anyone else is WrittenOutsideBlock. The
+Crossplane provider adapter deletes one the run left behind once it
+expires.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 

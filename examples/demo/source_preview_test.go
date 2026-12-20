@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -217,5 +218,42 @@ func TestDemoPreviewStaysOffTheServicePage(t *testing.T) {
 		if c.Name == "points" {
 			t.Errorf("the preview's data store shows on the service page: %+v", c)
 		}
+	}
+}
+
+// TestDemoPreviewWaitReadsNoClock (cold test 10 B9): a preview a person
+// asks for is ready demoReadyAfter later, a discard and a preview replayed
+// into a new engine at once, whatever the engine's clock says: each load
+// starts the tab's clock at the epoch again, so a wait measured against the
+// write's time grew with every reload and the preview stayed starting.
+func TestDemoPreviewWaitReadsNoClock(t *testing.T) {
+	h, _, f := previewDemo(t)
+	change := offeringChange(t, f.cur.Load(), "payments-webhooks", "cache")
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+	}
+	post(t, h, "/api/block/plan", change, &plan)
+	var pv block.Preview
+	atWrite(demoNow().Add(time.Hour).UnixMilli(), func() { // asked an hour into a load the engine has not reached
+		post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv)
+	})
+	var rev fleet.RawRevision
+	for _, r := range f.story {
+		if _, ok := block.PreviewOf(r.Bundle.Contract.Service.Version); ok {
+			rev = r
+		}
+	}
+	if rev.Bundle == nil || previewWait(rev, false) != demoReadyAfter || previewWait(rev, true) != 0 {
+		t.Fatalf("wait %v, replayed %v", previewWait(rev, false), previewWait(rev, true))
+	}
+	gone := rev
+	gone.Bundle = &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments-webhooks", Version: rev.Bundle.Contract.Service.Version}}}
+	if previewWait(gone, false) != 0 {
+		t.Fatal("a discard waits")
+	}
+	d := &demoDelivery{}
+	d.Replaying(true)
+	if !d.isReplaying() || !(&demoFolder{replaying: d.isReplaying}).replayed() || (&demoFolder{}).replayed() {
+		t.Fatal("replaying not read")
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -55,6 +56,11 @@ type BackupsView struct {
 	// blocker 1): the restores and backups of this data box that are asked
 	// for and not done, read from their operation records.
 	Pending []PendingOperation `json:"pending,omitempty" doc:"The restores and backups of the data box asked for and not done yet, newest first, from their operation records"`
+	// Ended is filled the same way (cold test 12 B3): the restores and
+	// backups of this data box that ended without running (superseded,
+	// expired, withdrawn, refused or failed), so a request never vanishes:
+	// it stays listed with why it ended.
+	Ended []PendingOperation `json:"ended,omitempty" doc:"The restores and backups of the data box that ended without succeeding (superseded, expired, withdrawn, refused, failed), newest first, at most 5, each with its outcome and why"`
 }
 
 // PendingOperation is a restore or a backup of a data box that was asked
@@ -67,12 +73,17 @@ type PendingOperation struct {
 	Question  string `json:"question,omitempty" doc:"What a person is asked, and of whom, when it waits"`
 	By        string `json:"by,omitempty" doc:"Who asked for it"`
 	Created   string `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
+	Outcome   string `json:"outcome,omitempty" doc:"How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored"`
+	Reason    string `json:"reason,omitempty" doc:"Why it ended, for an ended one"`
+	Finished  string `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
 }
 
-// BackupsNotDelivered names the version that adds a data box and the one
-// that runs instead in the environment.
+// BackupsNotDelivered names the version that brings a data box to the
+// environment, the one it was added in when that is older and the one that
+// runs instead in the environment.
 type BackupsNotDelivered struct {
-	Version string `json:"version" doc:"The newest version, which adds the data box"`
+	Version string `json:"version" doc:"The newest version that has the data box: the version a delivery brings it with. A version a newer publish replaced never arrives"`
+	Added   string `json:"added,omitempty" doc:"The oldest version newer than what runs that has the data box, when it is older than version: the version it was added in"`
 	Running string `json:"running" doc:"The version running in the environment, which does not have it"`
 }
 
@@ -95,24 +106,44 @@ type BackupRun struct {
 	Reason string `json:"reason,omitempty" doc:"Why it failed"`
 }
 
-// BackupRange is the range a restore can return to: from the oldest kept
-// backup, or the start of the continuous log, to the newest.
+// BackupRange is the recovery record of a data box in one environment
+// (cold test 11 B3): the earliest and the latest moment a restore can
+// return to, and whether any moment between them is reachable (a
+// continuous log) or only the moments its backups were taken. The data
+// page, its summary, the restore dialog and the restore gate all read
+// this one record (Recovery), and a moment outside it is refused by each
+// (Refusal).
 type BackupRange struct {
-	From string `json:"from,omitempty"`
-	To   string `json:"to,omitempty"`
+	From       string `json:"from,omitempty" doc:"The earliest moment a restore reaches (RFC 3339)"`
+	To         string `json:"to,omitempty" doc:"The latest moment a restore reaches (RFC 3339): now for a continuous log, else the newest backup"`
+	Continuous bool   `json:"continuous" doc:"Any moment from from to to is reachable through a continuous log; false: only the moments of the backups"`
+	Since      string `json:"since,omitempty" enum:"created,retention,backup" doc:"What from is: when the database's log starts (created), the start of its log's retention (retention) or the oldest kept backup (backup)"`
+	Days       int32  `json:"days,omitempty" doc:"How many days the continuous log keeps; 0 without one"`
+	Via        string `json:"via,omitempty" doc:"What keeps the continuous log, as Kind name"`
+}
+
+// ContinuousLog is a continuous archive a point-in-time restore replays,
+// such as a CloudNativePG cluster's WAL archive: the object that keeps it,
+// how many days it keeps and its first recoverability point, else when the
+// object was created ("" when unknown).
+type ContinuousLog struct {
+	Name  string `json:"name" doc:"The object that keeps the log"`
+	Days  int32  `json:"days" doc:"How many days the log keeps"`
+	Since string `json:"since,omitempty" doc:"The first moment the log can return to, else when its object was created (RFC 3339); absent when unknown"`
+	Via   string `json:"via,omitempty" doc:"What keeps it, as Kind name and its retention"`
 }
 
 // BackupReader reads, as the caller, the backups in namespace that completed
-// or failed and how many days back a point-in-time restore there reaches
-// (0 for none).
-type BackupReader func(ctx context.Context, namespace string) ([]BackupRun, int32, error)
+// or failed and the continuous logs a point-in-time restore there replays.
+type BackupReader func(ctx context.Context, namespace string) ([]BackupRun, []ContinuousLog, error)
 
 // Backups answers bq from the service's newest revision: its configuration
 // bq names is the data box; a value at any input of it that names another
 // configuration whose offering's interface family is backup is its policy,
 // and the box's offering schema says what it restores. With a policy and a
-// restore, read (nil reads none) lists the runs, in the namespace the
-// service runs in, whose name holds <service>-<configuration>-<environment>
+// restore, or a restore of a point in time (a box with no policy can keep
+// its own WAL archive, cold test 11 B3), read (nil reads none) lists the
+// runs and the continuous logs, in the namespace the service runs in, whose name holds <service>-<configuration>-<environment>
 // of the box or the policy: how the resource name of its claim starts.
 func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader, now time.Time) (*BackupsView, error) {
 	s, err := q.resolveService(bq.Service)
@@ -131,7 +162,8 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		return v, nil
 	}
 	v.Restore = append(v.Restore, schemax.Restores(box)...)
-	if v.Policy == nil || len(v.Restore) == 0 {
+	// a box with no policy is read only when it can keep its own log
+	if len(v.Restore) == 0 || v.Policy == nil && !slices.Contains(v.Restore, schemax.RestorePointInTime) {
 		return v, nil
 	}
 	v.Environment, v.Namespace = q.backupTarget(s, bq.Environment)
@@ -146,18 +178,17 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		v.Unread = "this server reads no backups from the cluster"
 		return v, nil
 	}
-	runs, days, err := read(ctx, v.Namespace)
+	runs, logs, err := read(ctx, v.Namespace)
 	if err != nil {
 		v.Unread = "the backups in " + v.Namespace + " could not be read: " + err.Error()
 		return v, nil
 	}
-	mine := []string{claimPrefix(s.Name, bq.Configuration, v.Environment), claimPrefix(s.Name, v.Policy.Configuration, v.Environment)}
-	for _, r := range runs {
-		if len(v.Runs) < MaxBackupRuns && slices.ContainsFunc(mine, func(n string) bool { return strings.Contains(r.Name, n) }) {
-			v.Runs = append(v.Runs, r)
-		}
+	confs := []string{bq.Configuration}
+	if v.Policy != nil {
+		confs = append(confs, v.Policy.Configuration)
 	}
-	v.Range = backupRange(v.Runs, v.Restore, days, now)
+	v.Runs = BoxRuns(runs, s.Name, v.Environment, confs...)
+	v.Range = Recovery(v.Runs, BoxLogs(logs, s.Name, v.Environment, confs...), v.Restore, now)
 	return v, nil
 }
 
@@ -180,10 +211,27 @@ func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box s
 		}
 		run = r
 	}
-	if run == nil || slices.ContainsFunc(run.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box }) {
+	has := func(r *ContractRevision) bool {
+		return r.Contract != nil && slices.ContainsFunc(r.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box })
+	}
+	if run == nil || has(run) {
 		return nil
 	}
-	return &BackupsNotDelivered{Version: rev.Version, Running: run.Version}
+	// cold test 14 C9: it arrives with the newest version, since a newer
+	// publish replaces an older one that waits; the version it was added
+	// in (cold test 13 C5), the oldest revision newer than what runs that
+	// has it, is named apart when it is older
+	first := rev.Version
+	for _, k := range s.Revisions {
+		if r := q.snap.Revisions[k]; r != nil && has(r) && semver.Compare(r.Version, run.Version) > 0 && semver.Compare(r.Version, first) < 0 {
+			first = r.Version
+		}
+	}
+	nd := &BackupsNotDelivered{Version: rev.Version, Running: run.Version}
+	if first != rev.Version {
+		nd.Added = first
+	}
+	return nd
 }
 
 // backupPolicy is the policy attached to configuration box of rev: the
@@ -285,11 +333,30 @@ func (q *Query) backupTarget(s *ServiceRecord, env string) (string, string) {
 	return env, ""
 }
 
-// backupRange is the range runs and a continuous log of days (with restore
-// listing pointInTime) let a restore return to; nil when neither keeps one.
-func backupRange(runs []BackupRun, restore []string, days int32, now time.Time) *BackupRange {
-	if days > 0 && slices.Contains(restore, schemax.RestorePointInTime) {
-		return &BackupRange{From: now.Add(-time.Duration(days) * 24 * time.Hour).UTC().Format(time.RFC3339), To: now.UTC().Format(time.RFC3339)}
+// Recovery is the recovery record of a data box (BackupRange) from its
+// runs (BoxRuns, newest first), its continuous logs (BoxLogs) and what its
+// offering restores, at now; nil when it keeps neither a log nor a
+// completed backup. With a log and an offering that restores a point in
+// time, any moment from the later of the log's first point and the start
+// of its retention, to now, is reachable; else only the backups' moments.
+func Recovery(runs []BackupRun, logs []ContinuousLog, restore []string, now time.Time) *BackupRange {
+	if slices.Contains(restore, schemax.RestorePointInTime) {
+		var r *BackupRange
+		for _, l := range logs {
+			if l.Days <= 0 {
+				continue
+			}
+			from, since := now.Add(-time.Duration(l.Days)*24*time.Hour).UTC(), "retention"
+			if t, err := time.Parse(time.RFC3339, l.Since); err == nil && t.After(from) {
+				from, since = t.UTC(), "created"
+			}
+			if f := from.Format(time.RFC3339); r == nil || f < r.From {
+				r = &BackupRange{From: f, To: now.UTC().Format(time.RFC3339), Continuous: true, Since: since, Days: l.Days, Via: l.Via}
+			}
+		}
+		if r != nil {
+			return r
+		}
 	}
 	var r *BackupRange
 	for _, run := range runs { // newest first
@@ -297,12 +364,74 @@ func backupRange(runs []BackupRun, restore []string, days int32, now time.Time) 
 			continue
 		}
 		if r == nil {
-			r = &BackupRange{To: run.At}
+			r = &BackupRange{To: run.At, Since: "backup"}
 		}
 		r.From = run.At
 	}
 	return r
 }
+
+// Refusal is why a restore to the moment at cannot be done from r, "" when
+// it can: a moment outside the record, or any moment but a backup's when
+// it keeps no continuous log. The restore dialog and the restore gate both
+// judge a point in time by it.
+func (r *BackupRange) Refusal(at time.Time) string {
+	switch {
+	case r == nil:
+		return "there is nothing to restore from: no backup yet, and point-in-time restore needs a backup bucket"
+	case !r.Continuous:
+		return "it returns only to one of its backups: point-in-time restore needs a backup bucket"
+	}
+	from, _ := time.Parse(time.RFC3339, r.From)
+	to, _ := time.Parse(time.RFC3339, r.To)
+	switch {
+	case at.Before(from):
+		why := map[string]string{"created": "it recorded no changes before then", "retention": "it keeps changes for " + fmt.Sprint(r.Days) + " days"}[r.Since]
+		return "the earliest moment it can return to is " + r.From + ": " + why
+	case at.After(to):
+		return "the latest moment it can return to is " + r.To
+	}
+	return ""
+}
+
+// BoxLogs is the continuous logs of logs that belong to a data box: those
+// whose object's name holds <service>-<configuration>-<env> of one of
+// configurations, the rule BoxRuns reads runs by.
+func BoxLogs(logs []ContinuousLog, service, env string, configurations ...string) []ContinuousLog {
+	mine := claimPrefixes(service, env, configurations)
+	return slices.DeleteFunc(slices.Clone(logs), func(l ContinuousLog) bool {
+		return !slices.ContainsFunc(mine, func(n string) bool { return strings.Contains(l.Name, n) })
+	})
+}
+
+// claimPrefixes is claimPrefix of each of configurations.
+func claimPrefixes(service, env string, configurations []string) []string {
+	mine := make([]string, len(configurations))
+	for i, c := range configurations {
+		mine[i] = claimPrefix(service, c, env)
+	}
+	return mine
+}
+
+// BoxRuns is the backup inventory of a data box: the runs of runs, at most
+// MaxBackupRuns, whose name holds <service>-<configuration>-<env> of one of
+// configurations (the box and the backup policy attached to it). The
+// Backups answer, and so the restore dialog, and the restore gate read a
+// box's backups through this one rule.
+func BoxRuns(runs []BackupRun, service, env string, configurations ...string) []BackupRun {
+	mine := claimPrefixes(service, env, configurations)
+	out := []BackupRun{}
+	for _, r := range runs {
+		if len(out) < MaxBackupRuns && slices.ContainsFunc(mine, func(n string) bool { return strings.Contains(r.Name, n) }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// ValueStrings is every string in values, a configuration's values, in key
+// order: the configuration names a box's values attach.
+func ValueStrings(values any) []string { return valueStrings(values) }
 
 // claimPrefix is how the resource name of the claim of service's
 // configuration in env starts (delivery.ResourceName): a DNS label.

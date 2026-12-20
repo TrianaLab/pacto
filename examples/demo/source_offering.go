@@ -324,18 +324,18 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
-		return refuse(refusal.OfferingSourceInvalid, noInferredStart(c))
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", noInferredStart(c)).WithCLI(wrapCLI(c))
 	case !ok:
-		return refuse(refusal.OfferingSourceInvalid, from+" is no inferred offering this tab read")
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
 		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
 	case len(open) > 0:
 		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
 	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
-		return refuse(refusal.VersionConflict, c.Version+" is no release version above "+declared)
+		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version above "+declared)
 	case c.Owner == "" && declared == "":
-		return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is accepted for the first time")
+		return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is accepted for the first time")
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
@@ -367,9 +367,18 @@ func inferredStart(c block.Change) string {
 func noInferredStart(c block.Change) string {
 	switch {
 	case c.Start != nil && c.Start.Wrap != nil:
-		return "the tab reads no running release's values, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only: pacto block plan offering/" + c.Name + " --start wrap with the release's values there"
+		return "the tab reads no values of a running release, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only, where Pacto reads them"
 	}
-	return "the demo plans only an offering Pacto found running: pick one under Found in your clusters"
+	return "the demo plans an offering only from one Pacto found running, as start inferred, or from the starter catalog"
+}
+
+// wrapCLI is the command that plans c's wrap on a live host, "" for any other
+// start.
+func wrapCLI(c block.Change) string {
+	if c.Start == nil || c.Start.Wrap == nil {
+		return ""
+	}
+	return "pacto block plan offering/" + c.Name + " --start wrap"
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published
@@ -469,18 +478,32 @@ type demoBlockWriter struct {
 // demoPlatformTeam is the group whose people remove platform objects.
 const demoPlatformTeam = "team-platform"
 
-// mayRemove refuses a person who is not on the platform team a delete or
-// retire of a platform object (every kind but a service), as the dashboard
-// hides those items from them (canChange): a plan forged past the page is
-// refused here too. An agent's change stays a draft a person publishes.
+// MayPublish implements dashboard.BlockPermissions, the one check of who
+// publishes a change (cold test 12 B8): a person who is not on the platform
+// team publishes no platform object (every kind but a service), as the
+// dashboard turns those controls into a proposal for them (canChange); a
+// publish forged past the page is refused here too. A new service from a
+// golden path (kind golden-path with its start) is a service. An agent's
+// change stays a draft a person publishes, and a test's writer (no groups)
+// checks no team.
+func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
+	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
+		return nil
+	}
+	a := "a "
+	if strings.ContainsAny(string(c.Kind)[:1], "aeiou") {
+		a = "an "
+	}
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+a+strings.ReplaceAll(string(c.Kind), "-", " ")+": your change goes to them as a draft they review")
+}
+
+// mayRemove is MayPublish for a delete or retire, checked when it is
+// planned: a person off team platform asks for it instead.
 func (w demoBlockWriter) mayRemove(r *http.Request, c block.Change) error {
-	if w.groups == nil || c.Kind == block.KindService || (c.Action != block.ActionDelete && c.Action != block.ActionRetire) || !w.person(r) {
+	if c.Action != block.ActionDelete && c.Action != block.ActionRetire {
 		return nil
 	}
-	if slices.Contains(w.groups(r), demoPlatformTeam) {
-		return nil
-	}
-	return refusal.New(refusal.NotAllowed, "kind", "only the platform team removes a "+string(c.Kind)+": ask for this change, and a person on team platform publishes it")
+	return w.MayPublish(r, c)
 }
 
 // fixesRange says c sets only dependency ranges of a published service:

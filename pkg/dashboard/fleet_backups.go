@@ -44,7 +44,12 @@ func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBack
 	if v.Namespace != "" && s.inScope(v.Namespace) == nil {
 		if api, err := s.deliveryFor(ctx); err == nil {
 			if stages, ops, _, err := s.lists(ctx, api, true); err == nil {
-				v.Pending = pendingDataOps(opsOfBox(stages, ops, v.Service, v.Environment, v.Namespace), in.Configuration)
+				confs := []string{in.Configuration}
+				if v.Policy != nil { // Back up now runs the policy attached to the box (cold test 10 C9)
+					confs = append(confs, v.Policy.Configuration)
+				}
+				mine := opsOfBox(stages, ops, v.Service, v.Environment, v.Namespace)
+				v.Pending, v.Ended = pendingDataOps(mine, confs...), endedDataOps(mine, confs...)
 			}
 		}
 	}
@@ -65,21 +70,47 @@ func opsOfBox(stages []delivery.StageObject, ops []delivery.OperationObject, ser
 	})
 }
 
-// pendingDataOps is the restores and backups of configuration in ops that
-// are not concluded, newest first. An operation that names no configuration
-// is the namespace's one backed-up box, so it counts for any.
-func pendingDataOps(ops []delivery.OperationObject, configuration string) []fleet.PendingOperation {
+// pendingDataOps is the restores and backups in ops of the box's
+// configurations (the box and the backup policy attached to it, which Back
+// up now names) that are not concluded, newest first. An operation that
+// names no configuration is the namespace's one backed-up box, so it counts
+// for any.
+func pendingDataOps(ops []delivery.OperationObject, configurations ...string) []fleet.PendingOperation {
+	return dataOps(ops, configurations, func(o delivery.OperationObject) bool { return o.Status.Phase != delivery.PhaseConcluded })
+}
+
+// maxEndedDataOps bounds the ended requests a data page lists.
+const maxEndedDataOps = 5
+
+// endedDataOps is the restores and backups of the box that concluded
+// without succeeding (superseded, expired, withdrawn, refused, failed),
+// newest first, at most maxEndedDataOps, each with how and why it ended
+// (cold test 12 B3): a request never vanishes from its data page.
+func endedDataOps(ops []delivery.OperationObject, configurations ...string) []fleet.PendingOperation {
+	out := dataOps(ops, configurations, func(o delivery.OperationObject) bool {
+		return o.Status.Phase == delivery.PhaseConcluded && o.Status.Outcome != delivery.Succeeded
+	})
+	return out[:min(len(out), maxEndedDataOps)]
+}
+
+// dataOps is the restores and backups in ops of the box's configurations
+// that keep holds, newest first.
+func dataOps(ops []delivery.OperationObject, configurations []string, keep func(delivery.OperationObject) bool) []fleet.PendingOperation {
 	var out []fleet.PendingOperation
 	for _, o := range ops {
 		t := strings.TrimPrefix(o.Spec.Type, "delivery.pacto.trianalab.io/")
-		if o.Spec.Type != delivery.TypeRestore && o.Spec.Type != delivery.TypeBackup || o.Status.Phase == delivery.PhaseConcluded {
+		if o.Spec.Type != delivery.TypeRestore && o.Spec.Type != delivery.TypeBackup || !keep(o) {
 			continue
 		}
-		if r := o.Spec.Params.Restore; r != nil && r.Configuration != "" && r.Configuration != configuration {
+		if r := o.Spec.Params.Restore; r != nil && r.Configuration != "" && !slices.Contains(configurations, r.Configuration) {
 			continue
 		}
-		out = append(out, fleet.PendingOperation{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: t, Phase: string(o.Status.Phase),
-			Question: o.Status.Question, By: o.Spec.Actor.User, Created: o.Metadata.CreationTimestamp})
+		p := fleet.PendingOperation{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: t, Phase: string(o.Status.Phase),
+			Question: o.Status.Question, By: o.Spec.Actor.User, Created: o.Metadata.CreationTimestamp}
+		if o.Status.Phase == delivery.PhaseConcluded {
+			p.Question, p.Outcome, p.Reason, p.Finished = "", string(o.Status.Outcome), cmp.Or(o.Status.Message, o.Status.Reason), o.Status.Times.Finished
+		}
+		out = append(out, p)
 	}
 	slices.SortStableFunc(out, func(a, b fleet.PendingOperation) int { return cmp.Compare(b.Created, a.Created) })
 	return out
@@ -87,17 +118,17 @@ func pendingDataOps(ops []delivery.OperationObject, configuration string) []flee
 
 // backupReader reads the backups of ns as the caller, through the delivery
 // API's day-2 facts.
-func (s *Server) backupReader(ctx context.Context, ns string) ([]fleet.BackupRun, int32, error) {
+func (s *Server) backupReader(ctx context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
 	if err := s.inScope(ns); err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	r, ok := deliveryAs[Day2FactsReader](api)
 	if !ok {
-		return nil, 0, errors.New("this dashboard reads no backups")
+		return nil, nil, errors.New("this dashboard reads no backups")
 	}
 	return delivery.BackupReader(r.Day2Facts)(ctx, ns)
 }

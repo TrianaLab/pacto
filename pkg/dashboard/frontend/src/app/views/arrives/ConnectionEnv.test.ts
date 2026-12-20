@@ -18,16 +18,16 @@ const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
   { id: 'e', kind: 'claim', from: 's', to: 'db', pub: true },
   ...(cert ? [{ id: 'a', kind: 'attach' as const, from: 'crt', to: 'db' }] : []),
 ] });
-async function draw(c: Canvas, onchange = vi.fn(), disabled = false) {
+async function draw(c: Canvas, onchange = vi.fn(), disabled = false, envs: string[] = []) {
   vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: KEYS, secret: '{name}-app' } as never);
-  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', fam: 'relational', disabled, onchange } });
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', envs, fam: 'relational', disabled, onchange } });
   await tick(); await Promise.resolve(); flushSync();
   return onchange;
 }
 
 it('B5: leads with what the app gets and renames as a secondary, editable action on a published connection', async () => {
   const on = await draw(canvas());
-  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app gets 6 environment variables:');
+  expect(document.querySelector('[data-cb-conn-gets]')?.textContent).toBe('Your app gets 6 environment variables, named exactly as the container sees them, each with an example value:');
   const fold = document.querySelector<HTMLDetailsElement>('details[data-cb-rename]')!;
   expect(fold.open).toBe(false);
   const ins = [...document.querySelectorAll<HTMLInputElement>('[data-cb-envmap]')];
@@ -55,14 +55,70 @@ it('C4: a certificate on the database says the connection is encrypted, the host
 it('r4 C4: names each variable in code with one example value', async () => {
   await draw(canvas());
   const li = [...document.querySelectorAll('[data-cb-conn-vars] li')].map((x) => x.textContent);
-  expect(li).toEqual(['uri, such as postgresql://app:…@postgresql:5432/postgresql', 'host, such as postgresql', 'port, such as 5432', 'dbname, such as postgresql', 'user, such as app', 'password, such as a generated password']);
-  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri');
+  // cold test 8 C5: the variable as the process reads it, its full example and the Secret key it comes from
+  // cold test 11 C3: NAME=example, exactly as the container sees it
+  expect(li).toEqual(['uri=postgresql://app:…@postgresql:5432/postgresqlfrom the Secret key uri', 'host=postgresqlfrom the Secret key host', 'port=5432from the Secret key port',
+    'dbname=postgresqlfrom the Secret key dbname', 'user=appfrom the Secret key user', 'password=a generated passwordfrom the Secret key password']);
+  expect(document.querySelector('[data-cb-conn-vars] code')?.textContent).toBe('uri=postgresql://app:…@postgresql:5432/postgresql');
 });
 
 it('r4 C4: a certificate lists what changes for the app: the host, the CA file and the client setting', async () => {
   await draw(canvas(true));
   const t = document.querySelector('[data-cb-conn-tls]')?.textContent ?? '';
   expect(t).toContain('ca.crt');
-  expect(t).toContain('certificate-tls');
+  await vi.waitFor(() => expect(document.querySelector('[data-cb-tls-secret]')?.textContent).toMatch(/-certificate-\S*-tls$/));
   expect(t).toContain('sslmode=verify-full');
+});
+
+it('cold test 8 C6: a certificate splits what Pacto does from what you change in the workload, from this connection\'s values', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls]')!;
+  expect(t.querySelector('[data-cb-tls-pacto]')?.textContent).toBe('Pacto does this');
+  expect(t.querySelector('[data-cb-tls-you]')?.textContent).toBe('You change your workload');
+  // cold test 12 C2: the connection gains its TLS variables and the workload change is a snippet to copy, mount included
+  expect(t.textContent).toContain('POSTGRESQL_TLS_URI=postgresql://app@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt');
+  expect(t.textContent).toContain('POSTGRESQL_SSLROOTCERT=/etc/tls/certificate/ca.crt');
+  const snip = t.querySelector('[data-cb-tls-snippet]')?.textContent ?? '';
+  // named after its claim as the promoter names it (resourceName), never after the bare block
+  await vi.waitFor(() => expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toMatch(/secretName: \S+-certificate-\S+-tls/));
+  expect(snip).toContain('mountPath: /etc/tls/certificate');
+  expect(t.querySelector('[data-cb-tls-copy]')).not.toBeNull();
+  // cold test 12 C3: it says where the host resolves
+  expect(t.querySelector('[data-cb-tls-dns]')?.textContent).toContain('Pacto creates no DNS record for postgresql.svc.apps.example.io: until your platform team adds one');
+});
+
+it('cold test 13 C3: the workload snippet mounts one Secret value for every environment, never the one the panel shows', async () => {
+  await draw(canvas(true), vi.fn(), false, ['test', 'prod']);
+  const t = document.querySelector('[data-cb-conn-tls]')!;
+  await vi.waitFor(() => expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toMatch(/secretName: \S+-certificate-\$\(ENVIRONMENT\)-\S*tls/));
+  expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toContain('this snippet applies to every one');
+  // the Pacto does this line still names this environment's own Secret
+  expect(t.querySelector('[data-cb-tls-secret]')?.textContent).toMatch(/-prod-\S*tls$/);
+});
+
+it('cold test 11 C3: a new connection reads its keys under names prefixed by its block from the start; a published one keeps its names', async () => {
+  const c = canvas();
+  c.edges[0].pub = false;
+  const on = await draw(c);
+  expect(on).toHaveBeenCalledWith(expect.objectContaining({ uri: 'POSTGRESQL_URI', host: 'POSTGRESQL_HOST' }));
+  unmount(app!); app = undefined;
+  expect(await draw(canvas())).not.toHaveBeenCalled();
+});
+
+it('cold test 14 C1: with a certificate on, the plain address is marked replaced and the panel says which variable to switch to', async () => {
+  await draw(canvas(true));
+  const uri = document.querySelector('[data-cb-conn-vars] li[data-cb-var-replaced]');
+  expect(uri?.getAttribute('data-cb-var-replaced')).toBe('POSTGRESQL_TLS_URI');
+  expect(uri?.textContent).toContain('replaced by POSTGRESQL_TLS_URI');
+  expect(document.querySelector('[data-cb-tls-switch]')?.textContent).toBe('Switch your app from uri to POSTGRESQL_TLS_URI: the plain variable connects without TLS.');
+  // a public host needs DNS, so the panel never promises encryption on publish alone
+  expect(document.querySelector('[data-cb-conn-tls]')?.textContent).not.toContain('Once you publish');
+});
+
+it('cold test 14 B3: an in-cluster host says it needs no DNS record', async () => {
+  const c = canvas(true);
+  const crt = c.nodes.find((n) => n.values?.host)!;
+  crt.values = { ...crt.values, host: 'postgresql' };
+  await draw(c);
+  expect(document.querySelector('[data-cb-tls-dns]')?.textContent).toContain('postgresql resolves inside the cluster, so it needs no DNS record.');
 });

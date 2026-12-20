@@ -13,9 +13,9 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates docs-tokens docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
-       verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
+       test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-tokens docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       verify-k8s-standalone ci-scenario-runner ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
 # ── Monorepo CI matrix (go.work) ─────────────────────────────────────
@@ -32,9 +32,32 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # the starter catalog's static checks (closed, tiered, pinned, no credential).
 # All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
-# gate.
-ci-gates:
-	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
+# gate. The golden-path skeleton smoke builds images and is its own leg
+# (test-skeleton-smoke), so ci-gates skips it. Every flag comes before the
+# packages: go test hands anything after the first flag that follows a
+# package to the test binary, so packages listed after -timeout never ran.
+ci-gates: ci-scenario-runner
+	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
+
+# The declarative kind runner's own unit tests, on fakes, at 100% coverage
+# (it lives under /tests/, which ci-test's gate excludes), and every scenario
+# file it runs validated (TestScenarioFilesValidate).
+SCENARIO_COVER = $${RUNNER_TEMP:-/tmp}/scenario-cover.out
+ci-scenario-runner:
+	@go test ./tests/acceptance/kind/scenario/ -count=1 -coverprofile=$(SCENARIO_COVER)
+	@total=$$(go tool cover -func=$(SCENARIO_COVER) | grep '^total:' | awk '{print $$NF}'); \
+	if [ "$$total" != "100.0%" ]; then echo "FAIL: tests/acceptance/kind/scenario coverage is $$total, expected 100.0%"; \
+		go tool cover -func=$(SCENARIO_COVER) | grep -v '100.0%'; exit 1; fi; \
+	echo "    tests/acceptance/kind/scenario coverage: 100.0%"
+
+# The golden-path skeleton smoke (tests/catalog TestSkeletonSmoke): builds a
+# skeleton's image from its Dockerfile and runs it against a real PostgreSQL or
+# JetStream server in Docker. SKELETON=<template>/<language> runs one, as each
+# leg of the skeleton-smoke CI job does; empty runs all ten. It needs a Docker
+# daemon and fails without one.
+SKELETON ?=
+test-skeleton-smoke:
+	go test ./tests/catalog/ -count=1 -timeout 30m -run 'TestSkeletonSmoke$(if $(SKELETON),/^$(subst /,$$/^,$(SKELETON))$$)' -v
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -136,7 +159,7 @@ ci-perf-envtest:
 #: a REAL cross-major chart + CRD migration (install the
 # published v4 chart + its v4 CRDs, server-side apply the new CRDs, helm upgrade to
 # the v5 chart, prove existing resources survive). dashboard-modes + upgrade run
-# first (fast guards); reconcile.sh then covers the full enabled reconcile cycle.
+# first (fast guards); reconcile.yaml then covers the full enabled reconcile cycle.
 # CI runs these self-provisioning scenarios in groups (.github/ci-selection.json),
 # one job per group: each spins up its own kind cluster locally, and in a CI
 # group one cluster serves the group, reset to fresh after each scenario
@@ -155,6 +178,7 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
 	test-acceptance-kind-producer-install test-acceptance-kind-producer-member \
 	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-idp-share-blocks \
+	test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud \
 	test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost \
 	test-acceptance-kind-brownfield-crossplane \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
@@ -162,21 +186,21 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux
 
 test-acceptance-kind-dashboard:
-	bash tests/acceptance/kind/dashboard-modes.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/dashboard-modes.yaml
 
 # Least privilege on a real API server: the default install reads no Secret
 # cluster-wide (PullSecretNotGranted until controller.secretGrants names one),
 # and a controller.watchNamespaces install renders no ClusterRole, reconciles
 # only its namespaces and reports a partial fleet that names them.
 test-acceptance-kind-least-privilege:
-	bash tests/acceptance/kind/least-privilege.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/least-privilege.yaml
 
 # The release-C security attacks on a real API server: the operator writes only
 # its own dashboard RBAC by name, no Pacto identity writes a workload, the
 # dashboard refuses anonymous and cross-origin writes, a GitOps editor cannot
 # change a pointer's spec.verify and a seeded canary reaches no log or status.
 test-acceptance-kind-security-attacks:
-	bash tests/acceptance/kind/security-attacks.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/security-attacks.yaml
 
 # Installation profiles on a real API server: profile hardened renders no
 # cluster-scoped privilege, refuses a missing namespace list and delivery, and
@@ -184,7 +208,7 @@ test-acceptance-kind-security-attacks:
 # observation on and stays namespaced; dropping delivery keeps its namespace;
 # platform runs delivery and the dashboard's capability answer says so.
 test-acceptance-kind-profiles:
-	bash tests/acceptance/kind/profiles.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/profiles.yaml
 
 # First value in under ten minutes, read-only: Argo CD and three workloads no
 # contract describes, then helm install --set profile=observe; pacto_fleet_overview
@@ -192,7 +216,7 @@ test-acceptance-kind-profiles:
 # PACTO_OBSERVE_BUDGET seconds (600), and the API server's audit log holds no
 # write by a ServiceAccount of the release namespace outside it.
 test-acceptance-kind-observe:
-	bash tests/acceptance/kind/observe.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/observe.yaml
 
 # Profile platform on a real API server: the Evidence Server runs only once the
 # registry serves OCI Referrers and the trust Secret holds a key, the recorder
@@ -201,7 +225,7 @@ test-acceptance-kind-observe:
 # and keeps observation, the target snapshot push and delivery, while the
 # Crossplane CRDs and resources stay.
 test-acceptance-kind-idp:
-	bash tests/acceptance/kind/idp.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp.yaml
 
 # Managed resources on a real API server: helm grants list on the catalog's
 # managed kinds and an XRD's claim and composite plurals only when it runs after
@@ -210,7 +234,7 @@ test-acceptance-kind-idp:
 # signed provisioning record puts one resource through an offering and the
 # hand-applied claim reads outside the contract.
 test-acceptance-kind-managed-resources:
-	bash tests/acceptance/kind/managed-resources.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/managed-resources.yaml
 
 # Provisioning through Crossplane on a real API server: a consumer's running
 # revision gets its XR created through a provision Operation with no person,
@@ -219,7 +243,7 @@ test-acceptance-kind-managed-resources:
 # is refused (WrittenOutsideBlock); the adapter's ServiceAccount writes XRs only, a forged intent writes
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
-	bash tests/acceptance/kind/crossplane-provisioning.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/crossplane-provisioning.yaml
 
 # Producers on a real API server (515-S5b): at profile platform the producer
 # installer installs a provider a person published by digest, with
@@ -245,7 +269,7 @@ test-acceptance-kind-producer-member:
 # operator chart the host names (with Flux, Envoy Gateway and cert-manager)
 # inside it; deleting it uninstalls both releases and keeps the volume.
 test-acceptance-kind-idp-starter-vcluster:
-	bash tests/acceptance/kind/idp-starter-vcluster.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-starter-vcluster.yaml
 
 # platform mode with the starter catalog from an empty cluster: one helm install
 # with profile platform, Dex and the allowed lists, the catalog copied with pacto
@@ -256,7 +280,7 @@ test-acceptance-kind-idp-starter-vcluster:
 # leaves the cluster unchanged; an expiring certificate raises
 # PROVISIONING_EXPIRING.
 test-acceptance-kind-idp-starter:
-	bash tests/acceptance/kind/idp-starter.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-starter.yaml
 
 # Extending platform mode with no Pacto change: with no catalog the operator runs
 # and the offering lists are empty and complete; the organization's own
@@ -267,7 +291,65 @@ test-acceptance-kind-idp-starter:
 # beside the starter exposure offerings on Envoy Gateway and serves HTTPS.
 # The operator image and the chart keep their digests throughout.
 test-acceptance-kind-idp-starter-extend:
-	bash tests/acceptance/kind/idp-starter-extend.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-starter-extend.yaml
+
+# The starter catalog end to end (#452 Lane J): each scenario requests
+# starter offerings through the one block path in every environment kind and
+# proves their data path (starter-catalog-lib.sh). recovery kills the
+# provisioners mid-provision, reconciles after Ready, runs a second consumer
+# beside the first, refuses invalid parameters before anything exists and
+# retires leaving nothing, on the bucket and queue offerings.
+test-acceptance-kind-starter-catalog-recovery:
+	bash tests/acceptance/kind/starter-catalog-recovery.sh
+
+# The data offerings (postgresql, cache, queue, bucket, backup, secrets-store)
+# with their data path, on the hub's staging and production, in a persistent
+# vcluster environment, in a temporary one and in an environment backed by a
+# joined member cluster; each phase on its own cluster.
+test-acceptance-kind-starter-catalog-data-hub:
+	SCD_PHASES=hub KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-hub} bash tests/acceptance/kind/starter-catalog-data.sh
+
+test-acceptance-kind-starter-catalog-data-vcluster:
+	SCD_PHASES=vcluster KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-vcluster} bash tests/acceptance/kind/starter-catalog-data.sh
+
+test-acceptance-kind-starter-catalog-data-temporary:
+	SCD_PHASES=temporary KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-temporary} bash tests/acceptance/kind/starter-catalog-data.sh
+
+test-acceptance-kind-starter-catalog-data-member:
+	SCD_PHASES=member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-data-member} bash tests/acceptance/kind/starter-catalog-data.sh
+
+# The network and runtime offerings: edge (certificate, http-route, oidc-auth,
+# dns-record) and runtime (observability, agent-sandbox, model, pacto), on the
+# hub's environments and in a joined member cluster's environment qa.
+test-acceptance-kind-starter-catalog-net-edge:
+	STARTER_NET_FAMILIES=edge KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-edge} bash tests/acceptance/kind/starter-catalog-net.sh
+
+test-acceptance-kind-starter-catalog-net-runtime:
+	STARTER_NET_FAMILIES=runtime KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-runtime} bash tests/acceptance/kind/starter-catalog-net.sh
+
+test-acceptance-kind-starter-catalog-net-edge-member:
+	STARTER_NET_FAMILIES=edge-member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-edge-member} bash tests/acceptance/kind/starter-catalog-net.sh
+
+test-acceptance-kind-starter-catalog-net-runtime-member:
+	STARTER_NET_FAMILIES=runtime-member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-net-runtime-member} bash tests/acceptance/kind/starter-catalog-net.sh
+
+# Everything together on the hub, then in a joined member cluster: a Go
+# service from http-postgres with a database, a cache, a queue, a route, its
+# certificate, telemetry and backups, promoted staging to production, its
+# HTTPS request proving each.
+test-acceptance-kind-starter-catalog-fullstack:
+	bash tests/acceptance/kind/starter-catalog-fullstack.sh
+
+test-acceptance-kind-starter-catalog-fullstack-member:
+	SC_FULLSTACK_ENV=member KIND_CLUSTER=$${KIND_CLUSTER:-pacto-sc-fullstack-member} bash tests/acceptance/kind/starter-catalog-fullstack.sh
+
+# The cloud-only adapters against a local provider emulator: LocalStack in
+# the cluster, with External Secrets Operator pointed at it, proves the
+# awsSecretsManager adapter's live leg, its block path and its data path.
+# awsRds, azureKeyVault and gcpSecretManager have no free emulator and keep
+# the static and render legs (tests/catalog).
+test-acceptance-kind-starter-catalog-cloud:
+	bash tests/acceptance/kind/starter-catalog-cloud.sh
 
 # Pacto on a platform that already runs its own Crossplane, XRD, Compositions
 # and XRs in use: profile observe infers the platform's XRD as an offering and
@@ -275,7 +357,7 @@ test-acceptance-kind-idp-starter-extend:
 # platform.crossplane.install false provisions through the existing
 # Composition, and helm uninstall leaves Crossplane and every XR Ready.
 test-acceptance-kind-brownfield-crossplane:
-	bash tests/acceptance/kind/brownfield-crossplane.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/brownfield-crossplane.yaml
 
 # Environments as offerings on a real API server, one phase per CI leg
 # (ENV_OFFERINGS_PHASES): create, where a preview environment payments
@@ -292,19 +374,26 @@ test-acceptance-kind-brownfield-crossplane:
 # pull request into its declared preview and waits until it is ready.
 test-acceptance-kind-environment-offerings: test-acceptance-kind-environment-offerings-create \
 	test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals \
-	test-acceptance-kind-environment-offerings-ci
+	test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle \
+	test-acceptance-kind-environment-offerings-fullstack
 
 test-acceptance-kind-environment-offerings-create:
-	ENV_OFFERINGS_PHASES=create KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-create} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-create.yaml
 
 test-acceptance-kind-environment-offerings-retire:
-	ENV_OFFERINGS_PHASES=retire KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-retire} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-retire.yaml
 
 test-acceptance-kind-environment-offerings-refusals:
-	ENV_OFFERINGS_PHASES=refusals KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-refusals} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-refusals.yaml
 
 test-acceptance-kind-environment-offerings-ci:
-	ENV_OFFERINGS_PHASES=ci KIND_CLUSTER=$${KIND_CLUSTER:-pacto-env-offerings-ci} bash tests/acceptance/kind/environment-offerings.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-ci.yaml
+
+test-acceptance-kind-environment-offerings-lifecycle:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-lifecycle.yaml
+
+test-acceptance-kind-environment-offerings-fullstack:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/environment-offerings-fullstack.yaml
 
 # Sharing a building block between two installations: A publishes a block
 # and a signed catalog; B lists it trusted with A's verdict, imports it
@@ -313,7 +402,7 @@ test-acceptance-kind-environment-offerings-ci:
 # same codes as A, provisions it into the guarded namespace once its setup
 # ran and grades A's breaking upgrade the way A does.
 test-acceptance-kind-idp-share-blocks:
-	bash tests/acceptance/kind/idp-share-blocks.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-share-blocks.yaml
 
 # Federation with a second installation (E68): the parent provisions a child
 # installation on a second kind cluster through its pacto offering, the child
@@ -322,14 +411,14 @@ test-acceptance-kind-idp-share-blocks:
 # partial and named, and the token writes nothing. Named after the share-blocks
 # scenario it extends, so its CI leg installs the same ORAS and crossplane CLI.
 test-acceptance-kind-idp-share-blocks-federation:
-	bash tests/acceptance/kind/idp-share-blocks-federation.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml
 
 # OpenCost as a cost source (E100): OpenCost reads Prometheus in kind, a
 # labelled workload's cost is attributed to its service with its source and
 # asOf, an unlabelled one is unattributed (Unknown, never 0), and an unread
 # OpenCost leaves the contract answers as complete as before.
 test-acceptance-kind-opencost:
-	bash tests/acceptance/kind/opencost.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/opencost.yaml
 
 # An agent builds a service with infrastructure through offerings alone: on
 # the dashboard's /mcp with its own ServiceAccount token, it reads the
@@ -360,7 +449,7 @@ test-acceptance-kind-agent-infra-refusals:
 # ServiceAccount reader sees its namespace in its own cluster only while the
 # other cluster is hidden as not-reviewable and the answer is partial.
 test-acceptance-kind-multi-cluster:
-	bash tests/acceptance/kind/multi-cluster.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/multi-cluster.yaml
 
 # Join a cluster through the registry on two kind clusters and an authenticated
 # zot: the member's operator publishes its snapshot, the hub lists it pending
@@ -369,7 +458,7 @@ test-acceptance-kind-multi-cluster:
 # the member's targets in, an ungranted record is not counted, a new key reads
 # pending and a removal takes the targets out.
 test-acceptance-kind-cluster-join:
-	bash tests/acceptance/kind/cluster-join.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/cluster-join.yaml
 
 # Find candidate clusters and install a member through Argo CD and Flux on two
 # kind clusters and a zot: the hub's inventory lists the member unmatched
@@ -380,7 +469,7 @@ test-acceptance-kind-cluster-join:
 # and the pushed Flux bootstrap pins its digest so a re-pointed tag changes
 # nothing.
 test-acceptance-kind-cluster-install:
-	bash tests/acceptance/kind/cluster-install.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/cluster-install.yaml
 
 # Review people in a member cluster through its outbound channel on two kind
 # clusters, Keycloak (issuer A, token exchange) and Dex (issuer B): the member
@@ -390,7 +479,7 @@ test-acceptance-kind-cluster-install:
 # an idle link outlives the ingress timeout, a stopped member is hidden, no
 # token is logged and the member may not impersonate.
 test-acceptance-kind-member-review:
-	bash tests/acceptance/kind/member-review.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/member-review.yaml
 
 # Deliver to a remote cluster through its member on two kind clusters and an
 # authenticated zot: a person's signed request on the member's request stream
@@ -401,7 +490,7 @@ test-acceptance-kind-member-review:
 # allowlist, without a grant or from an unlisted issuer are refused or never
 # answered; the apply survives the member's Pacto stopping and the registry going.
 test-acceptance-kind-delivery-member:
-	bash tests/acceptance/kind/delivery-member.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-member.yaml
 
 # Operator-managed OFFLINE observation packaging: a declared Helm observation
 # source becomes a read-only mount whose stable Data Source identity and observed
@@ -409,7 +498,7 @@ test-acceptance-kind-delivery-member:
 # unavailable knowledge instead of a silently empty graph. Narrow by design (no
 # browser leg); the broad live journey is test-acceptance-kind-operational-graph.
 test-acceptance-kind-observation:
-	bash tests/acceptance/kind/observation.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/observation.yaml
 
 # Full operational-graph vertical + a LIVE browser acceptance: brings up operator +
 # dashboard + Evidence Server + registry with reconciled CRs and ingested evidence,
@@ -419,27 +508,27 @@ test-acceptance-kind-observation:
 # node's own platform instead of asking containerd to import platforms this host
 # never pulled. See the doc comment of tests/acceptance/kind/kindload.
 test-acceptance-kind-operational-graph:
-	bash tests/acceptance/kind/operational-graph.sh browser
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/operational-graph.yaml
 
 test-acceptance-kind-upgrade:
-	bash tests/acceptance/kind/upgrade-v4-v5.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/upgrade-v4-v5.yaml
 
 test-acceptance-kind-reconcile:
-	bash tests/acceptance/kind/reconcile.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/reconcile.yaml
 
 test-acceptance-kind-evidence:
-	bash tests/acceptance/kind/evidence.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/evidence.yaml
 
 # The contract verdict as a DEPLOYMENT GATE: real Flux, real OCIRepository, the
 # two Kustomizations exactly as integrations/kubernetes/docs/gitops.md publishes
 # them. Proves the promotion does not run while the contract is violated and does
 # run once it is satisfied — the claim the docs make, on the surface that makes it.
 test-acceptance-kind-gitops-flux:
-	bash tests/acceptance/kind/gitops-flux.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-flux.yaml
 
 # pacto export helm round trip: export, delete, install the export, export again.
 test-acceptance-kind-export-helm:
-	bash tests/acceptance/kind/export-helm.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/export-helm.yaml
 
 # The starter catalog on a fresh install (#452): one helm install imports its
 # canonical offerings, a platform offering of the same name is kept, a rerun
@@ -447,19 +536,32 @@ test-acceptance-kind-export-helm:
 test-acceptance-kind-starter-catalog:
 	bash tests/acceptance/kind/starter-catalog.sh
 
+# Declarative kind scenarios (Lane N): tests/acceptance/kind/scenario runs a
+# YAML file under tests/acceptance/kind/scenarios, with typed steps, bounded
+# waits, a budget for the whole run, every failure naming the scenario, step,
+# context and expectation, and a JSON report. Each runs beside the bash
+# scenario it ports until that one is deleted.
+SCENARIO_RUN = go run ./tests/acceptance/kind/scenario run
+
+test-acceptance-kind-starter-catalog-yaml:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/starter-catalog.yaml
+
+test-acceptance-kind-starter-catalog-recovery-yaml:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/starter-catalog-recovery.yaml
+
 # Declarative, staged adoption (#632) on Argo CD: an Application delivered from
 # an in-cluster Git host moves gate -> OCIOps -> revert through two annotations,
 # each source switch behind a person's approval; an agent approves nothing, a
 # control-plane Application and an app-of-apps child are refused, and with the
 # promoter down the Application keeps its digest and reads paused.
 test-acceptance-kind-adoption-argocd:
-	bash tests/acceptance/kind/adoption-argocd.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/adoption-argocd.yaml
 
 # The same adoption on a Flux Kustomization from Git: Pacto creates the pointer
 # OCIRepository verifying against the trusted root Secret, repoints the
 # Kustomization, and removing the annotation returns it to its GitRepository.
 test-acceptance-kind-adoption-flux:
-	bash tests/acceptance/kind/adoption-flux.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/adoption-flux.yaml
 
 # The same verdict on Argo CD's surface: the health customization the same page
 # publishes, judged first offline against every contract status (the argocd CLI's
@@ -467,7 +569,7 @@ test-acceptance-kind-adoption-flux:
 # Application from an OCI source. Both halves run the documented file itself,
 # because a customization Argo does not recognise leaves the Application green.
 test-acceptance-kind-gitops-argocd:
-	bash tests/acceptance/kind/gitops-argocd.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-argocd.yaml
 
 # Runtime conformance with no Pacto CR: Argo CD deploys two workloads whose
 # contracts were published with `pacto publish --image`; the operator links one
@@ -475,14 +577,14 @@ test-acceptance-kind-gitops-argocd:
 # annotation and evaluates both with the finding codes a Pacto CR gets. A
 # hand-written Pacto CR still wins, and a digest two services record links none.
 test-acceptance-kind-linked-workloads:
-	bash tests/acceptance/kind/linked-workloads.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/linked-workloads.yaml
 
 # The Argo CD sync gate: the documented Pacto plugin sidecar on argocd-repo-server
 # judges each render with `pacto impact --running` against the operator's signed
 # target snapshot, with delivery absent. Clear syncs; blocked, mismatched and
 # unverified renders fail, and only the installation can let unverified through.
 test-acceptance-kind-gitops-argocd-sync:
-	bash tests/acceptance/kind/gitops-argocd-sync.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-argocd-sync.yaml
 
 # The Kargo promotion gate: the documented pacto-impact ClusterAnalysisTemplate
 # verifies Freight after each promotion with `pacto impact --running`, against
@@ -491,7 +593,7 @@ test-acceptance-kind-gitops-argocd-sync:
 # allow-unverified; the opt-in targets: k8s reads the cluster through the
 # documented reader role.
 test-acceptance-kind-gitops-kargo:
-	bash tests/acceptance/kind/gitops-kargo.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/gitops-kargo.yaml
 
 # A service's first Stage on a cluster with Argo CD and no Flux CRD: the
 # promoter's registry watch (candidates.registry) verifies the signatures of a
@@ -499,7 +601,7 @@ test-acceptance-kind-gitops-kargo:
 # publishes only what it covers (never the unsigned version), and an Argo CD
 # Application applies the promote and the rollback.
 test-acceptance-kind-delivery-argocd:
-	bash tests/acceptance/kind/delivery-argocd.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-argocd.yaml
 
 # Profile platform from an empty cluster: Flux arrives only through the Pacto
 # release's platform.flux.install value (vendored upstream, first at upgradeFrom),
@@ -521,12 +623,12 @@ test-acceptance-kind-delivery-idp-flux:
 # a delete made while the promoter was down is reported once, and helm
 # uninstall deletes only the namespace Pacto recorded creating, when asked.
 test-acceptance-kind-delivery-environments:
-	bash tests/acceptance/kind/delivery-environments.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-environments.yaml
 
 # A platform map with two ladders that share dev and production: each service
 # gets its Stages along the ladder the map assigns it, by its team or by default.
 test-acceptance-kind-delivery-ladders:
-	bash tests/acceptance/kind/delivery-ladders.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-ladders.yaml
 
 # The day-one budget: a first install asks a person for no configuration value,
 # sees the running workloads as inferred services within one fleet refresh with
@@ -534,17 +636,17 @@ test-acceptance-kind-delivery-ladders:
 # and declares a service whose pacto.yaml has 2 lines through pacto ci --publish
 # and a 15-line CI caller. tests/acceptance/budgetcheck holds the rule.
 test-acceptance-kind-day-one:
-	bash tests/acceptance/kind/day-one.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/day-one.yaml
 
 # The same journey through MCP only: an agent's ServiceAccount does every step
 # a person types over the dashboard's /mcp, and the apiserver's audit log shows
 # it wrote no cluster object.
 test-acceptance-kind-day-one-agent:
-	DAY_ONE_MODE=agent KIND_CLUSTER=$${KIND_CLUSTER:-pacto-day-one-agent} bash tests/acceptance/kind/day-one.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/day-one-agent.yaml
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:
-	bash tests/acceptance/kind/delivery-lifecycle.sh
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-lifecycle.yaml
 
 # eBPF runtime conformance: the operator-managed node agent attaches to a real
 # kernel, and every runtime contract field's documented verdict is reproduced
@@ -566,12 +668,37 @@ test-acceptance-kind-runtime-conformance:
 # The recorder runs throughout, and phase 6 proves every operation has a signed
 # record on its subjects, that record verify and cosign accept them, and that a
 # changed or chain-breaking record stops the stream and freezes its Stage.
-# CI shards it by phase (DELIVERY_PHASES=core|health|publish|ordering|identity|
-# records|ladder, see the script's header) over images built once; locally it runs all,
-# the independent phases at the same time (DELIVERY_SEQUENTIAL=1 runs them one
-# at a time), and prints where the time went.
+# Each leg is a declarative scenario on a cluster of its own
+# (tests/acceptance/kind/scenarios/delivery-<leg>.yaml, the profile delivery):
+# core (phase 1), health (2), publish (3, then ordering 5, appliers 8,
+# vulnerabilities 10 and waves 11), identity (4, after 1), records (6, after 1
+# and 3), ladder (7) and registrytags (9, after 1). CI runs one leg a shard over
+# images built once (ci-e2e-kind-delivery); locally DELIVERY_LEGS names the legs
+# to run, one after another (all of them by default).
+DELIVERY_LEGS ?= core health publish identity records ladder registrytags
 test-acceptance-kind-delivery:
-	bash tests/acceptance/kind/delivery.sh
+	$(MAKE) $(addprefix test-acceptance-kind-delivery-,$(DELIVERY_LEGS))
+
+test-acceptance-kind-delivery-core:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-core.yaml
+
+test-acceptance-kind-delivery-health:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-health.yaml
+
+test-acceptance-kind-delivery-publish:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-publish.yaml
+
+test-acceptance-kind-delivery-identity:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-identity.yaml
+
+test-acceptance-kind-delivery-records:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-records.yaml
+
+test-acceptance-kind-delivery-ladder:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-ladder.yaml
+
+test-acceptance-kind-delivery-registrytags:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/delivery-registrytags.yaml
 
 # The Kubernetes delivery demo: the payments story (examples/story) on a real
 # cluster, up, story, the dashboard journeys, B10, the agent beat, a second

@@ -1,0 +1,619 @@
+# Join a cluster through the registry (#567) on two real kind clusters and an
+# authenticated zot, the declarative port of cluster-join.sh.
+#
+# Unit tests pin the join states, the record checks and the reviews on fakes;
+# only real clusters run the operator's publisher with its installation key,
+# answer a SubjectAccessReview for approve on clusterjoins.pacto.trianalab.io
+# and serve the hub dashboard through a pull-only registry credential.
+#
+#   zot (ZOT)          on the kind docker network, htpasswd auth: user pusher
+#                      may push, user puller may only read
+#   member (MEMBER)    the operator chart with registry=<zot>/acme and pusher
+#                      in registryPullSecret, a Pact labelled environment
+#                      production
+#   hub (CLUSTER)      the same, plus delivery with one approver signer per
+#                      joinsign run, and puller in dashboard.ociSecrets
+#
+# joinsign (tests/acceptance/kind/joinsign) plays alice signing keylessly
+# against a private Sigstore, through the same WriteClusterJoin `pacto cluster
+# approve` calls. Each run has its own Sigstore, so each run adds an approver
+# signer (its issuer and trustedRoot) to the hub before the hub reads it.
+#
+# Claims:
+#   1. the member publishes cluster-<uid> and the hub lists it pending with its
+#      name, name source, environments and the key id the member's detected
+#      ConfigMap advertises (snapshotKeyID), in `pacto cluster list` and in the
+#      hub dashboard's /api/fleet/clusters through the pull-only Secret;
+#   2. a pending member is no source: `pacto fleet` lists none of its targets,
+#      and the hub's `pacto impact` of a breaking payments answers as before the
+#      member published a consumer of it, with no unread cluster counted (no
+#      person approved a member yet, so the hub is no hub);
+#   3. a snapshot signed by another key than the one checked gets nothing
+#      signed (ClusterKeyMismatch);
+#   4. alice, granted approve on clusterjoins as a user, approves it: the list
+#      reads approved by oidc:alice@acme.test and `pacto fleet` lists the
+#      member's targets under 4-part keys, and the hub's `pacto impact` is
+#      blocked by checkout, which runs only in the member and names it with
+#      the member's display name;
+#   5. a record by bob, who has no grant, is not counted;
+#   6. an agent's `kubectl scale` on the hub and on the member is recorded
+#      outside a plan by each cluster's change recorder (#624), the record-only
+#      webhook every install carries: the hub's registry holds both records,
+#      each naming the agent, the cluster and the environment, and the
+#      member's record is applied once its recorder reads the change back;
+#   7. a new installation key reads pending with "the key changed";
+#   8. alice's removal reads removed and the member's targets are gone: the
+#      hub's `pacto impact` neither reads nor counts the member.
+name: cluster-join
+summary: a member publishes through the registry, reads pending, is approved by a signed record, refused on a swapped key, recorded outside a plan and removed
+profile: two-cluster
+budget: 50m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-join-hub}
+  MEMBER: pacto-join-member
+  # The release namespace in both clusters.
+  NS: pacto-join
+  ZOT: pacto-join-zot
+  KEY_SECRET: pacto-operator-installation-key
+  APP_NS: eu-payments
+  LOCAL_DASH_PORT: "18561"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  AGENT: system:serviceaccount:agents:deployer
+  ALICE: oidc:alice@acme.test
+  # The lastPush of the member's detection, as one value to compare.
+  PUSH_KEY: '{.installation.lastPush.at}|{.installation.lastPush.ref}|{.installation.lastPush.error}'
+  # A line that is no stream tag (Go regexps have no lookahead).
+  NOT_STREAM: '(?:[^s\n][^\n]*|s(?:[^t\n][^\n]*)?|st(?:[^r\n][^\n]*)?|str(?:[^e\n][^\n]*)?|stre(?:[^a\n][^\n]*)?|strea(?:[^m\n][^\n]*)?|stream(?:[^-\n][^\n]*)?)'
+
+templates:
+  ledger-pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata:
+      name: ledger
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/environment: production}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: ledger, version: 1.0.0, owner: {team: payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+      target: {workloadRef: {name: ledger, kind: Deployment}}
+  checkout-pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata:
+      name: checkout
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/environment: production}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef:
+        inline: |
+          pactoVersion: '2.0'
+          service: {name: checkout, version: 1.0.0, owner: {team: shop, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+          dependencies: [{name: payments, ref: "oci://${REG}/acme/payments", required: true, compatibility: "^1.0.0"}]
+      target: {workloadRef: {name: checkout, kind: Deployment}}
+  # payments 1.0.0 -> 2.0.0 also changes the workload, so it is BREAKING;
+  # checkout accepts ^1.0.0 only. Both stay local folders: the hub reads
+  # their consumers from its own Pactos and its members' snapshots, never
+  # from an index.
+  payments: |
+    pactoVersion: '2.0'
+    service:
+      name: payments
+      version: ${version}
+      owner: {team: team-payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+    workload: ${workload}
+    state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+  agent-edit: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: agent-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "${AGENT}"}]
+  ledger: |
+    apiVersion: v1
+    kind: Namespace
+    metadata: {name: ${APP_NS}}
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ledger
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/environment: production}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: ledger}}
+      template:
+        metadata: {labels: {app: ledger}}
+        spec: {containers: [{name: ledger, image: "${OP_IMG}"}]}
+
+macros:
+  # push-key: the member's last snapshot push, saved as BEFORE.
+  push-key:
+    - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+      cluster: member
+      save: {var: BEFORE, path: '{.installation.lastPush.at}|{.installation.lastPush.ref}|{.installation.lastPush.error}'}
+  # pushed-since: the member pushed its snapshot again since BEFORE. Every
+  # attempt is reported, a failed one too (an operator just started may try
+  # before it can read or push): one with an error pushed nothing, so the
+  # registry still holds the snapshot from before and an approval then reads
+  # the old key (ClusterKeyMismatch). Only an attempt with no error counts.
+  pushed-since:
+    - wait:
+        timeout: 180s
+        check:
+          all:
+            - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+              cluster: member
+              expect: {json: [{path: '{.installation.lastPush.ref}', matches: 'pacto-targets:cluster-'}, {path: '{.installation.lastPush.error}', empty: true}]}
+            - not:
+                run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+                cluster: member
+                expect: {json: [{path: "${PUSH_KEY}", equals: "${BEFORE}"}]}
+          because: the member pushes its snapshot again
+  # republish: restart the member operator, which publishes at once.
+  republish:
+    - use: push-key
+    - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      cluster: member
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      cluster: member
+      because: the member operator rolls out
+    - use: pushed-since
+  # keys: the member's snapshot key, saved as KEY_ID and KEY.
+  keys:
+    - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+      cluster: member
+      expect: {json: [{path: '{.installation.snapshotKeyID}', empty: false}, {path: '{.installation.snapshotKey}', empty: false}]}
+      save: {var: KEY_ID, path: '{.installation.snapshotKeyID}'}
+      because: the member's detection names its snapshot key
+    - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+      cluster: member
+      save: {var: KEY, path: '{.installation.snapshotKey}'}
+  # stop-member, start-member: the member operator scaled to 0, and back to 1.
+  stop-member:
+    - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=0]
+      cluster: member
+    - wait:
+        timeout: 120s
+        check:
+          get: {kind: deploy, name: pacto-operator, namespace: "${NS}"}
+          cluster: member
+          expect: {json: [{path: '{.status.replicas}', matches: '^0?$'}]}
+          because: the member operator stops
+    # status.replicas leaves out a pod still terminating, which keeps
+    # publishing in its grace period: a snapshot it pushes after the next
+    # operator's would hold the old key. Stopped means no controller pod is left.
+    - wait:
+        timeout: 120s
+        check:
+          run: [kubectl, -n, "${NS}", get, pods, -l, "control-plane=controller-manager,app.kubernetes.io/name=pacto-operator", -o, json]
+          cluster: member
+          expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+          because: no member operator pod is left to publish
+  start-member:
+    - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=1]
+      cluster: member
+    - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=180s]
+      cluster: member
+      because: the member operator comes back
+  # list: pacto cluster list on the hub through the pull-only credential.
+  row:
+    - wait:
+        timeout: 120s
+        check:
+          run: ["${PACTO}", cluster, list, --context, "kind-${CLUSTER}", --registry, "${REG}/acme", --output-format, json]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect:
+            json:
+              - path: '{range .clusters[?(@.uid=="${M_UID}")]}{.state}|{.approver}|{.keyID}|{.name}|{.nameSource}|{.reason}|{.environments[*].name}{"\n"}{end}'
+                matches: '^${row}'
+          because: pacto cluster list shows ${M_UID} as ${what}
+  stays:
+    - always:
+        for: 15s
+        check:
+          run: ["${PACTO}", cluster, list, --context, "kind-${CLUSTER}", --registry, "${REG}/acme", --output-format, json]
+          dir: ${WORK}
+          env: {DOCKER_CONFIG: "${PULL_CFG}"}
+          expect:
+            json:
+              - path: '{range .clusters[?(@.uid=="${M_UID}")]}{.state}|{.approver}{"\n"}{end}'
+                matches: '^approved\|oidc:alice@acme\.test(?:\n|$)'
+          because: ${M_UID} stays approved by alice
+  # impact expect...: the hub's pacto impact of payments 1.0.0 -> 2.0.0 (the
+  # gate sets the exit code).
+  impact:
+    - run: ["${PACTO}", impact, "${WORK}/pay-old", "${WORK}/pay-new", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+      dir: ${WORK}
+      env: {DOCKER_CONFIG: "${PULL_CFG}"}
+      expect:
+        exit: any
+        json:
+          - {path: '{.gate}', empty: false}
+          - {path: '{.unreadClusters}', empty: true}
+          - {path: '{.clusters[*].id}', notContains: ["${M_UID}"]}
+      because: the hub's pacto impact neither reads nor counts the ${what} member
+  # targets: how many targets of the member pacto fleet lists.
+  no-targets:
+    - check:
+        all:
+          - run: ["${PACTO}", fleet, entities, --kind, target, --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+            dir: ${WORK}
+            env: {DOCKER_CONFIG: "${PULL_CFG}"}
+            expect: {json: [{path: '{.entities}'}]}
+          - not:
+              run: ["${PACTO}", fleet, entities, --kind, target, --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+              dir: ${WORK}
+              env: {DOCKER_CONFIG: "${PULL_CFG}"}
+              expect: {json: [{path: '{range .entities[*]}{.key}{"\n"}{end}', matches: '(?m)^${M_UID}/'}]}
+        because: pacto fleet lists no target of the ${what} member
+  # anchor uid who: the anchor tag of cluster uid's outside-plan stream,
+  # stream-<sha256 of "<uid>/pacto-targets/outside-plan">.
+  anchor:
+    - write: {path: "${WORK}/anchor-${uid}", content: "${uid}/pacto-targets/outside-plan"}
+    - run: [openssl, dgst, -sha256, "${WORK}/anchor-${uid}"]
+      save: {var: "${who}_ANCHOR", regex: '= ([0-9a-f]{64})', format: "stream-{}"}
+  # recorded tag name action: the outside-plan stream under tag holds a
+  # record of the agent's replica edit of ledger with action, naming the
+  # agent, the cluster name and production.
+  recorded:
+    - wait:
+        timeout: 120s
+        check:
+          run: [curl, -fsSI, -u, "puller:${PULL_PW}", -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${REG}/v2/acme/pacto-targets/manifests/${tag}"]
+          because: the outside-plan stream ${tag} exists
+    - run: [curl, -fsSI, -u, "puller:${PULL_PW}", -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${REG}/v2/acme/pacto-targets/manifests/${tag}"]
+      save: {var: ANCHOR_DIGEST, regex: '(?i)docker-content-digest: *(sha256:[0-9a-f]+)'}
+    - wait:
+        timeout: 120s
+        check:
+          http:
+            url: http://${REG}/v2/acme/pacto-targets/referrers/${ANCHOR_DIGEST}
+            headers: {Authorization: "Basic ${PULL_AUTH}"}
+          expect:
+            json:
+              - path: '{range .manifests[*]}{.annotations.io\.pacto\.action}|{.annotations.io\.pacto\.actor}|{.annotations.io\.pacto\.object}|{.annotations.io\.pacto\.cluster}|{.annotations.io\.pacto\.environment}{"\n"}{end}'
+                lines: true
+                contains: ["${action}|${AGENT}|Deployment eu-payments/ledger|${name}|production"]
+          because: ${name} recorded ${AGENT}'s replica edit of ledger as ${action}
+
+setup:
+  - name: images
+    title: the operator images in both clusters and the release namespace
+    do:
+      - images: {cluster: "${CLUSTER}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}"]}
+      - images: {cluster: "${MEMBER}", load: ["${OP_IMG}"]}
+      - pass: hub ${CLUSTER} and member ${MEMBER} run with the operator images
+      - wait:
+          timeout: 90s
+          check:
+            http: {url: "http://${REG}/v2/", status: 401}
+            because: zot at ${REG} asks for credentials
+      - pass: zot answers at ${REG} and asks for credentials
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-push, "--docker-server=${REG}", --docker-username=pusher,
+          "--docker-password=${PUSH_PW}", --dry-run=client, -o, yaml]
+        save: PUSH_SECRET
+      - run: [kubectl, -n, "${NS}", create, secret, docker-registry, zot-pull, "--docker-server=${REG}", --docker-username=puller,
+          "--docker-password=${PULL_PW}", --dry-run=client, -o, yaml]
+        save: PULL_SECRET
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}\n---\n${PUSH_SECRET}\n---\n${PULL_SECRET}"}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}\n---\n${PUSH_SECRET}"}
+        cluster: member
+
+steps:
+  - name: pending
+    title: "SCENARIO 1: the member publishes and the hub lists it pending"
+    do:
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "registryPullSecret=${NS}/zot-push",
+          --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}",
+          --set, dashboard.enabled=false, --wait, --timeout, 180s]
+        cluster: member
+        because: helm install pacto-operator on the member rolls out
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+        cluster: member
+      - apply: {template: ledger-pacto}
+        cluster: member
+        as: hand
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: configmap, name: "${DETECTED}", namespace: "${NS}"}
+            cluster: member
+            because: the member operator writes its detection
+      - use: republish
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        expect: {json: [{path: '{.cluster}', equals: "${M_UID}"}]}
+        save: {var: LAST_REF, path: '{.installation.lastPush.ref}'}
+        because: the member's detection names its own cluster
+      - use: keys
+      - run: [printf, "%s", "${KEY_ID}"]
+        save: K1
+      - run: [printf, "%s", "${KEY}"]
+        save: P1
+      - pass: member ${M_UID} published ${LAST_REF} signed by sha256:${K1}
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator, --set, controller.stabilizationWindow=5s,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "registry=${REG}/acme", --set, "registryPullSecret=${NS}/zot-push",
+          --set, "insecureRegistries[0]=${REG}", --set, "delivery.insecureRegistries[0]=${REG}",
+          --set, delivery.enabled=true, --set, "dashboard.ociSecrets[0]=zot-pull", --wait, --timeout, 240s]
+        because: helm install pacto-operator on the hub rolls out
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates deployment/pacto-dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=150s]
+        because: the hub dashboard Deployment is Ready
+      - pass: hub ${H_UID} runs delivery and its dashboard
+      - use: row
+        with: {row: 'pending\|[^|\n]*\|${K1}\|[^|\n]+\|[^|\n]+\|[^|\n]*\|(?:[^\n]* )?production(?: [^\n]*)?(?:\n|$)', what: "pending with its name, environments and key sha256:${K1}"}
+      - pass: pacto cluster list shows ${M_UID} pending with its name and name source, key sha256:${K1} equal to the member's snapshotKeyID
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: pacto-cluster-approver}
+            rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: pacto-cluster-approver}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-cluster-approver}
+            subjects:
+              - {apiGroup: rbac.authorization.k8s.io, kind: User, name: "${ALICE}"}
+              - {kind: ServiceAccount, name: pacto-viewer, namespace: "${NS}"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 20m]
+        save: VIEWER_TOKEN
+      - run: [curl, -s, -D, -, -o, /dev/null, -X, POST, -H, "Origin: ${DASH}", -H, "Content-Type: application/json",
+          -d, '{"token":"${VIEWER_TOKEN}","link":true}', "${DASH}/auth/token"]
+        save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+        because: the pacto-viewer token signs in
+      - wait:
+          timeout: 120s
+          check:
+            http:
+              url: ${DASH}/api/fleet/clusters
+              headers: {Cookie: "__Host-pacto-session=${SESSION}"}
+            expect:
+              json:
+                - {path: '{range .clusters[*]}{.uid}|{.state}|{.keyID}{"\n"}{end}', lines: true, contains: ["${M_UID}|pending|${K1}"]}
+            because: the hub dashboard lists ${M_UID} pending through the pull-only Secret
+      - pass: the hub dashboard lists ${M_UID} pending through dashboard.ociSecrets (puller)
+
+  - name: no_source
+    title: "SCENARIO 2: a pending member is no source"
+    do:
+      - write: {path: "${WORK}/pay-old/pacto.yaml", template: payments}
+        with: {version: 1.0.0, workload: service}
+      - write: {path: "${WORK}/pay-new/pacto.yaml", template: payments}
+        with: {version: 2.0.0, workload: job}
+      - use: no-targets
+        with: {what: pending}
+      - pass: pacto fleet lists no target of the pending member
+      - run: ["${PACTO}", impact, "${WORK}/pay-old", "${WORK}/pay-new", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+        dir: ${WORK}
+        env: {DOCKER_CONFIG: "${PULL_CFG}"}
+        expect: {exit: any, json: [{path: '{.gate}', empty: false}]}
+        save: {var: G0, path: '{.gate}'}
+        because: the hub's pacto impact gives an answer
+      - apply: {template: checkout-pacto}
+        cluster: member
+        as: hand
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: pacto, name: checkout, namespace: "${APP_NS}"}
+            cluster: member
+            expect: {json: [{path: '{.status.dependencies[0].name}', equals: payments}]}
+            because: the member reconciles checkout's dependency on payments
+      - use: republish
+      # The hub reads nothing the pending member published and, with no
+      # member ever approved, counts no unread cluster: the answer is the one
+      # before checkout.
+      - use: impact
+        with: {what: pending}
+      - run: ["${PACTO}", impact, "${WORK}/pay-old", "${WORK}/pay-new", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+        dir: ${WORK}
+        env: {DOCKER_CONFIG: "${PULL_CFG}"}
+        expect: {exit: any, json: [{path: '{.gate}', equals: "${G0}"}]}
+        because: a pending member's consumer leaves the hub's impact gate at ${G0}
+      - pass: the hub's pacto impact of payments 2.0.0 stays ${G0} with checkout pending in the member, and counts no unread cluster
+
+  - name: key_mismatch
+    title: "SCENARIO 3: a snapshot signed by another key gets nothing signed"
+    do:
+      - get: {kind: secret, name: "${KEY_SECRET}", namespace: "${NS}"}
+        cluster: member
+        save: KEY_JSON
+      - run: [jq, -n, --argjson, s, "${KEY_JSON}",
+          '$$s | del(.metadata.resourceVersion, .metadata.uid, .metadata.creationTimestamp, .metadata.managedFields, .metadata.ownerReferences)']
+        save: SAVED_KEY
+      - use: push-key
+      - use: stop-member
+      - run: [kubectl, -n, "${NS}", delete, secret, "${KEY_SECRET}"]
+        cluster: member
+      - use: start-member
+      - use: pushed-since
+      - check:
+          all:
+            - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+              cluster: member
+              expect: {json: [{path: '{.installation.snapshotKeyID}', empty: false}]}
+            - not:
+                run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+                cluster: member
+                expect: {json: [{path: '{.installation.snapshotKeyID}', equals: "${K1}"}]}
+          because: the member drops key sha256:${K1} once its key Secret went
+      - use: stop-member
+      - joinSign:
+          person: swap
+          args: [-approver, "${ALICE}", -email, alice@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]
+        expect: {exit: failure, contains: [ClusterKeyMismatch]}
+        because: joinsign refuses to sign for sha256:${K1} while the snapshot names another key, with ClusterKeyMismatch
+      # The join streams: the stream tags in pacto-targets other than each
+      # cluster's change recorder stream (<uid>/pacto-targets/outside-plan),
+      # which every install writes from its first recorded change.
+      - use: anchor
+        with: {uid: "${H_UID}", who: H}
+      - use: anchor
+        with: {uid: "${M_UID}", who: M}
+      - check:
+          http:
+            url: http://${REG}/v2/acme/pacto-targets/tags/list
+            headers: {Authorization: "Basic ${PULL_AUTH}"}
+          expect:
+            json:
+              - path: '{range .tags[*]}{@}{"\n"}{end}'
+                matches: '^(?:(?:${NOT_STREAM}|${H_ANCHOR}[^\n]*|${M_ANCHOR}[^\n]*)(?:\n|$))*$'
+          because: the refused approval left no join stream in ${REG}/acme/pacto-targets
+      - run: [kubectl, -n, "${NS}", delete, secret, "${KEY_SECRET}"]
+        cluster: member
+      - apply: {manifest: "${SAVED_KEY}"}
+        cluster: member
+      - use: push-key
+      - use: start-member
+      - use: pushed-since
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        expect: {json: [{path: '{.installation.snapshotKeyID}', equals: "${K1}"}]}
+        because: the restored member publishes sha256:${K1}
+      - pass: a swapped snapshot is refused with ClusterKeyMismatch and no join stream exists; the member publishes sha256:${K1} again
+
+  - name: approve
+    title: "SCENARIO 4: alice approves and the member's targets appear"
+    do:
+      - joinSign:
+          person: approve
+          args: [-approver, "${ALICE}", -email, alice@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]
+      - use: row
+        with: {row: 'approved\|oidc:alice@acme\.test\|', what: approved by oidc:alice@acme.test}
+      - pass: pacto cluster list shows ${M_UID} approved by oidc:alice@acme.test
+      - wait:
+          timeout: 330s
+          check:
+            run: ["${PACTO}", fleet, entities, --kind, target, --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+            dir: ${WORK}
+            env: {DOCKER_CONFIG: "${PULL_CFG}"}
+            expect: {json: [{path: '{range .entities[*]}{.key}{"\n"}{end}', matches: '(?m)^${M_UID}/'}]}
+            because: pacto fleet lists targets of the approved member
+      - pass: pacto fleet lists targets of ${M_UID} under 4-part keys
+      - run: ["${PACTO}", cluster, list, --context, "kind-${CLUSTER}", --registry, "${REG}/acme", --output-format, json]
+        dir: ${WORK}
+        env: {DOCKER_CONFIG: "${PULL_CFG}"}
+        save: LIST_JSON
+      - run: [jq, -rn, --argjson, l, "${LIST_JSON}", --arg, u, "${M_UID}", 'first($$l.clusters[] | select(.uid == $$u)) | .name']
+        save: M_NAME
+      # checkout runs only in the member, so its refusal of payments 2.0.0
+      # blocks the hub's release, attributed to the member by uid and named by
+      # display name.
+      - wait:
+          timeout: 120s
+          check:
+            run: ["${PACTO}", impact, "${WORK}/pay-old", "${WORK}/pay-new", --local, "", --k8s, --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
+            dir: ${WORK}
+            env: {DOCKER_CONFIG: "${PULL_CFG}"}
+            expect:
+              exit: any
+              json:
+                - {path: '{.gate}', equals: blocked}
+                - {path: '{range .consumers[*]}{.service}|{.clusters[0]}{"\n"}{end}', lines: true, contains: ["checkout|${M_UID}"]}
+                - {path: '{range .clusters[*]}{.id}|{.name}{"\n"}{end}', lines: true, contains: ["${M_UID}|${M_NAME}"]}
+            because: the hub's pacto impact is blocked by checkout in ${M_NAME} (${M_UID})
+      - pass: the hub's pacto impact of payments 2.0.0 is blocked by checkout, which runs in member ${M_NAME}
+
+  - name: bob
+    title: "SCENARIO 5: a record by bob, who may not approve, is not counted"
+    do:
+      - joinSign:
+          person: bob
+          args: [-approver, oidc:bob@acme.test, -email, bob@acme.test, -key, "sha256:${K1}", -public-key, "${P1}"]
+      - use: stays
+      - pass: bob's newer record is not counted, ${M_UID} stays approved by alice
+
+  - name: outside_plan
+    title: "SCENARIO 6: an agent's kubectl edit on the hub and on the member is recorded outside a plan"
+    do:
+      - apply: {template: ledger}
+      - apply: {template: agent-edit}
+      - run: [kubectl, -n, "${APP_NS}", "--as=${AGENT}", scale, deployment, ledger, --replicas=2]
+        because: the agent scales ledger on the hub (the recorder never refuses a write)
+      - apply: {template: ledger}
+        cluster: member
+      - apply: {template: agent-edit}
+        cluster: member
+      - run: [kubectl, -n, "${APP_NS}", "--as=${AGENT}", scale, deployment, ledger, --replicas=2]
+        cluster: member
+        because: the agent scales ledger on the member (the recorder never refuses a write)
+      # Each cluster's name is its detection's clusterName, or its uid.
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        save: {var: H_CN, path: '{.clusterName}'}
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        save: {var: H_CU, path: '{.cluster}'}
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        save: {var: M_CN, path: '{.clusterName}'}
+      - run: [kubectl, -n, "${NS}", get, configmap, "${DETECTED}", -o, 'jsonpath={.data.detected\.json}']
+        cluster: member
+        save: {var: M_CU, path: '{.cluster}'}
+      - run: [printf, "%s", "${H_CN:-${H_CU}}"]
+        save: H_NAME
+      - run: [printf, "%s", "${M_CN:-${M_CU}}"]
+        save: M_REC
+      - use: recorded
+        with: {tag: "${H_ANCHOR}", name: "${H_NAME}", action: outsidePlanAttempted}
+      - use: recorded
+        with: {tag: "${M_ANCHOR}", name: "${M_REC}", action: outsidePlanAttempted}
+      - use: recorded
+        with: {tag: "${M_ANCHOR}", name: "${M_REC}", action: outsidePlanApplied}
+      - pass: ${AGENT}'s replica edit reads outside a plan on production/${H_NAME} and production/${M_REC}, the member's applied
+
+  - name: new_key
+    title: "SCENARIO 7: a new installation key reads pending"
+    do:
+      - run: [kubectl, -n, "${NS}", delete, secret, "${KEY_SECRET}"]
+        cluster: member
+      - use: republish
+      - use: keys
+      - run: [printf, "%s", "${KEY_ID}"]
+        save: K3
+      - run: [printf, "%s", "${KEY}"]
+        save: P3
+      - check:
+          not: {run: [printf, "%s", "${K3}"], expect: {equals: "${K1}"}}
+          because: the member drops key sha256:${K1}
+      - use: row
+        with: {row: 'pending\|[^\n]*the key changed', what: pending with the key changed}
+      - pass: ${M_UID} reads pending, the key changed
+
+  - name: remove
+    title: "SCENARIO 8: alice removes the member and its targets go"
+    do:
+      - joinSign:
+          person: remove
+          args: [-approver, "${ALICE}", -email, alice@acme.test, -remove, -key, "sha256:${K3}", -public-key, "${P3}"]
+      - use: row
+        with: {row: 'removed\|', what: removed}
+      - use: no-targets
+        with: {what: removed}
+      - pass: ${M_UID} reads removed and pacto fleet lists none of its targets
+      - use: impact
+        with: {what: removed}
+      - pass: the hub's pacto impact neither reads nor counts the removed member

@@ -2,7 +2,9 @@
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
 import { andList } from '../../kit/kit.ts';
+import { restoreAllows } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
+import type { Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
 import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
@@ -87,16 +89,29 @@ export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
 }
 
 // ── the next step after publishing (r5 C2): delivering the version is what makes the service use its new blocks ──
-export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean }): string {
-  const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start and restore becomes available' : ''].filter(Boolean).join(', ');
-  return `After publishing, deliver ${o.ver} ${o.envs.length ? `to ${andList([...o.envs])}` : `where ${o.svc} runs`}${then ? `; then ${then}` : ''}.`;
+// cold test 13 C14: what a restore will allow comes from the one rule the recovery record reads (restoreAllows)
+export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean; bucket?: boolean }): string {
+  const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start' : '', restoreAllows({ backup: o.backup, bucket: !!o.bucket })].filter(Boolean).join(', ');
+  // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
+  if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
+  // the path to ship in order (cold test 14 C13): each environment's approval, one after the other
+  return `After publishing, approve ${o.ver} into ${o.envs.join(', then ')}${then ? `; then ${then}` : ''}.`;
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
 export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string }): Check[] {
   const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.me).map((e) => node(c, e.to)).filter((n) => !!n);
-  if (!o.ver || !added.length) return [];
+  // every change that moves the version has the step, whatever it adds (minor 6, cold test 11: the route review had none)
+  if (!o.ver) return [];
   // a backup is the catalog's backup family (data, never a block name)
   const isBackup = (n: { offering?: string }) => offs.find((x) => x.n === n.offering)?.fam === 'backup';
   const backup = added.some(isBackup);
-  return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n)).map((n) => n.name), backup }) }];
+  // a database with a backup bucket set returns to any moment (the rule the recovery record reads)
+  const bucket = c.nodes.some((n) => n.kind === 'offering' && typeof n.values?.backupBucket === 'string' && !!n.values.backupBucket);
+  // what goes on another block (a certificate on the database) is no block the service uses (cold test 11 C2)
+  const onBlock = (n: { id: string }) => c.edges.some((e) => e.kind === 'attach' && e.from === n.id);
+  return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup, bucket }) }];
 }
+
+// ── prerequisites (cold test 14 B3): what a block needs that Pacto does not make, from the one rule the approve dialog and
+// the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
+export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => ({ code: p.code, text: p.text, fix: p.fix }));

@@ -1,7 +1,7 @@
 // What a person can remove or retire (frontend-06): one DelItem for every page, and the builders of the service, golden
 // path and offering lifecycles. kit/DelMenu.svelte opens and plans them.
 import type { BlockChangeBody } from '../../lib/api.ts';
-import { plural } from './kit.ts';
+import { plural, localStamp } from './kit.ts';
 import { VERB, W } from './words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 
@@ -75,7 +75,7 @@ export const offeringDelItems = (name: string, version: string, consumers: strin
 // reviews and publishes it here like any other; a delete whose provision would lose data asks a person
 // (DestructiveNeedsPerson). Renew moves the expiry days from now.
 export function tempEnvItems(svc: string, env: string, now = new Date(), days = 7): DelItem[] {
-  const at = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z'), words = (x: string) => x.slice(0, 16).replace('T', ' ');
+  const at = (d: Date) => d.toISOString().replace(/\.\d+Z$/, 'Z'), words = (x: string) => localStamp(x); // the reader's clock, as every time reads (cold test 12 M4)
   const name = `${env} of ${svc}`, later = at(new Date(now.getTime() + days * 864e5));
   const move = (verb: string, when: string, uses: string[]): DelItem => ({ key: `${verb.toLowerCase()}:${svc}:${env}`, label: verb, short: verb, verb, kind: 'temporary environment', name, uses, usesLabel: 'Impact',
     what: `${verb.toLowerCase()} the temporary environment ${env} of ${svc}`, change: { kind: 'service', name: svc, edit: { set_environment_expires: [{ name: env, expires: when }] } } });

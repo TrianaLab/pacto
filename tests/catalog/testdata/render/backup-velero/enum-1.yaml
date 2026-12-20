@@ -1,0 +1,64 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Backup
+metadata:
+    name: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: velero.io/v1
+              kind: Schedule
+              name: fixture
+              namespace: velero
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: schedule'
+          reason: Creating
+          status: "False"
+          type: Ready
+    phase: ""
+    schedule: velero/fixture
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: schedule
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: velero
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Backup
+          name: fixture
+          uid: 05371492-f1ce-5b72-8440-afeee20dec00
+spec:
+    schedule: 0 2 * * *
+    template:
+        defaultVolumesToFsBackup: true
+        includedNamespaces:
+            - fixture
+        labelSelector:
+            matchLabels:
+                pacto.trianalab.io/backup: fixture
+        snapshotVolumes: false
+        storageLocation: backups
+        ttl: 720h0m0s
+    useOwnerReferencesInBackup: false

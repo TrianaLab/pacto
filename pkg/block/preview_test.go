@@ -57,15 +57,20 @@ func TestPreviewEntry(t *testing.T) {
 	}
 }
 
-// TestPreviewIDIsSemver: an id of digits alone with a leading zero is no
-// semver pre-release identifier, so another is made.
-func TestPreviewIDIsSemver(t *testing.T) {
-	ids := []string{"01503642", "0150364a"}
-	if id := semverID(func() string { id := ids[0]; ids = ids[1:]; return id }); id != "0150364a" {
-		t.Errorf("got %s, want the second id", id)
+// TestSemverIDDrawsAgain: an id of digits alone with a leading zero is no
+// semver pre-release identifier, so the next one is taken.
+func TestSemverIDDrawsAgain(t *testing.T) {
+	draws := []string{"01503642", "0150364a"}
+	if id := semverID(func() string { d := draws[0]; draws = draws[1:]; return d }); id != "0150364a" {
+		t.Errorf("got %s, want the second draw", id)
 	}
-	if _, err := semver.Parse(PreviewVersion("1.0.0", "", "0150364a", false), semver.Strict); err != nil {
-		t.Error(err)
+	// start times whose first hash is such an id are hashed again (one in
+	// about 400): every id names a valid preview version
+	for i := range 4000 {
+		id := PreviewID(nil, previewNow.Add(time.Duration(i)*time.Second))
+		if _, err := semver.Parse(PreviewVersion("1.0.0", "", id, false), semver.Strict); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -308,5 +313,66 @@ func TestDiscardPreview(t *testing.T) {
 		if _, err := DiscardPreview(c.refs, c.plan, publish); err == nil {
 			t.Errorf("%v: no error", c.refs)
 		}
+	}
+}
+
+// TestPreviewable: the rule PreviewChanges refuses by, as every surface
+// that offers a preview asks it.
+func TestPreviewable(t *testing.T) {
+	if !Previewable(Change{Kind: KindService, Start: &Start{Scratch: &Scratch{}}}) || Previewable(Change{Kind: KindOffering}) {
+		t.Fatal("a new service previews and an offering does not")
+	}
+}
+
+// TestPreviewRefusesACheckout (cold test r13 B3): a preview runs a
+// revision the registry holds, so a checkout's change is refused with the
+// way forward and never written.
+func TestPreviewRefusesACheckout(t *testing.T) {
+	for _, name := range []string{".", "./payments-webhooks", "../pay", "/abs/pay"} {
+		c := Change{Kind: KindService, Name: name, Edit: &Edit{Set: map[string]any{"summary": "x"}}}
+		_, err := PreviewChanges([]Change{c}, "ab", map[string]any{"name": "preview-ab"})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "checkout") || r.CLI != "pacto publish "+name || Previewable(c) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := CheckPreviewable([]Plan{{Change: Change{Kind: KindService, Name: "ok", Edit: &Edit{Set: map[string]any{"summary": "x"}}}}, {Change: c}}); err == nil || !strings.Contains(err.Error(), "changes[1]") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestPreviewShapesEveryStart (cold test r13 B4): every start a preview
+// runs passes its kind's edit paths with the preview's environment, a
+// golden path's included, while the same key outside a preview is still
+// refused on a golden path.
+func TestPreviewShapesEveryStart(t *testing.T) {
+	gp, w := &Ref{Repo: "r/shared-gateway", Digest: "sha256:1"}, "billing/invoices"
+	for _, c := range []Change{
+		{Kind: KindService, Name: "a", Start: &Start{Scratch: &Scratch{}}},
+		{Kind: KindService, Name: "b", Start: &Start{Workload: &w}},
+		{Kind: KindService, Name: "c", Start: &Start{External: &ExternalRef{Identity: "stripe"}}},
+		{Kind: KindGoldenPath, Name: "d", Start: &Start{GoldenPath: gp}},
+	} {
+		cs, err := PreviewChanges([]Change{c}, "ab", map[string]any{"name": "preview-ab"})
+		if err != nil || CheckPreviewable([]Plan{{Change: c}}) != nil {
+			t.Fatalf("%s: %v", c.Name, err)
+		}
+		spec := specOf(c.Kind)
+		if r := shapeOf(spec, cs[0]); r != nil {
+			t.Fatalf("%s: %v", c.Name, r)
+		}
+	}
+	spec := specOf(KindGoldenPath)
+	plain := Change{Kind: KindGoldenPath, Name: "d", Start: &Start{GoldenPath: gp}, Edit: &Edit{Set: map[string]any{"add_environments": []any{}}}}
+	if r := shapeOf(spec, plain); r == nil {
+		t.Fatal("a golden path took add_environments outside a preview")
+	}
+}
+
+// TestDraftedSteps: an agent's steps never read published.
+func TestDraftedSteps(t *testing.T) {
+	in := []PublishStep{{Status: StepPublished}, {Status: StepFailed}, {Status: StepSkipped}}
+	out := Drafted(in)
+	if out[0].Status != StepDrafted || out[1].Status != StepFailed || out[2].Status != StepSkipped || in[0].Status != StepPublished {
+		t.Fatalf("%+v %+v", out, in)
 	}
 }

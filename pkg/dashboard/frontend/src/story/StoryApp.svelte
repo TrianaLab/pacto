@@ -363,7 +363,9 @@
     for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
       if (!/^(auto|scroll)$/.test(getComputedStyle(p).overflowY) || p.scrollHeight <= p.clientHeight + 1) continue;
       const b = p.getBoundingClientRect();
-      const t = Math.max(b.top, top), bot = Math.min(b.bottom, room);
+      // a foot that sticks to the box's bottom (a dialog's Approve and Cancel) covers what scrolls under it
+      const foot = [...p.children].reduce((h, c) => { const cs = getComputedStyle(c); return cs.position === 'sticky' && cs.bottom !== 'auto' ? h + c.getBoundingClientRect().height : h; }, 0);
+      const t = Math.max(b.top, top), bot = Math.min(b.bottom - foot, room);
       // too little of the box shows to hold el: the window brings the box in first
       if (bot - t < Math.min(r.height, 40)) return null;
       const d = r.top < t ? r.top - t - 8 : r.bottom > bot ? Math.min(r.bottom - bot + 8, r.top - t - 8) : 0;

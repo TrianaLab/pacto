@@ -692,7 +692,7 @@ load_built_images() {
 # "content digest not found").
 #
 # PACTO_KIND_IMAGES=FILE loads both from the archive CI's delivery-images job
-# saved (delivery.sh DELIVERY_SAVE_IMAGES: this function, the same tags) instead
+# saved (scripts/ci/delivery-images.sh: the same images and tags) instead
 # of building them; a missing or mismatched archive falls back to the build.
 build_operator_images() {
   load_built_images "$1" "$2" && return
@@ -878,36 +878,10 @@ node_pulls_from_registry() {
 # approvals registry of the delivery registrytags phase: contracts, evidence
 # and everything else stay on zot. Pinned to the tag and its multi-platform
 # index digest (`crane digest docker.io/library/registry:3.1.2`, 2026-11-18;
-# the `3` and `3.1` tags named the same index that day). delivery.sh pulls
-# and loads it with the other images of the run.
-# shellcheck disable=SC2034  # read by delivery.sh and delivery-registry-tags.sh
+# the `3` and `3.1` tags named the same index that day). The registrytags
+# leg (scenarios/delivery-registrytags.yaml) pulls, loads and deploys it.
+# shellcheck disable=SC2034  # read by the scenario runner's ${pin:NAME}
 PACTO_NOREFERRERS_REGISTRY_IMAGE="registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c"
-
-# install_noreferrers_registry — distribution in $NS as pacto-registry-tags,
-# plain HTTP on 5000, from the image the run already loaded into the node.
-install_noreferrers_registry() {
-  kubectl -n "$NS" apply -f - >/dev/null <<YAML
-apiVersion: apps/v1
-kind: Deployment
-metadata: { name: pacto-registry-tags, labels: { app: pacto-registry-tags } }
-spec:
-  replicas: 1
-  selector: { matchLabels: { app: pacto-registry-tags } }
-  template:
-    metadata: { labels: { app: pacto-registry-tags } }
-    spec:
-      containers:
-      - { name: registry, image: ${PACTO_NOREFERRERS_REGISTRY_IMAGE%@*}, imagePullPolicy: Never, ports: [ { containerPort: 5000 } ] }
----
-apiVersion: v1
-kind: Service
-metadata: { name: pacto-registry-tags }
-spec:
-  selector: { app: pacto-registry-tags }
-  ports: [ { port: 5000, targetPort: 5000 } ]
-YAML
-  wait_ready pacto-registry-tags 120s
-}
 
 # trust_keypair PACTO_BIN [KEY_ID] [PRODUCER] — a producer keypair plus the
 # Secret the Evidence Server mounts as its trust store. Prints the key directory;

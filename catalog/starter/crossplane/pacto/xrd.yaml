@@ -61,7 +61,7 @@ spec:
                 readerAuthRef:
                   type: "string"
                   description: "A Secret with a read-only pull credential for the child's registry."
-                  pattern: "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$"
+                  pattern: "^([a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$"
                   maxLength: 253
                 ui:
                   type: "object"

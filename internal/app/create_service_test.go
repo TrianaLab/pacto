@@ -239,9 +239,9 @@ func TestCreateRunsNoPlugin(t *testing.T) {
 func TestCreateRefusesUnpinnedOrInvalid(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	for want, edit := range map[refusal.Code]func(*DeclareRequest){
-		refusal.GoldenPathNotDeclared: func(r *DeclareRequest) { r.Create.Path = "oci://" + e.host + "/acme/paths/go-http:1.2.0" },
-		refusal.FieldNotAcceptable:    func(r *DeclareRequest) { r.Service = "Not A Name" },
-		refusal.OwnerRequired:         func(r *DeclareRequest) { r.Create.Owner = "" },
+		refusal.GoldenPathRefNotPinned: func(r *DeclareRequest) { r.Create.Path = "oci://" + e.host + "/acme/paths/go-http:1.2.0" },
+		refusal.FieldNotAcceptable:     func(r *DeclareRequest) { r.Service = "Not A Name" },
+		refusal.OwnerRequired:          func(r *DeclareRequest) { r.Create.Owner = "" },
 	} {
 		req := e.createReq(t)
 		edit(&req)
@@ -1864,6 +1864,12 @@ func TestGoldenPathStartWithout(t *testing.T) {
 		Start: &block.Start{GoldenPath: &ref, Without: []string{"postgresql"}}})
 	if err != nil || !slices.Equal(req.Create.Without, []string{"postgresql"}) {
 		t.Fatalf("%v %+v", err, req.Create)
+	}
+}
+
+func TestConfirmAllConfirms(t *testing.T) {
+	if !confirmAll([]string{"secret.yaml"}) {
+		t.Fatal("the block planner holds sensitive files for a person, so planning confirms them")
 	}
 }
 

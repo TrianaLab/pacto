@@ -12,7 +12,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +19,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/trianalab/pacto/v5/internal/testutil"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -153,8 +154,7 @@ var anonymous = authn.NewMultiKeychain()
 
 func newRegistry(t *testing.T) (string, *Client) {
 	t.Helper()
-	srv := httptest.NewServer(registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	return host, NewClient(anonymous, host)
 }
@@ -694,14 +694,13 @@ func (candidates) Candidates(authn.Resource) ([]oci.CredSource, error) {
 // first.
 func TestClientFallsThroughRejectedCredentials(t *testing.T) {
 	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, pw, ok := r.BasicAuth(); ok && pw != "fresh" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		reg.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	c := NewClient(candidates{anonymous}, host)
 	d, err := c.Write(context.Background(), host+"/x", empty.Image)
@@ -849,13 +848,12 @@ func TestMakePlanPreflight(t *testing.T) {
 // complete list.
 func TestClientReferrerDescriptorsPaginated(t *testing.T) {
 	h := registry.New(registry.WithReferrersSupport(true), registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/referrers/") {
 			w.Header().Set("Link", `<`+r.URL.Path+`?last=x>; rel="next"`)
 		}
 		h.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := NewClient(anonymous, host)
 	repo, d := signedImage(t, reg, host)
@@ -911,7 +909,7 @@ func TestSignCheckNilSignKeyless(t *testing.T) {
 	nosign := bundleOf(host, "1.0.0", workloadService)
 	nosign.Contract.Publish.Sign = nil
 	p := MakePlan(context.Background(), reg, Input{Bundle: nosign, Revision: "r"})
-	expect(t, failedCheck(p) == "" && p.Checks[0] == Check{Name: "sign", Passed: true, Message: "signed keyless as the CI identity the OIDC token names"},
+	expect(t, failedCheck(p) == "" && p.Checks[0] == Check{Name: "sign", Passed: true, Message: KeylessUnchecked},
 		"no sign: %+v", p.Checks)
 	expect(t, SignOf(nil) == contract.PublishSign{} && SignOf(nosign.Contract.Publish) == contract.PublishSign{}, "the zero signer")
 	expect(t, signMethod(contract.PublishSign{Keyless: true}) == "keyless (identity from the OIDC token)", "method")
@@ -980,5 +978,19 @@ func TestImagesRecordFailures(t *testing.T) {
 		expect(t, err != nil && strings.Contains(err.Error(), "the images record"), "%s: %v", fail, err)
 		tags, _ := client.Tags(ctx, host+"/pacto/payments")
 		expect(t, len(tags) == 0, "%s: tagged %v", fail, tags)
+	}
+}
+
+// TestSignCheckIsConditional (cold test 9, M18): a plan signs nothing, so
+// its sign check says what publish would do, never that it signed.
+func TestSignCheckIsConditional(t *testing.T) {
+	for _, pub := range []*contract.Publish{{}, {Sign: &contract.PublishSign{Key: "cosign.key"}}} {
+		c := signCheck(pub)
+		if !c.Passed || !strings.HasPrefix(c.Message, "would sign") {
+			t.Errorf("sign check %+v", c)
+		}
+	}
+	if !strings.Contains(KeylessUnchecked, "unknown") {
+		t.Errorf("the keyless check does not say the token is unknown: %s", KeylessUnchecked)
 	}
 }

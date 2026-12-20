@@ -107,7 +107,9 @@ const waits = () => { const t = verdict()?.textContent ?? ''; return !!facts.pub
 const review = () => (onService() && waits() ? q<HTMLElement>('#app .ph a.btn.primary[href^="#/delivery/decisions/"]') : null);
 const where = () => q<HTMLElement>('#app section.svc-lad');
 export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
-export const approved = () => /^(Approved by|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
+// the reader approved: inside the Undo window the page says the approval sends when it closes (sendingSaid), then the
+// operation runs, verifies and is done
+export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '');
 // the decision page's own link, never the Audit log's own links to itself (Chain view)
 const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : null);
 
@@ -190,7 +192,7 @@ export const FRAMES: Frame[] = [
       if (!q('[data-confirm]')) approve()?.click();
       await until(() => q('[data-confirm]'));
       document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click());
-      // Approve enables once the ticks are drawn, a frame later: a click before that lands on a disabled button
+      // Approve enables once the ticks land (a render later): a click before that does nothing
       await until(() => !q<HTMLButtonElement>('[data-confirm]')?.disabled);
       q<HTMLElement>('[data-confirm]')?.click();
       await until(approved);

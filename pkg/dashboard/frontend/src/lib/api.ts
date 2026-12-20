@@ -736,6 +736,8 @@ export const api = {
   blockDraftPublish: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/publish', { body: { id } })),
   /** Asks for a change the person may not publish: planned and kept as a pending draft for a person who may. */
   blockDraftAsk: (body: BlockChangeBody): Promise<components['schemas']['BlockDraftView']> => unwrap(client.POST('/api/block/drafts/ask', { body })),
+  // cold test 14 B1: the change planned as the ask would store it, on top of the person's open draft, with the published revision it diffs against
+  blockDraftAskPlan: (body: BlockChangeBody): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/ask/plan', { body })),
   /** Withdraws a pending draft, so nobody publishes it. */
   blockDraftWithdraw: (id: string): Promise<BlockDraftClosed> => unwrap(client.POST('/api/block/drafts/withdraw', { body: { id } })),
   /** Plans creating a service from a declared golden path. It writes nothing. */
@@ -844,6 +846,8 @@ export const api = {
     })),
   deliveryDay2Facts: (namespace: string, stage: string) =>
     unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
+  deliveryLogs: (namespace: string, service: string, tail?: number) =>
+    unwrap(client.GET('/api/delivery/logs', { params: { query: { namespace, service, ...(tail ? { tail } : {}) } } })),
   deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
     unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
   fleetClusterApprove: (uid: string, keyID: string, name?: string): Promise<CreatedResponse<'/api/fleet/clusters/{uid}/approval'>> =>

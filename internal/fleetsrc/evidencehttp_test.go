@@ -307,7 +307,8 @@ func TestEvidenceHTTPSource_Collect_ProvisioningSchema(t *testing.T) {
 }
 
 // Each DTO becomes a verified raw record carrying the server's accept time and
-// the producer; a missing digest falls back to the contract ref's.
+// the producer; a missing digest falls back to the contract ref's, and the
+// record keeps the contract ref the producer signed.
 func TestEvidenceHTTPSource_Collect_ProvisioningMapped(t *testing.T) {
 	at, accepted := time.Date(2026, 7, 29, 9, 0, 0, 0, time.UTC), time.Date(2026, 7, 29, 9, 1, 0, 0, time.UTC)
 	payload, err := json.Marshal(evidenceingest.TargetsResponse{
@@ -331,7 +332,8 @@ func TestEvidenceHTTPSource_Collect_ProvisioningMapped(t *testing.T) {
 	}
 	want := fleet.RawProvisioning{Service: "orders", Domain: "ghcr.io/a", Digest: "sha256:abc", Kind: "configuration", Name: "db",
 		Environment: "production", Provider: "aws", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed",
-		Producer: "platform-adapter", ProducerKeyID: "adapter-key", ObservedAt: at, AcceptedAt: &accepted, Verified: true}
+		Producer: "platform-adapter", ProducerKeyID: "adapter-key", ObservedAt: at, AcceptedAt: &accepted, Verified: true,
+		ContractRef: "oci://ghcr.io/a/orders@sha256:abc"}
 	if got := col.Provisioning; len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Errorf("provisioning = %+v, want %+v", got, want)
 	}

@@ -21,11 +21,12 @@ window.__vqa = function () {
     const ws = kids.map((k) => k.getBoundingClientRect().width).sort((a, b) => a - b); const med = ws[Math.floor(ws.length / 2)];
     for (const k of kids) { const w = k.getBoundingClientRect().width; if (w > med * 2.5 && w - med > 80) add('stretched-group', k, `control ${Math.round(w)}px wide next to siblings of ${Math.round(med)}px`); }
   }
-  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size;
+  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size
+  // (a destructive confirm, .danger, is the group's emphasised action as .primary is);
   // a text-looking button beside bordered ones fails (a real link styled as a link is fine). A menu's list (.ovm-l) is a
   // column of borderless items that wrap to their text, not a row of actions.
   { const groups = new Set(); for (const bt of document.querySelectorAll('button, a.btn, summary.btn')) { if (!bt.checkVisibility() || bt.closest('[data-vqa-overlay], .dd-lb, .lbx-pop, [role=menu], .ovm-l, [role=listbox], svg, .mt-map, .tabs, .seg, .pager')) continue; const holder = bt.parentElement?.classList.contains('ap') ? bt.parentElement.parentElement : bt.parentElement; if (holder) groups.add(holder); }
-    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
+    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .danger, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
       if (items.length < 2) continue;
       // a joined control (buttons touching, with dividers and outer-only radius) only has to match height and font size; a selected toggle may change its border colour
       const RS = items.map((el) => el.getBoundingClientRect()); const joined = RS.every((r, i) => !i || Math.min(Math.abs(r.left - RS[i - 1].right), Math.abs(r.top - RS[i - 1].bottom)) <= 1);
@@ -101,7 +102,7 @@ window.__vqa = function () {
     }
   }
   // 2) overlaps between atoms of different elements (same layer)
-  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && a.parentElement?.matches('details[open]'))) return a; } return document.body; }; // an open disclosure's absolute panel is a popover: its own layer, over what it opens on
+  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky' || (p === 'absolute' && (a.parentElement?.matches('details[open]') || a.matches('[role=tooltip]')))) return a; } return document.body; }; // an open disclosure's absolute panel, or a shown tooltip, is a popover: its own layer, over what it opens on
   const G = 64, grid = new Map();
   atoms.forEach((a, i) => { a.i = i; a.L = layer(a.el); for (let gx = Math.floor(a.r.left / G); gx <= Math.floor(a.r.right / G); gx++) for (let gy = Math.floor(a.r.top / G); gy <= Math.floor(a.r.bottom / G); gy++) { const k = gx + ',' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(a); } });
   const done = new Set();

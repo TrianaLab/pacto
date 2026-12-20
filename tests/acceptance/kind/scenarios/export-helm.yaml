@@ -1,0 +1,80 @@
+# The kind round trip of `pacto export helm`, the declarative port of
+# export-helm.sh: install the operator chart, export what Pacto installed
+# and governs, delete it, install the exported chart with the Secret values
+# supplied from outside it, and export again. The second export holds the
+# same objects as the first: the reinstall is adopted, not fought. Every
+# rendered file is checked for the Secret values.
+name: export-helm
+summary: an exported installation reinstalls from its own chart, with no Secret value in it, and exports back the same objects
+profile: operator
+budget: 40m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-mono}
+  NS: pacto-export
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5612"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+
+steps:
+  - name: install
+    title: install the starter chart
+    do:
+      - helm:
+          install: ${OP_CHART}
+          namespace: ${NS}
+          createNamespace: true
+          set: [global.imageRegistry=, "image.repository=${OP_REPO}", "image.tag=${VER}", image.pullPolicy=Never]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+        because: the operator rolls out
+
+  - name: export
+    title: export it
+    do:
+      - run: ["${PACTO}", export, helm, -o, "${WORK}/first", --output-format, json]
+        expect:
+          json:
+            - {path: "{.completeness}", equals: complete}
+            - {path: "{.objects}", matches: '^[1-9][0-9]*$'}
+        save: {var: OBJECTS, path: "{.objects}"}
+        because: the export is complete and not empty
+      - pass: exported ${OBJECTS} objects
+      # The Secret values Pacto owns, kept outside the chart for the
+      # reinstall, and checked against every rendered file.
+      - exportSecrets: {chart: "${WORK}/first", supplied: "${WORK}/supplied.yaml"}
+
+  - name: reinstall
+    title: delete what Pacto installed, then install the export
+    do:
+      - helm: {uninstall: true, namespace: "${NS}"}
+      # The namespace goes first: an operator still terminating in it could
+      # apply its ClusterRole again after a cluster-scoped delete. Deleting
+      # the namespace garbage-collects the dashboard's ClusterRole and
+      # binding (they name it as their owner); the selector sweep then
+      # catches anything left unowned.
+      - run: [kubectl, delete, ns, "${NS}", --wait, --timeout=180s]
+        because: the namespace is deleted
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", -l, "app.kubernetes.io/managed-by in (pacto,pacto-operator,pacto-delivery-recorder)", --ignore-not-found, --wait]
+      - run: [kubectl, delete, "clusterrole,clusterrolebinding", -l, app.kubernetes.io/part-of=pacto, --ignore-not-found, --wait]
+      - helm: {install: "${WORK}/first", release: pacto-installation, namespace: "${NS}", createNamespace: true, values: ["${WORK}/supplied.yaml"]}
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+        because: the reinstalled operator rolls out
+      - pass: the exported chart installs
+
+  - name: adopted
+    title: "export again: the reinstall is adopted"
+    do:
+      # Runtime ConfigMaps (detection, linker) carry their own asOf; every
+      # other object reads back as it was exported, once the operator has
+      # applied its own. The two exports hold the same files, and the same
+      # content outside Chart.yaml, NOTES.txt, values.yaml and configmap-*.
+      - wait:
+          timeout: 90s
+          check:
+            because: the reinstalled installation exports the same objects as the first export
+            all:
+              - run: [rm, -rf, "${WORK}/second"]
+              - run: ["${PACTO}", export, helm, -o, "${WORK}/second", --output-format, json]
+              - run: [diff, -rq, "${WORK}/first", "${WORK}/second"]
+                expect: {exit: any, notContains: [Only in]}
+              - run: [diff, -r, -x, Chart.yaml, -x, NOTES.txt, -x, values.yaml, -x, "configmap-*", "${WORK}/first", "${WORK}/second"]
+      - pass: the second export holds the same objects as the first

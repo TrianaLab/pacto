@@ -10,7 +10,7 @@ export function installOvm() {
   const place = (d: D) => {
     const l = (d._l || d.querySelector<HTMLElement>('.ovm-l')) as L | null; if (!l) return;
     if (!d.hasAttribute('open')) { if (d._l) { l.removeAttribute('style'); btn(d).after(l); d._l = null; } return; }
-    if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); }
+    if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); btn(d).scrollIntoView?.({ block: 'nearest' }); } // opened from a button partly off screen: the button comes into view first, so its list does too
     const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth;
     // under its button, or above it when the room under it is too short for the list (a button near the window's foot)
     // and a list taller than either room, or opened on a button out of the window, stays inside the window and scrolls
@@ -31,7 +31,8 @@ export function installOvm() {
   addEventListener('hashchange', () => closeAll());
   // deferred: moving a node during its own blur throws
   document.addEventListener('focusout', (e) => { const l = (e.target as Element).closest?.('.ovm-l') as L | null; const to = (e as FocusEvent).relatedTarget as Node | null; if (l?._d && !l.contains(to) && !l._d.contains(to)) setTimeout(() => { if (l._d && !l.contains(document.activeElement)) shut(l._d); }); });
-  // the open attribute is the menu's state (the crawler and tests set it too): what details' toggle event did
-  new MutationObserver((ms) => { for (const { target } of ms) { const d = target as D; if (!d.matches('.ovm')) continue; const o = d.hasAttribute('open'); btn(d)?.setAttribute('aria-expanded', String(o)); place(d); if (o && d._l && d.matches(':focus-within')) d._l.querySelector<HTMLElement>('button, a')?.focus(); } }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  // the open attribute is the menu's state (the crawler and tests set it too): what details' toggle event did; one menu
+  // opening closes any other, however it opened, so two never stack
+  new MutationObserver((ms) => { for (const { target } of ms) { const d = target as D; if (!d.matches('.ovm')) continue; const o = d.hasAttribute('open'); if (o) closeAll(d); btn(d)?.setAttribute('aria-expanded', String(o)); place(d); if (o && d._l && d.matches(':focus-within')) d._l.querySelector<HTMLElement>('button, a')?.focus(); } }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
   document.addEventListener('scroll', () => document.querySelectorAll<D>('.ovm[open]').forEach(place), true);
 }

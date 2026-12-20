@@ -195,9 +195,22 @@ type refResolver struct {
 	byRef map[string]*contract.Bundle
 }
 
+// ResolveBundle reads ref as a registry would (cold test 10 B4): byRef keys
+// each bundle by repository and digest, so a ref the builder pins as
+// <repo>:<version>@<digest> resolves by its digest, and one that names only
+// a tag resolves to the bundle of that repository at that version.
 func (r refResolver) ResolveBundle(ctx context.Context, ref string) (*contract.Bundle, error) {
 	if b := r.byRef[ref]; b != nil {
 		return b, nil
+	}
+	repo, tag, digest := contract.SplitOCIRef(ref)
+	if b := r.byRef[repo+"@"+digest]; digest != "" && b != nil {
+		return b, nil
+	}
+	for k, b := range r.byRef {
+		if strings.HasPrefix(k, repo+"@") && tag != "" && b.Contract != nil && b.Contract.Service.Version == tag {
+			return b, nil
+		}
 	}
 	return r.src.ResolveBundle(ctx, ref)
 }
@@ -219,6 +232,11 @@ func (d *demoDelivery) dataStages(src *EmbedSource, byRef map[string]*contract.B
 		refs, _ := validation.ResolveConfigRefs(context.Background(), r.Bundle.Contract, r.Bundle.FS, validation.ConfigRefOptions{Resolver: d.refs})
 		d.locked[r.Digest] = delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle, ConfigRefs: refs}
 		st.Status.Pointer, st.Status.Verified, st.Status.Offered, st.Status.Published = r.Digest, []string{r.Digest}, []string{r.Digest}, []string{r.Digest}
+		since := d.now().Add(-48 * time.Hour) // a seeded database has run since its revision was fetched
+		if r.FetchedAt != nil {
+			since = *r.FetchedAt
+		}
+		d.startLogs(st, d.locked[r.Digest], stamp(since))
 		d.judge(st, stamp(d.clock()))
 	}
 	subs, _ := demoBackupsRevision(src, byRef)

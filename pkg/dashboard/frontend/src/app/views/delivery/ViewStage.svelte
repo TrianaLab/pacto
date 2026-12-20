@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { decLabel } from '../../kit/words.ts';
   import Sw from '../../kit/Sw.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import Fold from '../../kit/Fold.svelte';
@@ -80,7 +81,7 @@
 {#if !svc && !S.found && !S.hist.length}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={S.headline} owner={svc?.team || undefined} ask={spec}>
-  {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>Review the decision</a>{/if}{/snippet}
+  {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
   {#snippet more()}{#if S.found && (!svc?.team || canChange(svc.team))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>

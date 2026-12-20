@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,8 +95,38 @@ type storyWorld struct {
 func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, audit *demoAuditStore, d *demoDelivery) *storyWorld {
 	w := &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
 	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}})
-	d.decided = w.decided
+	d.decided, d.proposed = w.decided, w.dataAsked
 	return w
+}
+
+// dataAsked records who asked for a restore or a backup in the Audit log:
+// "alice asked for a restore of subscriptions 1.0.0 · production". The caller
+// holds the delivery lock.
+func (w *storyWorld) dataAsked(o *delivery.OperationObject, by string) error {
+	return w.dataRecord(o, by, "asked for", "requested")
+}
+
+// dataRecord records by's verb on the restore or backup o, about the
+// version its Stage runs, in a repository of the environment's operations on
+// the service: a tag per operation, so a second restore never replaces the
+// first. tag is the word the Audit log reads past the version (audVer).
+func (w *storyWorld) dataRecord(o *delivery.OperationObject, by, verb, tag string) error {
+	what := map[string]string{delivery.TypeRestore: "a restore of", delivery.TypeBackup: "a backup of"}[o.Spec.Type]
+	if what == "" {
+		return nil
+	}
+	env, svc, ver := o.Metadata.Namespace, o.Spec.Stage, ""
+	if st := w.delivery.stage(o.Metadata.Namespace, o.Spec.Stage); st != nil {
+		svc, env = st.Spec.Service.Name, cmp.Or(st.Spec.Environment, env)
+		if r := w.delivery.Describe(context.Background(), st, st.Status.Pointer); r.Bundle != nil && r.Bundle.Contract != nil {
+			ver = r.Bundle.Contract.Service.Version + "-"
+		}
+	}
+	path := storyAuditRegistry + "operations/" + o.Metadata.Namespace + "/" + svc
+	id := ver + tag + "-" + o.Metadata.Name
+	d := auditDemoDesc(path, id, auditDecision, verb+" "+what, by, svc, "", w.stamp(writeNow()))
+	d.Annotations[ociindex.AnnEnvironment] = env
+	return w.audit.append(path, id, d, auditlog.VerdictVerified)
 }
 
 // decided records a person's decision in the Audit log, by the person who
@@ -105,6 +136,11 @@ func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, a
 func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision delivery.Decision) error {
 	if o.Spec.Type == delivery.TypePromote && (decision == delivery.Approve || decision == delivery.Reject) {
 		return w.promoteDecided(o, by, decision)
+	}
+	if done := map[delivery.Decision]string{delivery.Approve: "approved", delivery.Reject: "rejected"}[decision]; done != "" {
+		if err := w.dataRecord(o, by, done, done); err != nil {
+			return err
+		}
 	}
 	if decision != delivery.Approve || o.Spec.Stage != "refunds-worker" || o.Spec.Type != delivery.TypeProvision {
 		return nil
@@ -557,6 +593,8 @@ type demoFolder struct {
 	// promoter delivers them (readyIn); nil stages nothing
 	asked  map[string][]block.Change
 	staged func(service string) bool
+	// replaying says boot.js is replaying the browser's writes into this engine (previewWait)
+	replaying func() bool
 }
 
 func (f *demoFolder) fold() error {

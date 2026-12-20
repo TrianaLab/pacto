@@ -17,7 +17,10 @@ import (
 
 // previewPlanner plans every change as itself and keeps what it published;
 // held needs a person.
-type previewPlanner struct{ published []block.Plan }
+type previewPlanner struct {
+	published []block.Plan
+	pubErr    error
+}
 
 func (p *previewPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	pl := block.Plan{IntentDigest: "sha256:" + c.Name + c.Preview}
@@ -31,6 +34,9 @@ func (p *previewPlanner) Plan(_ context.Context, c block.Change) (block.Plan, er
 }
 
 func (p *previewPlanner) Publish(_ context.Context, pl block.Plan, _ block.Approval) (block.Ref, error) {
+	if p.pubErr != nil {
+		return block.Ref{}, p.pubErr
+	}
 	p.published = append(p.published, pl)
 	return block.Ref{Repo: "reg.io/acme/" + pl.Name, Version: "0.3.1-preview." + pl.Change.Preview, Digest: "sha256:9"}, nil
 }
@@ -169,5 +175,159 @@ func previewRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallToolR
 	}
 	if len(pl.published) != n {
 		t.Fatalf("a refused call published: %+v", pl.published[n:])
+	}
+}
+
+// TestBlockPreviewUnsignedAgent: a preview, an extend and a discard on a
+// server that holds no signer an agent may use refuse SignerUnavailable as
+// a plain publish does (isError), name the reviewed intent digest, carry
+// the plans to save and the person's exact pacto block preview command,
+// and write nothing (cold test r11 B6).
+func TestBlockPreviewUnsignedAgent(t *testing.T) {
+	pl := &previewPlanner{pubErr: refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published")}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	ch := block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", Change: ch, IntentDigest: "sha256:reviewed"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t)}, plans)
+	s := catalogSession(t, server)
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:reviewed", "on_behalf_of": "ana", "change_set": "cs-1",
+		"preview": map[string]any{"values": map[string]any{"class": "it's"}, "ttl_minutes": 60}})
+	r := structuredRefusal(t, res)
+	want := `save plans[i] of this answer as plan-<i+1>.json, then run pacto block preview --plan plan-1.json --registry reg.io/acme --values '{"class":"it'\''s"}' --ttl 60m --change-set cs-1`
+	if !res.IsError || r == nil || r.Code != refusal.SignerUnavailable || r.CLI != want || r.MCP != "" ||
+		!strings.Contains(r.Message, "sha256:reviewed") || !strings.Contains(r.Message, "digests of their own") {
+		t.Fatalf("%+v", r)
+	}
+	// A refusal reports no draft-looking value (cold test r14 C22): what
+	// the preview would have created sits under wouldCreate.
+	m, _ := res.StructuredContent.(map[string]any)
+	if w, _ := m["wouldCreate"].(map[string]any); m["written"] != false || m["plans"] == nil || w["preview"] == nil || w["environment"] == nil {
+		t.Fatalf("%v", res.StructuredContent)
+	}
+	for _, k := range []string{"draft", "environment", "preview", "url", "expires", "changeSet"} {
+		if _, ok := m[k]; ok {
+			t.Errorf("a refused preview reports %s at the top: %v", k, m)
+		}
+	}
+	unsignedAgentSetAndPreviews(t, s)
+	unsignedAgentFailures(t, s, pl)
+}
+
+// unsignedAgentSetAndPreviews: a set, a discard and an extend an agent
+// cannot sign each answer the person's own command.
+func unsignedAgentSetAndPreviews(t *testing.T, s *mcpsdk.ClientSession) {
+	t.Helper()
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana", "change_set": "cs-2"})
+	var r *refusal.Refusal
+	if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.SignerUnavailable ||
+		!strings.HasSuffix(r.CLI, "run pacto block publish --plan plan-1.json --change-set cs-2") {
+		t.Fatalf("set: %+v", r)
+	}
+	for args, cli := range map[string]string{
+		"discard_preview": "pacto block preview --discard oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9 --change-set cs-3",
+		"extend_preview":  "pacto block preview --extend oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9 --ttl 120m --change-set cs-3",
+	} {
+		res = blockCall(t, s, "pacto_block_publish", map[string]any{args: []any{"oci://reg.io/acme/orders:0.3.1-preview.ab@sha256:9"}, "extend_minutes": 120,
+			"on_behalf_of": "ana", "change_set": "cs-3"})
+		if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.SignerUnavailable || r.CLI != cli || r.Path != args || r.MCP != "" {
+			t.Fatalf("%s: %+v", args, r)
+		}
+	}
+}
+
+// unsignedAgentFailures: a failure that is no signer's is said as itself,
+// and nothing is published.
+func unsignedAgentFailures(t *testing.T, s *mcpsdk.ClientSession, pl *previewPlanner) {
+	t.Helper()
+	pl.pubErr = errors.New("registry down")
+	var r *refusal.Refusal
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana"})
+	if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.Contains(r.Message, "registry down") {
+		t.Fatalf("a plain failure: %s", contentText(res))
+	}
+	pl.pubErr = refusal.New(refusal.NotFound, "block", "gone")
+	if r = structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana"})); r == nil || r.Code != refusal.NotFound {
+		t.Fatalf("a refused step: %+v", r)
+	}
+	if len(pl.published) != 0 {
+		t.Fatalf("%+v", pl.published)
+	}
+}
+
+// TestPreviewCommand: the person's command names an oci:// offering with
+// its compatibility, and leaves out what the agent left unset.
+func TestPreviewCommand(t *testing.T) {
+	a := blockPreviewArgs{Offering: "oci://r/eks@sha256:1", Compatibility: "^1.0.0"}
+	if got := a.command("--plan p.json", "", "cs"); got != "pacto block preview --plan p.json --offering oci://r/eks@sha256:1 --compatibility '^1.0.0' --change-set cs" {
+		t.Fatal(got)
+	}
+}
+
+// TestBlockPreviewOfferingFromRegistry: a server with no fleet view finds
+// the preview's offering by name in the fleet the plan's registry
+// publishes, as pacto block preview does; a caller it cannot build or an
+// offering it cannot find writes nothing (cold test r11 C26).
+func TestBlockPreviewOfferingFromRegistry(t *testing.T) {
+	pl := &previewPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	ch := block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", Change: ch, IntentDigest: "sha256:orders"})
+	var asked string
+	var failCaller bool
+	mode := &BlockMode{Kernel: k, Writes: true, PreviewOffering: func(_ context.Context, registry, name string) (contract.EnvironmentOffering, error) {
+		asked = registry + " " + name
+		if name == "missing" {
+			return contract.EnvironmentOffering{}, refusal.New(refusal.NotFound, "offering", "none")
+		}
+		return contract.EnvironmentOffering{Ref: "oci://reg.io/acme/vcluster@sha256:ab", Compatibility: "^1.0.0"}, nil
+	}, Caller: func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+		if failCaller {
+			return nil, errors.New("no cluster")
+		}
+		return ctx, nil
+	}}
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, mode, plans)
+	s := catalogSession(t, server)
+	call := func(preview map[string]any) *mcpsdk.CallToolResult {
+		return blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana", "preview": preview})
+	}
+	m := blockAnswer(t, call(map[string]any{"values": map[string]any{"class": "vcluster-small"}}))
+	entry, _ := pl.published[0].Change.Edit.Set["add_environments"].([]any)
+	if asked != "reg.io/acme " || m["preview"] == nil || len(entry) != 1 || entry[0].(map[string]any)["offering"].(map[string]any)["ref"] != "oci://reg.io/acme/vcluster@sha256:ab" {
+		t.Fatalf("%s %v %+v", asked, m, entry)
+	}
+	if r := structuredRefusal(t, call(map[string]any{"offering": "missing"})); r == nil || r.Code != refusal.NotFound {
+		t.Fatalf("%+v", r)
+	}
+	failCaller = true
+	if res := call(map[string]any{}); !res.IsError {
+		t.Fatal(contentText(res))
+	}
+	if len(pl.published) != 1 {
+		t.Fatalf("%+v", pl.published)
+	}
+}
+
+// TestBlockPreviewRefusesACheckout (cold test r13 B3): a preview of a
+// checkout's plan is refused with the reason before anything is read or
+// written, and the reviewed plan stays as it was.
+func TestBlockPreviewRefusesACheckout(t *testing.T) {
+	pl := &previewPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	ch := block.Change{Kind: block.KindService, Name: "./payments-webhooks", Registry: "reg.io/acme", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "payments-webhooks", Change: ch, IntentDigest: "sha256:reviewed"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t)}, plans)
+	res := blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:reviewed", "on_behalf_of": "ana", "preview": map[string]any{}})
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "is a checkout") {
+		t.Fatalf("%+v %s", r, contentText(res))
+	}
+	if p, ok := plans.get("local", "sha256:reviewed"); !ok || p.Change.Edit.Set["add_environments"] != nil {
+		t.Fatalf("the reviewed plan moved: %+v", p)
 	}
 }

@@ -129,3 +129,17 @@ func TestInitFromGoldenPathNoTransparencyLog(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// TestInitDeliveryNamesTheSetterForDeploy (cold test 9, B7): a contract
+// that publishes no manifests says which field to set and the pacto_edit
+// field that sets it.
+func TestInitDeliveryNamesTheSetterForDeploy(t *testing.T) {
+	dir := writeTree(t, t.TempDir(), map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: p, version: 1.0.0}\n"})
+	r, err := Init(context.Background(), Options{Dir: dir, Delivery: true, Plan: true}, os.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(r.Next, NoDeployNext) || !strings.Contains(NoDeployNext, "set_publish") {
+		t.Errorf("next: %q", r.Next)
+	}
+}

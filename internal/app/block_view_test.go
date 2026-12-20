@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestRedactedChange: a wrap start's sensitive values are redacted and the
@@ -21,5 +22,24 @@ func TestRedactedChange(t *testing.T) {
 	data, _ := json.Marshal(got.Start.Wrap.Values)
 	if strings.Contains(string(data), "hunter2") || w.Values["auth"].(map[string]any)["password"] != "hunter2" {
 		t.Fatalf("redacted %s, source %v", data, w.Values)
+	}
+}
+
+// TestBlockPlanNext: a change a preview runs is followed by publish and
+// preview, any other by publish alone, and a plan with no digest or one that needs
+// a person by nothing; the plan view carries the same steps.
+func TestBlockPlanNext(t *testing.T) {
+	svc := block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}
+	if n := BlockPlanNext(svc); len(n) != 2 || n[1].Command != "pacto block preview --plan plan.json" || n[1].Arguments["preview"] == nil || n[0].Arguments["intent_digest"] != "sha256:a" {
+		t.Fatalf("%+v", n)
+	}
+	if n := BlockPlanNext(block.Plan{Kind: block.KindOffering, IntentDigest: "sha256:b", Change: block.Change{Kind: block.KindOffering}}); len(n) != 1 {
+		t.Fatalf("%+v", n)
+	}
+	if BlockPlanNext(block.Plan{Kind: block.KindService}) != nil || BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:c", NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}) != nil {
+		t.Fatal("no digest or a person's decision has no next step")
+	}
+	if v := BlockPlanView(svc, nil); len(v.Next) != 2 {
+		t.Fatalf("%+v", v.Next)
 	}
 }

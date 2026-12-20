@@ -3,14 +3,17 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 const capabilitiesInstructions = "Call pacto_capabilities to learn which modes this server serves, " +
@@ -27,8 +30,8 @@ type capabilitiesAnswer struct {
 	Observed  bool               `json:"observed"`
 	Delivery  bool               `json:"delivery"`
 	Caller    capabilitiesCaller `json:"caller"`
-	// Writes is whether this server exposes any write, the one writes
-	// field, and WritesReason which ones, or why none (flow audit B14);
+	// Writes says whether this server exposes a write tool to the caller,
+	// and WritesReason which ones, or why none (flow audit B14);
 	// Caller.ProposesDelivery is whether the caller may propose and cancel
 	// delivery operations (cold test 5, C22).
 	Writes       bool      `json:"writes"`
@@ -48,7 +51,27 @@ type capabilitiesAnswer struct {
 	// RestartAs, on a server that lacks the fleet or delivery, is the one
 	// command to ask the person for (cold test r3 B6).
 	RestartAs string `json:"restartAs,omitempty"`
+	// DeliveryReason says why delivery is false on a server that serves the
+	// delivery tools (cold test 9, M19): the mode is on, the cluster has none.
+	DeliveryReason string `json:"deliveryReason,omitempty"`
+	// Tasks is every task the builder does with the tool that does it and
+	// whether this server serves that tool, and ToolFamilies every tool
+	// family with the pacto mcp flag that serves it (cold test 9, B7).
+	Tasks        []capabilityTask `json:"tasks"`
+	ToolFamilies string           `json:"toolFamilies"`
 }
+
+// capabilityTask is one builder task as pacto_capabilities answers it.
+type capabilityTask struct {
+	block.Task
+	Served bool `json:"servedHere"`
+}
+
+// deliveryAbsent is what deliveryReason says when the delivery tools are
+// served and the cluster has no Pacto delivery.
+// It is the sentence every delivery tool refuses with (refusal.DeliveryAbsent).
+const deliveryAbsent = "this server serves the delivery tools, but " + refusal.DeliveryAbsentMessage +
+	", so every delivery tool that reads the cluster refuses " + string(refusal.DeliveryNotInstalled)
 
 // registryUnknown is what pacto_capabilities says of a registry this
 // server does not know.
@@ -98,8 +121,8 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"whether fleet, impact, observed edges and delivery are available, who you are to it (caller.user with callerSource " +
 			"reviewed, token or local; with delivery your class, whether the identity policy was read and classAsOf, when the class was read; " +
 			"fleetOnly, with a hint, when your token reads the fleet only), writes (whether this server exposes any write: block drafts, " +
-			"pacto_publish, a bundle's mutating operations or delivery) with writesReason naming them or why there are none, caller.proposesDelivery (whether you may propose and cancel delivery operations, " +
-			"from your class; false without delivery), the transport " +
+			"pacto_publish, a bundle's mutating operations or delivery) with writesReason naming them or why there are none, " +
+			"caller.proposesDelivery (whether you may propose and cancel delivery operations, from your class; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
 			"registry is the registry pacto_block_list, pacto_block_get and pacto_block_plan read when a call names none, with registrySource; " +
 			"null when this server knows none, and then ask the person for it. writesSummary says what you may and may not write; restartAs, on a server with no fleet " +
@@ -134,36 +157,80 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.Fleet, out.Impact, out.Observed = true, f.Opts.Impact != nil, q.HasObserved()
 		fleetInstallation(ctx, f.Opts, &in)
 	}
+	var writes []string
 	if d := m.Delivery; d != nil {
-		out.Modes = append(out.Modes, "delivery")
-		out.Delivery, out.Caller.ProposesDelivery = true, d.Writes
-		in.DeliveryWired, in.DeliveryProbed = true, d.Installed != nil
-		if d.Installed != nil {
-			// As the dashboard: a probe that fails is not proof of absence.
-			// installation keeps the raw answer.
-			in.DeliveryInstalled, in.DeliveryErr = d.Installed(ctx)
-			if d.InstalledAt != nil {
-				in.DeliveryAsOf = d.InstalledAt().UTC()
-			}
-			out.Delivery = in.DeliveryInstalled || in.DeliveryErr != nil
-		}
-		at := d.CallerAt.UTC()
-		out.Caller.Class, out.Caller.PolicyError, out.Caller.ClassAsOf = &d.Caller.Class, &d.Caller.PolicyErr, &at
+		writes = deliveryCapabilities(ctx, d, &out, &in)
 	}
-	if m.Bundle != nil {
+	if b := m.Bundle; b != nil {
 		out.Modes = append(out.Modes, "bundle")
+		if b.Opts.AllowWrites {
+			writes = append(writes, "the bundle's mutating operations")
+		}
 	}
 	if m.publish {
 		out.Modes = append(out.Modes, "publish")
+		writes = append(writes, "pacto_publish, which pushes to the registry")
 	}
-	out.Writes, out.WritesReason = writesOf(m)
+	if localWrites(m) {
+		writes = append(writes, "the block tools, whose every write is a draft a person accepts")
+	}
+	out.Writes, out.WritesReason = len(writes) > 0, "this server exposes no write tool to you"
+	if out.Writes {
+		out.WritesReason = "you may write with " + strings.Join(writes, ", ")
+	}
 	out.Installation = q.Installation(in)
+	whatToAsk(&out, m)
+	served := servedBy(a, m)
+	out.Tasks, out.ToolFamilies = tasksServed(func(t string) bool { return served(t) || slices.Contains(out.Authoring, t) }), ToolFamilyModes()
+	return out, nil
+}
+
+// deliveryCapabilities fills in what the delivery mode d adds to out and in,
+// and returns the writes it exposes to the caller.
+func deliveryCapabilities(ctx context.Context, d *DeliveryMode, out *capabilitiesAnswer, in *fleet.InstallationInput) []string {
+	var writes []string
+	out.Modes = append(out.Modes, "delivery")
+	out.Delivery, out.Caller.ProposesDelivery = true, d.Writes
+	if d.Writes {
+		writes = append(writes, "delivery propose and cancel for you")
+	}
+	in.DeliveryWired, in.DeliveryProbed = true, d.Installed != nil
+	if d.Installed != nil {
+		// As the dashboard: a probe that fails is not proof of absence.
+		// installation keeps the raw answer.
+		in.DeliveryInstalled, in.DeliveryErr = d.Installed(ctx)
+		if d.InstalledAt != nil {
+			in.DeliveryAsOf = d.InstalledAt().UTC()
+		}
+		out.Delivery = in.DeliveryInstalled || in.DeliveryErr != nil
+		if !out.Delivery {
+			out.DeliveryReason = deliveryAbsent
+		}
+	}
+	at := d.CallerAt.UTC()
+	out.Caller.Class, out.Caller.PolicyError, out.Caller.ClassAsOf = &d.Caller.Class, &d.Caller.PolicyErr, &at
+	return writes
+}
+
+// whatToAsk fills in what out tells the caller to ask the person for: the
+// registry the block tools read, the one sentence of what it may write and,
+// on a server with no fleet or no delivery, the command to restart it as.
+func whatToAsk(out *capabilitiesAnswer, m Modes) {
 	out.Registry, out.RegistrySource = registryOf(m, out.Installation)
-	out.WritesSummary = writesSummary(m, out)
+	out.WritesSummary = writesSummary(m, *out)
 	if m.Fleet == nil || m.Delivery == nil {
 		out.RestartAs = RestartCommand(cmp.Or(deref(out.Registry), "<registry>"))
 	}
-	return out, nil
+}
+
+// tasksServed is every builder task with whether s serves its tool.
+func tasksServed(s func(string) bool) []capabilityTask {
+	tasks := block.Tasks()
+	out := make([]capabilityTask, len(tasks))
+	for i, t := range tasks {
+		out[i] = capabilityTask{Task: t, Served: s(t.Tool)}
+	}
+	return out
 }
 
 // deref is *p, "" for nil.
@@ -176,28 +243,6 @@ func deref(p *string) string {
 
 // writesSummary is the one sentence of what the caller may and may not
 // write on a server with modes m that answered out.
-// writesOf is whether this server exposes a write tool to the caller and
-// which ones, or why none (flow audit B14).
-func writesOf(m Modes) (bool, string) {
-	var writes []string
-	if m.Delivery != nil && m.Delivery.Writes {
-		writes = append(writes, "delivery propose and cancel for you")
-	}
-	if m.Bundle != nil && m.Bundle.Opts.AllowWrites {
-		writes = append(writes, "the bundle's mutating operations")
-	}
-	if m.publish {
-		writes = append(writes, "pacto_publish, which pushes to the registry")
-	}
-	if localWrites(m) {
-		writes = append(writes, "the block tools, whose every write is a draft a person accepts")
-	}
-	if len(writes) == 0 {
-		return false, "this server exposes no write tool to you"
-	}
-	return true, "you may write with " + strings.Join(writes, ", ")
-}
-
 func writesSummary(m Modes, out capabilitiesAnswer) string {
 	var may []string
 	if localWrites(m) {

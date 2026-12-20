@@ -36,25 +36,36 @@ func TestBackupsOfADataBoxWithAPolicy(t *testing.T) {
 		{Name: "billing-db-0", Kind: "Backup.postgresql.cnpg.io", At: "2026-12-14T03:00:00Z", Status: fleet.BackupSucceeded},
 	}
 	var asked string
-	read := func(_ context.Context, ns string) ([]fleet.BackupRun, int32, error) { asked = ns; return runs, 0, nil }
+	read := func(_ context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		asked = ns
+		return runs, nil, nil
+	}
 	v, err := q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := &fleet.BackupsView{Service: "orders", Configuration: "db", Namespace: "shop",
 		Policy:  &fleet.BackupPolicy{Offering: "backup", Configuration: "nightly", Schedule: "0 2 * * *", Retention: "7d", Kind: "databaseNative"},
-		Restore: []string{"pointInTime", "snapshot"}, Runs: runs[:4], Range: &fleet.BackupRange{From: "2026-12-12T02:00:00Z", To: "2026-12-14T02:00:00Z"}}
+		Restore: []string{"pointInTime", "snapshot"}, Runs: runs[:4], Range: &fleet.BackupRange{From: "2026-12-12T02:00:00Z", To: "2026-12-14T02:00:00Z", Since: "backup"}}
 	if asked != "shop" || !reflect.DeepEqual(v, want) {
 		t.Fatalf("got %+v\nwant %+v", v, want)
 	}
 	// a continuous log reaches back its retention, to now
-	pit := func(context.Context, string) ([]fleet.BackupRun, int32, error) { return nil, 7, nil }
+	logs := []fleet.ContinuousLog{{Name: "billing-db", Days: 30}, {Name: "orders-db-pg", Days: 7, Via: "Cluster.postgresql.cnpg.io orders-db-pg retentionPolicy 7d"}}
+	pit := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) { return nil, logs, nil }
 	v, _ = q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, pit, backupsNow)
-	if *v.Range != (fleet.BackupRange{From: "2026-12-07T12:00:00Z", To: "2026-12-14T12:00:00Z"}) || len(v.Runs) != 0 {
-		t.Fatalf("pit: %+v", v)
+	if *v.Range != (fleet.BackupRange{From: "2026-12-07T12:00:00Z", To: "2026-12-14T12:00:00Z", Continuous: true, Since: "retention", Days: 7, Via: logs[1].Via}) || len(v.Runs) != 0 {
+		t.Fatalf("pit: %+v", v.Range)
+	}
+	// a database created minutes ago returns no further back than its log's first point (cold test 11 B3)
+	logs[1].Since = "2026-12-14T11:55:00Z"
+	if v, _ = q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, pit, backupsNow); v.Range.From != logs[1].Since || v.Range.Since != "created" {
+		t.Fatalf("created: %+v", v.Range)
 	}
 	// runs only failed: no range
-	failed := func(context.Context, string) ([]fleet.BackupRun, int32, error) { return runs[1:2], 0, nil }
+	failed := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return runs[1:2], nil, nil
+	}
 	if v, _ = q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, failed, backupsNow); v.Range != nil {
 		t.Fatalf("failed only: %+v", v.Range)
 	}
@@ -63,7 +74,7 @@ func TestBackupsOfADataBoxWithAPolicy(t *testing.T) {
 	for i := range many {
 		many[i] = fleet.BackupRun{Name: "orders-db-" + strconv.Itoa(i), Status: fleet.BackupSucceeded}
 	}
-	lots := func(context.Context, string) ([]fleet.BackupRun, int32, error) { return many, 0, nil }
+	lots := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) { return many, nil, nil }
 	if v, _ = q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, lots, backupsNow); len(v.Runs) != fleet.MaxBackupRuns {
 		t.Fatalf("runs = %d", len(v.Runs))
 	}
@@ -76,8 +87,8 @@ func TestBackupsOfADataBoxWithAPolicy(t *testing.T) {
 func TestBackupsWhenPactoCannotTell(t *testing.T) {
 	q := backupsFleet(t, "")
 	ctx, db := context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}
-	fail := func(context.Context, string) ([]fleet.BackupRun, int32, error) {
-		return nil, 0, errors.New("forbidden")
+	fail := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return nil, nil, errors.New("forbidden")
 	}
 	for name, tc := range map[string]struct {
 		bq   fleet.BackupsQuery
@@ -123,8 +134,8 @@ func TestBackupsWhenPactoCannotTell(t *testing.T) {
 // runs there, never to a box that does not run yet.
 func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackupsUndelivered(t)))
-	read := func(context.Context, string) ([]fleet.BackupRun, int32, error) {
-		return []fleet.BackupRun{{Name: "orders-db-staging-0", Status: fleet.BackupSucceeded, At: "2026-12-14T02:00:00Z"}}, 7, nil
+	read := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return []fleet.BackupRun{{Name: "orders-db-staging-0", Status: fleet.BackupSucceeded, At: "2026-12-14T02:00:00Z"}}, []fleet.ContinuousLog{{Name: "orders-db-staging", Days: 7}}, nil
 	}
 	v, err := q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
 	if err != nil {
@@ -133,6 +144,12 @@ func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 	want := &fleet.BackupsNotDelivered{Version: "1.1.0", Running: "1.0.0"}
 	if v.Policy == nil || v.Environment != "staging" || !reflect.DeepEqual(v.NotDelivered, want) || len(v.Runs) != 0 || v.Range != nil {
 		t.Fatalf("got %+v (not delivered %+v)", v, v.NotDelivered)
+	}
+	// cold test 14 C9: a newer publish that also has the box replaces the older one that waits: it arrives with the
+	// newest, and the version it was added in is named apart
+	v, err = fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackupsUndeliveredTwice(t))).Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
+	if want := (&fleet.BackupsNotDelivered{Version: "1.2.0", Added: "1.1.0", Running: "1.0.0"}); err != nil || !reflect.DeepEqual(v.NotDelivered, want) {
+		t.Fatalf("got %+v, %v; want %+v", v.NotDelivered, err, want)
 	}
 	// two targets in staging that run different revisions: Pacto cannot tell what runs, so it reads the runs
 	col := testutil.CanonicalBackupsUndelivered(t)
@@ -149,5 +166,66 @@ func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 	// delivered: the runs and the range read as before
 	if v, _ = backupsFleet(t, "").Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow); v.NotDelivered != nil || len(v.Runs) != 1 {
 		t.Fatalf("delivered: %+v", v)
+	}
+}
+
+// TestBoxRunsAndValueStrings: the one inventory rule the Backups answer and
+// the restore gate share keeps the runs of the named configurations only,
+// and the configuration names a box's values attach are read in key order.
+func TestBoxRunsAndValueStrings(t *testing.T) {
+	runs := []fleet.BackupRun{{Name: "svc-db-prod-0200"}, {Name: "svc-nightly-prod-0300"}, {Name: "other-db-prod-0200"}}
+	if got := fleet.BoxRuns(runs, "svc", "prod", "db", "nightly"); len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if got := fleet.ValueStrings(map[string]any{"b": "nightly", "a": []any{"x"}}); len(got) != 2 || got[0] != "x" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// TestRecoveryRefusesMomentsOutsideTheRecord (cold test 11 B3): the record
+// the dialog and the gate read refuses a moment before the database
+// existed, before its log's retention, after now, and any moment but a
+// backup's without a continuous log; a moment inside passes.
+func TestRecoveryRefusesMomentsOutsideTheRecord(t *testing.T) {
+	pit := []string{"pointInTime", "snapshot"}
+	created := fleet.Recovery(nil, []fleet.ContinuousLog{{Name: "x", Days: 7, Since: "2026-12-14T11:00:00Z"}}, pit, backupsNow)
+	kept := fleet.Recovery(nil, []fleet.ContinuousLog{{Name: "x", Days: 2, Since: "not a time"}}, pit, backupsNow)
+	snaps := fleet.Recovery([]fleet.BackupRun{{Name: "x", At: "2026-12-13T02:00:00Z", Status: fleet.BackupSucceeded}}, []fleet.ContinuousLog{{Name: "x", Days: 7}}, []string{"snapshot"}, backupsNow)
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	for name, tc := range map[string]struct {
+		r    *fleet.BackupRange
+		at   string
+		want string
+	}{
+		"inside":         {created, "2026-12-14T11:30:00Z", ""},
+		"the earliest":   {created, "2026-12-14T11:00:00Z", ""}, // cold test 12 B1: inclusive at both ends
+		"now itself":     {created, backupsNow.UTC().Format(time.RFC3339), ""},
+		"before created": {created, "2026-12-08T12:00:00Z", "the earliest moment it can return to is 2026-12-14T11:00:00Z: it recorded no changes before then"},
+		"after now":      {created, "2026-12-14T12:30:00Z", "the latest moment it can return to is 2026-12-14T12:00:00Z"},
+		"retention":      {kept, "2026-12-11T12:00:00Z", "the earliest moment it can return to is 2026-12-12T12:00:00Z: it keeps changes for 2 days"},
+		"no log":         {snaps, "2026-12-13T02:00:00Z", "it returns only to one of its backups: point-in-time restore needs a backup bucket"},
+		"nothing":        {nil, "2026-12-13T02:00:00Z", "there is nothing to restore from: no backup yet, and point-in-time restore needs a backup bucket"},
+	} {
+		if got := tc.r.Refusal(at(tc.at)); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+	if fleet.Recovery(nil, []fleet.ContinuousLog{{Name: "x"}}, pit, backupsNow) != nil {
+		t.Error("a log that keeps no day is no record")
+	}
+}
+
+// TestBackupsOfABoxWithItsOwnLog (cold test 11 B3): a database with no
+// backup policy whose offering restores a point in time still reads its
+// own continuous log, so the summary and the dialog say it can return to a
+// moment instead of "no backup".
+func TestBackupsOfABoxWithItsOwnLog(t *testing.T) {
+	q := backupsFleet(t, strings.Replace(testutil.CanonicalBackupsConfigs, "backup: nightly, ", "", 1))
+	read := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return nil, []fleet.ContinuousLog{{Name: "orders-db-pg", Days: 7, Since: "2026-12-14T11:00:00Z"}}, nil
+	}
+	v, err := q.Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
+	if err != nil || v.Policy != nil || v.Range == nil || !v.Range.Continuous || v.Range.From != "2026-12-14T11:00:00Z" {
+		t.Fatalf("got %+v %v", v, err)
 	}
 }

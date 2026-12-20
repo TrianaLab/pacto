@@ -12,15 +12,23 @@ export const fmt = (x: number) => x.toLocaleString('en-US');
 // (the Data section, the data box page and search all open it, cold test 5 C1)
 export const addDataHref = (svc: string) => `#/services/${encodeURIComponent(svc)}?edit=1&find=database`;
 // domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
-export const domainName = (d?: string | null) => d || 'no domain';
+// a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
+export const domainName = (d?: string | null) => d || 'no domain group';
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // a list in words, without a serial comma: 'a, b and c'
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+// orList: the same list as alternatives, 'retire, deprecate or remove'
+export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 // an ownership conflict in plain words: 'Two teams say they own this offering:', then each team as a link to its page (OwnerLine, flow audit M10). A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
 export const isTeamClaim = (c: string) => !c.includes(':') && !c.includes('@');
 export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every(isTeamClaim) ? 'teams' : 'owners'} say they own ${what}:`;
+// the team that decides its changes until the claimants agree (cold test 12 C19: one ownership story, the one every
+// control and the propose rule read), with why it is that team (cold test 13 C28); said after 'Ask them to agree.'
+export const deciderSaid = (decider = '') => (decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: its published contract names that team as owner.` : '');
+// the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
+export const ownerOnlySaid = (team: string) => `Owned by team ${team.replace(/^team-/, '')}. Your changes go to them as drafts they review.`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');
@@ -32,6 +40,11 @@ export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_
 // The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
 // 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
 // as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
+// the reader's time zone, named once beside a list of times (cold test 11 C9): every time the dashboard writes is on the
+// reader's clock (localStamp), so one label names the zone of them all
+export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
+// hh:mm on the reader's clock
+export const localTime = (t: number) => localStamp(new Date(t).toISOString()).slice(11, 16);
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 export const when = localStamp;
 // asOfText for a server asOf: the same format; no asOf, no text.
@@ -57,7 +70,11 @@ export function limitWords(code: string): string {
 // payments-webhooks-promote-…), so the address names the namespace too and never turns into the other one (cold test 4 C2).
 export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
 // wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
-export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○' };
+// run: a change on its way (approved, moving or verifying), never the unknown '?' (cold test 11 m4)
+export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○', run: '↻' };
+// cold test 14 C5: the one status-to-icon map of a status tone (ok, warn, err, wait): Ready is green, a missing backup warns
+// and only what is still on its way is hollow. Every row, header and dialog that draws a tone glyph reads this.
+export const toneGlyph = (t: string) => G[t === 'wait' ? 'pending' : t] ?? G.unknown;
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;

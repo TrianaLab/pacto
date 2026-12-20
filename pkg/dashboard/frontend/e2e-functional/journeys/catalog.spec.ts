@@ -30,7 +30,10 @@ test.describe('UC-INTERFACES', () => {
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
     await dialog(page).locator('[data-bind-plan]').click();
-    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('planned it with no refusal');
+    // cold test 12 C22, 13 C24: what a person decides is one line per check, never "no problem" over a list of reasons
+    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText(/Pacto could not pass (this check|these \d+ checks) alone|Pacto found no problem with it/);
+    const rows = dialog(page).locator('[data-plan-check]');
+    expect(await rows.count(), 'each check once').toBe(new Set(await rows.evaluateAll((l) => l.map((e) => e.textContent))).size);
     await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
   });
   test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
@@ -56,10 +59,11 @@ test.describe('UC-INTERFACES', () => {
 
 test.describe('UC-AGENT-DRAFTS', () => {
   test('[UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person', async ({ page }) => {
-    await open(page, '#/?show=all');
+    // the seeded draft is an offering: only team platform publishes one (cold test 12 B8), so it is pat's to review
+    await open(page, '#/?show=all', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
     const pub = view(page).locator('[data-act^="draft-publish:"]').first();
-    await expect(view(page).locator('#me-queue'), 'the draft names who planned it').toContainText(/Review \S+'s draft of/);
+    await expect(view(page).locator('#me-queue'), 'the draft names who planned it').toContainText(/Review \S+'s draft: /);
     await pub.click();
     await expect(dialog(page), 'the person sees the plan before signing').toContainText(/plan|sign|publish/i);
   });
@@ -82,8 +86,9 @@ test.describe('UC-SERVICE error budgets', () => {
     await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks?\b/);
     const row = view(page).locator('#svc-infra .rows li').first();
     await expect(row).toBeVisible();
-    const status = (await row.locator('.r > *').first().boundingBox())!, data = (await view(page).locator('[data-svc-data], section[aria-labelledby="s-data-h"]').first().boundingBox())!;
-    expect(data.x - (status.x + status.width), 'a Uses status sits by its name, well clear of the Data column').toBeGreaterThan(48);
+    // Data sits above, in the one place every load draws it (cold test 13 B6): Uses shares its row with Is called by
+    const status = (await row.locator('.r > *').first().boundingBox())!, next = (await view(page).locator('section[aria-labelledby="s-by-h"]').boundingBox())!;
+    expect(next.x - (status.x + status.width), 'a Uses status sits by its name, well clear of the next column').toBeGreaterThan(48);
     // the sidebar marks Home as the section the page sits in, apart from Home itself (M8)
     await expect(page.locator('#side a[data-route="home"]')).toHaveAttribute('aria-current', 'true');
     // every item of More reads the same: none underlined, links and buttons alike (M8)

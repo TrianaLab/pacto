@@ -42,6 +42,35 @@ describe('enhanceSelects', () => {
     sel.value = 'a'; expect(cb.textContent).toBe('Alpha');
   });
 
+  it('cold test 12 B2: the trigger always shows the selected option, whatever changed it', async () => {
+    document.body.innerHTML = '<fieldset><label>Backup <select id="s"><option value="">reading its backups…</option></select></label></fieldset>';
+    const sel = $<HTMLSelectElement>('#s');
+    enhanceSelects();
+    const cb = $('.dd-for-s .dd-btn');
+    expect(cb.textContent).toBe('reading its backups…');
+    // the list finishes loading: the page replaces the options and selects one in code, as a bound value does
+    sel.replaceChildren(new Option('today 13:02 (backup a)', 'a'), new Option('yesterday 06:00 (backup b)', 'b'));
+    await Promise.resolve();
+    expect(cb.textContent).toBe('today 13:02 (backup a)');
+    sel.options[1].selected = true;
+    expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    sel.selectedIndex = 0;
+    expect(cb.textContent).toBe('today 13:02 (backup a)');
+    // a person picks one: the trigger names it
+    cb.click(); key(cb, 'ArrowDown'); key(cb, 'Enter');
+    expect(sel.value).toBe('b'); expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    // cold test 12 M14: an option's data-more says what it is, under its name in the list
+    sel.options[0].dataset.more = 'the newest backup';
+    cb.click();
+    expect(document.querySelector(`#${cb.getAttribute('aria-controls')} .dd-o .more`)!.textContent).toBe('the newest backup');
+    key(cb, 'Escape');
+    // a disabled field reads disabled, and enabled again once it is not
+    sel.closest('fieldset')!.disabled = true; await Promise.resolve();
+    expect(cb.getAttribute('aria-disabled')).toBe('true');
+    sel.closest('fieldset')!.disabled = false; await Promise.resolve();
+    expect(cb.hasAttribute('aria-disabled')).toBe(false);
+  });
+
   it('gives a text field with suggestions the same popup, filtering as you type', () => {
     document.body.innerHTML = '<input id="i" list="l" aria-label="Team"><datalist id="l"><option value="pay">Payments</option><option value="bill"></option></datalist>';
     enhanceDatalists();
@@ -134,25 +163,25 @@ describe('acting safely', () => {
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x']);
     expect($('#toast').hidden).toBe(false);
-    expect($('#toast').textContent).toContain('Approved. Signing in 10 s.');
+    expect($('#toast').textContent).toContain('Approved. Takes effect in 10 s, even if you leave.');
     $<HTMLButtonElement>('[data-undo="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x', 'undo:approve:x']);
     expect($('#toast').textContent).toBe('Undone: nothing was signed');
     off(); unmount(app);
   });
-  it('a decision toast counts down to its start, never a number the window has passed', async () => {
+  it('cold test 10 C14: every held action says when it sends, counting down, and that leaving sends it', async () => {
     vi.useFakeTimers();
     try {
       const t = document.createElement('div');
       document.body.appendChild(t);
-      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice, starting in 10 s', id: 'x' } });
+      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice', id: 'x' } });
       flushSync();
-      expect(t.textContent).toContain('starting in 10 s');
+      expect(t.textContent).toContain('Approved by Alice. Takes effect in 10 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(3000); flushSync();
-      expect(t.textContent).toContain('starting in 7 s');
+      expect(t.textContent).toContain('Takes effect in 7 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(8000); flushSync();
-      expect(t.textContent).toContain('starting now');
+      expect(t.textContent).toContain('Approved by Alice. Taking effect now.');
       unmount(c); t.remove();
     } finally { vi.useRealTimers(); }
   });

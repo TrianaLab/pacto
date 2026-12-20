@@ -232,7 +232,7 @@ var ServiceEditPaths = []string{AttachPath, "version", "owner", "domain", "offer
 	"add_dependencies", "remove_dependencies", "add_configuration_refs", "remove_configuration_refs", "add_environments",
 	"remove_environments", "set_environment_values", "set_environment_expires", "lifecycle", "template", "add_policy_refs", "workload", "stores_data",
 	"data_survives_restart", "data_shared_across_instances", "data_loss_impact", "add_config_properties", "set_metadata",
-	"remove_metadata", "set_bindings"}
+	"remove_metadata", "set_publish", "set_bindings"}
 
 // AttachPath is the service edit path that attaches configurations:
 // [{attachable, target}], each the name of a configuration of the service
@@ -244,9 +244,10 @@ const AttachPath = "attach"
 // in its producers.yaml (D8, D9): the interface it implements (a new
 // offering's core is copied from it), the default adapter and its platform
 // values, the default adapter per class, and per environment the adapter,
-// its platform values and its adapter per class.
+// its platform values and its adapter per class, and the cloud accounts its
+// claims may reach.
 var OfferingEditPaths = []string{"implements", "adapter", "adapterValues.<field>", "adapterByClass.<class>", "adapters.<env>.ref",
-	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>"}
+	"adapters.<env>.values.<field>", "adapters.<env>.classes.<class>", "allowedAccounts"}
 
 // AdapterEditPaths are the paths a change of an adapter sets: the
 // canonical interface it implements (the only one a brownfield adapter

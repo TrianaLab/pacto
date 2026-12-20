@@ -126,7 +126,7 @@ func TestEveryToolRefusalIsStructured(t *testing.T) {
 			if miss := checkNextSteps(r); miss != "" {
 				t.Errorf("%s/%s: %s: %+v", world, name, miss, r)
 			}
-			if resultText(t, res) != r.Text() {
+			if resultText(t, res) != r.MCPText() {
 				t.Errorf("%s/%s: first text block is not the refusal's text", world, name)
 			}
 		}
@@ -324,12 +324,19 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // 534.8 KB. Cold test round 5 (one preview section with the person's three
 // acts and what a preview provisions, one certificate rule per route
 // visibility, the example's tiers, the kinds and paging a listing takes)
-// brings it to 536.2 KB. The merge of main's flow audit B14 and B16
-// (writesReason, a refusal of a server with no signer) brings it to
-// 536.8 KB. The merge of main's gate-removed refusal code, in the code enum
-// every tool repeats, brings it to 537.5 KB; the ceiling keeps about 0.8 KB
-// of headroom.
-const toolsListCeiling = 538_300
+// brings it to 536.2 KB. Cold test round 9 (pacto_edit's set_publish, which
+// sets the publish.deploy pacto init --delivery needs) brings it to 536.9
+// KB. The gate-removed reason's refusal code (GateRemoved, in the code enum
+// every tool repeats) brings it to 537.7 KB. The starter-catalog end-to-end
+// codes (DataKept and the delete-data arguments) add about 0.5 KB. Cold
+// test round 12 (IndexMissing and PlannedOnCheckout in the code enum every
+// tool repeats) brings it to 539.4 KB. Cold test round 13's
+// pacto_delivery_logs (one more tool, with the refusal schema every tool
+// repeats) and GoldenPathRefNotPinned (in the code enum every tool repeats)
+// bring it to 548.8 KB. Cold test round 14 (GatewayUnknown in the code
+// enum every tool repeats, and the shared-gateway exception in the attach
+// rule) brings it to 549.9 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 550_400
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -350,8 +357,10 @@ func TestToolsListSizeBudget(t *testing.T) {
 // the tools still to come. The cold agent test's missing help (see
 // toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB;
 // cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
-// round 5 to 173.1 KB, and main's flow audit B14 and B16 to 173.7 KB.
-const toolChoiceCeiling = 174_200
+// round 5 to 173.1 KB and round 9 (set_publish) to 173.8 KB. Round 11's
+// agent help and main's delete-data arguments bring them to 174.7 KB, and
+// round 13's pacto_delivery_logs to 176.0 KB.
+const toolChoiceCeiling = 176_500
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a

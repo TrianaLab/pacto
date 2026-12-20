@@ -145,6 +145,33 @@ describe('the one attention count', () => {
     expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
   });
 
+  // cold test 13 C8: the order reads the server's proposer and waiting time, so it holds after a reload (no tab memory)
+  it('lists the changes the person proposed first, then the newest, from what the server read', () => {
+    const [h1, h2, h3] = decisionsOf(null, { held: [
+      { namespace: 'prod', name: 'a', service: 'svc-a', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'bob', since: '2026-12-01T10:00:00Z' },
+      { namespace: 'prod', name: 'b', service: 'svc-b', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'bob', since: '2026-12-03T10:00:00Z' },
+      { namespace: 'prod', name: 'c', service: 'svc-c', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'Alice', since: '2026-11-01T10:00:00Z' }] } as never);
+    expect([h1.by, h1.since]).toEqual(['bob', '2026-12-01T10:00:00Z']);
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [h1, h2, h3], drafts: [], ciGap: null, me: 'alice' })!;
+    expect(A.decide.map((x) => x.svc)).toEqual(['svc-c', 'svc-b', 'svc-a']);
+  });
+
+  it('r12 C4 C18: Review lists only the drafts the person may publish, each titled by what it changes', () => {
+    const d = (id: string, o: object) => ({ id, kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: '', createdAt: '', expiresAt: '', fields: ['allowedAccounts'], ...o });
+    const r = draftsOf({ drafts: [d('a', { notPublishable: 'you planned this draft yourself' }), d('b', {})] } as never, () => '#');
+    expect(r.map((x) => [x.key, x.title])).toEqual([['draft:b', 'Sign off: Change allowed accounts of offering postgresql']]);
+  });
+
+  it('r12 C5: a replaced decision offers no Approve and counts nothing; its Reject stays to dismiss it', () => {
+    const d = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'payments-webhooks', ver, env, type: PROMOTE, title: '', why: 'Waiting for a person.', href: '',
+      acts: [[`approve:${env}/${ver}`, 'Approve'], [`hold:${env}/${ver}`, 'Reject']] as [string, string][] });
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null })!;
+    const old = A.decide.find((x) => x.ver === '1.8.0')!;
+    expect(old.acts).toEqual([['hold:prod/1.8.0', 'Reject']]);
+    expect(A.decide.find((x) => x.ver === '1.9.0')!.acts.map(([id]) => id)).toEqual(['approve:test/1.9.0', 'hold:test/1.9.0']);
+    expect(A.total).toBe(1);
+  });
+
   it('r4 C1: the version a link names opens the decision for that version, else its Stage page', () => {
     const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/delivery/decisions/pay-${ver}-${env}`, acts: [] as [string, string][] });
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], drafts: [], ciGap: null })!;
@@ -163,6 +190,15 @@ describe('the one attention count', () => {
     expect(nextOf(null, 'pay')).toBeNull();
     const B = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [{ ...dec, acts: [] }], drafts: [], ciGap: null })!;
     expect(nextOf(B, 'pay', '1.9.0')!.text).toBe('Next: a person approves 1.9.0 into test.');
+  });
+
+  it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
+    const n = nextOf(A, 'new-svc', '0.1.0', [])!;
+    expect(n.act).toBe('Choose where new-svc runs');
+    expect(n.text).toContain('runs nowhere until you choose where');
+    expect(nextOf(A, 'new-svc', '', [])!.href, 'with no version too: a reload keeps it').toBe('#/build/path');
+    expect(nextOf(A, 'pay', '', ['test']), 'it runs somewhere and nothing waits').toBeNull();
   });
 
   it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
@@ -217,5 +253,15 @@ describe('a destructive operation waiting for a person', () => {
     expect(A.decide.every((x) => x.acts.length === 2), 'each carries Approve and Reject').toBe(true);
     expect(A.review).toEqual([]);
     expect(nextOf(A, 'pw')?.text).toContain('1.10.0');
+  });
+});
+
+// cold test 11 C20: what publishing leaves to delivery, one sentence for Review and the next step
+describe('deliverWords', () => {
+  it('names the environments, none, or each when unknown', async () => {
+    const { deliverWords } = await import('./attention.svelte.ts');
+    expect(deliverWords(['test', 'prod'])).toBe('Publishing does not deliver it: it then waits for an approval into test and prod.');
+    expect(deliverWords([])).toBe('Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.');
+    expect(deliverWords(null)).toBe('Publishing does not deliver it: it then waits for an approval into each environment.');
   });
 });

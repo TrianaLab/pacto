@@ -57,8 +57,10 @@ describe('the catalog pages', () => {
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (2)');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
-    // consumer only: making offerings is Build's, one link at the foot; no table, no Audit log, no New offering
-    expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/offer');
+    // consumer only: making offerings is Build's, one link under the purpose (cold test 9, C18); no table, no Audit log, no New offering
+    expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/catalog');
+    expect(document.querySelector('.purpose')?.nextElementSibling?.matches('.off-foot')).toBe(true);
+    expect(document.querySelector('.off-foot')?.textContent).toContain('To offer something to other teams');
     expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
   });
@@ -132,10 +134,10 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-cat-import="adapter"]')?.getAttribute('href')).toBe('#/build/new?goal=adapter&step=1&iface=postgresql');
   });
 
-  it('Start a new service: each golden path with Start from it, the found ones left to Build (M16 phase 10)', () => {
+  it('Start a new service: each golden path with Start from it opening Build a service with it picked (D2), the found ones left to Build (M16 phase 10)', () => {
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', sig: '', created: 0, shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
     expect(document.body.textContent).toContain('A golden path is a template for starting a new service.');
-    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/golden-paths/http-service/create'], ['Start from it', '#/golden-paths/agent-service/create']]);
+    expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service'], ['Start from it', '#/build/service?gp=agent-service']]);
     expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
@@ -166,6 +168,9 @@ describe('the catalog pages', () => {
     expect(s.properties!.backups.properties!.retentionDays).toMatchObject({ type: 'integer', minimum: 1, maximum: 35, default: '7' });
     expect(s.properties!.adminPassword).toEqual({ type: 'string', writeOnly: true });
     expect(s.properties!.highAvailability).toEqual({ type: 'boolean', default: 'false' });
+    // cold test 11 C16: a choice's labels come from the offering schema to the form, so it never shows a code
+    const m = inputSchemaOf([{ k: 'method', kind: 'enum', vals: ['csiSnapshot'], p: { labels: { csiSnapshot: 'Volume snapshots' } } as never }]);
+    expect(m.properties!.method['x-pacto-labels' as never]).toEqual({ csiSnapshot: 'Volume snapshots' });
   });
 
   it('C4: an installation list read by the fleet is a choice for issuers and a domain check for hosts', () => {
@@ -375,7 +380,7 @@ describe('the catalog pages', () => {
   it("Build's page of an offering carries its editors in the same shell, and links back to how teams see it (13b-2)", async () => {
     show('#/build/offer/postgresql', { page: page() });
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
-    expect([...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'Offer something', 'postgresql']);
+    expect([...document.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'postgresql']);
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.getAttribute('href'))).toEqual(['#/build/offer/postgresql', '#/build/offer/postgresql?tab=built', '#/build/offer/postgresql?tab=history']);
     expect(document.querySelector('[data-see-teams]')?.getAttribute('href')).toBe('#/offerings/postgresql');
     expect(document.querySelector('[data-request]'), 'Request is the Offerings page\'s').toBeNull();
@@ -490,6 +495,7 @@ describe('the catalog pages', () => {
     // how a developer uses it stands in the rail beside the model, never under it
     expect(document.querySelector('.todo-wrap > #todo-rail [data-rail-acts] .gp-use h2')?.textContent).toBe('How a developer uses it');
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Edit in Build', 'Start from it', '{ } Code']);
+    expect(document.querySelector('[data-gp-start]')?.getAttribute('href'), 'Start from it opens Build a service with it picked (D2)').toBe('#/build/service?gp=http-service');
     expect(document.querySelector('[data-del], [data-owedit]')).toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });

@@ -28,12 +28,17 @@ platform:
         clientID: invoices
         clientSecret: {name: corp-sso-client, key: client-secret}
         namespaces: [invoices]
+        # Only for a provider behind a private certificate authority: a
+        # ConfigMap in the release namespace with its PEM certificate.
+        caConfigMapRef: {name: corp-sso-ca, key: ca.crt}
 ```
 
 - `platform.gateway.install` installs Envoy Gateway through Flux, pinned by
-  digest, and the two GatewayClasses the reference compositions target:
+  digest, and the three GatewayClasses the reference compositions target:
   `pacto` (public, a LoadBalancer Service) and `pacto-internal` (a ClusterIP
-  Service).
+  Service), each merging its Gateways into one proxy, and `pacto-models`
+  (a ClusterIP Service per Gateway), which runs one proxy per model Gateway
+  so Envoy AI Gateway can inject its extproc sidecar.
 - `platform.certManager.install` installs cert-manager the same way. The issuers
   in `platform.allowed.issuers` are ClusterIssuers you create.
 - Each install is refused outside profile platform, without Flux and when that
@@ -216,6 +221,23 @@ for the host, read through your view of the fleet. When the gate cannot read
 the provisioning reports of the environment, the check reads Unknown and a
 person decides.
 
+`host` is tunable on `http-route`, `grpc-route` and `certificate`: the
+contract sets the default and an environment file may set its own. Every
+Gateway of a class shares one proxy, so give each environment that shares a
+cluster a host of its own:
+
+```yaml
+# environments/staging.yaml
+route: {host: invoices-staging.apps.acme.io}
+tls: {host: invoices-staging.apps.acme.io}
+```
+
+The `http-route` and `grpc-route` compositions check the same on the
+cluster: a route whose host another route of its kind already serves on the
+same proxy composes nothing and reads `Ready` False with the reason
+`HostClaimed`, naming the route that holds the host. The route created
+first keeps it.
+
 ## The compositions check the lists too
 
 The Pacto gate covers changes made through Pacto. Anyone with RBAC on the
@@ -261,8 +283,9 @@ To use another Gateway API implementation:
 
 1. Set `platform.gateway.install=false`. Flux removes the Envoy Gateway release and
    keeps its CRDs.
-2. Install your implementation and create both GatewayClasses, `pacto` and
-   `pacto-internal`, for it.
+2. Install your implementation and create the GatewayClasses `pacto` and
+   `pacto-internal` for it. The model compositions run on Envoy AI Gateway
+   and target `pacto-models`, an Envoy Gateway class that merges no Gateways.
 
 Routes and certificates keep serving HTTPS with the same contracts. The
 reference `oidc-auth` composition composes an Envoy Gateway `SecurityPolicy`,

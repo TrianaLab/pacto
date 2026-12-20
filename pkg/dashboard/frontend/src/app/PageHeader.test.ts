@@ -94,8 +94,8 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform' } });
     flushSync();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
-    expect(lines()).toEqual(['Owned by team platform, view only.']);
-    expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask for this change');
+    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
+    expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask to retire or delete');
     expect(document.querySelector('[data-del]')).toBeNull();
   });
 
@@ -119,7 +119,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'postgresql', owner: 'platform', claims: ['data', 'platform'] } });
       flushSync();
-      expect(lines()).toEqual(['Two teams say they own this offering: data and platform. Ask them to agree.']);
+      expect(lines()).toEqual(['Two teams say they own this offering: data and platform. Ask them to agree. Until they do, team platform decides its changes: its published contract names that team as owner.']);
       expect(document.body.textContent).not.toMatch(/Owned by team|owners claim it/);
       expect(document.querySelector('[data-ask]')).toBeNull();
     } finally { nav.hash = was; }
@@ -129,7 +129,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0') } });
     flushSync();
-    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
   });
 });
 
@@ -174,8 +174,8 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
     expect(document.querySelector('[data-del]')).toBeNull();
-    expect(lines()).toEqual(['Owned by team platform, view only.']);
-    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask for this change');
+    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
+    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask to retire or delete');
   });
 
   it('draws no More when the removals are all it would hold and the person may not remove them', () => {
@@ -183,7 +183,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], 0, '1.2.0') } });
     flushSync();
     expect(document.querySelector('.ph-more')).toBeNull();
-    expect(lines()).toEqual(['Owned by team platform, view only.']);
+    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
     expect(document.querySelector('[data-ask]')).not.toBeNull();
   });
 });

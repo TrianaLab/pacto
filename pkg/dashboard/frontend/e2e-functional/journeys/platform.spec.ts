@@ -19,7 +19,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     await open(page, '#/');
     await page.locator('.side a[data-route="build"]').click();
     await expect(page).toHaveURL(/#\/build$/);
-    await expect(view(page).locator('[data-bk-job="path"]'), 'the hub, after the first publish too').toBeVisible();
+    await expect(view(page).locator('[data-bk-door="platform"]'), 'the hub, after the first publish too').toBeVisible();
     await open(page, '#/build/path');
     const [leg, map] = [view(page).locator('.bk-leg'), view(page).locator('.mt-map').first()];
     await expect(leg).toBeInViewport();
@@ -61,7 +61,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     const c = counter(page);
     await c.click(page.locator('.side a[href="#/build"]').first());
     // Build opens on Path to production once the platform map is published, else on its home's job cards
-    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-door="platform"]'));
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await expect(view(page).locator('#envc-nh'), 'the name check offers the staging that exists').toContainText('staging already exists');
@@ -99,7 +99,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await open(page, '#/', { as: 'pat' });
     const c = counter(page);
     await c.click(page.locator('.side a[href="#/build"]').first());
-    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-job="path"]'));
+    if (!(await page.waitForURL(/#\/build\/path/, { timeout: 8000 }).then(() => true, () => false))) await c.click(view(page).locator('[data-bk-door="platform"]'));
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await c.click(view(page).locator('[data-envc-use="staging"]'));
@@ -155,7 +155,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   test('[UC-SHARE-CATALOG] edge: a reader without the right asks to remove an imported catalog', async ({ page }) => {
     await open(page, '#/build/registry');
     await expect(view(page).locator('.regflow a', { hasText: /^Offering bucket/ }).first(), 'the registry draws each offering it holds').toBeVisible({ timeout: 3000 });
-    await view(page).getByRole('button', { name: 'Ask for this change' }).filter({ visible: true }).first().click();
+    await view(page).getByRole('button', { name: /^Ask to remove/ }).filter({ visible: true }).first().click();
     await expect(menuItem(page, /^Ask to remove imported catalog /), 'a reader without the right asks to remove').toBeVisible({ timeout: 3000 });
     await expect(menuItem(page, /^Remove imported catalog/), 'no removal for a reader without the right').toHaveCount(0);
   });
@@ -415,7 +415,8 @@ test.describe('M16 phase 11', () => {
     await expect(view(page)).toContainText(/Published|Sent for approval|approval|draft/i, { timeout: 20_000 });
   });
   test('[UC-AGENT-DRAFTS] happy: "Review pay-agent\'s draft and approve it" takes 2 clicks or fewer from Home', async ({ page }) => {
-    await open(page, '#/?show=all');
+    // pay-agent's draft is an offering, which team platform publishes (cold test 12 B8): it is in pat's Review
+    await open(page, '#/?show=all', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click(); // unfolding a list counts no navigation
     const item = view(page).locator('#me-queue [data-mqdraft]').filter({ hasText: /pay-agent/ }).first();
     await expect(item, 'the Review list holds pay-agent\'s draft').toBeVisible();

@@ -2,7 +2,7 @@
 // (#600 M12b; use-cases.yaml UC-PROMOTE, UC-APPROVE, UC-UNDO, UC-BREAK-GLASS, UC-DAY2-OP, UC-AUTONOMY, UC-GITOPS-GATE,
 // UC-REFUSALS, UC-PUBLISH).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, LIVE, acceptGates } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, unknownEntity, settled, inMore, nodeAt, LIVE, acceptGates } from './lib';
 // unfoldGates opens the first step marker that folds the gates named like name (a step with many gates folds them so
 // none overlap, one fold open at a time; a closed fold hides them from the accessibility tree)
 const unfoldGates = async (page: Page, name: RegExp = /^Gate into /) => {
@@ -45,6 +45,10 @@ test.describe('UC-PROMOTE', () => {
     await expect(view(page).locator('#mq-h')).toContainText('To decide');
     await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
     await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
+    // cold test 8: a step's checks read one total, the split only in words (never "6 +1")
+    const marks = view(page).locator('summary[data-checks]');
+    await expect(marks.first(), 'a step shows its checks').toBeVisible();
+    expect((await marks.evaluateAll((S) => S.map((e) => e.getAttribute('data-checks') ?? ''))).filter((t) => !/^\d+$/.test(t)), 'a step reads one check total').toEqual([]);
     // a decision is made on its own page (flow audit C2, D7): To decide opens it, and its header holds the act
     await view(page).locator('#todo-rail [data-mq-review]').first().click();
     const act = view(page).locator('.ph [data-act]').first();
@@ -161,6 +165,10 @@ test.describe('UC-AUTONOMY', () => {
     await expect(view(page).locator('#lm-h')).toContainText('Ladders');
     const a = await api(page, 'GET', '/api/delivery/autonomy');
     expect(a.status).toBe(200);
+    // a change's card says how its Stage promotes in words (cold test 11), never "On its own"
+    await page.locator('.mt-map button.tk.tk-held').first().click();
+    await expect(dialog(page).getByRole('heading', { name: 'Promotes automatically' }), 'the card names how the Stage promotes').toBeVisible();
+    await expect(dialog(page)).not.toContainText('On its own');
   });
   test('[UC-AUTONOMY] edge: trust for an unknown namespace answers empty or refused, never invented', async ({ page }) => {
     await open(page, '#/delivery/autonomy');
@@ -277,7 +285,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 2
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
-    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
     await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText('once the Undo window closes');
     await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
@@ -315,7 +323,7 @@ test.describe('UC-APPROVE rebuilt', () => {
       await dialog(page).locator('[data-dclose]').last().click();
     }
   });
-  // J1: Home -> node -> Open payments-service -> Review the decision -> Approve -> confirm -> See in Audit log, 6 clicks or
+  // J1: Home -> node -> Open payments-service -> Approve <version> into <environment> -> Approve -> confirm -> See in Audit log, 6 clicks or
   // fewer; then the service reads Rolling out to prod and no longer asks, Home reads one fewer, To decide one fewer and the
   // Stage's history names it
   test('[UC-APPROVE] happy: J1, approving payments-service 2.2.0 into prod from Home takes 6 clicks and reads everywhere', async ({ page }) => {
@@ -326,18 +334,17 @@ test.describe('UC-APPROVE rebuilt', () => {
     await open(page, '#/');
     const home0 = +(await page.locator('#home-n').innerText());
     await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
-    const at = await page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('payments-service'));
-    expect(at, 'the drawing draws payments-service').not.toBeNull();
-    await page.mouse.click(at!.x, at!.y); // 1
+    const at = await nodeAt(page, 'payments-service');
+    await page.mouse.click(at.x, at.y); // 1
     await view(page).getByRole('link', { name: 'Open payments-service' }).first().click(); // 2
-    await view(page).getByRole('link', { name: 'Review the decision' }).click(); // 3
+    await view(page).getByRole('link', { name: /^Approve .+ into \S+$/ }).click(); // 3
     await expect(title(page)).toHaveText('payments-service 2.2.0 to prod');
     await expect(view(page)).toContainText('Waiting for you because prod needs a person from team payments-leads to approve.');
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 4
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 5
-    await expect(page.locator('#toast')).toContainText(/Approved by .+, starting in \d+ s/);
+    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
     const link = view(page).getByRole('link', { name: 'See in Audit log' });
     await expect(link).toHaveAttribute('href', /#\/audit\?q=payments-service/);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
@@ -349,7 +356,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await go('#/services/payments-service');
     // on a loaded runner the promoter starts the rollout late: the header reads it once it starts (it lasts the verify window)
     await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 45_000 });
-    await expect(view(page).getByRole('link', { name: 'Review the decision' })).toHaveCount(0);
+    await expect(view(page).getByRole('link', { name: /^Approve .+ into \S+$/ })).toHaveCount(0);
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
     await go('#/delivery');

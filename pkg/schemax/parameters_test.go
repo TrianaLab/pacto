@@ -8,7 +8,7 @@ import (
 
 const paramSchema = `{"type":"object","additionalProperties":false,"required":["engine","class","storageGB"],"properties":{
 "engine":{"type":"string","enum":["postgres"],"x-pacto-tier":"contract"},
-"class":{"type":"string","enum":["small","large"]},
+"class":{"type":"string","enum":["small","large"],"x-pacto-labels":{"small":"Small","large":"Large","bad":1}},
 "storageGB":{"type":"integer","minimum":10,"maximum":500,"default":20,"x-pacto-tier":"tunable"},
 "ratio":{"type":["number","null"],"exclusiveMinimum":0,"exclusiveMaximum":1.5},
 "name":{"type":"string","minLength":3,"maxLength":63,"pattern":"^[a-z]+$"},
@@ -35,7 +35,7 @@ func TestParametersTiersAndBounds(t *testing.T) {
 	got := byPath(ps)
 	want := map[string]Parameter{
 		"engine":    {Path: "engine", Type: "string", Tier: TierContract, Required: true, Enum: []any{"postgres"}},
-		"class":     {Path: "class", Type: "string", Tier: TierContract, Required: true, Enum: []any{"small", "large"}},
+		"class":     {Path: "class", Type: "string", Tier: TierContract, Required: true, Enum: []any{"small", "large"}, Labels: map[string]string{"small": "Small", "large": "Large"}},
 		"storageGB": {Path: "storageGB", Type: "integer", Tier: TierTunable, Required: true, Minimum: fp(10), Maximum: fp(500), Default: float64(20)},
 		"ratio":     {Path: "ratio", Type: "number", Tier: TierContract, ExclusiveMinimum: fp(0), ExclusiveMaximum: fp(1.5)},
 		"name":      {Path: "name", Type: "string", Tier: TierContract, MinLength: ip(3), MaxLength: ip(63), Pattern: "^[a-z]+$"},
@@ -203,5 +203,30 @@ func TestParametersRequiredUnderARequiredParent(t *testing.T) {
 	got := byPath(Parameters(decode(t, `{"type":"object","required":["tls"],"properties":{"tls":{"type":"object","required":["issuer"],"properties":{"issuer":{"type":"string"}}}}}`)))
 	if !got["tls.issuer"].Required {
 		t.Errorf("tls.issuer = %+v, want required: its parent is required and requires it", got["tls.issuer"])
+	}
+}
+
+// TestWithDefaults: an unset required leaf takes its default inside an
+// object the values hold, never inside one they leave out, and an optional
+// one stays unset; a set leaf keeps its value
+// and values that are not an object stay as they are.
+func TestWithDefaults(t *testing.T) {
+	doc := map[string]any{"type": "object", "required": []any{"version", "class", "backup", "extra"}, "properties": map[string]any{
+		"version":  map[string]any{"type": "string", "default": "1.36"},
+		"class":    map[string]any{"type": "string", "default": "small"},
+		"optional": map[string]any{"type": "boolean", "default": false},
+		"backup": map[string]any{"type": "object", "required": []any{"days"}, "properties": map[string]any{
+			"days": map[string]any{"type": "integer", "default": float64(7)},
+		}},
+		"extra": map[string]any{"type": "object", "required": []any{"n"}, "properties": map[string]any{
+			"n": map[string]any{"type": "integer", "default": float64(1)},
+		}},
+	}}
+	got := WithDefaults(doc, map[string]any{"class": "big", "backup": map[string]any{}}).(map[string]any)
+	if got["version"] != "1.36" || got["class"] != "big" || got["backup"].(map[string]any)["days"] != float64(7) || got["extra"] != nil || got["optional"] != nil {
+		t.Fatalf("%v", got)
+	}
+	if WithDefaults(doc, "x") != "x" {
+		t.Fatal("a value that is no object changed")
 	}
 }

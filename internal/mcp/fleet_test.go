@@ -1086,8 +1086,8 @@ func TestClosestRespectsRestrict(t *testing.T) {
 // the server's reader; backups without a service is refused.
 func TestFleetGetBackups(t *testing.T) {
 	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackups(t, "")))
-	read := func(context.Context, string) ([]fleet.BackupRun, int32, error) {
-		return []fleet.BackupRun{{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded}}, 0, nil
+	read := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return []fleet.BackupRun{{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded}}, nil, nil
 	}
 	var v fleet.BackupsView
 	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, read), map[string]any{"service": "orders", "backups": "db"}), &v)
@@ -1096,5 +1096,49 @@ func TestFleetGetBackups(t *testing.T) {
 	}
 	if res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, read), map[string]any{"backups": "db"}); !res.IsError {
 		t.Fatal("backups without a service")
+	}
+}
+
+// TestWithCheckout (cold test r13 M19): a service a local read found in a
+// folder is marked local with the name pacto_block_plan takes; a published
+// one is answered as it is.
+func TestWithCheckout(t *testing.T) {
+	v := &fleet.ServiceView{Revisions: []*fleet.ContractRevision{{RequestedRef: "oci://r/pay:1.0.0"}, {RequestedRef: "file://payments-webhooks"}, {RequestedRef: "file:///abs/x"}}}
+	l, ok := withCheckout(v).(localService)
+	if !ok || l.Checkout != "./payments-webhooks" || l.PlanAs != "service/./payments-webhooks" || !strings.Contains(l.Local, "not a registry") {
+		t.Fatalf("%+v", l)
+	}
+	if v := (&fleet.ServiceView{Revisions: []*fleet.ContractRevision{{RequestedRef: "file://./a"}}}); withCheckout(v).(localService).Checkout != "./a" {
+		t.Fatal("a ./ folder")
+	}
+	if pub := (&fleet.ServiceView{}); withCheckout(pub) != any(pub) {
+		t.Fatal("a published service marked local")
+	}
+}
+
+// TestFleetNothingFoundOnFoldersOnly (cold test r14 C19): on a server that
+// reads only folders, a NotFound and an empty search or listing name the
+// restart command that reads a registry; a server with a registry source
+// keeps its plain answers.
+func TestFleetNothingFoundOnFoldersOnly(t *testing.T) {
+	folders := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}}})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(folders, nil, nil), map[string]any{"service": "ghost"})
+	if txt := resultText(t, res); !res.IsError || !strings.Contains(txt, RestartCommand("<registry>")) {
+		t.Errorf("NotFound on folders only = %s", txt)
+	}
+	for _, r := range []*mcpsdk.CallToolResult{
+		callHandler(t, fleetSearchTool(), fleetSearchHandler(folders), map[string]any{"text": "ghost"}),
+		callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(folders, false, nil, nil), map[string]any{"text": "ghost"}),
+	} {
+		if txt := resultText(t, r); !strings.Contains(txt, `"next"`) || !strings.Contains(txt, "/pacto-index --registry") {
+			t.Errorf("empty answer on folders only = %s", txt)
+		}
+	}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}, {ID: "registry-index", Kind: "index"}}})
+	if txt := resultText(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "ghost"})); strings.Contains(txt, "restart") {
+		t.Errorf("a server with a registry source still sends a restart: %s", txt)
+	}
+	if txt := resultText(t, callHandler(t, fleetSearchTool(), fleetSearchHandler(q), map[string]any{"text": "zzz-nothing"})); strings.Contains(txt, "reads only local folders") {
+		t.Errorf("empty search beside a registry = %s", txt)
 	}
 }

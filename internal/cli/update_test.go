@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/internal/update"
 )
 
@@ -116,7 +117,7 @@ func TestUpdateCommand_DevBuildRefuses(t *testing.T) {
 func TestUpdateCommand_Success(t *testing.T) {
 	pinPluginDiscovery(t)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/TrianaLab/pacto/releases/tags/v2.0.0":
 			_ = json.NewEncoder(w).Encode(map[string]string{"tag_name": "v2.0.0"})
@@ -126,7 +127,6 @@ func TestUpdateCommand_Success(t *testing.T) {
 			_, _ = w.Write([]byte("new-binary"))
 		}
 	}))
-	t.Cleanup(server.Close)
 
 	execPath := installedBinary(t)
 	updater := updaterFor(server)
@@ -142,7 +142,7 @@ func TestUpdateCommand_Success(t *testing.T) {
 }
 
 func TestUpdateCommand_WithPlugins(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/TrianaLab/pacto/releases/tags/v2.0.0":
 			_ = json.NewEncoder(w).Encode(map[string]string{"tag_name": "v2.0.0"})
@@ -156,7 +156,6 @@ func TestUpdateCommand_WithPlugins(t *testing.T) {
 			_, _ = w.Write([]byte("new-binary"))
 		}
 	}))
-	t.Cleanup(server.Close)
 
 	pinPluginDiscovery(t, "foo")
 	execPath := installedBinary(t)
@@ -176,7 +175,7 @@ func TestUpdateCommand_WithPlugins(t *testing.T) {
 }
 
 func TestUpdateCommand_PluginFailureIsWarning(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/TrianaLab/pacto/releases/tags/v2.0.0":
 			_ = json.NewEncoder(w).Encode(map[string]string{"tag_name": "v2.0.0"})
@@ -188,7 +187,6 @@ func TestUpdateCommand_PluginFailureIsWarning(t *testing.T) {
 			_, _ = w.Write([]byte("new-binary"))
 		}
 	}))
-	t.Cleanup(server.Close)
 
 	pinPluginDiscovery(t, "foo")
 	execPath := installedBinary(t)
@@ -208,10 +206,9 @@ func TestUpdateCommand_PluginFailureIsWarning(t *testing.T) {
 func TestUpdateCommand_Error(t *testing.T) {
 	pinPluginDiscovery(t)
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
-	t.Cleanup(server.Close)
 
 	if _, err := runUpdate(t, updaterFor(server), "v99.99.99"); err == nil {
 		t.Fatal("expected error for nonexistent release")

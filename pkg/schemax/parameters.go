@@ -39,7 +39,14 @@ type Parameter struct {
 	// field: the schema's description, its first example and its format.
 	Description, Format string
 	Example             any
+	// Labels are the words a person reads for each enum value
+	// (LabelsKeyword), so no surface shows a raw code; nil when the schema
+	// gives none.
+	Labels map[string]string
 }
+
+// LabelsKeyword names the display label of each enum value of a field.
+const LabelsKeyword = "x-pacto-labels"
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
 // document or a [Doc]), sorted by path: it follows properties from the root
@@ -120,6 +127,14 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 	}
 	if p.Enum == nil {
 		p.Enum = choices(node)
+	}
+	if ls, ok := node[LabelsKeyword].(map[string]any); ok {
+		p.Labels = map[string]string{}
+		for k, v := range ls {
+			if w, ok := v.(string); ok {
+				p.Labels[k] = w
+			}
+		}
 	}
 	return p
 }
@@ -234,4 +249,42 @@ func HoldsWriteOnly(node any) bool {
 		return slices.ContainsFunc(t, HoldsWriteOnly)
 	}
 	return false
+}
+
+// WithDefaults is values with the default of every required leaf
+// parameter of the schema doc that values leaves unset, inside an object
+// values holds (an optional one stays unset, so a rule that reads whether
+// it was set still does): what a consumer gets with no value
+// of its own, so a required parameter with a default is never missing
+// (cold test r11 C26). values is changed in place and returned; values
+// that are not an object are returned as they are.
+func WithDefaults(doc any, values any) any {
+	m, ok := values.(map[string]any)
+	if !ok {
+		return values
+	}
+	for _, p := range Parameters(doc) {
+		segs := strings.Split(p.Path, ".")
+		if !p.Required || p.Default == nil || ValueAt(m, segs) != nil {
+			continue
+		}
+		// a default fills an object that is there, never one the values leave out
+		if at, ok := ValueAt(m, segs[:len(segs)-1]).(map[string]any); ok {
+			at[segs[len(segs)-1]] = p.Default
+		}
+	}
+	return m
+}
+
+// ValueAt is the value at segs in m, nil when any step is missing.
+func ValueAt(m map[string]any, segs []string) any {
+	var v any = m
+	for _, s := range segs {
+		o, ok := v.(map[string]any)
+		if !ok {
+			return nil
+		}
+		v = o[s]
+	}
+	return v
 }

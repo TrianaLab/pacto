@@ -238,6 +238,10 @@ type PlanInput struct {
 	// RestoreTarget is a restore's target namespace as the reader sees it
 	// (PlanSources.Namespace); nil when it was not read.
 	RestoreTarget *NamespaceView
+	// Backups is the backup inventory of the namespace a restore reads
+	// from (BackupSource), nil when it was not read: the restore gate then
+	// does not judge whether a backup exists.
+	Backups *BackupInventory
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
@@ -382,6 +386,9 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 	case TypeRestore, TypeBackup:
 		planRestoreOp(in, p)
 		routeToServiceTeam(in, p)
+	case TypeDeleteData:
+		planDeleteDataOp(in, p)
+		routeToServiceTeam(in, p)
 	case TypeAdopt, TypeRelease:
 		sourceFloor(in, p)
 		routeToServiceTeam(in, p)
@@ -462,7 +469,7 @@ func previewProvision(in PlanInput) *ProvisionPlan {
 		from = *in.ProvisionBase
 	}
 	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: from, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
+		From: from, To: in.To, Snapshot: in.Snapshot, Place: in.Place, Stage: in.Spec.Stage})
 	if in.ProvisionBaseWhy != "" && len(offeringRefs(in.To)) > 0 {
 		p.Unknown = append(p.Unknown, "the revision the last provision handed off is unknown, so these are the changes from the running one: "+in.ProvisionBaseWhy)
 	}
@@ -550,6 +557,9 @@ func planRefusal(in PlanInput) string {
 		return why
 	}
 	if why := restoreRefusal(in.Spec); why != "" {
+		return why
+	}
+	if why := deleteDataRefusal(in.Spec); why != "" {
 		return why
 	}
 	return admitRefusal(in)

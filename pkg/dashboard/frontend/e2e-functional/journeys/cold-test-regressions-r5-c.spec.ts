@@ -6,7 +6,7 @@ import { type Page } from '@playwright/test';
 import { test, expect, open, view, settled, publishes, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 // payments-webhooks: team payments (Alice), runs in test and prod; fee-calculator: team payments, depends on postgresql ^16.0.0
 const SVC = 'payments-webhooks', FEE = 'fee-calculator';
@@ -56,8 +56,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     if (await add.count()) await add.click();
     const d = await review(page);
     const next = d.locator('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]');
-    await expect(next).toContainText(/After publishing, deliver \d+\.\d+\.\d+ to test and prod; then payments-webhooks uses postgresql/, { timeout: 20_000 });
-    if (await add.count()) await expect(next).toContainText('backups start and restore becomes available');
+    await expect(next).toContainText(/After publishing, approve \d+\.\d+\.\d+ into test, then prod; then payments-webhooks uses postgresql/, { timeout: 20_000 });
+    if (await add.count()) await expect(next).toContainText('backups start, a restore can return to one of its backups');
     await expect(d.locator('[data-cf-check="PROVISIONING_NONCONFORMANT"]'), 'not a finding').toHaveCount(0);
     await expect(d, 'no fix before anything is published').not.toContainText('Fix: Deliver');
   });
@@ -68,7 +68,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     const d = await review(page);
-    await expect(d.locator('[data-cf-who]')).toContainText(/edge-gateway belongs to team .+, who do not need to sign: routes are owned by the service that calls the gateway\./);
+    await expect(d.locator('[data-cf-who]')).toContainText(/edge-gateway belongs to team .+, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team .+ keeps the shared gateway running/);
   });
 
   test('[UC-SERVICE-BUILD] edge: r4 B3: a route with its required fields empty cannot be published and says which', async ({ page }) => {
@@ -128,6 +128,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'backup');
     await expect(view(page).locator('[data-cb-attaches]')).toContainText(/(bucket or postgresql|postgresql or bucket)\./);
+    // cold test 13 C1: nothing on the drawing takes it, so its one action finds what it goes on
+    await expect(view(page).locator('[data-cb-attaches] [data-cb-findfor]')).toBeVisible();
+    await expect(view(page).locator('[data-cb-attaches] [data-cb-attachpick]')).toHaveCount(0);
     await view(page).locator('[data-cb-remove]').click();
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
@@ -146,7 +149,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-back]').click();
     await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await expect(view(page).locator('.cb-side h2')).not.toContainText(/Connection (uses|calls)/);
-    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('such as', { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-conn-vars] li').first(), 'a variable in code with an example value').toContainText('=', { timeout: 15_000 });
   });
   // ── phase 3: public addresses, where a route serves and where the other end runs ──
   test('[UC-SERVICE-BUILD] edge: r5 B4: a route through a gateway shows its public address in each environment, under the gateway\'s base domain', async ({ page }) => {
@@ -154,9 +157,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
     await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
     await expect(view(page).locator('[data-cb-pubaddr]')).toBeVisible({ timeout: 15_000 });
-    for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-cb-addr="${env}"] input`), `an editable address in ${env}`).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    // http-route's host is tunable, so environments that share a cluster each answer at their own address
+    await expect(view(page).locator('[data-cb-addr="test"] input'), 'an editable address in test').toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-addr="prod"] input'), 'and its own in prod').toHaveValue(`${SVC}.prod.apps.example.io`);
     const d = await review(page);
-    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' })).toContainText(`https://${SVC}.apps.example.io/`);
+    await expect(d.locator('[data-cf-note]').filter({ hasText: 'answers at' }).first()).toContainText('.apps.example.io/');
     await d.locator('summary', { hasText: 'Show the change' }).click();
     await expect(d, 'never a host with no domain').not.toContainText(`${SVC}.edge-gateway`);
     // and the gateway's own page says its base domain
@@ -164,12 +169,30 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-svc-basedomain]')).toHaveText('base domain apps.example.io', { timeout: 20_000 });
   });
 
+  // cold test 11 B2: one validator for the review and the status: the route the review plans publishes a valid contract,
+  // and its reload draws it as the one connection it was drawn as, never a raw http-route block beside it (C13)
+  test('[UC-SERVICE-BUILD] edge: r11 B2 C13: a route through a shared gateway publishes a contract the status calls valid', async ({ page }) => {
+    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
+    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
+    const d = await review(page);
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('.strip4')).toContainText('Contract valid', { timeout: 20_000 });
+    await expect(view(page), 'what the review planned is valid after the publish').not.toContainText(/not valid at|structurally invalid|Contract valid\s*Problem/i);
+    await go(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    await expect(room(page).locator('.iso-n[data-name^="http-route-edge-gateway"]'), 'no raw route block').toHaveCount(0);
+  });
+
   test('[UC-SERVICE-BUILD] edge: r5 phase 1: a route says its gateway\'s sign-off once, under Who publishes', async ({ page }) => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'http-route');
     await named(page, 'http-route').click();
     await view(page).locator('.cb-side select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
-    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.apps.example.io`, { timeout: 15_000 });
+    await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
     await view(page).locator('.cb-side select[name="p.visibility"]').selectOption('public', { force: true });
     const d = await review(page);
     await expect(d.locator('[data-cf-who]')).toContainText('who do not need to sign');
@@ -220,7 +243,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const gates = (await chip.getAttribute('data-gates'))!.split(' '), count = (await chip.getAttribute('data-checks'))!;
     expect(gates.length, 'more than one gate applies').toBeGreaterThan(1);
     await expect(chip, 'its words count the same gates').toContainText(`${gates.length} checks`);
-    await view(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
+    await view(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
     await expect(view(page).locator('h1')).toHaveText(/ to prod$/, { timeout: 20_000 });
     const list = (p: Page) => view(p).locator('.checklist');
     await expect(list(page).locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });

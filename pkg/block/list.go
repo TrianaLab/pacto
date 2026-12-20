@@ -107,7 +107,8 @@ func (k *Kernel) listRegistry(ctx context.Context, q ListQuery) (ListPage, error
 		return ListPage{}, noRegistry()
 	}
 	if !holdsVisible(q) {
-		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry)
+		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry).
+			WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<host/path>"}`)
 	}
 	page, err := k.o.Registry.List(ctx, q)
 	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
@@ -126,6 +127,9 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	f := k.facts(ctx)
 	if why := k.catalogsUnread(f); why != "" {
 		page.Partial = why
+		if !f.Read || f.Trust == nil {
+			page.Limitations = append(page.Limitations, "Next: "+TrustUnreadNext)
+		}
 		return page, nil
 	}
 	catalogs, why := k.importedCatalogs(ctx, q, f.Trust.Catalogs)
@@ -151,9 +155,18 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	if len(unread) > 0 {
 		page.Partial = "not read whole: the catalogs " + strings.Join(unread, ", ") + ", whose entries are unknown"
 	}
+	if err := k.catalogPage(ctx, q, all, &page); err != nil {
+		return ListPage{}, err
+	}
+	return page, nil
+}
+
+// catalogPage fills page with the entries of all from the position
+// q.Cursor names, each judged, and the cursor of the next page.
+func (k *Kernel) catalogPage(ctx context.Context, q ListQuery, all []Block, page *ListPage) error {
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+		return refusal.New(refusal.ArgumentInvalid, "cursor",
 			fmt.Sprintf("cursor %q is no position in these catalogs' %d entries: pass the next a page answered", q.Cursor, len(all)))
 	}
 	end := min(start+q.Limit, len(all))
@@ -164,7 +177,7 @@ func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error
 	if end < len(all) {
 		page.Next = strconv.Itoa(end)
 	}
-	return page, nil
+	return nil
 }
 
 // importedCatalogs are listed, the trust list's catalogs, then those the
@@ -209,12 +222,20 @@ func ParseCatalog(v map[string]any) (Catalog, error) {
 	return c, c.validate()
 }
 
+// TrustUnread is why a read found no trust list, and TrustUnreadNext how
+// to give it one (cold test r12 M16): every surface that needs the list
+// says both.
+const (
+	TrustUnread     = "the trust list could not be read: no --trust-file was passed and no cluster that serves it was reached"
+	TrustUnreadNext = "pass --trust-file <file> (the chart's blocks values), or run where the current kubeconfig context reaches the installation"
+)
+
 // catalogsUnread is why no catalog of f can be read, "" when they can: an
 // unread trust list, more catalogs than MaxCatalogs or no reader.
 func (k *Kernel) catalogsUnread(f Facts) string {
 	switch {
 	case !f.Read || f.Trust == nil:
-		return "the trust list could not be read, so which catalogs this installation reads is unknown"
+		return TrustUnread + ", so which catalogs this installation reads is unknown"
 	case len(f.Trust.Catalogs) > MaxCatalogs:
 		return fmt.Sprintf("blocks.catalogs lists %d catalogs, more than %d, so none was read", len(f.Trust.Catalogs), MaxCatalogs)
 	case k.o.Catalogs == nil:

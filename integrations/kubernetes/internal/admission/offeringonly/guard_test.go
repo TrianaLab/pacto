@@ -99,6 +99,16 @@ spec:
 ---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
+metadata: {name: secretsstores.catalog.pacto.trianalab.io}
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: SecretsStore, plural: secretsstores, singular: secretsstore, listKind: SecretsStoreList}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, subresources: {status: {}}, schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
 metadata: {name: usages.protection.crossplane.io}
 spec:
   group: protection.crossplane.io
@@ -337,6 +347,9 @@ func setup() error {
 	}
 	probes["the block composite writers policy"] = func() error {
 		return as("alice").Create(ctx, blockComposite(true))
+	}
+	probes["the catalog composite writers policy"] = func() error {
+		return as("alice").Create(ctx, catalogComposite(uniq("probe"), nil, nil))
 	}
 	probes["the promoter namespace delete policy"] = func() error {
 		n := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: uniq("probe")}}

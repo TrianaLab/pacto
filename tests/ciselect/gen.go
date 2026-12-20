@@ -44,7 +44,11 @@ var fullPaths = []string{
 // agent-infra (over 40 minutes) runs apart from its refusals.
 var kindGroups = []group{
 	{"environment-offerings", []string{"environment-offerings-create", "environment-offerings-refusals"}},
-	{"environment-offerings-lifecycle", []string{"environment-offerings-retire", "environment-offerings-ci"}},
+	// environment-offerings-retire (about 32 minutes, most of it waiting out
+	// its environment's expiry) and environment-offerings-ci (about 23) on one
+	// runner made a 67-minute job, every run's long pole: each runs alone.
+	{"environment-offerings-retire", []string{"environment-offerings-retire"}},
+	{"environment-offerings-ci", []string{"environment-offerings-ci"}},
 	{"idp", []string{"idp"}},
 	// idp-share-blocks installs profile platform again where idp's install
 	// was reset to fresh: Crossplane's core init then stayed denied by the
@@ -57,12 +61,36 @@ var kindGroups = []group{
 	// on its own cluster.
 	{"idp-starter", []string{"idp-starter"}},
 	{"idp-starter-extend", []string{"idp-starter-extend"}},
+	// The starter catalog end to end (#452 Lane J): each family installs
+	// profile platform with the catalog and its own operators, so each runs
+	// on its own runner and cluster.
+	{"starter-catalog-recovery", []string{"starter-catalog-recovery"}},
+	{"starter-catalog-data-hub", []string{"starter-catalog-data-hub"}},
+	{"starter-catalog-data-vcluster", []string{"starter-catalog-data-vcluster"}},
+	{"starter-catalog-data-temporary", []string{"starter-catalog-data-temporary"}},
+	{"starter-catalog-net-edge", []string{"starter-catalog-net-edge"}},
+	{"starter-catalog-net-runtime", []string{"starter-catalog-net-runtime"}},
+	{"starter-catalog-fullstack", []string{"starter-catalog-fullstack"}},
+	// The same families in an environment backed by a joined member cluster:
+	// each creates a second kind cluster beside its hub, so each runs alone.
+	{"starter-catalog-data-member", []string{"starter-catalog-data-member"}},
+	{"starter-catalog-net-edge-member", []string{"starter-catalog-net-edge-member"}},
+	{"starter-catalog-net-runtime-member", []string{"starter-catalog-net-runtime-member"}},
+	{"starter-catalog-fullstack-member", []string{"starter-catalog-fullstack-member"}},
+	{"starter-catalog-cloud", []string{"starter-catalog-cloud"}},
+	// The environment offering's own lifecycle and the full stack inside a
+	// vcluster environment each create environments of their own.
+	{"starter-catalog-env-lifecycle", []string{"environment-offerings-lifecycle"}},
+	{"starter-catalog-env-fullstack", []string{"environment-offerings-fullstack"}},
 	{"agent-infra", []string{"agent-infra"}},
 	{"agent-infra-refusals", []string{"agent-infra-refusals"}},
 	{"producers", []string{"producer-install", "producer-member"}},
 	{"day-one", []string{"day-one", "day-one-agent"}},
 	{"adoption", []string{"adoption-argocd", "adoption-flux"}},
-	{"argocd", []string{"gitops-argocd", "gitops-argocd-sync", "linked-workloads", "opencost"}},
+	// gitops-argocd-sync alone takes about 20 minutes: the four on one
+	// runner made a 38-minute job.
+	{"argocd", []string{"gitops-argocd", "gitops-argocd-sync"}},
+	{"argocd-workloads", []string{"linked-workloads", "opencost"}},
 	{"flux", []string{"gitops-flux", "managed-resources"}},
 	{"kargo", []string{"delivery-argocd", "gitops-kargo"}},
 	// delivery-lifecycle creates and deletes Kargo's CRDs, which gitops-kargo
@@ -76,6 +104,10 @@ var kindGroups = []group{
 	{"profiles", []string{"profiles", "dashboard", "least-privilege"}},
 	{"security-attacks", []string{"security-attacks"}},
 	{"operator", []string{"reconcile", "evidence", "export-helm", "starter-catalog"}},
+	// The declarative ports (Lane N) beside their bash originals, each on
+	// its own runner as its original.
+	{"starter-catalog-yaml", []string{"starter-catalog-yaml"}},
+	{"starter-catalog-recovery-yaml", []string{"starter-catalog-recovery-yaml"}},
 	{"crossplane", []string{"crossplane-provisioning", "idp-starter-vcluster"}},
 	// brownfield-crossplane installs the platform team's own Crossplane before
 	// Pacto, an install no other scenario shares.
@@ -88,10 +120,11 @@ var kindGroups = []group{
 // maxGroup is how many scenario steps a ci-e2e-kind job has.
 const maxGroup = 4
 
-// ownJobs are scenarios a job of their own runs; delivery-demo has its own
-// workflow and never enters the map.
+// ownJobs are scenarios a job of their own runs (the legs of
+// ci-e2e-kind-delivery, which runs them all when one is selected);
+// delivery-demo has its own workflow and never enters the map.
 var (
-	ownJobs     = []string{"delivery"}
+	ownJobs     = []string{"delivery-core", "delivery-health", "delivery-publish", "delivery-identity", "delivery-records", "delivery-ladder", "delivery-registrytags"}
 	notInMap    = []string{"delivery-demo"}
 	kindIgnore  = []string{"pkg/dashboard/frontend/**", "pkg/dashboard/ui/**", "**/*_test.go", "**/testdata/**", "**/*.md", "docs/**"}
 	kindShared  = []string{"Dockerfile", "integrations/kubernetes/Dockerfile", "integrations/kubernetes/charts/**", "integrations/kubernetes/config/**"}
@@ -105,9 +138,21 @@ var (
 
 const kindDir = "tests/acceptance/kind"
 
+// scenarioRunner runs the declarative scenarios (ci.mk SCENARIO_RUN).
+const scenarioRunner = kindDir + "/scenario"
+
+// stepInputs are what a typed step of the runner runs besides the runner
+// itself (tests/acceptance/kind/scenario/steps_*.go), by its YAML key: a
+// scenario using the step runs when one changes. kindload is in lib.sh, so
+// every scenario has it already.
+var stepInputs = map[string][]string{
+	"catalogPush": {"catalog/starter", "cmd/gencatalogpack", "release/mirror/push.sh"},
+}
+
 var (
 	ruleRe    = regexp.MustCompile(`^test-acceptance-kind-([a-z0-9-]+):`)
-	scriptRe  = regexp.MustCompile(`bash (tests/acceptance/kind/[A-Za-z0-9_.-]+\.sh)`)
+	scriptRe  = regexp.MustCompile(`(?:bash|\$\(SCENARIO_RUN\)) (tests/acceptance/kind/[A-Za-z0-9_./-]+\.(?:sh|yaml))`)
+	profileRe = regexp.MustCompile(`(?m)^profile: *([a-z0-9-]+)`)
 	shRe      = regexp.MustCompile(`[A-Za-z0-9_.-]+\.sh\b`)
 	rootRe    = regexp.MustCompile(`\$\{?(?:_PACTO_ROOT|ROOT)\}?"?/([A-Za-z0-9_./-]+)`)
 	hereRe    = regexp.MustCompile(`(?:\$\{?HERE\}?|dirname "\$0"\)"?(?: && pwd\))?)"?/([A-Za-z0-9_./-]+)`)
@@ -232,6 +277,20 @@ func scriptInputs(root, script string) inputs {
 			continue
 		}
 		code := dropComments(string(b))
+		// A declarative scenario runs on the runner and reads its profile.
+		if strings.HasSuffix(s, ".yaml") {
+			in.Go = append(in.Go, scenarioRunner)
+			for _, mm := range profileRe.FindAllStringSubmatch(code, -1) {
+				queue = append(queue, path.Join(path.Dir(s), "profiles", mm[1]+".yaml"))
+			}
+			for _, step := range slices.Sorted(maps.Keys(stepInputs)) {
+				if regexp.MustCompile(`\b` + step + `:`).MatchString(code) {
+					for _, ref := range stepInputs[step] {
+						addRef(root, ref, &in)
+					}
+				}
+			}
+		}
 		for _, name := range shRe.FindAllString(code, -1) {
 			p := path.Join(kindDir, name)
 			if p != path.Join(kindDir, "lib.sh") && exists(root, p) {

@@ -16,6 +16,14 @@
 # False with the reason, and the XR reads Ready False. With auth.policy the
 # HTTPRoute waits until that OIDCAuth resource exists and targets this
 # route, so the route is never served without its login.
+#
+# Every Gateway of a class shares one proxy (the operator's EnvoyProxy sets
+# mergeGateways), so two routes of their own Gateway with the same host,
+# class and listener would share one listener and one would take the
+# other's traffic. The route created first holds the host: a later one,
+# among the Routes Pacto wrote (app.kubernetes.io/managed-by: pacto) in any
+# namespace, composes nothing and reads Composed False with reason
+# HostClaimed, naming the Route that holds it.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -41,6 +49,7 @@ spec:
             {{- $observed := default (dict) .observed.resources }}
             {{- $host := lower (trimSuffix "." $spec.host) }}
             {{- $service := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/service" }}
+            {{- $env := index (default (dict) $xr.metadata.labels) "pacto.trianalab.io/environment" | default "" }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
@@ -49,6 +58,31 @@ spec:
               {{- with $spec.auth }}
               policy: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth, matchName: {{ .policy }}, namespace: {{ $ns }}}
               {{- end }}
+              {{- with $spec.dns }}
+              record: {apiVersion: catalog.pacto.trianalab.io/v1, kind: DNSRecord, matchName: {{ .record }}, namespace: {{ $xr.metadata.namespace }}}
+              {{- end }}
+              {{- with $spec.gateway }}
+              shared: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Gateway, matchLabels: {pacto.trianalab.io/service: {{ . }}, pacto.trianalab.io/environment: {{ $env | quote }}}}
+              {{- else }}
+              routes: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Route, matchLabels: {app.kubernetes.io/managed-by: pacto}}
+              {{- end }}
+            {{- $shared := dict }}
+            {{- with $spec.gateway }}{{ with getExtraResources $ "shared" }}{{ $shared = (index . 0).resource }}{{ end }}{{ end }}
+            {{- /* The Route that already serves this host on the merged proxy: another route of its own Gateway with the same host, visibility (class) and listener (tls or not), created before this one, the earliest when there are several. */}}
+            {{- $holder := "" }}
+            {{- if not $spec.gateway }}
+            {{- $key := printf "%s %s/%s" (default "~" $xr.metadata.creationTimestamp) $ns $name }}
+            {{- $heldKey := "" }}
+            {{- range getExtraResources . "routes" }}
+            {{- $o := .resource }}
+            {{- $oName := printf "%s/%s" (dig "metadata" "namespace" "" $o) (dig "metadata" "name" "" $o) }}
+            {{- $oKey := printf "%s %s" (default "~" (dig "metadata" "creationTimestamp" "" $o)) $oName }}
+            {{- if and (not (dig "spec" "gateway" "" $o)) (eq (lower (trimSuffix "." (toString (dig "spec" "host" "" $o)))) $host) (eq (toString (dig "spec" "visibility" "" $o)) (toString $spec.visibility)) (eq (empty (dig "spec" "tls" (dict) $o)) (empty $spec.tls)) (lt $oKey $key) (or (not $heldKey) (lt $oKey $heldKey)) }}
+            {{- $heldKey = $oKey }}
+            {{- $holder = $oName }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- $reason := "" }}
             {{- $message := "" }}
             {{- $lists := getExtraResources . "allowed" }}
@@ -70,6 +104,12 @@ spec:
             {{- else if not $service }}
             {{- $reason = "BackendUnknown" }}
             {{- $message = "the route names no service: the label pacto.trianalab.io/service is missing" }}
+            {{- else if and $spec.gateway (not $shared) }}
+            {{- $reason = "GatewayMissing" }}
+            {{- $message = printf "the route waits for the Gateway resource of gateway service %s in environment %s" $spec.gateway $env }}
+            {{- else if $holder }}
+            {{- $reason = "HostClaimed" }}
+            {{- $message = printf "host %s is already served by Route %s on GatewayClass %s, which merges every Gateway into one proxy: give this route another host, such as one per environment" $host $holder (ternary "pacto" "pacto-internal" (eq $spec.visibility "public")) }}
             {{- end }}
             {{- end }}
             {{- if $reason }}
@@ -93,6 +133,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- $scheme := ternary "https" "http" (not (empty $spec.tls)) }}
+            {{- if $shared }}{{ $scheme = ternary "https" "http" (not (empty $shared.spec.tls)) }}{{ end }}
             {{- $gatewayReady := "False" }}
             {{- with index $observed "gateway" }}
             {{- if eq (getResourceCondition "Programmed" .).Status "True" }}{{ $gatewayReady = "True" }}{{ end }}
@@ -105,6 +146,13 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- /* the address the host points at: the route's own Gateway's, or the shared gateway's */}}
+            {{- $address := "" }}
+            {{- with index $observed "gateway" }}{{ with dig "resource" "status" "addresses" (list) . }}{{ $address = (index . 0).value }}{{ end }}{{ end }}
+            {{- if $shared }}{{ $address = dig "status" "address" "" $shared }}{{ end }}
+            {{- $record := dict }}
+            {{- with $spec.dns }}{{ with getExtraResources $ "record" }}{{ if and (eq (getResourceCondition "Composed" (index . 0)).Status "True") (eq (lower (trimSuffix "." (index . 0).resource.spec.name)) $host) }}{{ $record = (index . 0).resource }}{{ end }}{{ end }}{{ end }}
+            {{- if not $shared }}
             ---
             apiVersion: gateway.networking.k8s.io/v1
             kind: Gateway
@@ -133,6 +181,7 @@ spec:
                   hostname: {{ $host }}
                   allowedRoutes: {namespaces: {from: Same}}
                 {{- end }}
+            {{- end }}
             {{- if not $held }}
             ---
             apiVersion: gateway.networking.k8s.io/v1
@@ -143,9 +192,15 @@ spec:
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: route
                 gotemplating.fn.crossplane.io/ready: {{ $routeReady | quote }}
+                {{- if not $spec.dns }}
                 external-dns.alpha.kubernetes.io/hostname: {{ $host }}
+                {{- end }}
             spec:
+              {{- if $shared }}
+              parentRefs: [{name: {{ $shared.metadata.name }}, namespace: {{ $shared.metadata.namespace }}}]
+              {{- else }}
               parentRefs: [{name: {{ $name }}}]
+              {{- end }}
               hostnames: [{{ $host }}]
               rules:
                 - matches: [{path: {type: PathPrefix, value: {{ default "/" $spec.path | quote }}}}]
@@ -157,12 +212,29 @@ spec:
                   backendRefs: [{name: {{ $service }}, port: {{ default 8080 $spec.port }}}]
                   timeouts: {request: {{ printf "%vs" (default 30 $spec.timeoutSeconds) }}}
             {{- end }}
+            {{- if and $record $address }}
+            ---
+            apiVersion: externaldns.k8s.io/v1alpha1
+            kind: DNSEndpoint
+            metadata:
+              name: {{ $name }}-dns
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: dns
+            spec:
+              endpoints:
+                - dnsName: {{ $host }}
+                  recordType: {{ $record.spec.type }}
+                  targets: [{{ $address | quote }}]
+            {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ClaimConditions
             conditions:
               {{- if $held }}
               - {type: Composed, status: "False", reason: AuthPolicyMissing, message: {{ $held | quote }}}
+              {{- else if and $spec.dns (not $record) }}
+              - {type: Composed, status: "False", reason: DNSRecordMissing, message: {{ printf "the route waits for dns-record resource %s, composed with the route's host %s as its name" $spec.dns.record $host | quote }}}
               {{- else }}
               - {type: Composed, status: "True", reason: Composed}
               {{- end }}
@@ -171,7 +243,7 @@ spec:
             kind: Route
             metadata:
               annotations:
-                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (not (empty $held)) | quote }}
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not (empty $held)) (and (not (empty $spec.dns)) (not $record))) | quote }}
             status:
               url: {{ printf "%s://%s%s" $scheme $host (default "/" $spec.path) }}
             {{- end }}

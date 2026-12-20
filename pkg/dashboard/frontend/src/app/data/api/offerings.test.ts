@@ -210,5 +210,25 @@ describe('familyOf', () => {
     expect(entities).toHaveBeenCalledWith({ kinds: ['offering'], text: 'postgresql', limit: 50 });
     entities.mockRejectedValueOnce(new Error('down'));
     expect(await familyOf('cache')).toBe('');
+    // cold test 13 B6: the service page's selector asks strictly, so a failed read is never "not data"
+    entities.mockRejectedValueOnce(new Error('down'));
+    await expect(familyOf('bucket', true)).rejects.toThrow('down');
+  });
+});
+
+// cold test 12 C13: a request's steps follow delivery, and its facts are the ones its kind produces
+describe('the request steps', () => {
+  it('waits at Approved while the published version runs nowhere, and creates only once delivered', async () => {
+    const { requestAt, REQUEST_STATES } = await import('./offerings.ts');
+    const st = { uses: true, provisioning: [], owner: '' };
+    expect(REQUEST_STATES[requestAt(false, true, st, true)]).toBe('Approved');
+    expect(REQUEST_STATES[requestAt(false, true, st, false)]).toBe('Creating');
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Provisioning' }] } as never, true)]).toBe('Creating');
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, true)]).toBe('Ready');
+    expect(REQUEST_STATES[requestAt(true, false, { ...st, uses: false }, true)]).toBe('Requested');
+  });
+  it('lists no connection Secret for a kind that produces none', async () => {
+    const { producesSecret } = await import('./offerings.ts');
+    expect([producesSecret('backup'), producesSecret('route'), producesSecret('relational')]).toEqual([false, false, true]);
   });
 });

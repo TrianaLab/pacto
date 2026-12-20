@@ -484,23 +484,48 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	rd, err := g.index(ctx, q.Registry)
+	rd, start, err := g.indexAt(ctx, q)
 	if err != nil {
 		return block.ListPage{}, err
 	}
-	if rd.status != impact.IndexRead {
-		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
-	}
-	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
-	if err != nil || start < 0 || start > len(rd.entries) {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
-	}
 	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	if q.Consumable && start == 0 && len(page.Blocks) == 0 {
+		page.Limitations = append(page.Limitations, noneConsumable(q.Registry, len(consumable)))
+	}
 	if q.Kind == block.KindEnvironmentOffering {
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
+}
+
+// indexAt reads the organization index of q.Registry and the position
+// q.Cursor names in it: an index that is missing is IndexMissing, and a
+// cursor that names no position in it is ArgumentInvalid.
+func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRead, int, error) {
+	rd, err := g.index(ctx, q.Registry)
+	if err != nil {
+		return nil, 0, err
+	}
+	if rd.status == impact.IndexNotFound {
+		return nil, 0, indexMissing(q.Registry)
+	} // else read whole: index refused an index it could not read
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(rd.entries) {
+		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	}
+	return rd, start, nil
+}
+
+// noneConsumable is why a consumable listing of registry holds nothing:
+// the fleet names no offering the caller may consume, or names some (n)
+// that registry does not publish; and how to go on.
+func noneConsumable(registry string, n int) string {
+	why := "your view of the fleet names no offering you may consume"
+	if n > 0 {
+		why = fmt.Sprintf("the %d offerings you may consume are not published under %s", n, registry)
+	}
+	return "no offering is listed: " + why + ". List without consumable to see every offering, or ask the team that owns one to share it with yours"
 }
 
 // index reads the organization index of registry: q.Registry is a prefix
@@ -517,6 +542,15 @@ func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, 
 	return rd, nil
 }
 
+// indexMissing refuses a listing of registry, which holds no organization
+// index (cold test r12 B6): nothing was published there yet, and the next
+// step fills it or names the registry that holds the blocks.
+func indexMissing(registry string) *refusal.Refusal {
+	return refusal.New(refusal.IndexMissing, "registry", registry+" holds no organization index, so no block is published there yet. "+
+		"To try a plan with no installation, run go run ./cmd/seedregistry in a Pacto checkout: it serves the starter catalog on localhost").
+		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
+}
+
 // blockListNext is the listing a refused registry read is retried with
 // (flow audit C17).
 const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
@@ -526,12 +560,23 @@ const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
 var envOfferingUse = "an environment offering is an offering that declares capability " + envoffering.Capability +
 	", listed as kind offering: a service runs a temporary environment on one by naming its ref in a service edit's add_environments[].offering"
 
-// listFrom reads into page at most q.Limit of entries from start, setting
-// page.Next where it stopped.
+// maxListScan is the most index entries one page reads, matched or not (a
+// variable so a test reads few).
+var maxListScan = 10 * block.MaxListPage
+
+// listFrom reads into page at most q.Limit of the blocks q lists from
+// entries, from start, reading at most maxListScan entries, and sets
+// page.Next where it stopped. It counts the blocks it keeps, not the
+// entries it reads, so a filtered page fills from later entries: a page
+// with no cursor is the last, and an empty page with one says it stopped
+// reading, never an empty last page with a cursor (cold test r11 C27).
 func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
 	for i := start; i < len(entries); i++ {
-		if i-start == q.Limit {
+		if len(page.Blocks) == q.Limit || i-start == maxListScan {
 			page.Next = strconv.Itoa(i)
+			if len(page.Blocks) == 0 {
+				page.Partial = cmp.Or(page.Partial, fmt.Sprintf("read %d index entries and none is listed yet: pass nextCursor to read on", i-start))
+			}
 			return
 		}
 		r := block.ParseRef(entries[i].Bundle)

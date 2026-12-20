@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -37,6 +38,39 @@ func TestPendingDataOpsReadsTheRecords(t *testing.T) {
 	}
 	if p := got[1]; p.Type != "restore" || p.Phase != "Held" || p.By != "alice@example.com" || p.Question == "" || p.Namespace != "subs" {
 		t.Errorf("record %+v", p)
+	}
+}
+
+// TestEndedDataOpsStayListedWithWhy is cold test 12 B3: a restore that was
+// superseded, expired or withdrawn stays on its data page with how and why
+// it ended; a finished one and another box's are not listed, and at most
+// five are.
+func TestEndedDataOpsStayListedWithWhy(t *testing.T) {
+	op := func(name, cfg, at string, out delivery.Outcome, why string) delivery.OperationObject {
+		o := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "subs", Name: name, CreationTimestamp: at}}
+		o.Spec.Type, o.Status.Phase, o.Status.Outcome, o.Status.Reason, o.Status.Times.Finished = delivery.TypeRestore, delivery.PhaseConcluded, out, why, at
+		o.Status.Question = "Approve? Asked of: billing"
+		o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: cfg}
+		return o
+	}
+	ops := []delivery.OperationObject{
+		op("expired", "database", "2026-12-17T08:50:00Z", delivery.Expired, "nobody approved it within 24 hours"),
+		op("done", "database", "2026-12-17T08:51:00Z", delivery.Succeeded, ""),
+		op("superseded", "database", "2026-12-17T08:52:00Z", delivery.Superseded, "a newer restore replaces it"),
+		op("other", "cache", "2026-12-17T08:53:00Z", delivery.Cancelled, "withdrawn"),
+	}
+	got := endedDataOps(ops, "database")
+	if len(got) != 2 || got[0].Name != "superseded" || got[1].Name != "expired" {
+		t.Fatalf("ended %+v", got)
+	}
+	if e := got[1]; e.Outcome != "Expired" || e.Reason != "nobody approved it within 24 hours" || e.Finished == "" || e.Question != "" {
+		t.Errorf("ended record %+v", e)
+	}
+	for i := range 6 {
+		ops = append(ops, op(fmt.Sprint("w", i), "database", fmt.Sprintf("2026-12-17T09:0%d:00Z", i), delivery.Cancelled, "withdrawn"))
+	}
+	if got := endedDataOps(ops, "database"); len(got) != maxEndedDataOps || got[0].Name != "w5" {
+		t.Errorf("at most %d, newest first: %+v", maxEndedDataOps, got)
 	}
 }
 

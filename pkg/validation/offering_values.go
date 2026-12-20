@@ -69,12 +69,13 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.check("environments["+env+"].values", perEnv[env], true)
 	}
+	// a required parameter's schema default counts as given (schemax.WithDefaults)
 	if len(perEnv) == 0 {
-		c.required("values", EffectiveValues(values, nil))
-		c.below("values", EffectiveValues(values, nil))
+		c.required("values", schemax.WithDefaults(schema, EffectiveValues(values, nil)))
+		c.below("values", EffectiveValues(values, nil)) // below reads the defaults itself
 	}
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
-		c.required("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
+		c.required("environments["+env+"].values", schemax.WithDefaults(schema, EffectiveValues(values, perEnv[env])))
 		c.below("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
 	}
 	slices.SortStableFunc(c.out, func(a, b OfferingValueRefusal) int { return strings.Compare(a.Field, b.Field) })
@@ -221,7 +222,7 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 			return
 		}
 		_, isString := v.(string)
-		byName := isString && schemax.SensitiveKey(at[len(at)-1])
+		byName := isString && sensitiveName(c.doc, at)
 		if v == nil || !writeOnlyAt(c.doc, at) && !byName {
 			return // a null removes a value; a number or a flag is no credential by its name (maxContextTokens)
 		}
@@ -231,6 +232,17 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 	}
 	walk(nil, set)
 	return refused
+}
+
+// sensitiveName reports whether the key at path at reads sensitive by its
+// name on a field not typed as a number or a flag: a string set on a count
+// (maxContextTokens) is that field's type mistake, not a credential.
+func sensitiveName(doc map[string]any, at []string) bool {
+	switch schemax.NodeAt(doc, at)["type"] {
+	case "integer", "number", "boolean":
+		return false
+	}
+	return schemax.SensitiveKey(at[len(at)-1])
 }
 
 // refuse adds the refusal for a parameter violation at path.

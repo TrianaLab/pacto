@@ -6,7 +6,7 @@ Flux object: a first install with platform.flux.install renders the Flux CRDs in
 this same release, and Helm maps every object before it creates one. The
 operator applies, once Flux is served, an OCIRepository pinned by digest and a
 HelmRelease per product in the release namespace, and the GatewayClasses
-pacto and pacto-internal once Envoy Gateway is served. The chart renders:
+pacto, pacto-internal and pacto-models once Envoy Gateway is served. The chart renders:
 - <fullname>-idp-installer, the ServiceAccount those HelmReleases run as (the
   chart's Flux runs helm-controller with --default-service-account=default).
   It installs the workloads of the three upstream charts: CRDs, namespaces,
@@ -23,8 +23,8 @@ pacto and pacto-internal once Envoy Gateway is served. The chart renders:
 - the operator's rights: the OCIRepository and HelmRelease kinds in the
   release namespace under profile platform, so a value turned off still removes
   its HelmRelease; with platform.gateway.install, EnvoyProxies there and the
-  GatewayClasses pacto and pacto-internal by name (create cannot be scoped by
-  name).
+  GatewayClasses pacto, pacto-internal and pacto-models by name (create
+  cannot be scoped by name).
 */}}
 {{- $fullname := include "pacto-operator.fullname" . }}
 {{- $name := printf "%s-idp-installer" $fullname }}
@@ -119,7 +119,7 @@ rules:
   - apiGroups: [gateway.networking.k8s.io]
     resources: [gatewayclasses]
     verbs: [get, patch]
-    resourceNames: [pacto, pacto-internal]
+    resourceNames: [pacto, pacto-internal, pacto-models]
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-idp-gatewayclasses" $fullname) "labels" $labels "serviceAccount" $operator "serviceAccountNamespace" .Release.Namespace) }}
 {{- end }}

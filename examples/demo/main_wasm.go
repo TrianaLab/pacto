@@ -124,7 +124,7 @@ func main() {
 	// After each step the views are asked to read again (pacto:refresh), so
 	// the change page moves with the promoter instead of at the next poll.
 	refresh := func() { dispatch("pacto:refresh") }
-	d, err := newDemoDelivery(time.Now, func(f func()) {
+	d, err := newDemoDelivery(writeNow, func(f func()) {
 		time.AfterFunc(1500*time.Millisecond, guarded("the delivery promoter", func() { f(); refresh() }))
 	})
 	if err != nil {
@@ -186,10 +186,13 @@ func main() {
 	tab.onRequest = folder.readyLater
 	// A person's preview from the canvas: its vcluster and every box read ready a few seconds later (source_preview.go).
 	tab.onPreview = folder.previewLater
+	folder.replaying = d.isReplaying
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
 	opts.Drafts = newDemoDrafts(writer)
+	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
+	opts.BlockRegistry = demoDeclareRegistry
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
@@ -206,7 +209,7 @@ func main() {
 	}
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())
 	// __pactoPersona(name, fresh) switches who the tab acts as: pay-agent,
-	// alice, carol or the story's alice; fresh is a simulated sign-in made now.
+	// alice, sam, lena, carol, pat or the story's alice; fresh is a simulated sign-in made now.
 	// __pactoReplaying(on) tells the promoter boot.js replays the browser's writes: it steps at once meanwhile.
 	js.Global().Set("__pactoReplaying", js.FuncOf(replayingFunc(d)))
 	js.Global().Set("__pactoPersona", js.FuncOf(func(_ js.Value, args []js.Value) any {
@@ -258,11 +261,6 @@ func holdGC(story bool) (restore func()) {
 	}
 }
 
-// demoReadyAfter is how long the platform's adapter takes, in the tab, to
-// create what a person's request asked for (#600 M16 phase 12b: the
-// "Request infrastructure" demo watches its request go Creating, then Ready).
-const demoReadyAfter = 4 * time.Second
-
 // readyLater is the adapter's turn after a person's request c published
 // rev: for a service with no Stage, demoReadyAfter later it reports what the
 // request added Ready and the tab refolds; a service with Stages turns Ready
@@ -296,11 +294,7 @@ func (f *demoFolder) previewLater(rev fleet.RawRevision) {
 		turn()
 		return
 	}
-	// counted from when the person asked (writeNow): a preview boot.js replays is ready at once once that long passed
-	wait := max(0, demoReadyAfter-time.Since(writeNow()))
-	if len(previewEnvs(rev)) == 0 {
-		wait = 0
-	}
+	wait := previewWait(rev, f.replayed())
 	go func() {
 		time.Sleep(wait)
 		turn()
@@ -351,8 +345,10 @@ func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
 
 // serve answers a single API request in memory. JS calls it as
 // __pactoServe(method, path, body?, headers?) and receives { status, body,
-// contentType }. Of the headers only x-pacto-at is read, the time the write
-// was made (atWrite): the simulated sign-in is the tab's current persona.
+// contentType }. Of the headers only x-pacto-at, the time the write was made
+// (atWrite), x-pacto-name, the name its operation got first (writeName), and
+// x-pacto-hold, a write the Undo window holds, are read: the simulated sign-in
+// is the tab's current persona.
 func serve(_ js.Value, args []js.Value) any {
 	method := args[0].String()
 	path := args[1].String()
@@ -371,6 +367,16 @@ func serve(_ js.Value, args []js.Value) any {
 	var at int64
 	if len(args) > 3 && args[3].Type() == js.TypeObject {
 		at, _ = strconv.ParseInt(args[3].Get("x-pacto-at").String(), 10, 64)
+		// x-pacto-hold: a write the Undo window holds (dashboard.Holding); its window counts from x-pacto-at
+		if h := args[3].Get("x-pacto-hold"); h.Type() == js.TypeString {
+			req.Header.Set("X-Pacto-Hold", h.String())
+			req.Header.Set("X-Pacto-At", strconv.FormatInt(at, 10))
+		}
+		// x-pacto-name: on a replay, the name the operation this write proposed got the first time
+		if n := args[3].Get("x-pacto-name"); n.Type() == js.TypeString {
+			writeName = n.String()
+			defer func() { writeName = "" }()
+		}
 	}
 	atWrite(at, func() { handler.ServeHTTP(rec, req) })
 

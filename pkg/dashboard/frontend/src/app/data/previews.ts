@@ -5,6 +5,7 @@
 // again. A preview past its end is dropped when read; Discard and Publish drop it at once.
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
+import { windowed, toastAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
   service: string;
@@ -41,15 +42,27 @@ export function dropPreview(environment: string): void {
   write(read().filter((p) => p.environment !== environment));
 }
 
+// startedHere is each preview this browser started that listed (a fleet answer's temporary environments) does not hold
+// yet: the fleet lists one once a target runs it, a promoter step after Try answered, so Delivery lists it at once from
+// here instead. Each is read back first, so one ended or discarded elsewhere is never listed (a failed read keeps it out).
+export async function startedHere(listed: readonly string[], now = Date.now()): Promise<{ name: string; service: string; expires?: string }[]> {
+  const all = read().filter((p) => live(p, now) && !listed.includes(p.environment));
+  const back = await Promise.all(all.map((p) => api.blockPreviewState(p.environment).then((st) => (st ? { name: p.environment, service: p.service, expires: st.expires || p.expires } : null), () => null)));
+  return back.filter((x) => !!x);
+}
+
 // previewsOf is the running previews of service for its page's Where it runs, each read again from the fleet: one that
 // ended or was discarded elsewhere is dropped. A read that fails keeps it (unknown, never gone).
-export async function previewsOf(service: string, now = Date.now()): Promise<(KeptPreview & { ready: boolean | null })[]> {
+// cold test 13 C19: phase is the one preview phase (previewPhase) every surface says, read with the service's newest
+// published version, so the service page never says ready for a temporary environment whose changes are published
+export async function previewsOf(service: string, now = Date.now(), newest?: string): Promise<(KeptPreview & { ready: boolean | null; phase?: PreviewPhase })[]> {
   const p = keptPreview(service, now);
   if (!p) return [];
   try {
     const st = await api.blockPreviewState(p.environment);
     if (!st) { dropPreview(p.environment); return []; }
-    return [{ ...p, expires: st.expires || p.expires, ready: !!st.ready }];
+    const status = previewStatus(st);
+    return [{ ...p, expires: st.expires || p.expires, ready: status.state === 'ready', phase: previewPhase(p.environment, status, previewPublished(st, service, newest)) }];
   } catch (e) {
     const code = refusalOf(e).code;
     if (code === 'NotFound' || code === 'NoRegistry' || code === '404') { dropPreview(p.environment); return []; }
@@ -67,4 +80,61 @@ export async function discardPreview(environment: string, refs: string[] = [], c
   if (!rs.length) throw Object.assign(new Error(`Pacto reads no revision that runs ${environment} now: it has ended or was discarded.`), { code: 'NotFound' });
   await api.blockPreviewDiscard(rs, changeSet || kept?.changeSet || undefined);
   dropPreview(environment);
+}
+
+// cold test 11 m9: a person's Discard reuses the one 10 s Undo window (kit/acting.ts windowed): the toast says it with
+// Undo, nothing ends until the window closes, and Undo keeps the temporary environment running. The builder and Delivery
+// take this path; done and fail run once the discard is written or refused.
+export function discardHeld(environment: string, refs: string[], changeSet: string, o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } = {}) {
+  toastAct(`Discarded the temporary environment ${environment}`, `discard:${environment}`, windowed(() => discardPreview(environment, refs, changeSet), { done: () => o.done?.(), fail: (e) => o.fail?.(e), undoHeld: () => o.undone?.() }));
+}
+
+// ── the one preview status (cold test 9 B2): what the builder, the service page and Delivery say about a temporary
+// environment is read from the readiness of its resources as the fleet observes them (each box of the preview state),
+// never from the moment it was asked. While it starts, each resource says where it is; there is always an open action:
+// the route's address when the change has one, else the preview's status and logs.
+type PState = Awaited<ReturnType<typeof api.blockPreviewState>>;
+export type PreviewResource = { name: string; kind: 'service' | 'offering'; state: 'ready' | 'provisioning' | 'failed' | 'unknown'; why: string; namespace?: string };
+export type PreviewStatus = {
+  state: 'ready' | 'starting' | 'failed';
+  // the status line, in words: 'ready', '2 of 3 resources ready' or which one failed
+  line: string;
+  resources: PreviewResource[];
+  open: { kind: 'route'; href: string; label: string } | { kind: 'status'; label: string };
+  // the log command of each service the preview runs, in the namespace its target reports
+  logs: string[];
+};
+const RES_WORD: Record<PreviewResource['state'], string> = { ready: 'ready', provisioning: 'starting', failed: 'failed', unknown: 'not reported yet' };
+export const resourceWord = (s: PreviewResource['state']) => RES_WORD[s];
+export function previewStatus(st: PState | null): PreviewStatus {
+  const resources: PreviewResource[] = (st?.boxes ?? []).map((b) => ({ name: b.kind === 'offering' ? `${b.configuration ?? ''}` : b.service, kind: b.kind as PreviewResource['kind'], state: (b.state ?? 'unknown') as PreviewResource['state'], why: b.why ?? '', ...(b.namespace ? { namespace: b.namespace } : {}) }));
+  const ready = resources.filter((r) => r.state === 'ready').length, failed = resources.filter((r) => r.state === 'failed');
+  const state: PreviewStatus['state'] = failed.length ? 'failed' : st?.ready && ready === resources.length ? 'ready' : 'starting';
+  const line = state === 'failed' ? `${failed.map((r) => r.name).join(', ')} failed${failed[0].why ? `: ${failed[0].why}` : ''}`
+    : state === 'ready' ? 'ready' : resources.length ? `starting: ${ready} of ${resources.length} ${resources.length === 1 ? 'resource' : 'resources'} ready` : 'starting: no resource reported yet';
+  const url = st?.boxes?.find((b) => b.url)?.url ?? '';
+  const logs = resources.filter((r) => r.kind === 'service' && r.namespace).map((r) => `kubectl -n ${r.namespace} logs -l app.kubernetes.io/name=${r.name} --tail=100`);
+  return { state, line, resources, open: url ? { kind: 'route', href: url, label: 'Open app' } : { kind: 'status', label: 'Open status and logs' }, logs };
+}
+
+// The version a preview's changes were published as (cold test 10 C8): the release its service box runs a prerelease of
+// (<version>-preview.<id>) once that release is the service's newest published version, '' before. Read from the fleet, so
+// a reload, the builder and the service page say the same.
+export function previewPublished(st: PState | null, service: string, newest: string | undefined): string {
+  const v = st?.boxes?.find((b) => b.kind === 'service' && b.service === service)?.version ?? '';
+  const base = v.includes('-preview.') ? v.slice(0, v.indexOf('-preview.')) : '';
+  return base && base === newest ? base : '';
+}
+
+// The one preview phase (cold test 11 C19): what the drawing, the footer and the header say about a temporary
+// environment, read from its status (previewStatus) and the version its changes were published as (previewPublished),
+// so after a publish and a reload no surface says "try it, then publish" beside "Published as". requested: asked for,
+// no state read yet.
+export type PreviewPhase = { state: 'requested' | 'starting' | 'ready' | 'failed' | 'published'; word: string; hint: string };
+export function previewPhase(environment: string, status: PreviewStatus | null, published: string): PreviewPhase {
+  if (published) return { state: 'published', word: `published as ${published}`, hint: `Published as ${published}. The temporary environment ${environment} is no longer needed: discard it when you are done.` };
+  if (!status) return { state: 'requested', word: 'requested', hint: `The temporary environment ${environment} is requested.` };
+  if (status.state === 'ready') return { state: 'ready', word: 'ready', hint: `The temporary environment ${environment} is ready: try it, then publish or discard it.` };
+  if (status.state === 'failed') return { state: 'failed', word: 'did not start', hint: `The temporary environment ${environment} did not start: ${status.line}.` };
+  return { state: 'starting', word: 'starting', hint: `The temporary environment ${environment} is ${status.line}.` };
 }

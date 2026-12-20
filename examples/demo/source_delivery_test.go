@@ -30,7 +30,7 @@ func demoServer(t *testing.T) (*demoDelivery, http.Handler) {
 // demoServerWith is demoServer with more options set by with.
 func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery, http.Handler) {
 	t.Helper()
-	d, err := newDemoDelivery(time.Now, nil)
+	d, err := newDemoDelivery(writeNow, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

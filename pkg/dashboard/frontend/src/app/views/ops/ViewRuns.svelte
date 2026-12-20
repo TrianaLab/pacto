@@ -10,7 +10,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import { plural, withQ, pathOf, detailHref, pageParam, short } from '../../kit/kit.ts';
+  import { plural, withQ, pathOf, detailHref, pageParam, short, localStamp } from '../../kit/kit.ts';
   import { RUN_PER } from '../../data/api/ops.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
@@ -36,7 +36,7 @@
   const filt = $derived(p.get('verdict') || p.get('metric') ? metric : '');
   const total = $derived(runs?.total ?? 0);
   const page = $derived(pageParam('rrp', Infinity, p));
-  const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => verdict(r) || 'Unknown' }, { l: 'Outcome', w: '15%', v: (r) => r.outcome || 'Unknown' }, { l: 'When', w: '20%', v: (r) => r.recordedAt.slice(0, 16).replace('T', ' ') }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
+  const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => verdict(r) || 'Unknown' }, { l: 'Outcome', w: '15%', v: (r) => r.outcome || 'Unknown' }, { l: 'When', w: '20%', v: (r) => localStamp(r.recordedAt) }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
   const close = $derived(wq(pathOf(), { run: '' }));
 </script>
 
@@ -45,7 +45,7 @@
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}
-  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision} <code class="mono">{rev(r)}</code>{/if}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{r.recordedAt.slice(0, 16).replace('T', ' ')}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
+  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision} <code class="mono">{rev(r)}</code>{/if}</a></span><span><Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} /></span><span>{r.outcome || 'outcome unknown'}{actor(r)}</span><span class="more">{localStamp(r.recordedAt)}</span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<p class="empty">No run record makes up this figure.</p>{/if}
   </Fig>

@@ -4,7 +4,7 @@ import { type Page } from '@playwright/test';
 import { test, expect, open, view, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 const SVC = 'payments-webhooks', ENV = 'test';
 const BUILD = `#/build/service/${SVC}?env=${ENV}`;
@@ -196,16 +196,17 @@ test.describe('cold test round 5, lane C', () => {
     expect(cut, 'the team reads whole').toEqual([]);
     await view(page).locator('[data-cb-pq]').fill('');
     await view(page).locator('details.cb-grp summary', { hasText: 'Data' }).click();
-    const sums = await view(page).locator('details.cb-grp[open] [data-cb-pal]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-cb-pal'), b.querySelector('[data-cb-fact]')?.textContent ?? '']));
+    const sums = await view(page).locator('details.cb-grp[open] [data-cb-pal]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-cb-pal'), (b.querySelector('[data-cb-fact]') ?? b.querySelector('[data-cb-sum]'))?.textContent ?? '']));
     expect(sums.length).toBeGreaterThan(1);
+    // one description per entry (builder round 10 C15): its summary, else the derived fact
     for (const [k, f] of sums) expect(f, `${k} says what it is`).not.toBe('');
     const cache = sums.find(([k]) => k === 'off:cache')?.[1], redis = sums.find(([k]) => k === 'off:redis')?.[1];
     expect(cache, 'cache and redis read different').not.toBe(redis);
   });
 
-  test('r5 M3 M16 / r4 M17: the environment picker says view only, the connections list reads evenly and the tooltip covers no other block', async ({ page }) => {
+  test('r5 M3 M16 / r4 M17: the environment picker says it only picks what is shown, the connections list reads evenly and the tooltip covers no other block', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    // the picker only chooses what the scene shows (round 7 words): a change reaches every environment the service runs in
+    // round 7 reworded "view only": the picker shows what runs in an environment and says where a publish reaches
     await expect(view(page).locator('.cb-envp')).toContainText('Showing what runs in');
     await expect(view(page).locator('[data-cb-envwhy]')).toContainText('A change you publish reaches');
     await pal(page, 'postgresql');

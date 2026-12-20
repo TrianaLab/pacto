@@ -6,7 +6,8 @@ import '../data/freshSignIn.ts'; // loaded already, as after the first publish
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
 import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
-import { verbOf, resultOf, beforeAfter, whoPublishes } from '../data/changeFlow.ts';
+import { verbOf, resultOf, whoPublishes } from '../data/changeFlow.ts';
+import { beforeAfter } from '../data/deltaWords.ts';
 import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -60,7 +61,7 @@ describe('ChangeFlow', () => {
     const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing', remove: removed }, { text: 'Summary: payments' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect([...d.querySelectorAll('.cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Summary: payments']);
-    expect(q('[data-cf-impact]')!.textContent).toBe('It also affects checkout and ledger.');
+    expect(q('[data-cf-impact]')!.textContent).toBe('It also affects checkout (reads it) and ledger (reads it).');
     expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed.');
     expect(q('[data-cf-signs]')!.textContent, 'the fresh sign-in is said before Publish (r4 M5)').toBe('Publish asks you to sign in again: that sign-in signs the change.');
     expect(q('[data-cf-publish]')!.textContent).toBe('Publish 2 changes');
@@ -70,12 +71,23 @@ describe('ChangeFlow', () => {
     expect(removed).toHaveBeenCalled();
   });
 
+  it('cold test 12 B8: disables Publish with the server\'s permission answer, read from the plan, as visible text', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'pg', declarations: 'x: 1\n', intentDigest: 'sha256:o', notPublishable: 'only team platform publishes an offering' } as never);
+    const pub = vi.spyOn(api, 'blockPublish');
+    const { q } = put({ sentences: [{ text: 'Summary: x' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
+    expect(q('[data-cf-publish] + [data-act-why]')!.textContent).toBe('only team platform publishes an offering');
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    expect(pub).not.toHaveBeenCalled();
+  });
+
   it('never says Published for a publish that waits for a second signature, and links to the Audit log and the home', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true } as never);
     const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-publish]')!.textContent).toBe('Publish');
+    expect(q('[data-cf-publish]')!.textContent).toBe('Publish 1 change');
     q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
     expect(q('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Needs a second signature');
     expect(d.textContent).not.toMatch(/Published/);
@@ -161,7 +173,7 @@ describe('ChangeFlow', () => {
     expect(warn[0].textContent).toContain('does not read the cache connection Secret');
     expect(warn[0].textContent).toContain('Deliver 1.2.0 after you publish.');
     expect(warn[0].textContent, 'no raw code').not.toContain('PROVISIONING');
-    expect(dr.querySelector('[data-cf-impact]')!.textContent).toContain('router calls pay');
+    expect(dr.querySelector('[data-cf-impact]')!.textContent, 'cold test 8 M7: one caller is it, never none of them').toContain('router calls pay; it needs no change.');
     expect(dr.querySelector('[data-cf-from]')!.textContent, 'says whether the two differ').toContain('They differ');
     const opts = [...dr.querySelectorAll<HTMLInputElement>('[data-cf-from] input[type=radio]')];
     opts[1].click(); flushSync();
@@ -183,20 +195,35 @@ describe('ChangeFlow', () => {
 
   it('r5 C2: a step that happens after publishing is a Next step, never a warning, and leaves the verdict ready', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
-    const { q, d } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, deliver 1.9.0 to test and prod; then pay uses postgresql.' }] });
+    const { q, d } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, approve 1.9.0 into test, then prod; then pay uses postgresql.' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-verdict]')!.getAttribute('data-cf-verdict')).toBe('ok');
     expect(q('[data-cf-check]'), 'no finding').toBeNull();
-    expect(q('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]')!.textContent).toContain('After publishing, deliver 1.9.0 to test and prod; then pay uses postgresql.');
+    expect(q('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]')!.textContent).toContain('After publishing, approve 1.9.0 into test, then prod; then pay uses postgresql.');
     expect(d.textContent, 'never a fix before publishing').not.toContain('Fix: Deliver');
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(false);
+  });
+
+  it('minor 6 (cold test 11): every review has a Next step, the next step once published when no check names one', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], after: { text: 'Next: deliver 1.9.0.', href: '#/services/pay', act: 'Follow 1.9.0 to production' } });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-cf-nextstep="after"]')!.textContent).toContain('Next: deliver 1.9.0. Follow 1.9.0 to production');
+  });
+
+  it('cold test 14 C2: with nothing to publish, the next step the server holds stands beside the button, so a reload keeps it', () => {
+    const { q } = put({ sentences: [], after: { text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test' } });
+    expect(q('[data-cf-next-standing]')!.textContent).toBe('Add or change something first. Next: Approve 1.9.0 into test');
+    expect(q('[data-cf-next-standing] a')!.getAttribute('href')).toBe('#/delivery/d/a');
+    // the disabled button still points at its reason
+    expect(q('[data-cf-review]')!.getAttribute('aria-describedby')).toBe('cf-why');
   });
 
   it('r5 C4: Who publishes says why the owner of a shared gateway does not sign', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const { q } = put({ sentences: [{ text: 'x' }], gateways: [{ name: 'edge-gateway', owner: 'team-bookings' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed. edge-gateway belongs to team bookings, who do not need to sign: routes are owned by the service that calls the gateway.');
+    expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed. edge-gateway belongs to team bookings, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team bookings keeps the shared gateway running for every service that routes through it.');
   });
 
   it('r4 B1: the result names the next step and links to it', async () => {

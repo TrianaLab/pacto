@@ -114,7 +114,11 @@ it read the interface's core:
    the connection Secret's key names, the status and the composed kinds,
    records the hashes of the XRD and of each class Composition, and attaches
    the signed conformance proof. The dashboard and the shared HTTP `/mcp`
-   answer `LiveTestNeedsLocalCredentials`.
+   answer `LiveTestNeedsLocalCredentials`. Under profile platform, a Pacto
+   catalog composite is written in the live test scope only by a person in
+   `crossplane.adapter.liveTestGroups` (`pacto:live-testers` by default), so
+   the platform team runs this step without break-glass; the provider adapter
+   deletes a composite a run left behind within the hour.
 5. Bind the adapter in your offering with
    `pacto block plan offering/<name> --set adapters.<env>.ref=<adapter ref>`.
 

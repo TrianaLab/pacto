@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn } from './review.ts';
+import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn, nextSteps } from './review.ts';
 import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
@@ -81,9 +81,13 @@ describe('an attachable takes the values its target recommends (r5 C5, M1)', () 
 
 describe('the next step after publishing (r5 C2)', () => {
   it('says only what is true for the blocks in the change', () => {
-    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, deliver 1.9.0 to test and prod; then pw uses postgresql, backups start and restore becomes available.');
-    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, deliver 1.9.0 to test; then pw uses cache.');
-    expect(afterPublish({ ver: '1.9.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, deliver 1.9.0 where pw runs; then backups start and restore becomes available.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, approve 1.9.0 into test, then prod; then pw uses postgresql, backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, approve 1.9.0 into test; then pw uses cache.');
+    // cold test 11 C20: a service with no environment runs nowhere until someone chooses where
+    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: true, bucket: true }), 'cold test 13 C14: with a bucket, any moment').toBe('After publishing, approve 1.9.0 into test; then backups start, a restore can return to one of its backups or to any moment since the bucket was set.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false, bucket: true })).toBe('After publishing, approve 1.9.0 into test; then a restore can return to any moment from then on.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('After publishing, approve 1.9.0 into test.');
   });
 });
 
@@ -108,5 +112,23 @@ describe('addressChecks (r5 B4)', () => {
     expect(r[0].text).toContain('in test');
     expect(r[0].text).not.toContain('dev');
     expect(addressChecks([{ name: 'x', lines: [{ env: 'test', host: 'a.b' }], noDomain: [] }])).toEqual([]);
+  });
+});
+
+// minor 6 (cold test 11): every builder review has its Next step, a route change too, not only one that adds a block
+describe('nextSteps', () => {
+  it('names the delivery for any change that moves the version', () => {
+    const c = { nodes: [], edges: [] } as never;
+    expect(nextSteps(c, [], { ver: '1.10.0', envs: ['test', 'prod'], svc: 'pw' })).toEqual([{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, approve 1.10.0 into test, then prod.' }]);
+    expect(nextSteps(c, [], { ver: '', envs: [], svc: 'pw' })).toEqual([]);
+  });
+});
+
+describe('nextSteps (cold test 11 C2)', () => {
+  it('names the blocks the service uses after the delivery, never one that goes on another block', () => {
+    const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql' }, { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate' }],
+      edges: [{ id: 'e1', kind: 'claim', from: 's', to: 'db' }, { id: 'e2', kind: 'claim', from: 's', to: 'crt' }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
+    const [n] = nextSteps(c, [], { ver: '1.2.0', envs: ['test'], svc: 'svc', me: 's' });
+    expect(n.text).toBe('After publishing, approve 1.2.0 into test; then svc uses postgresql.');
   });
 });

@@ -5,20 +5,23 @@
 import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
+import { startedHere } from '../previews.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
-import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
+import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
-import { frame, loadInbox } from '../frame.svelte.ts';
+import { loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
-import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
+import { localStamp, localTime, plural, decisionHref, short } from '../../kit/kit.ts';
+import { actorWord } from '../../../lib/format.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
-import { readDrafts, draftNeeds } from './drafts.ts';
+import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
+import { approvalLine } from '../approvalRule.ts';
 
 type Env = DeliveryEnvironments;
 type Row = NonNullable<Env['environments']>[number];
@@ -28,7 +31,8 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
 // platform: the read counted it the platform's over the whole step (splitChecks); absent on a gate the read did not mark
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean };
+// measured: on a decision, the value its own Stage read for the gate (the error budget left)
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean; measured?: number };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
@@ -47,6 +51,8 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
+  // what keeps that next Stage from the next level, said before any step is offered (the autonomy read's blockers)
+  stops?: string[];
   // the drill that explains a hold a finding causes (a gate that reads one), opened by Why?
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
@@ -63,7 +69,9 @@ export type DlvModel = {
   proposed: { name: string; source: string }[];
   // while no platform map is published: the platform map the installation settings' ladder seeds, the first one to publish
   seed: Record<string, unknown> | null;
-  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
+  movingTotal: number; needs: NeedsYou[];
+  // what the person asked for that somebody else decides (who asked never decides it): Waiting lists it
+  asked: AskedRow[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
@@ -168,7 +176,8 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
 // (no promoter answers, or none delivers it), the rungs come from where it runs: the environment each target reports, with
 // no gate (no Stage applies one) and why, so the page says so. rolling: the environments a change of it moves into now
 // (planned, applying or verifying; a change waiting for a person is not rolling out).
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
+// wait: the version a change waiting there would bring, when the Stage names it (cold test 14 C9: a waiting line names it)
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; rows: { env: string; cluster: string; held: boolean; unknown: boolean; ver: string; wait?: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
 export type Placed = { env: string; cluster: string; version: string };
 // platform: the platform's one environment order (envOrderOf on the unscoped read); a read scoped to one service names
 // only the ladders it follows, so its own order would put the rest last
@@ -177,7 +186,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const order = platform ?? envOrderOf(env);
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '' }));
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || 'this cluster', held: r.failed || r.frozen || r.held > 0, unknown: !!r.heldUnknown, ver: r.version ?? '', wait: r.held > 0 ? r.candidateVersion ?? '' : '' }));
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
@@ -193,25 +202,31 @@ const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // the step, inside it while it verifies. A change waiting for this person carries "needs you".
 export const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
 // an autonomy level in words, never the enum
-const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advise', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
+const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advice only', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
 export const levelWords = (l: string) => LEVEL_W[l] ?? l;
+// a Stage "goes to" a level by its name: "goes to advise", never "goes to advice only"
+const GOES_W: Record<string, string> = { advise: 'advise' };
 const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
 // person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
 // The next step up is the level the autonomy read proposes for that Stage; with the autonomy read given and no proposal there is
-// no step to ask for (never a guessed level). Without it, the next level up is offered.
-export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, string>): { reach: number; step: Tok['step'] } {
+// no step to ask for (never a guessed level). Without it, the next level up is offered. A proposal's blockers come first:
+// while one stands there is no step to ask for, and stops says each.
+export type Proposal = { level: string; stops: string[] };
+export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, Proposal>): { reach: number; step: Tok['step']; stops?: string[] } {
   const at = (e: string) => rows.filter((r) => r.service === svc && r.environment === e);
   let reach = -1;
   while (reach + 1 < path.length) { const rs = at(path[reach + 1]); if (!rs.length || !rs.every(onItsOwn)) break; reach++; }
   const next = path[reach + 1]; const r = next ? at(next)[0] : undefined;
   if (!r) return { reach, step: null };
-  const to = proposals ? proposals.get(`${r.namespace}/${r.stage}`) : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
+  const p = proposals?.get(`${r.namespace}/${r.stage}`);
+  if (p?.stops.length) return { reach, step: null, stops: p.stops };
+  const to = proposals ? p?.level : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
   if (!to) return { reach, step: null };
-  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Next step up: on its own to ${next}` : `Next step up: ${to} in ${next}` } };
+  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Ask to promote into ${next} automatically` : `Ask for ${levelWords(to)} in ${next}` } };
 }
 
-export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return moving.filter((m) => idx.has(m.environment)).map((m) => {
     const lad = ladders.find((l) => l.id === m.ladder) ?? ladders.find((l) => l.path.includes(m.environment));
@@ -246,7 +261,7 @@ export const T = 'delivery.pacto.trianalab.io/';
 export const isRaise = (type?: string) => type === `${T}autonomy` || type === `${T}autonomy-ramp`;
 export function needTitle(h: Pick<Held, 'type' | 'service' | 'toVersion' | 'decision' | 'stage'>, env: string): string {
   const svc = h.service || h.stage, what = `${svc}${h.toVersion ? ' ' + h.toVersion : ''}`;
-  if (isRaise(h.type)) return `${svc}: on its own to ${env}`;
+  if (isRaise(h.type)) return `${svc}: promotes automatically into ${env}`;
   if (h.type === `${T}rollback`) return `${svc} → ${env}: roll back${h.toVersion ? ' to ' + h.toVersion : ''}`;
   if (h.type === `${T}trust`) return `${svc}: confirm a new signer`;
   if (h.decision === 'accept-unknown') return `${what} → ${env}: accept the unknown`;
@@ -255,6 +270,17 @@ export function needTitle(h: Pick<Held, 'type' | 'service' | 'toVersion' | 'deci
 // In this order: a placement to confirm, then an autonomy raise, then every other decision. A raise only asks
 // Approve: leaving it unanswered keeps the Stage as it is.
 const needRank = (h: Held) => (isPromote(h.type) ? 0 : isRaise(h.type) ? 1 : 2);
+// A change the person asked for that waits for somebody else, as Waiting reads it: "Restore of subscriptions in
+// production", waiting for someone else in team billing to approve it.
+export type AskedRow = { key: string; title: string; why: string; href: string };
+export function askedOf(asked: Held[]): AskedRow[] {
+  return asked.map((h) => {
+    const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map((o) => o.replace(/^team-/, ''));
+    return { key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
+      title: isPromote(h.type) ? needTitle(h, env) : `${op.charAt(0).toUpperCase()}${op.slice(1)} of ${h.service || h.stage} in ${env}`,
+      why: `Waits for someone else${teams.length ? ` in team ${teams.join(' or ')}` : ''} to approve it` };
+  });
+}
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
     key: opKey(h.namespace, h.name),
@@ -275,7 +301,7 @@ export function heldOf(errored: Held[]): NeedsYou[] {
   }));
 }
 // A held chip says why first and keeps its autonomy track and next step up, as a moving one does.
-export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return errored.flatMap((h): Tok[] => {
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
@@ -296,7 +322,7 @@ export function frozenOf(frozen: Row[]): NeedsYou[] {
 }
 // a frozen Stage's reason as the promoter states it ('frozen by alice while the batch window runs')
 const frozenWhy = (why?: string) => (!why ? 'frozen' : /^frozen\b/i.test(why) ? why : `frozen: ${why}`);
-export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return frozen.flatMap((r): Tok[] => {
     const k = idx.get(r.environment); if (k == null) return [];
@@ -310,8 +336,8 @@ export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows
 // A Stage whose promoter is down or degraded (the board row's paused, from the promoter heartbeat or the DeliveryPaused it
 // reported): a held chip on the map that says why first, and that what it shows is Unknown, never counted as passed
 // ("paused: promoter not seen").
-const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${new Date(t).toISOString().slice(11, 16)})`; };
-export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, string>): Tok[] {
+const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${localTime(t)})`; };
+export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return rows.flatMap((r): Tok[] => {
     const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
@@ -327,7 +353,7 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
 // minimum, a version rule): the change waits there until its cause is fixed, so the map draws it held, with why, the impact
 // the plan read and the fix.
 export type Blocked = { row: Row; p: DeliveryProgress };
-export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return blocked.flatMap(({ row: r, p }): Tok[] => {
     const why = p.reasons?.find((x) => x.code === 'PlanRejected'); const k = idx.get(r.environment); if (!why || k == null) return [];
@@ -369,7 +395,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
     const l = ladders.find((x) => x.id === t.lad); const rd = t.from && l ? (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).find((g) => g.type === 'readiness') : undefined;
     const ask: [string, string][] = [
-      ['Consumers', consumerWords(isRaise(h?.type), h ? h.consumers ?? [] : null).fact],
+      ['Consumers', consumerWords(isRaise(h?.type), h ? consumersOf(h.service ?? '', h.consumers) : null).fact],
       ['Readiness', rd ? `${GST[rd.state] ?? rd.state}: ${rd.label}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
@@ -377,7 +403,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
   });
 }
 export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; all?: Row[] } = {}): DlvModel {
-  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
+  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level || s.proposal?.blockers?.length).map((s) => [`${s.namespace}/${s.stage}`, { level: s.proposal!.level ?? '', stops: (s.proposal!.blockers ?? []).map((b) => b.message || `${b.subject}: ${b.kind.replaceAll('-', ' ')}`) }])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '');
   for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
@@ -391,7 +417,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     seed: env.ladderSeed ?? null,
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...pausedToks(more.all ?? env.environments ?? [], rungs, ladders, proposals), ...frozenToks((inbox?.frozen ?? []).filter((r) => !r.paused && !(more.all ?? env.environments)?.some((x) => x.paused && x.namespace === r.namespace && x.stage === r.stage)), rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
-    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
+    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',
   };
 }
@@ -429,6 +455,16 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
+// Every Stage's autonomy, paged within the read's cap (200 per page): each page's Stages joined onto the first answer, so a
+// fleet past one page still gets each Stage's proposal and blockers.
+export async function readAutonomy(sq: ReturnType<typeof scopeQuery>): Promise<DeliveryAutonomy> {
+  const first = await api.deliveryAutonomy({ ...sq, limit: AUTONOMY_PAGE });
+  const stages = [...(first.stages ?? [])];
+  for (let at = first.page?.nextOffset; at != null;) { const p = await api.deliveryAutonomy({ ...sq, limit: AUTONOMY_PAGE, offset: at }); stages.push(...(p.stages ?? [])); at = p.page?.nextOffset; }
+  return { ...first, stages };
+}
+const AUTONOMY_PAGE = 200;
+
 // The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
 // Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
 // every other page reads every Stage.
@@ -436,7 +472,10 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  const [read, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  // a preview this browser just started is listed at once, before the fleet snapshot lists it (startedHere)
+  const here = await startedHere((read.temporary ?? []).map((t) => t.name));
+  const env = here.length ? { ...read, temporary: [...(read.temporary ?? []), ...here] } : read;
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
   // plans each one)
@@ -453,15 +492,18 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
 export const readModel = async (scoped = false) => {
   const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);
+  lastRows = all;
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
-  last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)] });
+  last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)], asked: [...m.asked, ...draftAsked(drafts, session.data?.user ?? '')] });
+  leftBoard(last, all);
   return { model: last, inbox, env };
 };
 
-// ── the undo window: a decision confirmed here shows at once, as the reader will see it once it is
-// signed: its row leaves Needs you, its change moves into the environment (approved) or turns into a hold marker (held),
-// Just now gains the line. Nothing is written until the window ends; Undo inside it puts everything back.
+// ── the undo window: a decision confirmed here says it is on its way and never shows as done before the server stored
+// it (cold test 11 C1): its row stays in Needs you without its buttons, its change stays where it is, every count stays
+// and each says the decision sends when the Undo window closes. Once written, the server's answer replaces it (settled):
+// a change that still waits (another team answers too) says so, and a write that fails says it failed.
 export type PendingDecision = { key: string; verb: string; text: string; svc: string; env: string; at: string };
 const decided = new Map<string, PendingDecision>();
 // dlvDone: what the reader decided on a change inside the window ('approved', 'held', 'withdrawn' or '')
@@ -475,28 +517,48 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
-  if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
   focusKey = key; markActed(key);
+  if (p.verb === 'approve' || p.verb === 'accept') watched.set(key, { what, svc: h?.service ?? '', ver: h?.toVersion ?? '', env: to, ns: p.ns, name: p.name });
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
 }
-function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; unmarkActed(key); lmRefresh(); }
+function undecide(key: string) { decided.delete(key); watched.delete(key); unmarkActed(key); lmRefresh(); }
+// cold test 11 C8: a change the person approved leaves the board once it finished; the board says where it went instead of
+// dropping it without a word: 'payments-webhooks 1.9.0 runs in prod', linking its record
+type Watched = { what: string; svc: string; ver: string; env: string; ns: string; name: string };
+const watched = new Map<string, Watched>();
+export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?: string; environment: string; version?: string }[], say = toast) {
+  for (const [k, w] of watched) {
+    if (M.toks.some((t) => t.key === k) || M.needs.some((n) => n.key === k)) continue;
+    watched.delete(k);
+    const runs = rows.some((r) => r.service === w.svc && r.environment === w.env && (!w.ver || r.version === w.ver));
+    // cold test 14 C3: the notice is written from the decision's outcome, never board jargon: where the version runs now and
+    // the next decision its service waits on ('1.9.0 now runs in test; prod waits for your approval'), or that it no longer
+    // waits and its record says how it ended
+    const next = held.find((h) => h.service === w.svc && opKey(h.namespace, h.name) !== k);
+    const yours = next && M.needs.some((n) => n.key === opKey(next.namespace, next.name));
+    const then = next ? `; ${envOfHeld(next) || 'the next step'} waits for ${yours ? 'your approval' : 'a person to approve it'}` : '';
+    const note = runs ? `${w.what} now runs in ${w.env}${then}.` : `${w.what} no longer waits for ${w.env}: its record says how it ended.`;
+    // nobody asked for this notice: it joins a toast still showing (the decision's signed receipt) instead of replacing it
+    say(toastLive() && !ui.act ? `${ui.toast} ${note}` : note, { href: decisionHref(w.ns, w.name), ms: 8000 });
+  }
+}
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
 function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
-// needsYou(): what waits for this person, without what they decided inside the undo window, and every change
-// on the map as that decision leaves it.
+// what a decision inside the undo window says, everywhere it shows: on its way, nothing signed yet
+export const sendingSaid = (verb: string) => `Your ${({ hold: 'rejection', withdraw: 'withdrawal', accept: 'acceptance' } as Record<string, string>)[verb] ?? 'approval'} sends when the Undo window closes; nothing is signed yet`;
+// needsYou(): what waits for this person, each decision they made inside the undo window marked as on its way: the
+// change stays where the server has it, and its row stays without buttons, so no count moves before the server stored it.
 export function needsYou(M: DlvModel): DlvModel {
   if (!decided.size) return M;
-  const toks = M.toks.flatMap((t): Tok[] => {
-    const d = decided.get(t.key); if (!d) return [t];
-    if (d.verb === 'withdraw') return [];
-    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'rejected by you: signing once the Undo window closes', you: false }];
-    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: starting once the Undo window closes', you: false }];
-  });
-  return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
+  const toks = M.toks.map((t): Tok => { const d = decided.get(t.key); return d ? { ...t, why: sendingSaid(d.verb), you: false } : t; });
+  return { ...M, needs: M.needs.map((n) => { const d = decided.get(n.key); return d ? { ...n, acts: [], ev: sendingSaid(d.verb) } : n; }), toks };
 }
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
+// every Stage row the model read, so the one gate evaluator reads a Stage's error budget wherever it is asked from
+let lastRows: DeliveryEnvironments['environments'] = [];
+const leftOf = (ns: string, stage: string) => lastRows?.find((r) => r.namespace === ns && r.stage === stage)?.errorBudget?.remaining;
 export const lastModel = () => last;
 // who the apiserver says is signed in: the signer every decision names; null when it cannot be read
 let caller: DeliveryCaller | null = null;
@@ -510,8 +572,9 @@ export const PUB_PER = 15;
 // It follows the address's Showing, as Now does, so a tab switch keeps the teams the reader chose (delivery-19).
 const sqKey = (sq: ReturnType<typeof scopeQuery>) => `${sq.scope ?? ''}:${sq.teams ?? ''}`;
 // what reached each environment today (Delivery Now's 'passed' under each environment): today's promotions, not a page of them
-// ponytail: up to 500 a day; past that the count reads the newest 500
-export const readToday = () => { const sq = scopeQuery(); const d = new Date(); d.setHours(0, 0, 0, 0); return cached(`dlv:today:${sqKey(sq)}:${d.toISOString()}`, () => api.deliveryHistory('', '', { changes: true, since: d.toISOString(), limit: 500, ...sq })); };
+// ponytail: up to 200 a day, the history page's most (a larger limit is refused and asked again on every load); past that
+// the count reads the newest 200
+export const readToday = () => { const sq = scopeQuery(); const d = new Date(); d.setHours(0, 0, 0, 0); return cached(`dlv:today:${sqKey(sq)}:${d.toISOString()}`, () => api.deliveryHistory('', '', { changes: true, since: d.toISOString(), limit: 200, ...sq })); };
 export const readPublished = (pg = 1) => { const sq = scopeQuery(); return cached(`dlv:published:${sqKey(sq)}:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER, ...sq })); };
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
@@ -526,6 +589,8 @@ export type DecisionM = {
   // waits: why it waits, in one sentence ('Waiting for you because prod needs a person from team payments-leads to
   // approve'); '' once it no longer waits
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
+  // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
+  asked?: { teams: string[]; line: string; me: string };
   facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
@@ -547,10 +612,23 @@ const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed',
 export async function fleetCallers(svc: string): Promise<string[] | null> {
   const { loadIso, callersOf } = await import('./entity.ts');
   const m = await loadIso(svc).catch(() => null);
-  return m ? callersOf(m).map((c) => c.name) : null;
+  const c = m ? callersOf(m).map((x) => x.name) : null;
+  callersSeen.set(svc, c);
+  return c;
 }
-export function consumerWords(raise: boolean, c: string[] | null): { fact: string; impact: string } {
+// the fleet's callers of each service read so far, so every surface (the board's popover, the decision, its confirm step)
+// counts a change's consumers by the one rule (cold test 11 C6: the popover said none while the dialog said 1)
+const callersSeen = new Map<string, string[] | null>();
+// consumersOf: who calls the service a change moves: the consumers it names, else the fleet's callers; undefined while
+// they are read (the surface redraws once they are)
+export function consumersOf(svc: string, named?: string[] | null): string[] | null | undefined {
+  if (named?.length) return named;
+  if (!callersSeen.has(svc)) { callersSeen.set(svc, undefined as never); void fleetCallers(svc).then(() => lmRefresh(), () => {}); return undefined; }
+  return callersSeen.get(svc);
+}
+export function consumerWords(raise: boolean, c: string[] | null | undefined): { fact: string; impact: string } {
   if (raise) return { fact: 'none change: this raises autonomy only', impact: '' };
+  if (c === undefined) return { fact: 'Pacto is reading who calls it', impact: 'Pacto is reading which services call it.' };
   if (!c) return { fact: 'unknown: Pacto could not read who calls it', impact: 'Pacto could not read which services call it.' };
   return c.length ? { fact: c.join(', '), impact: `${plural(c.length, 'service')} call${c.length === 1 ? 's' : ''} it: ${c.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
 }
@@ -626,7 +704,7 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask: ${p.stage} goes to ${levelWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked: ${p.stage} to ${levelWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask: ${p.stage} goes to ${GOES_W[p.level] ?? levelWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${plural(pl.floor.consumers.length, 'consumer')} ${pl.floor.consumers.length === 1 ? 'decides' : 'decide'} the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Asked: ${p.stage} to ${levelWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done => {
@@ -639,11 +717,13 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[] };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
-export const setHeld = (h: Pending[]) => { held = h; };
+// a new inbox read keeps the step gates and the Stage's error budget a decision page read for a change (cold test 10 B1:
+// dropping them sent the confirm dialog to a second reading of the gates)
+export const setHeld = (h: Pending[]) => { const was = new Map(held.map((x) => [`${x.namespace}/${x.name}`, x])); held = h.map((x) => { const w = was.get(`${x.namespace}/${x.name}`); return w && !x.gates ? { ...x, ...(w.gates ? { gates: w.gates } : {}), ...(w.left != null ? { left: w.left } : {}) } : x; }); };
 export const remember = (h: Pending) => { held = [...held.filter((x) => x.namespace !== h.namespace || x.name !== h.name), h]; };
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
@@ -662,11 +742,11 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const cw = consumerWords(isRaise(h.type), h.consumers?.length || callers === undefined ? h.consumers ?? [] : callers);
-  const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Stage', h.stage]];
+  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : h.consumers?.length ? h.consumers : callers);
+  const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
-  if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', (h.owners?.length ? `one person in each of ${h.owners.join(', ')}` : 'one person other than the requester')]);
+  if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', cap(approvalLine(h.owners ?? [], { asker: 'the person who asked' }))]);
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
   if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const g = l && Object.entries(l.gates).find(([k]) => /prod/i.test(k.split('>')[1] ?? ''))?.[1].find((x) => x.type === 'readiness'); if (g) facts.push(['Readiness gate', `${GATE_ST[g.state] ?? g.state}: ${g.rule} (production only)`]); }
@@ -674,10 +754,9 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   // the gates that apply to it, as its decision page lists them (decisionPlan adds the operation's own checks)
   const gs = gatesOfHeld(h), checks = isRaise(h.type) ? [] : changeGates(gs);
   const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and the apiserver allows you to decide it.';
-  if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts, ...(checks.length ? { checks } : {}) };
   if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
-  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} reaches ${to} on its own`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} on its own to ${to}`, facts, ...(checks.length ? { checks } : {}) };
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}, starting in 10 s`, facts, ...(checks.length ? { checks } : {}) };
+  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} promotes automatically into ${to}`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} promotes automatically into ${to}`, facts, ...(checks.length ? { checks } : {}) };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
@@ -686,19 +765,81 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 // The decision's checklist, from the verdict source: the decision page and its confirm step both draw exactly this list,
 // the gates on its step with the operation's own release check results (changeGates; a digest in a check's words reads
 // as the version it names).
-export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate[] = []): Check[] {
+// cold test 10 B1: this is the ONE gate evaluator. The decision page, its confirm dialog, the service's strip (through the
+// record it leaves, gateRecordOf) and the finished record all read a change's gates from here, so no two of them can say
+// a gate passes and fails at once. gs: the raw gates on the change's step as the map reads them; left: the error budget
+// the change's own Stage read, when it read one.
+// the step's gates for this one change: the step's error budget gate reads this change's Stage's own budget; a step gate
+// this change's own plan did not judge (no error budget or waves verdict among the ones the promoter wrote for its Stage)
+// is another Stage's on the step: it stays in the list the service's strip counts, and it never holds this change
+const OWN: Record<string, [string, string]> = { budget: ['pacto.errorbudget', 'the Stage of this change sets no error budget gate'], waves: ['pacto.waves', 'the Stage of this change moves in one wave'] };
+function ownGates(gs: readonly Gate[], vs: readonly { gate: string }[], left?: number | null): Gate[] {
+  return gs.map((g) => {
+    const min = g.type === 'budget' && left != null ? Number(g.rule.match(/(\d+)%/)?.[1]) : NaN;
+    if (Number.isFinite(min)) return { ...g, state: left! >= min ? 'clear' : 'holding', measured: left! };
+    const own = OWN[g.type];
+    return own && vs.length && !vs.some((v) => v.gate === own[0]) ? { ...g, state: 'clear', rule: own[1] } : g;
+  });
+}
+// the gate records of the change waiting on each service's step, as the one evaluator last answered them: the service's
+// strip draws these where a change of the service waits, so it says what the decision page and its dialog say
+const gateRec = new Map<string, Check[]>();
+export const gateRecordOf = (svc: string, env: string): Check[] | null => gateRec.get(`${svc}\n${env}`) ?? null;
+export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate[] = [], left?: number | null, at?: { svc: string; env: string }): Check[] {
   const op = A?.operation; if (!op) return [];
   const plan = op.status.plan; const ver = plan?.toVersion || '';
+  const vs = A.explanation?.verdicts ?? plan?.verdicts ?? [];
   // one approver for the header, the gate and the dialog (cold test 6, C1): the teams the plan's floor names decide
   const who = plan?.floor?.owners ?? [];
-  return changeGates(gs, A.explanation?.verdicts ?? plan?.verdicts, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
-    .map((c) => (c.gate === 'person' && who.length ? { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` } : c));
+  // cold test 8 C1: the operation's own record answers once a person decided it: the approval reads who approved and when,
+  // and a gate they accepted reads accepted by them, never the step's hourglass or Can't tell after it moved
+  const said = (d: string) => (op.status.approvals ?? []).filter((a) => a.decision === d);
+  // who approved and when they decided: the access review taken as they decided (accessAt), never their earlier sign-in
+  // as if it were the approval's (cold test 11 C9: it read 13:03 beside the Audit log's 13:06); the sign-in time only when
+  // no review time was recorded
+  const whoWhen = (as: { by: string; authTime?: string; accessAt?: string }[]) => { const at = as[0].accessAt || as[0].authTime; return `${as.map((a) => actorWord(a.by)).join(', ')}${at ? ' at ' + localStamp(at) : ''}`; };
+  const approved = said('approve'), accepted = said('accept-unknown');
+  const out = changeGates(ownGates(gs, vs, left), vs, op.status.question || plan?.question || '', (t) => questionWords(t, ver))
+    .map((c): Check => {
+      if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
+      if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
+      // cold test 9 B1: a gate a person decided past (an unknown accepted, a failing budget approved) reads accepted by them,
+      // with what it measured, never as a pass
+      // cold test 10 B1: once a person approved past it the gate reads accepted by them at once, moved or not
+      const past = c.tri === "Can't tell" ? accepted.length ? accepted : approved : c.tri === 'Problem' ? approved : [];
+      if (!c.wait && past.length) return { ...c, tri: 'OK', state: 'accepted', by: whoWhen(past), remedy: undefined, text: `${c.label}: ${c.tri === 'Problem' ? (c.why ? c.why[0].toUpperCase() + c.why.slice(1) : 'it did not pass') : 'Pacto could not tell'}, accepted by ${whoWhen(past)}` };
+      return c;
+    });
+  if (at) { const k = `${at.svc}\n${at.env}`; if (op.status.phase === 'Held' && !op.status.outcome) gateRec.set(k, out); else gateRec.delete(k); }
+  return out;
+}
+// cold test 10 B3: Withdraw has its own plan, read from the operation itself, so it plans whatever request it is (a
+// restore that never sat in the held list too): 'Withdraw this restore request?', confirmed with Withdraw
+const REQ_W: Record<string, string> = { promote: 'promotion', 'scale-override': 'scale', 'rotate-secret': 'secret rotation', 'break-glass': 'emergency access', freeze: 'freeze', unfreeze: 'unfreeze' };
+export const requestWord = (type: string) => { const t = type.split('/').pop() ?? ''; return REQ_W[t] ?? t.replace(/-/g, ' '); };
+export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
+  const op = A?.operation; if (!op) return null;
+  const kind = requestWord(op.spec.type);
+  return { title: `Withdraw this ${kind} request?`, go: 'Withdraw', plan: ['The request closes and nothing runs', 'Its decision keeps a record, as Withdrawn'], impact: 'Nothing changes where it runs now.',
+    why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: the ${kind} request` };
 }
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
-  const p = parse(id); const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
-  const sp = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
-  if (!sp || !p || p.verb === 'withdraw') return sp;
-  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : []);
+  const p = parse(id);
+  if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
+  const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
+  const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
+  if (!planned || !p) return planned;
+  // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
+  const { effectsOf, storesOf, backupFindings, prereqsAt } = await import('./databox.ts');
+  const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
+  // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
+  // cold test 14 B3: what the version needs that Pacto does not make, from the one rule review and the service page read
+  const [fx, stores, pre] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from), storesOf(h.service ?? '').catch(() => null), prereqsAt(h.service ?? '', h.to, [envOfHeld(h)])]) : [[], null, []];
+  const warns = lands ? backupFindings(h.service ?? '', stores, envOfHeld(h)).map(({ text, href }) => ({ text, href })) : [];
+  const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
+  const sp1 = warns.length ? { ...sp0, warns } : sp0;
+  const sp = pre.length ? { ...sp1, prereqs: pre } : sp1;
+  const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;
 }
@@ -720,8 +861,7 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 
-const WINDOW = 10000;
-type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown> };
+type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown>; read: (ns: string, name: string) => Promise<DeliveryOperation | null> };
 // the undo of a written decision: the server plans it (delivery-undo) and the plan is proposed as is; nothing planned is said.
 // The propose asks what the server planned (UndoOf): reason "undo <name>", and a rollback bound to the change (undoes) or a
 // promote back to the version it replaced (to): the intent digest binds them, so any other value is PlanStale
@@ -733,23 +873,25 @@ export async function undoWrite(ns: string, name: string) {
 }
 // the reason a person gives on the decision page for rejecting a change (flow audit C13), recorded with the decision
 export const rejectNotes = new Map<string, string>();
-const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d, d === 'reject' ? rejectNotes.get(opKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite };
+const WRITES: Writes = { decide: (ns, name, d) => api.deliveryDecide(ns, name, d, d === 'reject' ? rejectNotes.get(opKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => api.deliveryCancel(ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {
   const p = parse(id)!;
-  let undone = false, written: Promise<unknown> | null = null;
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
   const key = opKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
-  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key); toast(signedSaid(actor().name), 6000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
-  return { undo: async () => {
-    undone = true; clearTimeout(t);
-    if (!written) { undecide(key); return; }
-    const r = (await written) as { metadata?: { name?: string } } | undefined;
-    if (p.verb === 'undo') { if (r?.metadata?.name) await w.cancel(p.ns, r.metadata.name); return; }
-    if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
-  } };
+  // the commit store holds it (windowed): leaving the page keeps its clock, leaving the tab commits it (cold test 9 B5)
+  return windowed<unknown>(write, {
+    undoHeld: () => undecide(key),
+    // what the server stored, in words: a change that still waits for another team says who (cold test 11 C1)
+    done: () => { settled(key); void w.read(p.ns, p.name).then((o) => { const s = o?.operation?.status; toast(`${signedSaid(actor().name)}${s?.phase === 'Held' && s.message ? ` ${s.message.replace(/\.?$/, '.')}` : ''}`, 6000); }, () => toast(signedSaid(actor().name), 6000)); },
+    fail: (e) => { settled(key); refused(e, id); },
+    undoWritten: async (r) => {
+      if (p.verb === 'undo') { const n = (r as { metadata?: { name?: string } } | undefined)?.metadata?.name; if (n) await w.cancel(p.ns, n); return; }
+      if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
+    },
+  });
 }
 
 // Confirm the installation ladder's proposal: the server signs one confirmation of exactly this proposal as you
@@ -764,15 +906,12 @@ export function ladderPlan(id: string): ActionPlan | null {
 }
 async function ladderConfirm(id: string): Promise<Done> {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
-  // as a decision: written after the undo window, Undo inside it writes nothing
-  let undone = false;
-  const t = setTimeout(() => {
-    if (undone) return;
-    api.deliveryLadderConfirm(l.proposalDigest).then(() => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
-      // a host with no signing for a person: the command signs it, as whoever runs it
-      (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000));
-  }, WINDOW);
-  return { undo: async () => { undone = true; clearTimeout(t); } };
+  // as a decision: written after the undo window by the commit store, Undo inside it writes nothing
+  return windowed(() => api.deliveryLadderConfirm(l.proposalDigest), {
+    done: () => { forget(); void loadInbox(); lmRefresh(); toast(signedSaid(actor().name), 6000); },
+    // a host with no signing for a person: the command signs it, as whoever runs it
+    fail: (e: Error & { code?: string }) => toast(e.code === 'PersonSigningUnavailable' ? `Not signed: this dashboard signs nothing as you; run ${l.command}` : `Not done: ${e.message}`, 8000),
+  });
 }
 
 // The kit's data-act hook: delivery answers its own ids and passes every other id on.
@@ -781,7 +920,7 @@ const prevPlan = actions.plan, prevConfirm = actions.confirm;
 const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
 // a decision opened from a page that did not read Delivery (a team's Needs you) reads the held changes and the
 // caller first, so it plans as on Delivery
-const heldRead = async (id: string) => { const p = parse(id); if (p && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
+const heldRead = async (id: string) => { const p = parse(id); if (p && p.verb !== 'withdraw' && !held.some((x) => x.namespace === p.ns && x.name === p.name)) await Promise.all([readModel().catch(() => null), readCaller()]); return decisionPlan(id); };
 // Home's Review lists the new environment to add too: a page that has not read Delivery reads the proposal first
 const ladderRead = async (id: string) => { if (!ladderProposal) await Promise.all([readModel().catch(() => null), readCaller()]); return ladderPlan(id); };
 actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderRead(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? heldRead(id) : parseP(id) ? raisePlan(id) : prevPlan(id); };

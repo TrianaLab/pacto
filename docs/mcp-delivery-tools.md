@@ -20,7 +20,7 @@ section they also take `image`, `registry`, `sign_key` and
 `--delivery` serves the delivery tools over the cluster your kubeconfig
 points at: `pacto_delivery_status`, `pacto_delivery_operation_types`, `pacto_delivery_candidates`,
 `pacto_delivery_operation_plan`, `pacto_delivery_get`, `pacto_delivery_explain`,
-`pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_undo_plan`,
+`pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_undo_plan`,
 `pacto_delivery_record_get`, `pacto_delivery_record_verify` and
 `pacto_delivery_lifecycle` for everyone, plus
 `pacto_delivery_operation_propose` and `pacto_delivery_cancel` only when the

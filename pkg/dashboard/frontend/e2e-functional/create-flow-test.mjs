@@ -1,5 +1,5 @@
 // create-flow-test on the real build (#600 M15c): the create-flow acceptance checks the real flow carries, read from the
-// page. One menu of seven goals; an offering from what Pacto found completable in at most six decisions through the one Declare
+// page. One Create menu of Build's three doors; an offering from what Pacto found completable in at most six decisions through the one Declare
 // dialog, with one version from the dialog to its plan; Continue resets scroll and
 // focus and says the step; the whole-draft prompt is the same on every step; a step holds at most 12 controls with its
 // first field and the summary rail in view; no jargon outside a fold; four steps on every goal; no refusal before
@@ -18,16 +18,15 @@ const visible = (sel) => p.evaluate((s) => { const r = document.querySelector(s)
 const budget = () => p.evaluate(() => [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form a[href], .cf-form summary')].filter((el) => el.offsetParent !== null && !el.closest('.cf-cards') && !el.closest('.st-grp') && !(el.closest('details:not([open])') && el.tagName !== 'SUMMARY') && !el.closest('.ap') && !el.closest('.pe-chips li:not(:first-child)')).length); /* a labelled toggle group (where it is available) is one choice */
 const railIn = () => p.evaluate(() => { const r = (h) => [...document.querySelectorAll('.cf-p')].find((s) => s.querySelector('h2')?.textContent === h)?.getBoundingClientRect(); const a = r('Teams will see'), c = r('Checks'); return !!a && !!c && a.top >= 0 && c.bottom <= innerHeight; });
 const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form [role=tab]')].find((x) => x.offsetParent !== null); return !!el && el.getBoundingClientRect().top < innerHeight; });
-// the one Ask an agent sits in the page header and asks for the whole draft on every step (flow audit C4)
-const prompt = () => p.locator('#app .ph [data-ap-prev]').first().getAttribute('aria-label').catch(() => '');
+// the one Ask an agent sits in the page header and asks for the whole draft on every step (flow audit C4); its name is
+// its name alone and its goal is its description (title)
+const prompt = () => p.locator('#app .ph [data-ap-prev]').first().getAttribute('title').catch(() => '');
 
-// oneMenuOfGoals
-await fresh('#/build'); await p.click('[data-createm]'); await p.waitForTimeout(200);
+// oneMenuOfDoors: Create on Home names Build's three doors, then Change settings (cold test 8 minor 16)
+await fresh('#/?scope=fleet'); await p.waitForSelector('.view.on [data-createm]', { timeout: 30000 }).catch(() => {}); await p.click('.view.on [data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
 const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
-// only what Build builds, under Build's names (flow audit C2): nothing that leaves Build (agent access, a data source, a
-// producer, the settings)
-ok(menu.length >= 8 && menu.every(([l]) => /^(Build|Offer|Add|Import) /.test(l)) && menu.some(([l]) => l === 'Build a service') && menu.some(([l]) => l === 'Add an environment') && menu.some(([l]) => l === 'Add a ladder') && !menu.some(([l]) => /^(Let agents act|Connect a data source|Install a producer|Change settings)$/.test(l)) && sep === 0, `oneMenuOfGoals: the Create menu lists what Build builds, a service, an environment and a ladder among them (${menu.map((m) => m[0]).join(', ')})`);
+ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog|Change settings' && sep >= 1 && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors, then Change settings (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person

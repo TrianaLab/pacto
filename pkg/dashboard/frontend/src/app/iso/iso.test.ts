@@ -1,6 +1,6 @@
 // The isometric scenes draw the recorded drawing for the same input (iso.fixtures.json), the nested delivery ladder keeps its order, and the scenes on
 // real data never invent a model and never call an unknown fine.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import fixtures from './iso.fixtures.json';
 import IsoStage from './IsoStage.svelte';
@@ -8,7 +8,7 @@ import IsoModel from './IsoModel.svelte';
 import IsoMini from './IsoMini.svelte';
 import { readFileSync } from 'node:fs';
 import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
-import { neighbourhood, deliveryRungs, ladderRows, stagesScene, ladderScene, focusScene } from './scenes.ts';
+import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv } from '../data/api/delivery.ts';
 import { ringOf } from '../data/api/entity.ts';
 import { canonAll } from '../kit/canon.ts';
@@ -179,6 +179,10 @@ describe('the scenes on real data', () => {
     expect(L.rows.map((r) => [r.env, r.href, r.vers, r.comp, r.gate?.tone ?? null])).toEqual([
       ['dev', '#/stages/checkout/dev', [], 'Unknown', null], ['staging', '#/stages/checkout/staging', ['1.2.0'], 'Warning', 'ok'], ['prod', '#/stages/checkout/prod', ['1.1.0'], 'Compliant', 'warn']]);
     expect(L.rows[0].clusters).toEqual([{ name: 'this cluster', href: '' }]);
+    // cold test 10 C16: where a version runs is read from these same rows
+    const m = svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] });
+    expect([versionRunsIn(m, '1.2.0'), versionRunsIn(m, '1.1.0'), versionRunsIn(m, '9.9.9')]).toEqual([['staging'], ['prod'], []]);
+    expect(versionRunsIn(svc({ dlv: null, targets: [] }), '1.2.0'), 'no delivery read: nowhere known').toEqual([]);
   });
   it('with no Stage read, the rungs are where its targets run: each opens its target, no gate, and the scenes say so', () => {
     const t = (env: string, cluster: string, comp: string) => ({ key: `u/${env}/Deployment/checkout`, name: 'checkout', cluster, ns: env, state: 'ok', comp, env, version: '1.2.0', match: 'exact', findings: 0, first: '' });
@@ -334,6 +338,20 @@ describe('IsoStage', () => {
     leg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); flushSync();
     expect(host.querySelector('.iso-leg')).toBeNull();
   });
+  it('cold test 8 B1: leaves the wheel to the page until the person is in the drawing, and zooming out never climbs', () => {
+    const onUp = vi.fn();
+    const host = stage(sc, { crumb: 'x', up: 'Home', onUp });
+    const vp = () => host.querySelector('.vp')!.getAttribute('transform');
+    const st = host.querySelector<HTMLElement>('.iso-stage')!, before = vp();
+    const w = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync();
+    expect(w.defaultPrevented, 'the page scrolls').toBe(false);
+    expect(vp()).toBe(before);
+    st.focus();
+    for (let i = 0; i < 40; i++) host.querySelector<HTMLButtonElement>('[data-z="0.8"]')!.click();
+    const w2 = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); st.dispatchEvent(w2); flushSync();
+    expect(w2.defaultPrevented, 'in the drawing the wheel zooms').toBe(true);
+    expect(onUp, 'zooming out stops at the floor').not.toHaveBeenCalled();
+  });
   it('zooms with the buttons and opens a model page on Enter', () => {
     const host = stage(sc);
     host.querySelector<HTMLButtonElement>('[data-z="1.25"]')!.click(); flushSync();
@@ -370,6 +388,17 @@ describe('IsoStage', () => {
     host.querySelector('.iso-stage')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(up).toBe(2);
     expect(host.querySelector('[data-iso-lv="3"]')!.getAttribute('aria-current')).toBe('step');
+  });
+  it('never leaves the scene on a wheel, and an embedded one leaves the wheel to the page until clicked into (cold test 8 B1)', () => {
+    let up = 0; const host = stage(sc, { crumb: 'checkout', level: 3, onUp: () => up++ });
+    const st = host.querySelector<HTMLElement>('.iso-stage')!;
+    const wheel = () => { const w = new WheelEvent('wheel', { deltaY: 600, bubbles: true, cancelable: true }); st.dispatchEvent(w); flushSync(); return w; };
+    expect(wheel().defaultPrevented, 'the page scrolls').toBe(false);
+    st.focus();
+    vi.useFakeTimers();
+    for (let i = 0; i < 40; i++) { expect(wheel().defaultPrevented, 'clicked into, it zooms').toBe(true); vi.advanceTimersByTime(50); }
+    vi.useRealTimers();
+    expect(up, 'zooming out stops at the top level').toBe(0);
   });
 });
 
@@ -493,6 +522,21 @@ describe('the edit mode of the shared scene', () => {
     expect(ro.querySelector('.iso-e[data-key]')?.getAttribute('tabindex')).toBe('0');
   });
 
+  it('cold test 8: lights the platform a drag would land on, and only while nothing else is under it', () => {
+    const withPlat = (): Scene => ({ ...two(), plats: [{ x: -1, y: -1, w: 6, d: 3, label: 'what it uses' }] });
+    const host = stage(withPlat, { edit: { move: () => {}, connect: () => {}, drop: () => {} } });
+    const plat = host.querySelector<SVGGElement>('[data-pi="0"]')!, [a] = [...host.querySelectorAll<SVGGElement>('.iso-n[data-key]')];
+    const realAll = document.elementsFromPoint; document.elementsFromPoint = () => [plat.querySelector('path, polygon')!];
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop'), 'a palette item over the platform').toBe(true);
+    host.querySelector('.iso-stage')!.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); flushSync();
+    expect(plat.classList.contains('drop')).toBe(false);
+    const ptr = (t: EventTarget, type: string, x: number, y: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    ptr(a.querySelector('use')!, 'pointerdown', 10, 10); ptr(window, 'pointermove', 10, 60); flushSync();
+    expect(plat.classList.contains('drop'), 'a box moved over the platform').toBe(true);
+    ptr(window, 'pointerup', 10, 60); flushSync(); document.elementsFromPoint = realAll;
+    expect(plat.classList.contains('drop')).toBe(false);
+  });
   it('is the only block renderer: the canvas route draws through IsoStage and no other file draws the models', () => {
     const src = import.meta.glob('../**/*.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
     const canvas = src['../views/arrives/ServiceBuilder.svelte'];
@@ -619,5 +663,49 @@ describe('IsoStage layout variables', () => {
     const stage = readFileSync(join(__dirname, 'IsoStage.svelte'), 'utf8');
     expect(palette.length).toBeGreaterThan(0);
     expect(palette.filter((v) => stage.includes(`${v}:`))).toEqual([]);
+  });
+});
+
+describe('cold test 12 m2: a page names its own mark', () => {
+  it('a glyph speaks over the state\'s, and an empty one shows none, so a "?" never stands for something known', () => {
+    const sc = (glyph?: string): Scene => ({ label: 'x', plats: [], edges: [], nodes: [{ kind: 'service', name: 'a', state: 'unknown', x: 0, y: 0, ...(glyph === undefined ? {} : { glyph }) }] });
+    expect(scene(sc()).nodes[0].plate?.g).toBe('?');
+    expect(scene(sc('⧗')).nodes[0].plate?.g).toBe('⧗');
+    expect(scene(sc('')).nodes[0].plate?.g).toBe('');
+  });
+});
+
+// cold test 13 M1 (round 12 edge routing around labels): a connection label never sits under a model's name plate; with no
+// free spot on its conduit it stands just above or below it
+describe('connection labels clear the name plates (cold test 13 M1)', () => {
+  const box = (tf: string, w: number, h: number) => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(tf)!; return [+m[1], +m[2], +m[1] + w, +m[2] + h]; };
+  const meets = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  it('places every label clear of every shown plate, the builder\'s hover labels included', () => {
+    for (const gap of [1.2, 1.6, 2, 2.4]) for (const [dx, dy] of [[1, 1], [1, 0], [0, 1], [1, -1]]) for (const o of [0.2, 0.4, 0.6, 0.8, 1]) {
+      const L = scene({ label: 't', plats: [], keep: true, edges: [{ a: [0, 0], b: [gap * dx, gap * dy], label: 'is attached to', cls: 'calls', key: 'e', hover: true }],
+        nodes: [{ kind: 'database', name: 'postgresql', kl: 'not published', x: 0, y: 0, state: 'ok' }, { kind: 'certificate', name: 'postgresql-certificate', kl: 'certificate · not published', x: gap * dx, y: gap * dy, state: 'ok' }, { kind: 'service', name: 'payments-webhooks', kl: 'service', x: (gap * dx) / 2 + o, y: (gap * dy) / 2 + o, state: 'ok' }] });
+      const plates = L.nodes.filter((n) => n.plate && !n.plate.cls.includes('hide')).map((n) => box(n.plate!.tf, n.plate!.w, n.plate!.ph));
+      const lb = L.edges[0].lb!;
+      expect(plates.some((p) => meets(p, [lb.x, lb.y, lb.x + lb.w, lb.y + 17])), `gap ${gap} ${dx},${dy} ${o}: the label clears the plates`).toBe(false);
+    }
+  });
+});
+
+describe('cold test 14 M2: the edit camera after a draft change', () => {
+  it('keeps the scale while the drawing fits at it, shows it whole inside the stage, and never zooms below the floor', async () => {
+    const { editCamera } = await import('./geo.ts');
+    const inside = (cam: number[], v: number[]) => fits(cam, v);
+    // a publish re-lays the drawing out smaller: the scale stays, the drawing stays whole
+    const a = editCamera(1000, 600, [0, 0, 600, 300], 1);
+    expect(scaleIn(1000, 600, a)).toBeCloseTo(1);
+    expect(inside(a, [0, 0, 600, 300])).toBe(true);
+    // a drawing that outgrew the scale: the largest that shows it whole
+    const b = editCamera(1000, 600, [-200, 0, 1100, 500], 1);
+    expect(inside(b, [-200, 0, 1100, 500])).toBe(true);
+    expect(scaleIn(1000, 600, b)).toBeGreaterThanOrEqual(EDIT_MIN);
+    // too big for the floor: the floor, never smaller
+    expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 3000, 2000], 1))).toBeCloseTo(EDIT_MIN);
+    // a scale below the floor that still shows the drawing whole is kept, never a missing camera
+    expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 600, 300], 0.5))).toBeCloseTo(0.5);
   });
 });

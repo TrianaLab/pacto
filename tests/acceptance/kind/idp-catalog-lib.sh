@@ -72,7 +72,17 @@ repo_tags() { curl -fsS "http://$LREG/v2/$1/tags/list" 2>/dev/null | jq -c '.tag
 idp_catalog_push() {
   local out dir="${IDP_CATALOG_DIR:-$_PACTO_ROOT/catalog/starter}"
   if [ "${IDP_CATALOG_MIRROR:-}" = 1 ]; then
-    bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null || fail "mirroring the starter catalog's charts failed"
+    # The charts are large and kubectl's port-forward to the registry can drop
+    # under that load: the push is retried over a fresh one (it is idempotent).
+    mirror_push() {
+      curl -fsS -o /dev/null --max-time 3 "http://$LREG/v2/" 2>/dev/null || {
+        kill "${REG_PF_PID:-}" 2>/dev/null || true
+        REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)" || return 1
+      }
+      bash "$_PACTO_ROOT/release/mirror/push.sh" push "$LREG/mirror" >/dev/null
+    }
+    local try
+    for try in 1 2 3; do mirror_push && break; [ "$try" != 3 ] || fail "mirroring the starter catalog's charts failed"; done
     rm -rf "$WORK/starter-mirrored" && cp -R "$dir" "$WORK/starter-mirrored"
     dir="$WORK/starter-mirrored"
     grep -rl "oci://ghcr.io/trianalab/pacto/mirror/" "$dir" | while read -r f; do
@@ -255,7 +265,9 @@ YAML
 approve_hold() {
   local decision
   decision="$(field "$APP_NS" "$1" plan.floor.decision)"
-  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
+  # A VerifyUnknown hold comes after the version shipped: only accept-unknown
+  # (or reject) answers it, whatever the plan's floor asked before it applied.
+  [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
   reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
     --decision "$decision" --note "the kind run approves" >/dev/null \
     || fail "carol could not approve $APP_NS/$1"
@@ -266,15 +278,30 @@ approve_hold() {
 # before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
 # hold asks its own question.
 settle() {
-  local i question approved=""
-  for i in $(seq 1 80); do
+  local i question approved="" stage prov provs=" "
+  stage="$(kubectl -n "$APP_NS" get operation "$1" -o jsonpath="{.spec.stage}" 2>/dev/null)"
+  for i in $(seq 1 300); do
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
       echo "  $1 is held ($question): carol approves"
       approve_hold "$1"
       approved="$question"
     fi
-    [ "$i" = 80 ] || sleep 3
+    # An applied promote verifies once the resources its revision asks for
+    # read Ready: carol approves the provision of the Stage held for her.
+    if [ -n "$stage" ] && field "$APP_NS" "$1" message | grep -q '^waiting for the'; then
+      for prov in $(kubectl -n "$APP_NS" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "$stage" \
+        '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s and .status.phase == "Held") | .metadata.name'); do
+        [[ "$provs" != *" $prov "* ]] || continue
+        provs+="$prov "
+        echo "  $1 waits for its resources and $prov is held: carol approves"
+        approve_hold "$prov"
+      done
+    fi
+    # SETTLE_EACH names a function run on each pass, such as a step a
+    # person takes while the promote waits for its resources.
+    [ -z "${SETTLE_EACH:-}" ] || "$SETTLE_EACH"
+    [ "$i" = 300 ] || sleep 3
   done
   return 1
 }
@@ -429,6 +456,9 @@ YAML
   e2e_ca "$KEYS" e2e-ca 365
   e2e_leaf "$KEYS" e2e-ca dex "pacto-dex.$NS.svc"
   kubectl -n "$NS" create secret generic e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" >/dev/null
+  # The same authority as a ConfigMap, which the identity provider's entry
+  # names (caConfigMapRef): the gateway's proxy trusts Dex through it.
+  kubectl -n "$NS" create configmap e2e-ca --from-file=ca.crt="$KEYS/e2e-ca.crt" >/dev/null
   kubectl -n "$NS" create secret tls dex-tls --cert="$KEYS/dex.crt" --key="$KEYS/dex.key" >/dev/null
   ed25519_key "$KEYS" upstream
   ed25519_key "$KEYS" org
@@ -486,12 +516,17 @@ platform:
   allowed:
     domains: [$DOMAIN]
     issuers: [e2e-ca]
+    # the backup offering's storageLocation is closed against this list; the
+    # scenarios back up to default, on the hub and on a member installed from
+    # these values
+    storageLocations: [default]
     identityProviders:
       - name: dex
         issuer: $DEX_ISSUER
         clientID: invoices
         clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
         namespaces: [$APP_NS]
+        caConfigMapRef: {name: e2e-ca, key: ca.crt}
 YAML
   # IDP_DASHBOARD_PUSH set: the dashboard gets a push credential of its own
   # for the registry, so its /mcp stores the drafts agents plan as pending
@@ -507,17 +542,26 @@ YAML
   # shortest window the apiserver issues a token for, 10 minutes.
   local bg=()
   [ -z "${IDP_BREAK_GLASS:-}" ] || bg=(--set delivery.breakGlass.enabled=true --set "delivery.breakGlass.namespaces[0]=$APP_NS" --set delivery.breakGlass.windowMinutes=10)
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --set profile=platform -f "$WORK/values.yaml" "${push[@]}" "${bg[@]}" \
-    --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
-    --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
-    --set controller.stabilizationWindow=5s --set delivery.createNamespace=false \
-    --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
-    --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-    --set delivery.publishers.registry=ghcr.io/acme \
-    --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
-    --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
+  idp_sets
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" -f "$WORK/values.yaml" "${IDP_SETS[@]}" "${push[@]}" "${bg[@]}" \
     --wait --timeout 420s >/dev/null || fail "the one helm install with profile platform did not roll out"
   pass "one helm install of $IDP_RELEASE with profile platform, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
+}
+
+# idp_sets — IDP_SETS, the helm arguments of that install beside its values
+# file ($WORK/values.yaml): profile platform, this build's images from the
+# node, the registry $REG_HOST/acme over plain HTTP and delivery with its
+# recorder. A joined member installs with the same (environment-lib.sh).
+idp_sets() {
+  IDP_SETS=(--set profile=platform
+    --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never
+    --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST"
+    --set controller.stabilizationWindow=5s --set delivery.createNamespace=false
+    --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never
+    --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s
+    --set delivery.publishers.registry=ghcr.io/acme
+    --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s
+    --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true)
 }
 
 # hr_ready NAME — the operator's HelmRelease NAME reads Ready, run as the
@@ -531,7 +575,13 @@ gc_accepted() { [ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$1" -
 issuer_ready() { [ "$(kubectl get clusterissuers.cert-manager.io e2e-ca -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
 
 # starter_compose_rbac — the ClusterRole a platform team adds so Crossplane
-# may compose the kinds the starter Compositions compose.
+# may compose every kind the starter Compositions compose (each adapter's
+# crossplane/composition-*.yaml) and read the RuntimeClasses agent-sandbox
+# checks: the core and apps kinds, the queue's Job, the data operators'
+# kinds (CloudNativePG, External Secrets, Velero), the gateway, certificate
+# and DNS kinds, the Flux source and release the cache and pacto adapters
+# run, the OpenTelemetry Operator's, agent-sandbox's and Envoy AI Gateway's
+# kinds and KServe's InferenceService. One role for every scenario.
 starter_compose_rbac() {
   cat <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
@@ -546,21 +596,68 @@ rules:
 - apiGroups: [apps]
   resources: [deployments]
   verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [batch]
+  resources: [jobs]
+  verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [networking.k8s.io]
   resources: [networkpolicies]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [postgresql.cnpg.io]
   resources: [clusters, scheduledbackups]
   verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [external-secrets.io]
+  resources: [secretstores, externalsecrets]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [velero.io]
+  resources: [schedules, backups, restores]
+  verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [gateway.networking.k8s.io]
-  resources: [gateways, httproutes]
+  resources: [gateways, httproutes, backendtlspolicies]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [cert-manager.io]
   resources: [certificates]
   verbs: [get, list, watch, create, update, patch, delete]
 - apiGroups: [gateway.envoyproxy.io]
-  resources: [securitypolicies]
+  resources: [securitypolicies, backends, backendtrafficpolicies]
   verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [externaldns.k8s.io]
+  resources: [dnsendpoints]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [source.toolkit.fluxcd.io]
+  resources: [ocirepositories]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [helm.toolkit.fluxcd.io]
+  resources: [helmreleases]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [opentelemetry.io]
+  resources: [opentelemetrycollectors, instrumentations]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [extensions.agents.x-k8s.io]
+  resources: [sandboxtemplates, sandboxwarmpools]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [aigateway.envoyproxy.io]
+  resources: [aiservicebackends, aigatewayroutes, backendsecuritypolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [serving.kserve.io]
+  resources: [inferenceservices]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [node.k8s.io]
+  resources: [runtimeclasses]
+  verbs: [get, list, watch]
+---
+# The Crossplane adapter deletes what a retire kept once a person approves
+# a delete-data: get and delete on the kinds the stateful starter offerings
+# compose (templates/idp/crossplane-adapter-rbac.yaml aggregates it).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-adapter-data-starter
+  labels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"}
+rules:
+- apiGroups: ["", apps, batch, networking.k8s.io, postgresql.cnpg.io, external-secrets.io, velero.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io]
+  resources: [secrets, configmaps, services, persistentvolumeclaims, deployments, statefulsets, jobs, networkpolicies, clusters, scheduledbackups,
+    secretstores, externalsecrets, schedules, backups, ocirepositories, helmreleases]
+  verbs: [get, delete]
 YAML
 }
 
@@ -599,10 +696,10 @@ idp_starter_platform() {
   for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
     eventually 200 hr_ready "$hr" || fail "the HelmRelease $hr never read Ready as pacto-operator-idp-installer: $(kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"
   done
-  for gc in pacto pacto-internal; do
+  for gc in pacto pacto-internal pacto-models; do
     eventually 120 gc_accepted "$gc" || fail "the GatewayClass $gc never read Accepted"
   done
-  pass "Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as pacto-operator-idp-installer, GatewayClasses pacto and pacto-internal are Accepted"
+  pass "Crossplane and Flux run, pacto-operator-envoy-gateway and pacto-operator-cert-manager are Ready as pacto-operator-idp-installer, GatewayClasses pacto, pacto-internal and pacto-models are Accepted"
   # The operator decides the Evidence Server and the adapter at start and then
   # every five minutes: a restart decides now, with Crossplane served.
   kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
@@ -737,7 +834,10 @@ golden_path_trust() {
 }
 # create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
 # path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature
-# checked with $WORK/paths-trust.yaml; prints the folder.
+# checked with $WORK/paths-trust.yaml; prints the folder. It passes no
+# --confirm-sensitive: a golden path a trusted template key signed writes its
+# skeleton's Dockerfile with no prompt (an unverified one is refused
+# TemplateFileSensitive, starter-catalog-recovery.sh).
 create() {
   local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
   shift 3

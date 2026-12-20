@@ -6,6 +6,7 @@ import fixture from './frame.fixture.html?raw';
 import Frame from './Frame.svelte';
 import { ui, openDialog, openSearch, closeSearch, closeDialog, palette } from './ui.svelte.ts';
 import { guardLeave } from './router.ts';
+import { windowed } from './kit/acting.ts';
 
 function canon(n: Node): string {
   if (n.nodeType === Node.TEXT_NODE) { const t = (n.textContent ?? '').replace(/\s+/g, ' '); return t.trim() ? t : ''; }
@@ -357,7 +358,9 @@ describe('Frame', () => {
     // r5 M8: one full stop, no Git or registry paragraph, and the agent's tool said in words before its name
     expect(t).not.toMatch(/\.\./);
     expect(t).not.toMatch(/\bGit\b|container registry/);
-    expect(document.querySelector('#dlg-root .agentline')!.textContent!.replace(/\s+/g, ' ')).toMatch(/An AI agent connected to Pacto makes the same change with its tool pacto_block_plan/);
+    expect(document.querySelector('#dlg-root .agentline')!.textContent!.replace(/\s+/g, ' ')).toMatch(/An AI agent connected to Pacto makes the same change with its tool:/);
+    // cold test 8 C22: the tool call is its own code block, never one cut-off line
+    expect(document.querySelector('#dlg-root pre[data-code-mcp]')!.textContent).toMatch(/^pacto_block_plan/);
     closeDialog();
   });
 
@@ -384,13 +387,26 @@ describe('Frame', () => {
 
   it('keeps what was typed before the palette loaded (flow audit B3)', async () => {
     palette.items = [{ k: 'Service', t: 'payments-service', h: '#/services/payments-service' }];
-    palette.draft = 'pay';
     app = mount(Frame, { target: document.body, props });
     openSearch();
+    palette.typed = 'pay';
     await vi.waitFor(() => expect(document.querySelector('#sq')).not.toBeNull());
     flushSync();
     expect((document.querySelector('#sq') as HTMLInputElement).value).toBe('pay');
-    expect(palette.draft).toBe('');
     closeSearch();
+  });
+
+  // cold test 13 B1: a submitted action inside its Undo window is held on the server, sent the moment it is asked: leaving
+  // the tab asks nothing for it and sends nothing more
+  it('asks nothing for a held action as the tab goes: the server keeps it (cold test 13 B1)', async () => {
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    const unload = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    const write = vi.fn(async () => ({}));
+    windowed(write);
+    expect(write, 'sent at once').toHaveBeenCalledTimes(1);
+    expect(unload(), 'nothing to lose').toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });

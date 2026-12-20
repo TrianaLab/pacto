@@ -150,7 +150,7 @@ func (r *ApprovalRecorder) stageApprovals(ctx context.Context, op *dv1.Operation
 	if err != nil {
 		return r.backoff(ctx, op, err)
 	}
-	s := &onStage{ApprovalRecorder: r, stage: stage, anchor: anchor, op: op, approvalsRef: stage.Status.Stream.Approvals,
+	s := &onStage{ApprovalRecorder: r, stage: stage, anchor: anchor, op: op, approvalsRef: r.intentApprovals(ctx, stage),
 		at: delivery.RecordStage{Cluster: r.ClusterID, Namespace: stage.Namespace, Name: stage.Name, UID: cmp.Or(op.Status.StageUID, string(stage.UID))}}
 	if err := s.intent(ctx); err != nil {
 		return r.backoff(ctx, op, err)
@@ -176,6 +176,22 @@ func (r *ApprovalRecorder) stageApprovals(ctx context.Context, op *dv1.Operation
 		res.RequeueAfter = r.Poll
 	}
 	return res, err
+}
+
+// intentApprovals is the approvals reference an intent recorded now names:
+// the stream's, or, when it takes keyless approvals and the recorder has not
+// anchored their repository yet (a recorder that just started reconciles
+// Stages and operations at once), the anchor made here, so the intent never
+// names none while people can approve. An anchor that cannot be made leaves
+// it empty, as the stream is: approvals then wait for the repository, and
+// the operation's own records never do.
+func (r *ApprovalRecorder) intentApprovals(ctx context.Context, stage *dv1.Stage) string {
+	ref, err := r.approvals(ctx, stage.Status.Stream)
+	if err != nil {
+		ctrl.LoggerFrom(ctx).Info("the approvals repository could not be anchored, so the intent names none", "stage", stage.Name, "error", err.Error())
+		return stage.Status.Stream.Approvals
+	}
+	return ref
 }
 
 // backoff logs a failure and tries again after Poll; a nil err is a
@@ -246,11 +262,19 @@ func (s *onStage) object() delivery.OperationObject {
 		Spec: op.Spec, Status: op.Status}
 }
 
-// intent writes the operation's intent record once and names it on the
-// operation. The admitted time makes the payload the same on every retry.
+// intent writes the operation's intent record and names it on the
+// operation, once, or once more when the first named no approvals
+// repository and the stream now has one. The admitted time makes the
+// payload the same on every retry.
 func (s *onStage) intent(ctx context.Context) error {
-	if s.op.Status.IntentRecord != nil {
-		return nil
+	if rec := s.op.Status.IntentRecord; rec != nil {
+		// An intent recorded before people could approve keylessly (no
+		// signers yet, or no anchor) names no approvals repository, and no
+		// person's decision could answer it. Once the stream has one, and no
+		// decision was recorded on the old intent, it is recorded again.
+		if rec.Approvals != "" || s.approvalsRef == "" || len(s.op.Status.Approvals) > 0 {
+			return nil
+		}
 	}
 	st := delivery.NewIntentRecord(s.at, s.anchor.desc.Digest.String(), s.approvalsRef,
 		s.object(), s.op.Status.Times.Admitted)
@@ -262,7 +286,7 @@ func (s *onStage) intent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.op.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: ref}
+	s.op.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: ref, Approvals: s.approvalsRef}
 	return s.Status().Update(ctx, s.op)
 }
 

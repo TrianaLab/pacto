@@ -41,3 +41,7 @@ export const RETIRED: [RegExp, string][] = [
   [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
   [/Promote version \{|Promote settings version/, W.rollBack],
 ];
+// cold test 8 C15: a button that opens a waiting decision names its verb and object ("Approve 1.10.0 into test"), never
+// "Review the decision" when two may wait; a day-2 operation names its kind
+export const decLabel = (d: { op?: string; ver?: string; env?: string; svc: string }) =>
+  d.op ? `Decide the ${d.op} of ${d.svc}${d.env ? ' in ' + d.env : ''}` : `Approve ${d.ver || d.svc}${d.env ? ' into ' + d.env : ''}`;

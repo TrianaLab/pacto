@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { teamDomain, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, serviceWords, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -172,6 +172,13 @@ describe('the entity pages', () => {
     expect(serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code).contactsTruncated).toBe(true);
   });
 
+  // cold test 11 C14: a published version that runs is delivered, whatever revision key the newest one in use carries
+  it('service: a published version is undelivered only while the version in use is another one', () => {
+    const at = (pub: string, cur: string, pk = 'a', ck = 'b') => serviceModel({ ...svcDetail, service: { ...svcDetail.service, publishedRevision: { kind: 'revision', key: pk, label: '', version: pub }, currentRevision: { kind: 'revision', key: ck, label: '', version: cur } } } as never, undefined, { list: [], total: 0 }, code).undelivered;
+    expect(at('1.0.0', '1.0.0')).toBe('');
+    expect(at('1.1.0', '1.0.0')).toBe('1.1.0');
+  });
+
   it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
     const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
@@ -227,7 +234,7 @@ describe('the entity pages', () => {
   });
   it('service: Where it runs says its order and its checks in words, never ladder jargon or bare symbols (cold test minor 6)', async () => {
     const { default: SvcLadder } = await import('../../views/entity/SvcLadder.svelte');
-    const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '6 +1', said: '6 platform checks + 1 added by services' }, tone: 'ok' } }];
+    const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '7', said: '6 platform checks + 1 added by services' }, tone: 'ok' } }];
     const scenes = await import('../../iso/scenes.ts');
     const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
@@ -570,7 +577,10 @@ describe('the frame on every entity page', () => {
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
-    expect(heads().slice(0, 5)).toEqual(['To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Data Add data', 'Is called by 1']);
+    // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
+    expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
+    await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
+    expect(heads().slice(0, 5)).toEqual(['Data Add data', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -605,12 +615,12 @@ describe('the frame on every entity page', () => {
     expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
   });
 
-  it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', () => {
+  it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', async () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: ['payments-service'], label: 'payments-service' }, wins: [] });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     expect(text('.wins')).toContain('Nothing Pacto did for payments-service in the last 24 hours is on record.');
-    expect(text('#svc-infra')).toContain("fraud-service?Can't tell");
+    await vi.waitFor(() => expect(text('#svc-infra')).toContain("fraud-service?Can't tell"));
     unmount(app!); app = undefined; document.body.innerHTML = '';
     history.replaceState(null, '', '#/services/payments-service?tab=history');
     app = mount(ViewService, { target: document.body, props: { m } });
@@ -753,10 +763,10 @@ describe('toProblem', () => {
 describe('gatewayNote', () => {
   it('names the owner and the environments neither shares', () => {
     expect(gatewayNote({ name: 'edge-gateway', owner: 'team-bookings', envs: ['dev', 'staging'] }, { name: 'payments-webhooks', envs: ['test', 'prod'] }))
-      .toBe('edge-gateway belongs to team bookings, who do not need to sign: routes are owned by the service that calls the gateway. edge-gateway runs only in dev and staging and payments-webhooks in test and prod: the route serves no environment both run in');
+      .toBe('edge-gateway belongs to team bookings, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team bookings keeps the shared gateway running for every service that routes through it. edge-gateway runs only in dev and staging and payments-webhooks in test and prod: the route serves no environment both run in');
   });
   it('says nothing of environments they share, or that Pacto does not know', () => {
-    expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to team payments, who do not need to sign: routes are owned by the service that calls the gateway');
+    expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to team payments, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team payments keeps the shared gateway running for every service that routes through it');
     expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to sign the route');
   });
 });
@@ -769,5 +779,14 @@ describe('teamDomain', () => {
     expect(teamDomain(sn, 'ops')).toBe('platform');
     expect(teamDomain(sn, 'nobody')).toBe('');
     expect(teamDomain(null, 'payments')).toBe('');
+  });
+});
+
+describe('serviceWords (builder round 10 C18)', () => {
+  const sn = { names: ['a', 'b', 'c'], owners: { a: 'payments', b: 'team-payments', c: 'growth' }, domains: {}, more: false, total: 3 };
+  it('counts what the person\'s teams can change of the fleet, and says so', () => {
+    expect(serviceWords(sn, ['team-payments'])).toBe('2 your team can change · 3 in the fleet');
+    expect(serviceWords(sn, [])).toBe('3 services to change');
+    expect(serviceWords({ ...sn, more: true, total: 11061 }, [])).toBe('11,061 services to change');
   });
 });

@@ -71,6 +71,30 @@ asymmetry:
   - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept missing text:(Owner|Version)$' }
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner missing button:Change owner > .+$' }
   - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass) missing (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$' }
+  # ---- Build's three doors (maintainer, 2026-12-17): Build lists A service, The platform and The catalog instead of the
+  # Create menu and the old Path to production and Offer cards; create flows name The catalog or The platform in their
+  # crumb; the platform page links Connect a data source and Agent permissions ----
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build (missing (button:Create▾|link:(Path to production|Offer something to teams).*)|extra link:(The platform|The catalog|A service).*)$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^(build-goal-offer|x-offer-step[34]|x-gp-step[234]) extra link:<data rows>$' }
+  # the catalog door (#/build/catalog) is a page the baseline predates: its controls are asserted by the UC-OFFER-AUTHOR journeys
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-door="catalog"', match: '^build-catalog (extra|missing) ' }
+  # cold test 11 C15: a create flow's level is a short label with its help behind What is a level?
+  - { spec: UC-OFFER-AUTHOR, asserts: 'data-bk-level="2"', match: '^[a-z0-9-]+ extra button:What is a level\?$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-bk-plane-go="agent"', match: '^(build-path|x-build-[a-z]+) extra link:(Connect a data source|Agent permissions)$' }
+  # a golden path's planner takes no starter catalog start (round 9 B4): its wizard has no Starters tab and no link to one
+  - { spec: UC-GP-CREATE, asserts: 'data-cftab', match: '^x-gp-step\d missing (tab:Starters #|button:Start from a starter)$' }
+  # Start from it links Build a service (#/build/service), so the crawler reads service as a fleet name on a golden path's
+  # page and its Start a new service crumb keys as Start a new *
+  - { spec: UC-GP-CREATE, asserts: 'data-gp-start', match: '^golden-path missing link:Start a new service$' }
+  # a domain's latest changes now include operation records (every operation leaves one), so its newest row may be one
+  - { spec: UC-OWNERS, asserts: 'the domain lists its latest changes', match: '^domain missing button:<published versions>$' }
+  # one overflow menu is open at a time: a service's Ask items are read inside its ask menu, named by what it asks
+  # (Ask to retire, deprecate or remove: builder round 10 C24)
+  - { spec: UC-AGENT, asserts: 'Ask for this change', match: '^(service|x-service-2) (copy button:Ask to .+ => button:(Ask for this change|Ask to [a-z, ]+) > button:Ask to .+|missing button:Ask (to .+|\* this change)|extra button:Ask to [a-z, ]+)$' }
+  # cold test 8: a step's checks read one total; the platform's and the services' split stays in its words
+  - { spec: UC-PROMOTE, asserts: 'a step reads one check total', match: '^[a-z0-9-]+ copy button:# \+# # platform checks \+ # added by services int => button:# # platform checks \+ # added by services into \*$' }
+  # cold test 8 C2: the Approve and Reject dialogs name the Environment the change enters, where the Stage row was
+  - { spec: UC-APPROVE, asserts: 'the dialog has an Environment row', match: '^[a-z0-9-]+ missing button:(Approve|Reject) > opens-heading:Stage$' }
   # ---- builder cold test round 6 (cold-test-regressions-r6.spec.ts) ----
   # the promoter's question reads as what Pacto asks, never under an Approvals heading (r4 M12)
   - { spec: UC-APPROVE, asserts: 'Pacto asks', match: '^[a-z0-9-]+ missing button:Approve > opens-heading:Approvals$' }
@@ -127,7 +151,7 @@ asymmetry:
   # M15l (services P8): an agent's draft is listed beside its object (Pending drafts) with the same two actions as Needs you
   - { spec: UC-AGENT-DRAFTS, asserts: 'Pending drafts', match: '^[a-z0-9@-]+ extra button:(Review and publish|Withdraw)( > .+)?$' }
   - { spec: UC-SETTINGS, asserts: 'Roll back to version 2', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Promote version|Roll back)' }
-  - { spec: UC-DAY2-OP, asserts: 'Withdraw request: done', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
+  - { spec: UC-DAY2-OP, asserts: 'Withdrawn', match: '^[a-z0-9@-]+ (copy|missing|effect|extra) .*(Withdraw request|Revoke|Withdraw)' }
   # ---- #600 M15l (the product DRY audit, delivery group): one flow per edit of the platform map, one step view for the gates,
   # one member lifecycle, one name per gate type, one New ladder action; each is a control the journeys walk ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env (missing|copy) (button:\* > .+|button:<data rows> > .+|button:(Pause delivery|Resume delivery|Restart|Restore|Roll back|Rotate secret|Scale|Promote|Break-glass|claim)( > .+)?)$' }
@@ -140,8 +164,8 @@ asymmetry:
   - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^x-build-env missing button:Remove <offering> from <block> > opens$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout: waves and error budget|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt: Renew or expire .+$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout \(waves and error budget\)|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(cluster|x-sources-cluster) extra (button:<agent prompts>|button:Remove from the fleet( > .+)?|button:\* > button:(\* and sign|Cancel|Or run it yourself)|link:<env>)$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(x-add-cluster|x-add-cluster-found) (missing button:Remove from the fleet( > .+)?|extra link:Open in Data sources)$' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
@@ -162,7 +186,7 @@ asymmetry:
   - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(baseline [^,]+, real disabled\)$' }
   # each producer's cluster opens what installing it there takes (the kernel's install detail per member: its state, the
   # manifests at the govern level, the agent's prompt and Install it where it is missing); the baseline's names are sw words
-  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt: Producer .+|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
   # an upgrade names the package it moves to: the baseline's dialog upgrades to a version its seeded catalog knows, the kernel
   # reads no catalog of package versions, so the person names it by reference
   - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }
@@ -185,6 +209,8 @@ asymmetry:
   - { spec: UC-SERVICE, asserts: 'Environments counts where it runs', match: '^(service|service-changes|x-service-2) (extra|copy) (button:(More details \(#\)|Contract changes# change · partial|Environments# · # expired => button:Environments# observed · # declared)|link:\S+: no Stage delivers it; open its target)$' }
   # a Stage page carries the same governed day-2 Operations group as its service
   - { spec: UC-DAY2-OP, asserts: 'Restart plans a governed operation', match: '^(stage extra button:(Promote|Restart|Scale|Rotate secret|Pause delivery|Resume delivery|Roll back|Restore|Break-glass|\*|claim)|(service|service-declare|service-inferred|x-service-2|x-delivery-env) extra button:Promote)( > .+)?$' }
+  # a day-2 dialog's approver line reads "who approves" and its plan's prediction sits in a Details fold (cold test 14 C8)
+  - { spec: UC-DAY2-OP, asserts: 'who approves and how it runs', match: '^stage (missing button:(Promote|Restart|Scale|Rotate secret|Freeze|Emergency access|Roll back) > opens-heading:who may run it|extra button:(Freeze|Emergency access) > button:Detailswhat Pacto predicts and does next)$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Re-approve', match: '^cluster extra button:(\*|Remove)( > .+)?$' }
   # M10c (2026-12-03): asymmetries the fix lines left after their merge into one branch; each names its row or the spec that asserts it
   # the summary names the demo's offerings where the baseline names its seeded ones; UC-OWNERS asserts it matches the chips
@@ -199,6 +225,7 @@ asymmetry:
   # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and
   # its marks, so the page shows marks the copy does not; a phone draws the scene far out, badges hidden until zoomed in
   # (gaps.spec.ts UC-EXPLAIN-CAUSE)
+  - { spec: UC-AUTONOMY, asserts: 'the card names how the Stage promotes', match: '^(delivery|delivery-autonomy|delivery-stages|x-delivery-env) missing button:<problem marks> > opens-heading:On its own$' }
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'isoReveal', match: '^(cluster|domain|external|golden-path|offering|offering-accept|person|source|vulnerability|target|repository) extra button:<problem marks>$' }
   - { spec: UC-EXPLAIN-CAUSE, asserts: 'the model shows its explain-cause mark', match: '^domain missing button:<problem marks>$' }
   # an interface's and an adapter's CRUD (#600 M15b): Import, Edit, and Retire, Delete and Show in Audit log in the page's
@@ -235,6 +262,11 @@ asymmetry:
   - { spec: UC-OFFER-AUTHOR, asserts: 'an offering starts from an interface', match: '^(x-offer-step[34]|build-goal-offer) extra tab:Interface #$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'the offering its placement pins', match: '^x-build-env extra button:<catalog tiles>$' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^x-request-built missing .+$' }
+  # builder round 10 C25 C26: How it is built has one row per environment or class override, each opening its detail, the
+  # accounts its claims may reach and a link to the producer's cloud identity
+  - { spec: UC-OFFER-AUTHOR, asserts: "[data-impl-row^=\"test|\"]", match: '^x-request-built extra button:[A-Za-z0-9-]+ # .+$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: 'Cloud accounts its claims may reach', match: '^x-request-built extra link:cloud accounts it may reach$' }
+  - { spec: UC-OFFER-AUTHOR, asserts: '[data-identity-link]', match: "^x-request-built copy link:Producers and cloud identity => link:Each producer's cloud identity$" }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering missing button:(Change owner|Ask for this change|Ask to (delete|retire) \* \*)( > .+)?$' }
   # an inferred offering under review (?accept=1) opens its Declare dialog over the page: the menu behind it is not drawn
   - { spec: UC-OFFER-ACCEPT, asserts: 'the plan says what publishing writes', match: '^offering-accept missing button:Ask to (delete|retire) offering \*$' }
@@ -252,6 +284,10 @@ asymmetry:
   - { spec: UC-INTERFACES, asserts: 'is in the menu', match: '^offering extra (button:(More actions|(Retire|Delete) (adapter|interface))( > .+)?|link:Show in Audit log)$' }
   # the List fold's table numbers its pages only past 50 services: the baseline's fleet passes one page, the demo's fits one,
   # so its page number buttons are the fleet's data (home.spec.ts UC-HOME)
+  # cold test 12 B8 and C4: only team platform publishes an offering's draft, so Home's reader (alice) is offered no Review and publish
+  # there; the List fold names whom its count is over
+  - { spec: UC-OFFER-AUTHOR, asserts: 'only the platform team may publish it', match: '^(home(-[a-z]+)?|graph|x-home-[a-z-]+|me) missing button:Review and publish( > button:(Approve and publish|Cancel))?$' }
+  - { spec: UC-HOME, asserts: 'the list says whom it searches over', match: '^(home(-[a-z]+)?|x-home-[a-z-]+|me) copy button:⌕Listfine search over # services => button:⌕Listfine search over # services in .+$' }
   - { spec: UC-HOME, asserts: 'a fleet that fits one page draws no page numbers', match: '^(home(-[a-z]+)?|me) missing button:<data rows>$' }
   # a declared service's isometric neighbourhood (entity.spec.ts UC-SERVICE): the baseline's second service is drawn flat
   - { spec: UC-SERVICE, asserts: 'Fit brings the whole scene back', match: '^x-service-2 extra button:(Fit|Models|Zoom in|Zoom out)$' }
@@ -287,7 +323,7 @@ asymmetry:
   - { spec: UC-SHARE-CATALOG, asserts: 'Import a catalog', match: '^build-registry extra button:Import a catalog( > .+)?$' }
   # a reader without the right sees Ask to remove under More where the baseline removed outright, and the registry's flow
   # draws the demo's bucket offering the baseline's catalog does not hold (platform.spec.ts UC-SHARE-CATALOG)
-  - { spec: UC-SHARE-CATALOG, asserts: 'a reader without the right asks to remove', match: '^build-registry (missing button:Remove imported .+|extra button:(Ask for this change|Ask to remove imported \* \*))$' }
+  - { spec: UC-SHARE-CATALOG, asserts: 'a reader without the right asks to remove', match: '^build-registry (missing button:(Remove imported .+|Ask for this change)|extra button:(Ask for this change|Ask to remove|Ask to remove imported \* \*))$' }
   - { spec: UC-SHARE-CATALOG, asserts: 'the registry draws each offering it holds', match: '^build-registry extra link:Offering bucket.*$' }
   # the advisory's Code names the vex/ document an owner's VEX statement is (crud.spec.ts CRUD: VEX statements)
   - { spec: UC-SECURITY-LENS, asserts: 'data-vexform', match: '^vulnerability extra button:\{ \} Code > button:\*/cve-#-#\*$' }

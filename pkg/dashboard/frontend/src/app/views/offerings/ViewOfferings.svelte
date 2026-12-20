@@ -18,7 +18,7 @@
   import { factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off } from '../../data/api/offerings.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { fromStarter, STARTER_LABEL } from '../../data/api/arrives.ts';
-  import type { Route } from '../../router.ts';
+  import { startHref, type Route } from '../../router.ts';
 
   let { catalog, mine = null, route }: { catalog: Catalog; mine?: Set<string> | null; route: Route } = $props();
   const tab = $derived(route.query.get('tab') === 'start' ? 'start' : 'add');
@@ -63,13 +63,16 @@
 
 <PageHeader title="Offerings" asOf={catalog.asOf || undefined} />
 <p class="purpose">Add a database, cache or queue to a service, or start a new service.</p>
+<!-- the way to offer something sits under the purpose, where a platform team looks first (cold test 9, C18); each tab names
+     its own kind (flow audit M8: Start a new service once showed the offerings one) -->
+{#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), req.total, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
 {#if tab === 'start'}
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more">A golden path is a template for starting a new service.</p></header>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p class="more">Run by team {g.pub || PLATFORM} · {plural(g.created, 'service')} started from it</p>
-    <div class="actions"><a class="btn primary" href="#/golden-paths/{encodeURIComponent(g.n)}/create" data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
+    <div class="actions"><a class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</a></div></article>{/each}</div>
   {:else}<div class="empty"><b>No golden path yet</b><span>Your platform team adds them in Build.</span></div>{/if}
 {:else}
   {#if cats.length || fams.length}<div class="bar off-filt" aria-label="Filter by interface">{#if cats.length}<div class="off-fr"><span class="off-fl">Category</span><Fsegs key="cat" opts={cats.map((c) => [c, c])} /></div>{/if}{#if fams.length}<div class="off-fr off-fam"><span class="off-fl">Type</span><Fsegs key="fam" opts={fams.map((c) => [c, famLabel(c)])} /></div>{/if}</div>{/if}
@@ -79,5 +82,3 @@
   <Pager k="pk" n={req.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />
   {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you ({fmt(cannotN)})</summary><ul class="rows">{#each cannot as o (o.prov + o.key)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/each}</ul>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and <a href="#/build/offer">{fmt(cannotN - cannot.length)} more of the {fmt(catalog.offTotal)} offerings declared</a></p>{/if}</details>{/if}
 {/if}
-<!-- each tab has its own footer (flow audit M8: Start a new service once showed the offerings one) -->
-{#if tab === 'start'}<p class="more off-foot" data-foot="start">Platform team? <a href="#/build/golden-paths">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">An offering is a database, cache or queue the platform team runs that you can add to a service. Platform team? <a href="#/build/offer">Manage offerings in Build</a></p>{/if}

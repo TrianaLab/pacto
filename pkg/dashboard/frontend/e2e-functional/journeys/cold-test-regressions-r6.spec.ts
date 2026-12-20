@@ -91,7 +91,7 @@ test.describe('cold test round 6', () => {
     await open(page, `#/services/${SVC}?edit=1&env=test`); await ready(page, SVC);
     // the testers' draft: a database with a backup on it (a restored draft planned before the catalog dropped its claims,
     // and a storage location shown in the form but never kept left it at ParameterRequired)
-    await pal(page, 'postgresql'); await pal(page, 'backup');
+    await pal(page, 'postgresql'); await pal(page, 'backup'); await view(page).locator('[data-cb-choice="postgresql"]').click();
     await expect(bar).not.toHaveAttribute('data-cb-bar', '0');
     const n = await bar.getAttribute('data-cb-bar');
     await page.reload(); await settled(page); await ready(page, SVC);
@@ -143,7 +143,10 @@ test.describe('cold test round 6', () => {
     const id = (await view(page).locator('[data-cb-pv]').innerText()).match(/preview-[0-9a-f]+/)![0];
     await go(page, '#/delivery');
     await view(page).getByText(/^Temporary$/).first().click();
-    await page.locator(`[role=dialog] [data-tmp-discard="${id}"]`).click();
+    // the list shows the environment once the platform has created it, a promoter step after Try answered
+    const discard = page.locator(`[role=dialog] [data-tmp-discard="${id}"]`);
+    await expect(discard, 'the new temporary environment is listed').toBeVisible({ timeout: 30_000 });
+    await discard.click();
     await expect(page.locator('#toast')).toContainText(`${id} discarded: nothing runs there now`, { timeout: 30_000 });
   });
 });

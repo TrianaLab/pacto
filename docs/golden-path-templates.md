@@ -96,9 +96,13 @@ A file that changes CI (`.github/workflows/`, `.gitlab-ci.yml`,
 under a skeleton's `skeletons/<id>/` folder), a file a tool runs on clone, open or commit (`.devcontainer/`,
 `.vscode/`, `.husky/`, `.envrc`, `.pre-commit-config.yaml`, `.gitmodules`,
 `.npmrc`, `.yarnrc` and `.yarnrc.yml`), `CODEOWNERS`, a `Dockerfile` or a
-secret reference is sensitive. `pacto init --from` lists them under Sensitive and writes them only
-once you confirm at the prompt or pass `--confirm-sensitive`; without it the
-creation is refused with `TemplateFileSensitive` and nothing is written. An
+secret reference is sensitive. `pacto init --from` lists them under Sensitive.
+When a template key of the trust config verified the golden path's signature
+(the starter catalog's publisher or your organization's), the path's own files
+are written with no prompt: its trusted publisher reviewed them. Otherwise,
+and for a file a plugin returns, they are written only once you confirm at the
+prompt or pass `--confirm-sensitive`; without it the creation is refused with
+`TemplateFileSensitive` and nothing is written. An
 agent's `pacto_create` never confirms one, and a golden-path plan holds them
 for a person. The Create service page lists them first, ahead of any other
 file. Every path a golden path writes is relative, with no `..`.

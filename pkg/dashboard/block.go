@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -115,13 +116,14 @@ type blockConnectionInput struct {
 	Offering      string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
 	Environment   string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
 	Service       string `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
-	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets"`
+	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in"`
 }
 
 // connectionFor is what a claim of the offering in gives the workload,
 // with the Secret named as the promoter names the claim of in.Configuration
-// by in.Service (delivery.ResourceName), known before anything is created.
-// A service the fleet does not hold yet is named with no domain.
+// by in.Service (delivery.ResourceName), known before anything is created,
+// and each key's variable as the promoter names it (delivery.EnvName). A
+// service the fleet does not hold yet is named with no domain.
 func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConnection {
 	c := q.OfferingConnection(in.Offering, in.Environment)
 	if in.Service == "" || in.Configuration == "" {
@@ -132,6 +134,9 @@ func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConne
 		domain = s.Domain
 	}
 	c.Secret = strings.ReplaceAll(c.Secret, producer.SecretNamePlaceholder, delivery.ResourceName(domain, in.Service, in.Configuration, in.Environment))
+	for i := range c.Keys {
+		c.Keys[i].Env = delivery.EnvName(in.Configuration, c.Keys[i].Key)
+	}
 	return c
 }
 
@@ -322,7 +327,12 @@ type BlockPlan struct {
 	Render         []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals       []refusal.Refusal `json:"refusals,omitempty"`
 	Notes          []block.Note      `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
+	NotPublishable string            `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
+	Checks         []block.Note      `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
 	Grade          string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
+	BaseFiles      map[string]string `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
+	Joins          *BlockDraftView   `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
 }
 
 // BlockLevelChange is a settings change of profile: from and to on the
@@ -467,6 +477,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		out := planView(p, ticket)
+		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
 		if err != nil {
 			return nil, planError(err, &out)
 		}
@@ -481,7 +492,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		if err != nil {
 			return nil, err
 		}
-		ref, draft, err := w.Publish(requestFrom(ctx), subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest}, in.Body.ChangeSet)
+		ref, draft, err := publishChecked(requestFrom(ctx), w, subject, block.Plan{Kind: c.Kind, Change: c, IntentDigest: in.Body.IntentDigest}, in.Body.ChangeSet)
 		if err != nil {
 			return nil, blockError(err)
 		}
@@ -506,7 +517,7 @@ func (s *Server) publishSet(ctx context.Context, w BlockWriter, in BlockPublishS
 		return nil, err
 	}
 	steps, err := block.PublishSet(plans, in.ResumeFrom, func(i int, p block.Plan) (block.Ref, error) {
-		ref, _, err := w.Publish(requestFrom(ctx), subjects[i], p, set)
+		ref, _, err := publishChecked(requestFrom(ctx), w, subjects[i], p, set)
 		return ref, err
 	})
 	if err != nil {
@@ -533,6 +544,39 @@ func (s *Server) decodeSet(ctx context.Context, changes []BlockPublishInput, set
 	return subjects, plans, nil
 }
 
+// placeholder is a <name> left in a catalog next step.
+var placeholder = regexp.MustCompile(`<[a-z][a-z-]*>`)
+
+// planChecks is each check of plan p a person reads, once (cold test 12
+// C22): its notes, de-duplicated by code and path, then each code only a
+// person clears that no note explains, in the refusal catalog's words.
+func planChecks(p block.Plan) []block.Note {
+	var out []block.Note
+	seen := map[string]bool{}
+	for _, n := range p.Notes {
+		if k := string(n.Code) + "\x00" + n.Path; !seen[k] {
+			seen[k], seen[string(n.Code)] = true, true
+			out = append(out, n)
+		}
+	}
+	for _, code := range p.NeedsPerson {
+		if seen[string(code)] {
+			continue
+		}
+		seen[string(code)] = true
+		n := block.Note{Code: code, Message: string(code)}
+		if e, ok := refusal.Lookup(code); ok {
+			// the catalog's next step names this change; one with a placeholder left says nothing a person can run
+			n.Message, n.Next = e.Meaning, strings.NewReplacer("<kind>", string(p.Kind), "<name>", p.Name).Replace(e.Next)
+			if placeholder.MatchString(n.Next) {
+				n.Next = ""
+			}
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
@@ -541,11 +585,12 @@ func planView(p block.Plan, ticket string) BlockPlan {
 	var why []string
 	for _, code := range p.NeedsPerson {
 		out.NeedsPerson = append(out.NeedsPerson, string(code))
-		if e, ok := refusal.Lookup(code); ok {
+		if e, ok := refusal.Lookup(code); ok && !slices.Contains(why, e.Meaning) { // two codes of one meaning say it once
 			why = append(why, e.Meaning)
 		}
 	}
 	out.NeedsPersonWhy = strings.Join(why, "; ")
+	out.Checks = planChecks(p)
 	for path, data := range p.Files {
 		if out.Files == nil {
 			out.Files = map[string]string{}

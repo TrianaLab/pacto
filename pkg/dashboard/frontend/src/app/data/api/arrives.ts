@@ -4,7 +4,7 @@
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid } from '../../kit/vocab.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -24,18 +24,20 @@ import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
 
-// The create goals and steps: the same words, each goal a kind of block.
+// The create goals and steps: the same words, each goal a kind of block. Each goal starts behind one of Build's three
+// doors (BUILD_GOALS): the words stay so the palette and old links find them, and every one lands on its door.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
-  ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
+  ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
-  ['golden-path', 'Start new services from a template', 'a ready repository with the offerings it needs', 'golden-path'],
+  ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
@@ -44,14 +46,9 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
-// Where a goal starts (#600 M16 phase 9): a service at Build a service, the one chooser of its starts (r4 C15), an
-// environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
-// adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
-// offering, a golden path and agent access walk the four steps (CF_FLOWS)
-const GOAL_HOME: Record<string, string> = { service: '#/build/service', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
-  source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
+// Where a goal starts: its door's page with the goal's state, or the four steps (CF_FLOWS) behind the catalog and the platform
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
-export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);
+export const cfGoalHref = (k: string) => BUILD_GOALS[k]?.[1] ?? cfHref(k, 1);
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
@@ -134,7 +131,18 @@ export const STARTER_SRC: Record<string, string> = {
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
   src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
-export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+// A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
+// its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
+// block-starts.json by pkg/dashboard TestBlockStartsMirror) is never offered. '' is an edit of the kind's own fields
+// (From an interface: implements and its adapters), which every planner of the kind takes.
+export type CfTab = CfDraft['tab'];
+const CF_TAB_START: Record<string, Partial<Record<CfTab, string>>> = {
+  offer: { found: 'inferred', starter: 'catalog', iface: '', own: 'wrap' },
+  'golden-path': { found: 'inferred', starter: 'catalog', own: 'inferred' },
+};
+const takes = (goal: string, start: string) => ((BLOCK_STARTS as Record<string, string[]>)[cfKind(goal)] ?? []).includes(start);
+export const cfTabs = (goal: string): CfTab[] => (['found', 'starter', 'iface', 'own'] as const).filter((t) => { const s = CF_TAB_START[goal]?.[t]; return s === '' || (!!s && takes(goal, s)); });
+export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
@@ -195,6 +203,18 @@ export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'SlotRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
+}
+
+// cfStepOf: the step and the field a plan refusal's path names, so the review links the refusal to the control that
+// fixes it by reference, never by its words (round 9 B4: "pick one under Found in your catalog" named a tab that does not
+// exist). A path no step sets stays on the review, with no link.
+export function cfStepOf(path = ''): { step: number; f: string } {
+  if (!path || /^(start|template|inferred|wrap|catalog)\b/.test(path)) return { step: 1, f: 'pick' };
+  if (path === 'name') return { step: 1, f: 'name' };
+  if (path === 'version') return { step: 2, f: 'version' };
+  if (/^owner\b/.test(path)) return { step: 3, f: 'owner' };
+  if (/^(implements|adapter|adapters)\b/.test(path)) return { step: 3, f: 'adapter' };
+  return { step: 4, f: '' };
 }
 
 // The change POST /api/block/plan and /api/block/publish take for the draft.

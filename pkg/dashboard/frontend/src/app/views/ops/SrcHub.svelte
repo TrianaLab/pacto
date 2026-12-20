@@ -139,7 +139,7 @@
         <h3 class="h4">Instances <span class="more">{A.n}{A.text ? ` · ${A.text}` : ''}</span></h3>
         {#if A.n}{@const H = instHits(k)}{#if A.n > 6}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[delOf(x.src)]} sm /></span>{/if}</li>{/each}</ul>{#if A.n > 6}<p class="more" id="src-qn" role="status">{H.length > 6 ? `+${H.length - 6} more; narrow the search` : `${plural(H.length, 'instance')}${iq.trim() ? ` match "${iq.trim()}"` : ''}`}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
-        {#if k.id === 'crossplane'}<Producers bare={xpBare} />{/if}
+        {#if k.id === 'crossplane'}<Producers bare={xpBare} offering={p.get('offering') ?? ''} />{/if}
     {/if}
   </section>
 {/snippet}

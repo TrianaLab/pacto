@@ -8,8 +8,13 @@ can be recovered to any point within the retention.
 
 - A skeleton in the language picked with `--language`: `go`, `python`,
   `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
-  service root and `service.origin.skeleton` records it.
-- An OpenAPI interface with a health endpoint, to replace with its own.
+  service root and `service.origin.skeleton` records it. Each serves
+  `GET /healthz`, which pings the database, and `PUT /items/{id}` and
+  `GET /items/{id}`, which store and read a text item in it, on port 8080,
+  and ships a `Dockerfile`. Signed by a publisher your trust config names,
+  `pacto init` writes it with no prompt; unverified, a person approves it
+  (`pacto init` asks, or takes `--confirm-sensitive`).
+- An OpenAPI interface of those endpoints, to replace with its own.
 - The `database` configuration on the `postgresql` interface (class `small`,
   version 17), the `backups` configuration on the `bucket` interface and
   the `database-backup` configuration on the `backup` interface, which the
@@ -24,6 +29,16 @@ can be recovered to any point within the retention.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a rehearsed recovery, a dashboard and a runbook. The service
   reads below its minimum until its owner adds evidence.
+
+## What the skeleton reads
+
+Pacto wires the database into the workload as `DATABASE_URI`,
+`DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_DBNAME`, `DATABASE_USER` and
+`DATABASE_PASSWORD`: the configuration name `database` and each key of the
+`postgresql` interface's outputs. The Go, Python and Node skeletons read
+`DATABASE_URI`; the Java and .NET skeletons read the other five. Renaming
+the configuration renames the variables. The `backups` bucket is the
+database's own; the skeleton reads none of its `BACKUPS_*` variables.
 
 ## The ladder it follows
 

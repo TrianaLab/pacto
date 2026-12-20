@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, cronWords, listError, listOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -24,6 +24,43 @@ describe('SchemaForm', () => {
     expect(fld('storage').querySelector('[data-sf-help]')!.textContent).toMatch(/^Changed from 50Gi\. /);
     expect(fld('tier').hasAttribute('data-changed')).toBe(false);
     expect(fld('tier').querySelector('[data-sf-help]')!.textContent).not.toMatch(/^Changed/);
+  });
+  // builder round 10 B6: every value type a schema declares maps to a control that sends a value the schema takes; an
+  // array was one text box that refused a single ID, JSON and a comma list alike
+  it('everyTypeHasAWorkingControl: a list of values is a list editor with add and remove, sent as an array', async () => {
+    const schema: JsonSchema = { type: 'object', required: ['securityGroups', 'region'], properties: {
+      region: { type: 'string', pattern: '^[a-z]{2}(-[a-z]+)+-[0-9]$' }, instances: { type: 'integer', minimum: 1, maximum: 5 }, ratio: { type: 'number' },
+      multiAz: { type: 'boolean' }, size: { type: 'string', enum: ['small', 'large'] }, extra: { type: 'object' },
+      securityGroups: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', pattern: '^sg-[0-9a-f]{8,17}$' } } } };
+    const vals = held({});
+    const el = show({ schema, vals, check: null, unchecked: '' });
+    for (const l of leaves(schema)) expect(el.querySelector(`[name="p.${l.k}"]`), l.k).not.toBeNull();
+    expect(el.querySelector('[data-sfstate]')).toBeNull();
+    // every required field at once, before any plan; the free-form object waits under Advanced
+    expect([...el.querySelectorAll('.sf-f')].slice(0, 2).map((f) => f.querySelector('[name]')?.getAttribute('name'))).toEqual(['p.region', 'p.securityGroups']);
+    expect(el.querySelector('[data-sf-adv] [name="p.extra"]')).not.toBeNull();
+    const item = () => [...el.querySelectorAll<HTMLInputElement>('[data-sf-item="securityGroups"]')];
+    expect(item().length).toBe(1);
+    item()[0].value = 'sg-0123abcd'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    el.querySelector<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.click(); flushSync();
+    item()[1].value = 'sg-4567abcd'; item()[1].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(el.querySelector<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.disabled).toBe(true);
+    expect(valuesOf(schema, vals)).toEqual({ securityGroups: ['sg-0123abcd', 'sg-4567abcd'] });
+    el.querySelectorAll<HTMLButtonElement>('[data-sf-remove="securityGroups"]')[0].click(); flushSync();
+    expect(valuesOf(schema, vals)).toEqual({ securityGroups: ['sg-4567abcd'] });
+    item()[0].value = 'nope'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(el.querySelector('[data-sf-live="securityGroups"]')?.textContent).toContain('security group ID');
+  });
+  it('listError names the field and its count in words; listOf reads JSON or a typed list', () => {
+    const s: JsonSchema = { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } };
+    expect(listError('adapterValues.securityGroups', s, '[]')).toBe('Enter 1 to 5 security groups.');
+    expect(listError('securityGroups', s, '["a"]')).toBe('');
+    expect(listOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
+    expect(valuesOf({ properties: { n: { type: 'array', items: { type: 'integer' } } } }, { n: '["1","2"]' })).toEqual({ n: [1, 2] });
+  });
+  it('plainRefusal words a binding path by its field and environment, never the raw path', () => {
+    expect(plainRefusal({ code: 'ParameterNotDeclared', path: 'adapters.prod.values.region', message: 'adapters.prod.values.region is no platform field of an adapter the offering binds there' }, labelOf)).toBe('Region in prod is no platform field of an adapter the offering binds there.');
+    expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'adapterValues.securityGroups', message: 'adapterValues.securityGroups: use at least 1 items' }, labelOf)).toBe('Security groups: use at least 1 item.');
   });
   it('offers no control for a field its schema deprecates (cold test 2, C10)', () => {
     expect(leaves({ type: 'object', properties: { backup: { type: 'boolean', deprecated: true }, class: { type: 'string' } } }).map((l) => l.k)).toEqual(['class']);
@@ -221,6 +258,10 @@ describe('SchemaForm', () => {
   it('r5 M15: lists choices in the order the description names them, else in the schema order', () => {
     const cls: JsonSchema = { type: 'string', enum: ['large', 'medium', 'small'], description: 'The named size: small runs one instance, medium a primary and one replica, large a primary and two replicas.' };
     expect(choicesOf(cls)).toEqual(['small', 'medium', 'large']);
+    // cold test 10 C11: a choice reads the label its schema gives it, else its value in words, never a raw id
+    expect(choiceLabel({ enum: ['csiSnapshot'], 'x-pacto-labels': { csiSnapshot: 'Volume snapshots' } } as JsonSchema, 'csiSnapshot')).toBe('Volume snapshots');
+    // cold test 11 C16: the labels live in the schema, so a value it gives none reads as itself, never from a table here
+    expect(choiceLabel({ enum: ['databaseNative'] }, 'databaseNative')).toBe('databaseNative');
     expect(choicesOf({ type: 'string', enum: ['b', 'a'], description: 'Pick a.' })).toEqual(['b', 'a']);
     const el = show({ schema: { type: 'object', required: ['class'], properties: { class: cls } }, vals: held({}), check: null });
     expect([...el.querySelector<HTMLSelectElement>('[name="p.class"]')!.options].map((o) => o.value)).toEqual(['', 'small', 'medium', 'large']);
@@ -281,8 +322,8 @@ describe('SchemaForm', () => {
     expect(el.innerHTML).not.toContain('a value');
   });
   it('r5 C5: the choice the attach target recommends says so', () => {
-    const el = show({ schema: { type: 'object', properties: { method: { type: 'string', enum: ['csiSnapshot', 'databaseNative'], default: 'csiSnapshot', 'x-pacto-recommended': 'databaseNative' } } }, vals: held({}), check: null });
-    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['csiSnapshot', 'databaseNative (recommended)']);
+    const el = show({ schema: { type: 'object', properties: { method: { type: 'string', enum: ['csiSnapshot', 'databaseNative'], default: 'csiSnapshot', 'x-pacto-recommended': 'databaseNative', 'x-pacto-labels': { csiSnapshot: 'Volume snapshots', databaseNative: "The database's own backups" } } } }, vals: held({}), check: null });
+    expect([...el.querySelector<HTMLSelectElement>('[name="p.method"]')!.options].map((o) => o.textContent)).toEqual(['Volume snapshots', "The database's own backups (recommended)"]);
   });
 });
 
@@ -312,6 +353,22 @@ describe('the starter catalog in the schema form', () => {
       }
     });
   }
+  it('cold test 13 C13: a reference field offers "Add a <kind>" in its own list, which adds one instead of setting a value', () => {
+    const schema: JsonSchema = { type: 'object', properties: { backupBucket: { type: 'string', 'x-pacto-dependency': 'bucket' } } };
+    const added: string[] = [];
+    const vals = held({});
+    const el = show({ schema, vals, check: null, unchecked: '', addable: (d: string) => d === 'bucket', adddep: (k: string, d: string) => added.push(`${k}:${d}`) });
+    const sel = el.querySelector<HTMLSelectElement>('select[name="p.backupBucket"]')!;
+    const add = sel.querySelector<HTMLOptionElement>('[data-sf-adddep=bucket]')!;
+    expect(add.textContent).toBe('Add a bucket…');
+    sel.value = add.value; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(added).toEqual(['backupBucket:bucket']);
+    expect(vals.backupBucket ?? '', 'the option is no value').toBe('');
+    expect(sel.value, 'the list goes back to what it held').toBe('');
+    // a kind that cannot be added here offers no such option
+    const none = show({ schema, vals: held({}), check: null, unchecked: '', addable: () => false, adddep: () => {} });
+    expect(none.querySelector('[data-sf-adddep]')).toBeNull();
+  });
 });
 
 // vite's import.meta.glob, typed for this file only
@@ -325,5 +382,26 @@ describe('flow audit B6: a field reads its schema title, never its raw key', () 
     expect(labels).toContain('Lowest score');
     expect(labels).toContain('Backup bucket');
     expect(el.textContent).not.toMatch(/minScore|backupBucket/);
+  });
+});
+
+describe('cold test 14 C6: one glossary phrase for backups', () => {
+  it('the backup bucket field says the glossary, never "keeps no backup"', async () => {
+    const { helpOf } = await import('./SchemaForm.svelte');
+    const { BACKUP_GLOSSARY } = await import('./vocab.ts');
+    const s = { type: 'string', description: 'The name of another configuration that provisions a bucket. Without it the database keeps no backup.' } as JsonSchema;
+    const h = helpOf({ k: 'backupBucket', s, required: false } as never, '', []);
+    expect(h).toContain(BACKUP_GLOSSARY);
+    expect(h).not.toContain('keeps no backup');
+    expect(helpOf({ k: 'backupRetentionDays', s: { type: 'integer', description: 'How many days of backups and write-ahead log are kept' }, required: false } as never, '', [])).not.toContain('write-ahead');
+  });
+});
+
+describe('cold test 14 M11: a schedule says its example once', () => {
+  it('a cron field whose description gives an example adds no second one', async () => {
+    const { helpOf } = await import('./SchemaForm.svelte');
+    const s = { type: 'string', description: 'When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.', pattern: '^([0-9*/,-]+ ){4}[0-9*/,-]+$' } as JsonSchema;
+    const h = helpOf({ k: 'schedule', s, required: false } as never, '', []);
+    expect(h.match(/\* \* \*/g)?.length, 'one example').toBe(1);
   });
 });

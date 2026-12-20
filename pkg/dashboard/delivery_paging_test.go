@@ -529,4 +529,10 @@ func TestPublishedPublisherFromRegistryStage(t *testing.T) {
 	op := operation("prod", "t", "watch", held())
 	op.Spec.Type, op.Spec.Params.Publisher = delivery.TypeTrust, &delivery.PublisherIdentity{Subject: "s", Issuer: "i"}
 	expect(t, inboxItem(op).Publisher == op.Spec.Params.Publisher, "a trust item names the signer it asks about")
+	// cold test 13 C8: an item names who proposed it and since when it waits, so a list orders by both
+	op.Spec.Actor.User, op.Metadata.CreationTimestamp, op.Status.Times.Held = "alice", "2026-12-01T10:00:00Z", ""
+	it := inboxItem(op)
+	expect(t, it.Actor == "alice" && it.Since == cmp.Or(op.Status.Times.Admitted, "2026-12-01T10:00:00Z"), "item = %+v", it)
+	op.Status.Times.Held = "2026-12-02T10:00:00Z"
+	expect(t, inboxItem(op).Since == "2026-12-02T10:00:00Z", "a held item waits since it was held")
 }

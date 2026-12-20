@@ -71,6 +71,9 @@ func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, 
 	if q.Cursor != "" && q.Registry == "" {
 		return block.ListPage{}, nil
 	}
+	if q.Cursor == "more" { // a page that matched nothing, with more to read
+		return block.ListPage{Next: "100"}, nil
+	}
 	if q.Cursor != "" { // the last page, read in part
 		return block.ListPage{Partial: "the index was partial"}, nil
 	}
@@ -237,6 +240,20 @@ func isCode(err error, code refusal.Code) bool {
 	return ok && r.Code == code
 }
 
+// planNamesPreviewAndJSON: a service plan also names the preview (cold test
+// r11, lane agent), and -o json answers the plan document.
+func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
+	t.Helper()
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json\n") {
+		t.Fatalf("%v %q", err, out)
+	}
+	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
+	var v app.BlockPlanDoc
+	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
 func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
@@ -252,11 +269,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: run pacto block publish with the same arguments and --intent sha256:i\n" {
 		t.Fatalf("%v %q", err, out)
 	}
-	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
-	var v app.BlockPlanDoc
-	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
-		t.Fatalf("%v %s", err, out)
-	}
+	planNamesPreviewAndJSON(t, w)
 }
 
 func TestBlockCLIPlanRefused(t *testing.T) {
@@ -267,7 +280,7 @@ func TestBlockCLIPlanRefused(t *testing.T) {
 	if out, _, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe"); !isCode(err, refusal.OwnerRequired) || strings.Contains(out, "nothing was written") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if _, stderr, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "yaml"); !isCode(err, refusal.OwnerRequired) || stderr != "intent: sha256:i\n" {
+	if _, stderr, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "yaml"); !isCode(err, refusal.OwnerRequired) || stderr != "" { // a refused plan carries no intent (cold test r13 B2)
 		t.Fatalf("%v %q", err, stderr)
 	}
 }
@@ -277,13 +290,15 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}},
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"},
+			{Code: refusal.CertificateNeverServed, Path: "web", Message: "never served", Next: "drop it", Command: "pacto block plan x"}},
 		Impact: []block.Affected{{Service: "shop", Why: "moves to postgresql"}}}
 	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil ||
-		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\nreaches: shop: moves to postgresql\n") {
+		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\nwarning CERTIFICATE_NEVER_SERVED at web: never served\n  next: drop it\n  run: pacto block plan x\n"+
+			"note ALLOWED_LIST_UNCHECKED at host: allowed list not read\nreaches: shop: moves to postgresql\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 || len(v.Impact) != 1 {
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 2 || len(v.Impact) != 1 {
 		t.Fatal(v)
 	}
 	// A wrap's running secret never reaches the printed change; its source is left as given.
@@ -492,6 +507,13 @@ func TestBlockList(t *testing.T) {
 	}
 	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+	// A page that matched nothing says so (cold test r13 M18).
+	if out, _, err = w.run(t, "list", "--registry", "r", "--cursor", "more"); err != nil || out != "no block matched on this page; the index holds more entries, which the next page reads\nnext page: --cursor 100\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "list", "--registry", "r", "--cursor", "1"); err != nil || !strings.HasSuffix(out, "no block matches\n") {
+		t.Fatalf("%v %q", err, out)
 	}
 }
 
@@ -1097,5 +1119,19 @@ func TestBlockTestLiveAttach(t *testing.T) {
 	}
 	if _, _, err := runRoot(t, d, nil, "block", "test", ref, "--live", "--values", filepath.Join(t.TempDir(), "none.yaml")); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+}
+
+// TestAcceptWayNeverEmpty (cold test r14): a draft names how a person
+// accepts it, a command, a page or the page by name, never an empty command.
+func TestAcceptWayNeverEmpty(t *testing.T) {
+	for want, p := range map[string]app.DeclarePlan{
+		"with pacto x":        {AcceptCLI: "pacto x"},
+		"on https://d/create": {AcceptURL: "https://d/create"},
+		"in the dashboard's Create service, where it is reviewed and signed": {},
+	} {
+		if got := acceptWay(p); got != want {
+			t.Errorf("%+v: %q", p, got)
+		}
 	}
 }

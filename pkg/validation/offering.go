@@ -304,7 +304,7 @@ func offeringFindings(o offeringParams, schema *jsonschema.Schema, defaults map[
 	for _, f := range out {
 		reported[paramKey(f.path)] = true
 	}
-	for _, f := range o.violations(schema, EffectiveValues(defaults, given), legacy) {
+	for _, f := range o.violations(schema, schemax.WithDefaults(o.doc, EffectiveValues(defaults, given)), legacy) {
 		if !reported[paramKey(f.path)] {
 			reported[paramKey(f.path)] = true
 			out = append(out, f)

@@ -10,17 +10,20 @@ package delivery
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -149,6 +152,22 @@ func TestRaiseProvisionNotWhenNoChange(t *testing.T) {
 	if ops := e.provisions(); len(ops) != 0 {
 		t.Fatalf("a revision asking for no resource raises nothing: %+v", ops)
 	}
+	// A promote of it waits for its resources: the promote is named the
+	// revision raised none for, once; the Stage is never written.
+	w := opObj("p-wait", delivery.TypePromote, dA, dB, bot)
+	e.create(w)
+	w = e.getOp("p-wait")
+	w.Status.Times.ProvisionDeadline = ts(e.now)
+	w.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Revision: contractRef(c1)}}
+	must(t, e.c.Status().Update(context.Background(), w))
+	e.raiseProvision()
+	if got := e.getOp("p-wait").Annotations[ProvisionNoneAnnotation]; got != contractRef(c1) {
+		t.Fatalf("want %s=%s on the waiting promote, got %q", ProvisionNoneAnnotation, contractRef(c1), got)
+	}
+	if got := e.getStage().Annotations[ProvisionNoneAnnotation]; got != "" {
+		t.Fatalf("the Stage is not the promoter's to write: %q", got)
+	}
+	e.raiseProvision()
 	// Once the running revision was handed off, nothing is left to raise.
 	e = provisionEnv(t, delivery.LevelAutonomous)
 	e.raiseProvision()
@@ -433,17 +452,51 @@ func TestProvisionFloorReadsPublishedLadder(t *testing.T) {
 	}
 }
 
+// TestDeleteDataWaitsForAPersonThenHandsOff: a delete-data of what retiring
+// payments' database kept is planned from the adapter's signed Deleting
+// report, always waits for a person whatever the Stage's level, lists
+// exactly what the retire kept and, once carol approves, concludes handed to
+// the adapter without moving the pointer.
+func TestDeleteDataWaitsForAPersonThenHandsOff(t *testing.T) {
+	e := provisionEnv(t, delivery.LevelAutonomous)
+	name := delivery.ResourceName("", "payments", "database", "staging")
+	kept := []string{"Secret/" + name + "-app", "Cluster.postgresql.cnpg.io/" + name}
+	e.setSources(accepting, func(context.Context) ([]fleet.RawProvisioning, string) {
+		return []fleet.RawProvisioning{{Service: "payments", Kind: "configuration", Name: "database", Environment: "staging",
+			Provider: "postgresql", ExternalRef: "PostgreSQL " + ns + "/" + name, Phase: string(evidence.PhaseDeleting),
+			Outcome: string(evidence.Observed), Verified: true, ObservedAt: e.now, Composed: kept, ContractRef: contractRef(c2)}}, ""
+	})
+	o := opObj("d1", delivery.TypeDeleteData, "", "", "alice")
+	o.Spec.Facet = delivery.FacetRestore
+	o.Spec.Params = delivery.Params{DeleteData: &delivery.DeleteDataParams{Configuration: "database"}}
+	o.Spec.IntentDigest = delivery.IntentDigest(o.Spec, e.getStage().Spec)
+	e.create(o)
+	got := e.drive("d1")
+	if got.Status.Phase != delivery.PhaseHeld || !slices.Equal(got.Status.Plan.Provision.Changes[0].Kept, kept) {
+		t.Fatalf("a delete-data did not wait for a person: %+v", got.Status)
+	}
+	e.approve(got, "yes", "carol@example.com", got.Status.Plan.Floor.Decision)
+	got = e.drive("d1")
+	wantOutcome(t, got, delivery.Succeeded, "HandedOff")
+	if got.Status.Pointer != (delivery.PointerChange{}) || e.getStage().Status.Pointer != dA {
+		t.Fatalf("a delete-data moved the pointer: %+v", got.Status)
+	}
+}
+
 // TestRestoreHandsOffWithoutPointerMove (A7): a person's restore of the
 // running revision's database is planned by pacto.restore and
 // pacto.destructive, concludes Succeeded once its intent is handed to the
 // adapter, and moves no pointer.
 func TestRestoreHandsOffWithoutPointerMove(t *testing.T) {
-	e := provisionEnv(t, delivery.LevelAutonomous)
+	// the snapshot it names is a completed backup of the box, as the restore gate reads the cluster (cold test 11 B3)
+	snap := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "snapshot.storage.k8s.io/v1", "kind": "VolumeSnapshot",
+		"metadata": map[string]any{"name": "payments-database-staging-0600", "namespace": ns}, "status": map[string]any{"readyToUse": true, "creationTime": "2026-12-18T06:00:00Z"}}}
+	e := provisionEnv(t, delivery.LevelAutonomous, snap)
 	e.raiseProvision()
 	running := e.onlyProvision().Spec.Params.To
 	o := opObj("r1", delivery.TypeRestore, "", running, "alice")
 	o.Spec.Facet = delivery.FacetRestore
-	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "database", Snapshot: "nightly"}
+	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "database", Snapshot: "payments-database-staging-0600"}
 	o.Spec.IntentDigest = delivery.IntentDigest(o.Spec, e.getStage().Spec)
 	e.create(o)
 	got := e.drive("r1")

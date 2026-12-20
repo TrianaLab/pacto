@@ -698,7 +698,7 @@ func TestElsewhereSuitesAssertTheirCode(t *testing.T) {
 	}
 	for _, r := range b.Elsewhere {
 		suite := elsewhere[r.Name]
-		if !strings.HasSuffix(suite, ".sh") {
+		if !strings.HasSuffix(suite, ".sh") && !strings.HasSuffix(suite, ".yaml") {
 			suite = "agent-infra.sh" // a phase of this harness's own script
 		}
 		raw, err := os.ReadFile(filepath.Join("..", suite))

@@ -33,6 +33,7 @@ const option = (id: string, i: number, text: string, selected: boolean, disabled
 };
 
 // One themed dropdown for every <select>: the native select stays in the DOM as the value holder (its input/change events still fire),
+// an option's data-more (an adapter's catalog summary, cold test 12 M14) shows under its name in the list,
 // and a select-only combobox with a listbox popup replaces its OS popup (APG select-only combobox pattern).
 export function enhanceSelects(root: ParentNode = document) {
   for (const sel of root.querySelectorAll<HTMLSelectElement>('select:not([data-dd])')) {
@@ -45,20 +46,30 @@ export function enhanceSelects(root: ParentNode = document) {
     const cb = wrap.firstElementChild as HTMLElement, lb = wrap.lastElementChild as HTMLElement; (sel.closest('main') ?? document.body).appendChild(lb); // the popup lives on its own layer at the end of the page (fixed), not inside the card it serves; in the page's main landmark when the field is, so its options are never content outside every landmark
     const lby = sel.getAttribute('aria-labelledby');
     if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
-    if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); // also inside a disabled fieldset
     sel.after(wrap); sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
     let act = -1, typed = '', typedT: ReturnType<typeof setTimeout> | undefined;
     const opts = () => [...sel.options];
-    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); };
-    const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
-    Object.defineProperty(sel, 'value', { configurable: true, get() { return vd.get!.call(this); }, set(v) { vd.set!.call(this, v); sync(); } });
+    // cold test 12 B2: the trigger renders from the selected option, always: a value set in code, options the page replaces
+    // (a list that finishes loading), an option it selects, a field it disables or marks invalid. Nothing else keeps a label.
+    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); else cb.removeAttribute('aria-disabled'); };
+    for (const k of ['value', 'selectedIndex'] as const) {
+      const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, k)!;
+      Object.defineProperty(sel, k, { configurable: true, get() { return d.get!.call(this); }, set(v) { d.set!.call(this, v); sync(); } });
+    }
+    // an option the page selects in code (a framework's bound value) says so too
+    const od = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')!;
+    const watch = () => { for (const o of sel.options) if (!Object.prototype.hasOwnProperty.call(o, 'selected')) Object.defineProperty(o, 'selected', { configurable: true, get() { return od.get!.call(this); }, set(v) { od.set!.call(this, v); sync(); } }); };
+    watch();
+    sel.addEventListener('change', sync);
+    new MutationObserver(() => { watch(); sync(); }).observe(sel, { childList: true, subtree: true, characterData: true, attributes: true });
+    const fs = sel.closest('fieldset'); if (fs) new MutationObserver(sync).observe(fs, { attributes: true, attributeFilter: ['disabled'] });
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
     // the popup opens above only into the room the sticky top bar leaves, so no option sits under it
     const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0); const below = vh - r.bottom - 8, above = r.top - top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
       lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
       if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
-    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
+    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled, o.dataset.more ?? ''))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
     const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
     const typeAhead = (ch: string) => { clearTimeout(typedT); typed += ch.toLowerCase(); typedT = setTimeout(() => (typed = ''), 600); const os = opts(); const start = typed.length === 1 ? act + 1 : act; for (let j = 0; j < os.length; j++) { const i = (start + j) % os.length; if (os[i].text.toLowerCase().startsWith(typed)) { act = i; mark(); return; } } };
     const at = (e: Event) => (e.target as Element).closest('.dd-o');

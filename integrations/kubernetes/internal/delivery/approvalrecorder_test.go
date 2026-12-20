@@ -241,6 +241,90 @@ func TestIntentRecordWrittenOnceAfterAdmission(t *testing.T) {
 	}
 }
 
+// TestIntentNamesApprovalsBeforeTheStageIsAnchored: an intent recorded
+// before the recorder anchored the stream's approvals repository (both
+// controllers start at once) names the anchor it makes itself, so a
+// person's decision can answer it; an anchor that cannot be made leaves
+// it empty and the intent is recorded all the same.
+func TestIntentNamesApprovalsBeforeTheStageIsAnchored(t *testing.T) {
+	signer := []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".+"}}
+	for name, down := range map[string]bool{"anchored here": false, "repository down": true} {
+		t.Run(name, func(t *testing.T) {
+			re, ar, _ := heldRecEnv(t)
+			re.rec.Policy.Signers = signer
+			re.setStage(func(s *delivery.StageStatus) { s.Stream.Approvals = "" })
+			if down {
+				re.reg.fault = func(r *http.Request) bool {
+					return strings.Contains(r.URL.Path, "/delivery/streams-approvals/") || strings.Contains(r.URL.Path, "/delivery/approvals/")
+				}
+			}
+			re.recordApprovals(ar)
+			ref := re.getOp("p1").Status.IntentRecord
+			if ref == nil {
+				t.Fatal("no intent record")
+			}
+			var st delivery.IntentStatement
+			statementAt(t, ref.Ref, &st)
+			want := deliveryrecord.AnchorRef(re.rec.Store.Approvals, "cid/prod/payments-prod")
+			if down {
+				want = ""
+			}
+			if st.Predicate.Approvals != want {
+				t.Fatalf("the intent names approvals %q, want %q", st.Predicate.Approvals, want)
+			}
+		})
+	}
+}
+
+// TestIntentRecordedAgainOnceApprovalsAnchor: an intent recorded while the
+// stream took no keyless approvals (no signers yet) names none; once people
+// are configured and the stream anchors its approvals repository, the intent
+// is recorded again naming it, so a person's decision can answer it. An
+// operation that already holds a decision keeps its intent.
+func TestIntentRecordedAgainOnceApprovalsAnchor(t *testing.T) {
+	re, ar, _ := heldRecEnv(t)
+	re.recordApprovals(ar)
+	first := re.getOp("p1").Status.IntentRecord
+	if first == nil || first.Approvals != "" {
+		t.Fatalf("first intent = %+v", first)
+	}
+	re.rec.Policy.Signers = []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".+"}}
+	re.setStage(func(s *delivery.StageStatus) { s.Conditions = nil })
+	re.reconcile()
+	re.recordApprovals(ar)
+	second := re.getOp("p1").Status.IntentRecord
+	want := deliveryrecord.AnchorRef(re.rec.Store.Approvals, "cid/prod/payments-prod")
+	if second == nil || second.Approvals != want || second.Ref == first.Ref && second.Digest == first.Digest && second.Approvals == first.Approvals {
+		t.Fatalf("second intent = %+v (first %+v)", second, first)
+	}
+	var st delivery.IntentStatement
+	statementAt(t, second.Ref, &st)
+	if st.Predicate.Approvals != want {
+		t.Fatalf("the new intent names %q", st.Predicate.Approvals)
+	}
+	re.recordApprovals(ar)
+	if got := re.getOp("p1").Status.IntentRecord; *got != *second {
+		t.Fatalf("an intent naming the repository moved: %+v then %+v", second, got)
+	}
+
+	// A decision recorded on the first intent keeps it.
+	re2, ar2, _ := heldRecEnv(t)
+	re2.recordApprovals(ar2)
+	o := re2.getOp("p1")
+	kept := *o.Status.IntentRecord
+	o.Status.Approvals = append(o.Status.Approvals, delivery.ApprovalRecord{Name: "a1", By: "alice", Decision: delivery.Approve})
+	if err := re2.c.Status().Update(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	re2.rec.Policy.Signers = []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".+"}}
+	re2.setStage(func(s *delivery.StageStatus) { s.Conditions = nil })
+	re2.reconcile()
+	re2.recordApprovals(ar2)
+	if got := re2.getOp("p1").Status.IntentRecord; *got != kept {
+		t.Fatalf("an operation with a decision moved its intent: %+v then %+v", kept, got)
+	}
+}
+
 func TestRecorderAnchorsApprovalsRepository(t *testing.T) {
 	signer := []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".+"}}
 	re := newRecEnv(t)

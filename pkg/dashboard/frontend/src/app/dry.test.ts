@@ -70,7 +70,7 @@ describe('declaring what Pacto inferred (P3)', () => {
 });
 
 describe('going back and deciding (P4, P5, P17)', () => {
-  it('proposes an operation only after the acting kit\'s undo window, and keeps one promote flow', () => {
+  it('proposes an operation through the acting kit\'s undo window, and keeps one promote flow', () => {
     const ops = src('views/entity/OpsGroup.svelte');
     expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
     expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);
@@ -111,8 +111,11 @@ describe('one rendering per concept', () => {
     expect(files.filter((f) => f.rel !== 'kit/WhyLink.svelte' && /<a [^>]*>Why\?<\/a>/.test(f.src)).map((f) => f.rel)).toEqual([]);
     expect(files.filter((f) => f.rel !== 'kit/Acts.svelte' && /\{#each [^}]*\bacts\b[^}]* as \[a, l\]/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
-  it('asks for a change only through kit/OwnerLine.svelte, which says who reviews it', () => {
-    expect(files.filter((f) => f.rel !== 'kit/OwnerLine.svelte' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  it('asks for a change only through kit/propose.ts, the one Propose this change rule (cold test 11 B5)', () => {
+    expect(files.filter((f) => f.rel !== 'kit/propose.ts' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+  it('writes a time only on the reader\'s clock (kit.ts localStamp), never a UTC timestamp cut as if local (cold test 12 M4)', () => {
+    expect(files.filter((f) => /(At|at|asOf|At\)|\.at)\.slice\((11, 16|0, 16)\)/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
 });
 

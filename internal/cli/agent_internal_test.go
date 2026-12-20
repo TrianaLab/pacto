@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -25,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/runtimewatch"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/evalsink"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/kubesink"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v5/pkg/finding"
@@ -246,14 +246,13 @@ func TestEvidenceEmitter(t *testing.T) {
 	}
 	var seqs []uint64
 	status := http.StatusAccepted
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		env, _ := evidenceenvelope.Decode(body)
 		seqs = append(seqs, env.Sequence)
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte("nope\n"))
 	}))
-	defer srv.Close()
 	pinned := "oci://r/a@sha256:" + strings.Repeat("a", 64)
 	set := evidence.EvidenceSet{Subject: evidence.SubjectRef{Kind: "service", Name: "container/a"}, ContractRef: pinned,
 		Source: evalsink.Source, ObservedAt: time.Now()}

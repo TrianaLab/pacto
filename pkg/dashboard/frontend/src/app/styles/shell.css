@@ -79,7 +79,7 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); font-size: var(--text-sm); color: var(--c-text-2); }
 .k { font: var(--weight-medium) var(--text-xs)/var(--lh-ui) var(--font-ui); letter-spacing: 0; color: var(--c-text-3); }
 .grp { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.find { position: relative; display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.find { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); max-inline-size: 100%; margin: 0; } /* a narrow drawing wraps the label above the field, never past its card */
 .find input { inline-size: min(30ch, 70vw); padding: 0 var(--sp-3); }
 .combo { position: relative; display: inline-block; }
 .combo-list { position: absolute; z-index: var(--z-sticky); inset-block-start: calc(100% + 4px); inset-inline-start: 0; min-inline-size: 100%; inline-size: max-content; max-inline-size: min(52ch, 90vw); max-block-size: 340px; overflow: auto; margin: 0; padding: var(--sp-1); list-style: none; background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
@@ -145,7 +145,7 @@ html[data-story] .ph-showme { display: none; } /* a running demo stands the page
 
 /* Page furniture */
 .crumb { font-size: var(--text-sm); color: var(--c-text-3); display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.crumb a { color: var(--c-text-2); text-decoration: none; } .crumb a:hover { color: var(--c-accent); }
+.crumb a { color: var(--c-text-2); text-decoration: none; } .crumb a:hover { color: var(--c-accent); } .crumb .bk-level { flex: 1; text-align: end; }
 .lede { margin: 0; color: var(--c-text-2); max-inline-size: 78ch; }
 .lede strong { color: var(--c-text); }
 .ph .n { font-size: var(--text-sm); color: var(--c-text-3); }
@@ -169,9 +169,7 @@ html[data-story] .ph-showme { display: none; } /* a running demo stands the page
 .filters label { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-xs); color: var(--c-text-3); }
 .filters input[type=search] { inline-size: min(32ch, 100%); }
 .filters .grow { flex: 1 1 22ch; } .filters .grow input { inline-size: 100%; }
-.more-f { font-size: var(--text-sm); color: var(--c-accent); background: none; border: 0; cursor: pointer; padding: 6px 0; }
 /* Sidebar: three groups (Your work, Platform, Admin); collapses to icons (Jakob, Fitts) */
-.side-bot { margin-top: auto; display: flex; flex-direction: column; gap: 0; padding-top: var(--sp-3); }
 .side-col { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-sm); background: none; color: var(--c-text-2); font: inherit; font-size: var(--text-sm); cursor: pointer; text-align: start; }
 .side-col:hover { background: var(--c-surface-hover); } .side-col:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .side-col svg { flex: none; transition: transform .15s; }

@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -23,11 +23,8 @@
     tools?: Snippet;
     // the edit mode (the canvas of Build): models drag on the ground, a model's port connects, palette items drop
     edit?: IsoEdit;
-    // the wheel scrolls the page and zooms only with Ctrl or Cmd held (a pinch sends Ctrl too): a scene inside a page
-    // that scrolls (the builder) never traps the wheel; the buttons and keys still zoom
-    ctrlZoom?: boolean;
   };
-  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools, edit, ctrlZoom = false }: Props = $props();
+  let { build, label, cls = '', crumb, up = 'Map', level, onLevel, onUp, onDrill, onPick, tools, edit }: Props = $props();
   const LVN = ['Groups', 'Services', 'Names', 'Details'];
   let gen = $state(0);
   let far = $state(false);
@@ -77,6 +74,9 @@
   const ck = () => camKey('iso:' + label);
   const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
+  // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
+  // person just placed or selected in view, with its label, never off the edge of the stage
+  const keepFocus = () => requestAnimationFrame(() => { const f = sc.focus, g = f && svgEl ? svgEl.querySelector(`.iso-n[data-key="${CSS.escape(f)}"]`) : null; if (g) panTo(g); });
   // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
   // in the edit mode a scene changes with every move: it frames every new scene until the person zooms, pans or moves a
   // model, then the camera stays where they left it until Fit
@@ -104,7 +104,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(), fit0 = scaleIn(sr.width, sr.height, v), f = Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0)); untrack(() => { touched = false; vb = f < EDIT_MIN ? grown(sr.width, sr.height, [v[0], v[1], sr.width / EDIT_MIN, sr.height / EDIT_MIN], v)! : [v[0] + v[2] / 2 - sr.width / f / 2, v[1] + v[3] / 2 - sr.height / f / 2, sr.width / f, sr.height / f]; fit(); scale = scaleOf(vb); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, sr.height, v, scale); fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }
@@ -126,8 +126,7 @@
   function zoomAt(f: number, cx?: number, cy?: number) {
     const { r, s, ox, oy } = unit(); const ux = cx == null ? vb[0] + vb[2] / 2 : (cx - r.left - ox) / s + vb[0]; const uy = cy == null ? vb[1] + vb[3] / 2 : (cy - r.top - oy) / s + vb[1];
     const k2 = Math.min(8, Math.max(0.4, k * f)); touch(); framedSay = '';
-    // semantic zoom: past the threshold out, the scene moves one level up
-    if (f < 1 && k2 <= 0.55 && onUp) { onUp(); return; }
+    // cold test 8 B1: zooming out stops at the floor; only the crumb and Escape leave the scene (a zoom never changes the page)
     tx = ux - (k2 * (ux - tx)) / k; ty = uy - (k2 * (uy - ty)) / k; k = k2; apply();
   }
   // zoomTo(b): the camera on the box b (SVG units, a signpost's district or step), with a little room round it
@@ -184,7 +183,8 @@
   $effect(() => {
     const ac = new AbortController(); const on = (t: EventTarget, ev: string, f: (e: never) => void, o?: AddEventListenerOptions) => t.addEventListener(ev, f as EventListener, { signal: ac.signal, ...o });
     let wheelT = 0;
-    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (ctrlZoom && !e.ctrlKey && !e.metaKey)) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
+    // cold test 8 B1: the wheel is the page's until the person clicks or tabs into the drawing (Ctrl or Cmd, and a pinch, always zoom); the buttons and keys still zoom
+    on(host, 'wheel', (e: WheelEvent) => { if ((e.target as Element).closest('.iso-leg') || (!e.ctrlKey && !e.metaKey && !host.contains(document.activeElement))) return; e.preventDefault(); const now = Date.now(); if (now - wheelT < 30) return; wheelT = now; zoomAt(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); }, { passive: false });
     let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
     // edit mode: a model's port starts a connection, a model's body moves it on the ground (snapped to whole cells)
     let mv: { n: INode; x: number; y: number; nx: number; ny: number; lx: number; ly: number; moved: boolean } | null = null;
@@ -204,10 +204,10 @@
       if (!mv) return; const { s } = unit(); const dsx = (e.clientX - mv.x) / (s * k), dsy = (e.clientY - mv.y) / (s * k);
       if (!mv.moved && Math.hypot(dsx, dsy) * s * k < 4) return; mv.moved = true; touch(); tip = null; const [dx, dy] = Pinv(dsx, dsy);
       mv.lx = Math.round(mv.nx + dx); mv.ly = Math.round(mv.ny + dy); edit?.move(mv.n, mv.lx, mv.ly, false);
-      over = edit?.connect ? under(e, mv.n) : null;
+      over = edit?.connect ? under(e, mv.n) : null; overPlat = over == null ? platAt(e) : null;
     });
     on(window, 'pointerup', (e: PointerEvent) => {
-      over = null;
+      over = null; overPlat = null;
       if (link) { const to = under(e, link.n), from = link.n; link = null; if (to != null) edit?.connect?.(from, sc.nodes[to]); noclick = true; setTimeout(() => (noclick = false)); return; }
       // dropping a block onto another block connects them and puts it back (cold test 4, B5): moving is for open ground
       const onto = mv?.moved && edit?.connect ? under(e, mv.n) : null;
@@ -215,7 +215,7 @@
       else if (mv?.moved) { edit?.move(mv.n, mv.lx, mv.ly, true); noclick = true; setTimeout(() => (noclick = false)); }
       mv = null;
     });
-    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; over = under(e); }); on(host, 'dragleave', (e: DragEvent) => { if (!host.contains(e.relatedTarget as Node | null)) over = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); over = null; const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
+    if (edit?.drop) { on(host, 'dragover', (e: DragEvent) => { e.preventDefault(); tip = null; over = under(e); overPlat = over == null ? platAt(e) : null; }); on(host, 'dragleave', (e: DragEvent) => { if (!host.contains(e.relatedTarget as Node | null)) over = overPlat = null; }); on(host, 'drop', (e: DragEvent) => { e.preventDefault(); over = overPlat = null; const g = (e.target as Element).closest<SVGElement>('.iso-n[data-i]'); edit?.drop?.(e, g ? sc.nodes[+g.dataset.i!] : null, toWorld(e)); }); }
     on(host, 'pointerdown', (e: PointerEvent) => { if (e.button || mv || link || !(e.target as Element).closest('svg.iso-svg')) return; drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }; });
     on(window, 'pointermove', (e: PointerEvent) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; if (!drag.moved) { drag.moved = true; dragging = true; touch(); } const { s } = unit(); tx = drag.tx + dx / s; ty = drag.ty + dy / s; apply(); });
     on(window, 'pointerup', () => { if (drag?.moved) { dragging = false; noclick = true; setTimeout(() => (noclick = false)); } drag = null; });
@@ -251,6 +251,9 @@
   // a connection being drawn from a model's port, and the ground point under the pointer
   let link = $state<{ n: INode; x: number; y: number; at: [number, number] } | null>(null);
   let over = $state<number | null>(null);
+  // cold test 8: the platform under a drag that would land on open ground lights as the drop target, as a block does
+  let overPlat = $state<number | null>(null);
+  const platAt = (e: MouseEvent) => { const g = (document.elementsFromPoint?.(e.clientX, e.clientY) ?? []).map((x) => x.closest<SVGElement>('[data-pi]')).find(Boolean); return g ? +g.dataset.pi! : null; };
   const uid = $props.id(), clip = `iso-cut-${uid}`;
   const alwaysOn = (cls: string) => !/\b(q|hide)\b/.test(cls); // a name plate shown whatever the hover and the zoom
   const toWorld = (e: MouseEvent): [number, number] => { const { r, s, ox, oy } = unit(); const ux = (e.clientX - r.left - ox) / s + vb[0], uy = (e.clientY - r.top - oy) / s + vb[1]; return Pinv((ux - tx) / k, (uy - ty) / k); };
@@ -265,9 +268,9 @@
     <IsoDefs />
     <g class="vp" transform="translate({f1(tx)},{f1(ty)}) scale({k.toFixed(3)})">
       {#each L.plats as p, i (i)}
-        {#if p.href}<g class={p.cls} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
-        {:else if p.drill}<g class={p.cls} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
-        {:else}<g class={p.cls}><title>{p.title}</title><Shapes list={p.faces} /></g>{/if}
+        {#if p.href}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined} data-href={p.href} tabindex="0" role="link" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
+        {:else if p.drill}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined} data-drill={p.drill} tabindex="0" role="button" aria-label={p.aria}><title>{p.title}</title><Shapes list={p.faces} /></g>
+        {:else}<g class={p.cls} class:drop={overPlat === i} data-pi={edit ? i : undefined}><title>{p.title}</title><Shapes list={p.faces} /></g>{/if}
       {/each}
       {#each L.edges as e, i (i)}<g class="iso-e {e.cls}" class:hot={isHot(e.ids)} data-e={e.ids} data-key={e.key} tabindex={e.key ? 0 : undefined} role={e.key ? 'button' : undefined} aria-label={e.aria}>{#if e.key}<path class="hit" d={e.d} />{/if}<path class="ch" d={e.d} /><path class="flw" d={e.d} marker-end="url(#iso-a-{e.marker})" style={e.wd ? `stroke-width:${e.wd}` : undefined} />{#if e.mv}<circle class="mv" r="3.2"><animateMotion dur="{e.mv}s" repeatCount="indefinite" path={e.d} /></circle>{/if}</g>{/each}
       <!-- the leader lines of the name plates always shown, before the conduit labels, so no leader draws over a label; a plate

@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
-  import { storesOf, dataOfferings } from '../../data/api/databox.ts';
+  import { prereqsOf, blocksOfRevision, answersIn } from '../../data/prereq.ts';
+  import LogView from '../../kit/LogView.svelte';
+  import { storesOf, dataOfferings, dataSummary, type Store } from '../../data/api/databox.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
@@ -20,7 +23,7 @@
   import Term from '../../kit/Term.svelte';
   import LadLine from '../delivery/LadLine.svelte';
   import SvcLadder from './SvcLadder.svelte';
-  import { ladderRows } from '../../iso/scenes.ts';
+  import { ladderRows, versionRunsIn } from '../../iso/scenes.ts';
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Fsegs from './Fsegs.svelte';
@@ -37,10 +40,10 @@
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import ContactLinks from '../../kit/ContactLinks.svelte';
-  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName } from '../../kit/kit.ts';
+  import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName, toneGlyph } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts, useTone, callersOf } from '../../data/api/entity.ts';
+  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames } from '../../data/api/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
   import ViewCreated from './ViewCreated.svelte';
@@ -54,7 +57,7 @@
   import { live } from '../../../lib/live.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf, attachmentsOf, gatewayFacts, type GatewayFacts } from '../../data/api/databox.ts';
+  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, type GatewayFacts, type RouteFacts } from '../../data/api/databox.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
@@ -90,7 +93,8 @@
   // what happens next (cold test 5 rule b): the one model the builder's publish result and Delivery read (nextOf), the
   // decision that delivers the published version, else the delivery still ahead of it
   const next = $derived(nextOf(A, m.name, m.undelivered ?? ''));
-  const verdict = $derived([undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '));
+  // cold test 11 m1: a version published and not delivered is said once, in the header; its next step stands under Where it
+  // runs (NextStep), and the drawing adds no third copy
   // All findings never repeats a finding the to do rail shows
   const rest = $derived.by(() => { const shown = new Set(todo.flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
@@ -100,8 +104,16 @@
   // the machine strings fold under Details: each claim's pinned digest
   const pinned = $derived(m.claims.filter((c) => c.digest));
   // M11 (cold test 3): Data lists each database, cache or bucket with its backup; Uses lists everything else, once
-  let data = $state<Set<string>>(new Set());
-  $effect(() => { const n = m.name; void storesOf(n).then((r) => { if (n === m.name) data = dataOfferings(r ?? []); }); });
+  // cold test 13 B6: one read (storesOf, from catalog kind) sorts the blocks before either list draws: the Data section and
+  // Uses never draw from a half read, so two loads of the same page show the same sections. null: still reading; 'unread':
+  // Pacto could not read it (asked twice), and Uses then lists every block it claims
+  let stores = $state<Store[] | 'unread' | null>(null);
+  const readStores = (n: string) => storesOf(n).catch(() => storesOf(n)).then((r) => r ?? 'unread', () => 'unread' as const);
+  $effect(() => { const n = m.name; stores = null; void readStores(n).then((r) => { if (n === m.name) stores = r; }); });
+  const data = $derived(Array.isArray(stores) ? dataOfferings(stores) : new Set<string>());
+  // cold test 13 C5: its environments in ladder order, the order the header and the Data section list them in
+  const order = $derived(ladderRows(m)?.rows.map((r) => r.env) ?? []);
+  const dataSaid = $derived(dataSummary(Array.isArray(stores) ? stores : null, order));
   const uses = $derived.by<Use[]>(() => {
     const prov = new Set(m.claims.map((c) => c.provider));
     // a finding about the dependency (it names it as its provider) decides its mark whatever its range reads, with the
@@ -114,10 +126,16 @@
     const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? PH[c.phase] ?? ['unknown', "Can't tell"]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [c.version ? `${c.provider} ${c.version}` : c.provider, c.compatibility ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => ({ name: r.gateway, href: detailHref('svc', r.gateway), ...routeStatus(r.route, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, m.stages ?? [], r.host) }));
+    // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
+    // words; a route of a version not delivered anywhere yet says so
+    const runs = versionRunsIn(m, m.version);
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })))) }; });
     return [...cl, ...ds, ...rt];
   });
 
+  // cold test 14 M6: what it uses that is listed under Data instead, named beside the Uses count so the two add up to what
+  // the drawing counts
+  const dataNames = $derived(Array.isArray(stores) ? m.claims.filter((c) => data.has(c.offering)).map((c) => c.offering) : []);
   const tf = $derived(p.get('tgf') || ''), tc = $derived(p.get('tgc') || '');
   const Ts = $derived(m.targets.filter((t) => (!tf || t.comp === tf) && (!tc || t.cluster === tc)).sort((a, b) => (ORDER as readonly string[]).indexOf(TT(a.comp)) - (ORDER as readonly string[]).indexOf(TT(b.comp))));
   const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);
@@ -155,16 +173,40 @@
   // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
   // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
   // attTo: each target offering with the names of what attaches to it; attOn: the offerings that attach to another (r4 C12)
-  let gw = $state(false), via = $state<{ gateway: string; route: string; host: string }[]>([]), attTo = $state(new Map<string, string[]>()), attOn = $state(new Set<string>());
+  let boxes = $state<NonNullable<Awaited<ReturnType<typeof boxesOf>>>>([]);
+  let gw = $state(false), via = $state<RouteFacts[]>([]), attTo = $state(new Map<string, string[]>()), attOn = $state(new Set<string>());
   // each gateway's facts (where it runs, its base domains): the routes' status here, and a gateway's own base domain (r5 B4)
   let gwOf = $state<Record<string, GatewayFacts>>({});
   const readGw = (g: string) => { if (!gwOf[g]) void gatewayFacts(g).then((f) => { if (f) gwOf[g] = f; }); };
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } via = (c ?? []).filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name, host: x.values.host ?? '' })); via.forEach((r) => readGw(r.gateway)); ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); }); });
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; boxes = c ?? []; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); void routesOf(n).then((r) => { if (n !== m.name) return; via = r ?? []; via.forEach((x) => readGw(x.gateway)); }); }); });
+  // cold test 13 C12: its public addresses near the top, one per environment in ladder order, a link only where the
+  // published version runs (nothing answers there before), else the version it waits for
+  // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
+  // approve dialog read (data/prereq.ts); an address answers only where its gateway runs too
+  const prereqs = $derived(prereqsOf(blocksOfRevision(boxes), { svc: m.name, envs: order, gateways: Object.fromEntries(via.map((x) => [x.gateway, gwOf[x.gateway]?.envs])) }));
+  // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
+  const preSaid = $derived(prereqs.length ? `${prereqs.length > 1 ? `${prereqs.length} things it needs wait` : 'One thing it needs waits'} on someone outside Pacto: see Needs something Pacto does not make.` : '');
+  const verdict = $derived([m.undelivered && next ? undelivered : [undelivered, next ? next.text : rolling ? [rolling, m.status?.headline].filter(Boolean).join(' ') : m.status?.headline].filter(Boolean).join(' '), preSaid].filter(Boolean).join(' '));
+  // cold test 14 B3: each certificate's issued and reachable state once delivered: issued is its claim's phase, reachable is
+  // issued with no prerequisite of the rule left open on it
+  const certs = $derived(boxes.filter((b) => b.values.host && b.values.issuer).map((b) => {
+    const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = prereqs.some((p) => p.block === b.name);
+    const [tone, word] = ph === 'ready' ? (open ? ['warn', 'Issued, not reachable yet'] : ['ok', 'Issued and reachable']) : ph === 'failed' ? ['err', 'Not issued: a problem'] : ph ? ['warn', 'Being issued'] : ['unknown', m.undelivered ? `Not issued yet: ${m.undelivered} is not delivered` : 'Not issued yet: nothing reports on it'];
+    return { name: b.name, host: b.values.host, on: boxes.find((t) => t.uses.includes(b.name))?.name ?? m.name, tone, word };
+  }));
+  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: answersIn(prereqs, x.route, r.env) }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
+  // cold test 13 C16: its logs in each environment it runs in (ladder order), read in the page when the person picks one
+  const logNs = $derived([...new Map(m.targets.filter((t) => t.env && t.ns).sort((a, b) => order.indexOf(a.env) - order.indexOf(b.env)).map((t) => [t.env, { env: t.env, ns: t.ns }] as const)).values()]);
+  let logAt = $state('');
   const callers = $derived(callersOf(m));
-  const throughHref = $derived(withQ('#/build/service', { through: m.name }));
+  // cold test 14 C11: Route a service through this gateway picks the service in a dialog, then opens that service's own
+  // builder (its page in edit mode, where it runs) with the route already added: never an empty builder of no service
+  let routeDlg = $state<HTMLDialogElement>(), routeTo = $state(''), routeNames = $state<string[]>([]);
+  const openRoute = () => { routeTo = ''; routeDlg?.showModal(); void serviceNames().then((x) => (routeNames = (x?.names ?? []).filter((n) => n !== m.name))); };
+  const routeHref = (svc: string) => withQ(`#/services/${encodeURIComponent(svc)}`, { edit: '1', through: m.name });
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
   let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
-  $effect(() => { const n = m.name; untrack(() => void previewsOf(n).then((x) => { if (n === m.name) pvs = x; })); });
+  $effect(() => { const n = m.name; untrack(() => void previewsOf(n, Date.now(), m.version).then((x) => { if (n === m.name) pvs = x; })); });
   // Try in a temporary environment sits beside Change; once a preview of it runs, the button is that preview's status (C10)
   const pv0 = $derived(pvs[0]);
   const tryHref = $derived(withQ(`#/services/${enc}`, pv0 ? { edit: '1', preview: pv0.environment } : { edit: '1', try: '1' }));
@@ -176,19 +218,26 @@
 {#if editing}<ServiceBuilder svc={m.name} embedded />
 {:else}
 <Crumb parts={tab === 'overview' ? [[m.name]] : [[m.name, `#/services/${enc}`], [tab === 'history' ? 'History' : 'Cost']]} />
-<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {#if gwOf[m.name]?.domains && domainWords(gwOf[m.name].domains!)}<span data-svc-basedomain>{domainWords(gwOf[m.name].domains!)}</span> · {/if}{/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}{#if m.domain}domain <a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}{domainName()}{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<a class="btn" href={throughHref} data-svc-through="1" title="Open the builder of a service and route it through {m.name}">Route a service through this gateway</a>{/if}{#if mayEdit}<button type="button" class={`btn${dec || fix1?.raw ? '' : ' primary'}`} onclick={() => (location.hash = changeHref)} data-href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</button><button type="button" class="btn" onclick={() => (location.hash = tryHref)} data-href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.ready ? 'ready' : 'starting'}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Try in a temporary environment'}</button>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>Review the decision</a>{:else if fixes.length > 1}<a class="btn primary" href="#svc-todo" data-svc-fixes={fixes.length}>See the {fixes.length} to fix</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
+<PageHeader title={m.name} bdi asOf={m.meta.asOf} code={m.code} {verdict} owner={m.team || undefined} {dels} delOwner={m.team || undefined} tabs={svcTabs(m.name, tab)}>{#snippet sub()}{#if gw}<span class="chip" data-svc-gw="1" title="Other services route their traffic through {m.name}">shared gateway</span> · {#if gwOf[m.name]?.domains && domainWords(gwOf[m.name].domains!)}<span data-svc-basedomain>{domainWords(gwOf[m.name].domains!)}</span> · {/if}{/if}{#if m.contacts.length}<ContactLinks links={m.contacts.map(contactLink)} /> · {/if}{#if m.domain}domain group <a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}{domainName()}{/if}{#if dataSaid} · <button type="button" class="linkb" data-svc-datasum={dataSaid.tone} title="Open its Data section" onclick={() => document.getElementById('s-data-h')?.scrollIntoView({ block: 'start' })}><span class="g g-{dataSaid.tone}" aria-hidden="true">{toneGlyph(dataSaid.tone)}</span> data: {dataSaid.text}</button>{/if}{/snippet}{#snippet actions()}{#if m.template}<a class="btn primary" href={withQ('#/build/service', { gp: m.name })} data-svc-usetmpl="1" title="Start a new service from {m.name} in Build a service">Use this template</a>{/if}{#if gw}<button type="button" class="btn" data-svc-through="1" title="Pick a service, then its builder opens with the route through {m.name} added" onclick={openRoute}>Route a service through this gateway</button><dialog class="svc-route" bind:this={routeDlg} aria-labelledby="svc-route-h" data-svc-route><h2 id="svc-route-h" class="h4">Route a service through {m.name}</h2><p class="more">Pick the service whose traffic {m.name} receives. Its builder opens with the route added; nothing changes until you review and publish it.</p><form method="dialog" onsubmit={(e) => { if (!routeNames.includes(routeTo.trim())) { e.preventDefault(); return; } location.hash = routeHref(routeTo.trim()); }}><label class="cb-f">The service to route <input list="svc-route-names" placeholder="Type its name" data-svc-route-pick bind:value={routeTo} /></label><datalist id="svc-route-names">{#each routeNames as n (n)}<option value={n}></option>{/each}</datalist><p class="actions"><button type="submit" class="btn primary" data-svc-routego disabled={!routeNames.includes(routeTo.trim())}>{routeNames.includes(routeTo.trim()) ? `Route ${routeTo.trim()} through ${m.name}` : 'Pick a service first'}</button> <button type="button" class="btn" onclick={() => routeDlg?.close()}>Cancel</button></p></form></dialog>{/if}{#if mayEdit}<button type="button" class={`btn${dec || fix1?.raw ? '' : ' primary'}`} onclick={() => (location.hash = changeHref)} data-href={changeHref} data-svc-edit="1" data-svc-change="1" title="Add a database, a backup or a route, connect it to other services, try it in a preview and publish it">Change</button><button type="button" class="btn" onclick={() => (location.hash = tryHref)} data-href={tryHref} data-svc-try="1" data-svc-preview={pv0?.environment} title={pv0 ? 'Open the builder on the temporary environment that runs your change' : 'Open the builder: make a change and run it in a temporary environment before you publish it'}>{pv0 ? `Temporary environment ${pv0.ready === null ? 'state unknown' : pv0.phase?.word ?? (pv0.ready ? 'ready' : 'starting')}${pvs.length > 1 ? ` (${pvs.length - 1} more)` : ''}` : 'Try in a temporary environment'}</button>{/if}{/snippet}{#snippet primary()}{#if dec}<a class="btn primary" href={dec.href}>{decLabel(dec)}</a>{:else if fixes.length > 1}<a class="btn primary" href="#svc-todo" data-svc-fixes={fixes.length}>See the {fixes.length} to fix</a>{:else if fix1?.raw}<FixFlow it={fix1.raw} />{/if}{/snippet}{#snippet more()}{#if mayEdit}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{#if m.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 {#if fresh}<ViewCreated c={fresh} banner />{/if}
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" note={undelivered} />
+<SvcLadder {m} title="Where it runs" />
+<!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
+     however the reads land, so it never moves between loads -->
+<!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->
+{#if !(gw && Array.isArray(stores) && !stores.length)}<DataStores svc={m.name} add={mayEdit} given={stores} {order} />{/if}
+{#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> answers once {!a.gwRuns ? `${a.gw} runs in ${a.env}` : `${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
+{#if certs.length}<section class="sec" aria-labelledby="s-cert-h" data-svc-certs><h2 class="h4" id="s-cert-h">Certificates</h2><ul class="rows">{#each certs as x (x.name)}<li data-svc-cert={x.name}><span class="t1">{x.name}</span><span class="r"><Sw status={x.tone} word={x.word} /></span><span class="s">for <code class="mono">{x.host}</code> on {x.on}</span></li>{/each}</ul></section>{/if}
+{#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h">Needs something Pacto does not make</h2><ul class="rows">{#each prereqs as x (x.code + x.text)}<li data-code={x.code}><span class="r"><Sw status="warn" word="Warning" /></span><span class="t1">{x.text}</span><span class="s">{x.fix}</span></li>{/each}</ul></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <div id="svc-todo"></div><TodoRail model={owners} probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">
-  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
-  <DataStores svc={m.name} add={mayEdit} />
+  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{stores === null ? '' : uses.length}{dataNames.length ? ` and ${andList(dataNames)} under Data` : ''}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if stores === null}<p class="more" role="status" data-svc-uses-reading>Reading what {m.name} uses…</p>{:else if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{callers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
+{#if logNs.length}<section class="sec" aria-labelledby="s-logs-h" data-svc-logs><h2 class="h4" id="s-logs-h">Logs</h2><p class="more">Read the newest lines {m.name} writes in {#each logNs as l, i (l.env)}{i ? ' ' : ''}<button type="button" class="linkb" aria-pressed={logAt === l.env} data-svc-logs-env={l.env} onclick={() => (logAt = logAt === l.env ? '' : l.env)}>{l.env}</button>{/each}</p>{#each logNs.filter((l) => l.env === logAt) as l (l.env)}<LogView ns={l.ns} svc={m.name} />{/each}</section>{/if}
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
@@ -231,3 +280,9 @@
 <CostSection scope={m.name} asOf={m.cost?.meta?.asOf || m.meta.asOf} rows={costRows} unknownWhy={(m.cost?.sources ?? []).length ? '' : 'Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one.'} />
 {/if}
 {/if}
+
+<style>
+  /* cold test 14 C11: the route picker, a native modal dialog in the page's dialog look */
+  .svc-route { inline-size: min(560px, calc(100vw - 24px)); padding: var(--sp-4); color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
+  .svc-route input { inline-size: 100%; }
+</style>

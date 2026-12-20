@@ -47,12 +47,13 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  summary: %s, copied from the starter catalog Pacto ships\n  owner:\n    team: %s\n  template: {}\n", c.Name, c.Version, c.Name, c.Owner)
 		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path\n" + text)}, nil
 	case c.Start == nil || c.Start.Inferred == nil:
-		return refuse(refusal.TemplateNotFound, "the demo plans only a golden path from a template your catalog holds: pick one under Found in your catalog")
+		// the path names the input, and the screen that raised it links its own control (round 9 B4): never the words of a tab
+		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start", "the demo plans a golden path only from a template your catalog holds, as start inferred")
 	}
 	entity := fleet.TemplateSubjectPrefix + c.Start.Inferred.Repo
 	t, _ := p.q().InferredTemplate(entity)
 	if t == nil {
-		return refuse(refusal.TemplateNotFound, entity+" is no template this tab read")
+		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start.inferred", entity+" is no template this tab read")
 	}
 	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n", c.Name, c.Version)
 	if t.Summary != "" {

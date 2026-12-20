@@ -12,7 +12,7 @@
 // test suite over recorded payloads (main_test.go), which is exactly the
 // mutation check the embedded version could never have.
 //
-//	wiring    reads a Deployment JSON on stdin and proves the mounts,
+//	wiring    reads a Deployment JSON on stdin (or -in FILE) and proves the mounts,
 //	          the backing objects and PACTO_DASHBOARD_TRACE_SOURCES
 //	snapshot  polls the live Product API and proves the source states,
 //	          the limitations and the attribution of the observed edge
@@ -139,8 +139,17 @@ func runWiring(args []string, stdin io.Reader) ([]string, error) {
 	mountRoot := fs.String("mount-root", "/var/lib/pacto/observation", "the root every source is mounted under")
 	fs.Var(&specs, "source", "a declared source, NAME:pvc|configMap:BACKING:FILE (repeatable)")
 	fs.Var(&absent, "absent", "a source name that must leave NO wiring behind (repeatable)")
+	in := fs.String("in", "", "read the deployment from this file instead of stdin")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+	if *in != "" {
+		f, err := os.Open(*in)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		stdin = f
 	}
 	var sources []source
 	for _, spec := range specs {

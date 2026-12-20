@@ -44,12 +44,61 @@ var toolFamilies = []toolFamily{
 	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
 		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",
 			"pacto_delivery_operation_plan", "pacto_delivery_operation_propose", "pacto_delivery_get", "pacto_delivery_explain", "pacto_delivery_cancel",
-			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
+			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_logs", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
 			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
 			"pacto_delivery_refusals", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
 	{"This server", "what this server serves to you, a report on a tool or prompt that failed you and, on a bundle server, that bundle's own domain skills",
 		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},
+}
+
+// familyModes are the pacto mcp flag each family needs; a family missing
+// here is served by every stdio server.
+var familyModes = map[string]string{"Registry writes": "--publish", "Fleet reads": "--fleet", "Delivery": "--delivery",
+	"Catalog": "--root <ref>"}
+
+// toolModes are the tools a server other than their family's serves.
+var toolModes = map[string]string{
+	"pacto_block_drafts":   "-t http --fleet --drafts-registry <registry>",
+	"pacto_block_withdraw": "-t http --fleet --drafts-registry <registry>",
+	"pacto_skill":          "<bundle-ref>",
+}
+
+// modeOf is the pacto mcp flags that serve tool, "" for every stdio
+// server. TestEveryToolIsServedByItsDocumentedMode pins each answer to the
+// server those flags build.
+func modeOf(tool string) string {
+	if m, ok := toolModes[tool]; ok {
+		return m
+	}
+	for _, f := range toolFamilies {
+		if slices.Contains(f.tools, tool) {
+			return familyModes[f.name]
+		}
+	}
+	return ""
+}
+
+// ToolFamilyModes is every tool family with the pacto mcp flag that serves
+// it, the tools of a family another server serves, and the one command that
+// serves a whole change, as pacto --help and pacto_capabilities say it (cold
+// test 9, B7; cold test 10, B8).
+func ToolFamilyModes() string {
+	parts := make([]string, len(toolFamilies))
+	for i, f := range toolFamilies {
+		mode := "every pacto mcp over stdio"
+		if m := familyModes[f.name]; m != "" {
+			mode = "pacto mcp " + m
+		}
+		for _, tool := range f.tools {
+			if m := modeOf(tool); m != familyModes[f.name] {
+				mode += "; " + tool + ": pacto mcp " + m
+			}
+		}
+		parts[i] = f.name + " (" + mode + ")"
+	}
+	return "Agent tool families and the server that serves them: " + strings.Join(parts, ", ") +
+		". One server does a whole change: " + RestartCommand("<registry>") + "."
 }
 
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they
@@ -100,6 +149,7 @@ func AgentContext(s func(string) bool) string {
 	b.WriteString(agentContextIntro)
 	writeRules(&b)
 	writeToolFamilies(&b, s)
+	writeTasks(&b)
 	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
 	writeResources(&b, s)
@@ -178,6 +228,15 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 	}
 	if line := restartLine(s); line != "" {
 		b.WriteString("\n" + line + "\n")
+	}
+}
+
+// writeTasks lists every builder task with its tool call and its CLI
+// command, from the one task registry (cold test 9, B7).
+func writeTasks(b *strings.Builder) {
+	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
+	for _, t := range block.Tasks() {
+		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
 	}
 }
 
@@ -312,5 +371,9 @@ func registerAgentContext(server *mcpsdk.Server) {
 
 // RestartCommand is the one pacto mcp that serves a whole change.
 func RestartCommand(registry string) string {
-	return "pacto mcp --fleet --delivery --index " + registry + "/pacto-index --registry " + registry
+	return "pacto mcp --fleet --delivery --index " + IndexOf(registry) + " --registry " + registry
 }
+
+// IndexOf is the organization index of registry, the one every pacto push
+// there writes.
+func IndexOf(registry string) string { return registry + "/pacto-index" }

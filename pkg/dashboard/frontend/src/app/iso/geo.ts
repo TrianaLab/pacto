@@ -32,6 +32,15 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
   const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
   return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
 };
+// cold test 14 M2, the edit camera after each draft change: the whole drawing inside the stage, centred. The scale stays
+// where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
+// the largest scale that shows it whole, up to 1.1x, never below EDIT_MIN (then centred where the drawing grew,
+// keepScale), so labels stay readable
+export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  const floor = !keep && f < EDIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
+  return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];
+}
 // resized: a stage that changes size keeps the scale s it was framed at; a scene the camera showed whole stays whole,
 // under the floor if the stage got too small for it (the stage changed, not the scene), and back to s when it grows
 export const resized = (w: number, h: number, cur: readonly number[], scene: readonly number[], s: number) =>
@@ -185,6 +194,9 @@ export type INode = {
   id?: number; kind: string; name: string; state: St; ent?: string; pk?: string; sub?: string; href?: string | null; act?: string; kl?: string;
   // stw: the state in the page's own words, for the tooltip (the builder's 'Not published yet' instead of Unknown)
   stw?: string;
+  // glyph: the plate's and badge's mark in the page's own words, over the state's (the builder's ⧗ for published and not
+  // running here yet, none for a draft, so a "?" never stands for something Pacto knows: cold test 12 m2)
+  glyph?: string;
   key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
@@ -215,7 +227,9 @@ export type IsoEdit = {
 // keep: every model's name plate is drawn, never hidden for want of room (an edit mode drawing, cold test 5 C15): a plate
 // that would touch another moves to the nearest free spot above or beside its model, else draws where it is; gen: the
 // count of edits to what the drawing models, so the stage frames it again after each (cold test 5 C15)
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number };
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number;
+  // focus: the model a person just placed or selected (its key): a scene too large to frame whole at the edit floor keeps it in view (cold test 13 M1)
+  focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[] };
@@ -323,7 +337,7 @@ export function scene(sc: Scene, ls = 1): Layout {
   // the near places first, then further out: a crowded scene (a district's signpost beside the model) still finds one
   const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0], [-1.1, -1], [1.1, -1], [0, -3], [-1.1, -2], [1.1, -2], [0, 1], [-1.1, 1], [1.1, 1]];
   const plate: Record<number, OPlate> = {}; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + (ST_G[n.state] ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? ST_G[n.state]) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
     // a plate a volume would cover (another model) moves off it, with a leader line back to its model, in every drawing
     // (feedback 7); one only another label holds moves in the edit mode and otherwise waits for hover
@@ -331,7 +345,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     if (hit && (sc.keep || hit.id)) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), sc.keep ? 'n' + n.id : undefined));
       if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
     if (!hide) { occ.add(q); vbq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: ST_G[n.state], gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
@@ -340,7 +354,9 @@ export function scene(sc: Scene, ls = 1): Layout {
       const prefer = e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
       const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
-      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - (w * ls) / 2, my - 8.5 * ls, w * ls, 17 * ls); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
+      // cold test 13 M1 (round 12 edge routing around labels): no free spot on the conduit itself, the label stands just above
+      // or below it, never under a plate
+      let best: [number, number, Q] | null = null; for (const dy of [0, -19, 19]) { for (const f of prefer) { const [mx, y0] = at(f), my = y0 + dy * ls; const q = rectQ(mx - (w * ls) / 2, my - 8.5 * ls, w * ls, 17 * ls); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } } if (best) break; }
       const [mx, my] = best || at(0.5); if (best && !e.hover) { occ.add(best[2]); vbq.push(best[2]); }
       lb = { hide: !best || !!e.hover, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label, ...(ls !== 1 ? { tf: `matrix(${+ls.toFixed(3)},0,0,${+ls.toFixed(3)},${f1(mx * (1 - ls))},${f1(my * (1 - ls))})` } : {}) }; }
     return { ...(e.key ? { key: e.key, aria: e.aria } : {}), cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };
@@ -348,7 +364,7 @@ export function scene(sc: Scene, ls = 1): Layout {
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
-    const g = ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
+    const g = n.glyph ?? ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
     return { i, n, cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }

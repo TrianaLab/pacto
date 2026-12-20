@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -162,7 +163,7 @@ func TestServiceAttach(t *testing.T) {
 		"an attachable that attaches to nothing": {"invoices", map[string]any{"attach": attaching("gw", "")}, refusal.AttachmentNotAccepted, "edit.attach[0]",
 			"attach an offering whose interface declares interface.attaches"},
 		"an unknown attachable":   {"invoices", map[string]any{"attach": attaching("nope", "gw")}, refusal.ArgumentInvalid, "edit.attach[0].attachable", "no configuration nope"},
-		"an unresolved target":    {"invoices", map[string]any{"attach": attaching("tls", "lost")}, refusal.ArgumentInvalid, "edit.attach[0].target", "no configuration lost"},
+		"an unresolved target":    {"invoices", map[string]any{"attach": attaching("tls", "lost")}, refusal.ArgumentInvalid, "edit.attach[0].target", "configuration lost names oci://"},
 		"attach of another shape": {"invoices", map[string]any{"attach": "tls=gw"}, refusal.ArgumentInvalid, "edit.attach", "attach takes [{attachable, target}]"},
 		"added refs of another shape": {"invoices", map[string]any{"attach": attaching("tls", "gw"), "add_configuration_refs": "gw2"}, refusal.ArgumentInvalid,
 			"edit.add_configuration_refs", "add_configuration_refs takes"},
@@ -205,5 +206,29 @@ func TestServiceEditRefusesAHostOutsideTheAllowedDomains(t *testing.T) {
 	_, err := e.attach(t, "web", map[string]any{"summary": "web"})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.HostNotAllowed || r.Path != "configurations.route.values.host" || !strings.Contains(r.Message, "use a host under apps.acme.io") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// TestAttachUnusableNamesTheProblem: an attach that names a configuration
+// the service lacks says so with the closest name; one whose ref is no
+// oci:// reference says to give it one; one whose ref did not resolve says
+// why (cold test r11 C25).
+func TestAttachUnusableNamesTheProblem(t *testing.T) {
+	sc := attachConfigs{cfgs: map[string]contract.Configuration{
+		"nightly": {Name: "nightly", Ref: "ghcr.io/acme/backup:1.0.0"},
+		"db":      {Name: "db", Ref: "oci://ghcr.io/acme/postgres:1.0.0"},
+	}, res: validation.ValidationResult{Errors: []contract.ValidationError{{Path: "configurations[db].ref", Message: "manifest unknown"}}}}
+	for name, want := range map[string]string{
+		"nightlz": "declares no configuration nightlz (did you mean",
+		"nightly": "which is no oci:// reference: give it ref oci://ghcr.io/acme/backup:1.0.0",
+		"db":      "did not resolve to an offering: manifest unknown",
+	} {
+		if got := sc.unusable(name); !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	sc.res = validation.ValidationResult{}
+	if got := sc.unusable("db"); !strings.HasSuffix(got, "did not resolve to an offering") {
+		t.Error(got)
 	}
 }

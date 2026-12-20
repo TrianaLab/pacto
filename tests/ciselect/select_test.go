@@ -117,16 +117,16 @@ func TestSampleChangesSelectExactlyTheExpectedJobs(t *testing.T) {
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"the schedule runs everything", []string{"docs/index.md"}, event{Name: "schedule"},
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
-		{"a merge_group run selects from its diff like a pull request", []string{"tests/acceptance/kind/gitops-kargo.sh"}, event{Name: "merge_group"},
+		{"a merge_group run selects from its diff like a pull request", []string{"tests/acceptance/kind/scenarios/gitops-kargo.yaml"}, event{Name: "merge_group"},
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"the Version PR runs everything", []string{".changeset/x.md"}, event{Name: "pull_request", VersionPR: true},
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
 		{"the Version PR's merge_group run runs everything", []string{".changeset/x.md"}, event{Name: "merge_group", VersionPR: true},
 			want{all: true, engine: []string{"app", "rest"}, kind: allKind, delivery: true, e2e: 6}},
-		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/gitops-kargo.sh"}, pr,
+		{"one kind scenario runs only itself (and the acceptance Go that reads the scripts)", []string{"tests/acceptance/kind/scenarios/gitops-kargo.yaml"}, pr,
 			want{engine: []string{"rest"}, goHas: []string{rootModule + "/tests/acceptance/kind/agentinfra"}, kind: map[string][]string{"kargo": {"gitops-kargo"}}, vitest: []string{"none"}}},
 		{"a fixture runs the scenarios that read it", []string{"tests/acceptance/kind/fixtures/environments/crossplane-compose-vcluster.yaml"}, pr,
-			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-lifecycle": allKind["environment-offerings-lifecycle"], "idp-share-blocks": {"idp-share-blocks"}, "idp-share-blocks-federation": {"idp-share-blocks-federation"}, "idp-starter-extend": {"idp-starter-extend"}}, vitest: []string{"none"}}},
+			want{engine: []string{"rest"}, kind: map[string][]string{"environment-offerings": allKind["environment-offerings"], "environment-offerings-ci": allKind["environment-offerings-ci"], "environment-offerings-retire": allKind["environment-offerings-retire"], "idp-share-blocks": {"idp-share-blocks"}, "idp-share-blocks-federation": {"idp-share-blocks-federation"}, "idp-starter-extend": {"idp-starter-extend"}, "starter-catalog-data-hub": {"starter-catalog-data-hub"}, "starter-catalog-data-member": {"starter-catalog-data-member"}, "starter-catalog-data-temporary": {"starter-catalog-data-temporary"}, "starter-catalog-data-vcluster": {"starter-catalog-data-vcluster"}, "starter-catalog-env-fullstack": {"environment-offerings-fullstack"}, "starter-catalog-env-lifecycle": {"environment-offerings-lifecycle"}}, vitest: []string{"none"}}},
 		{"a frontend source runs its related unit tests, every browser shard and the live-browser scenario", []string{frontend + "src/app/Root.svelte"}, pr,
 			want{engine: []string{"rest"}, kind: map[string][]string{"observe": {"operational-graph"}}, vitest: []string{"src/app/Root.svelte"}, e2e: 6, goLacks: []string{rootModule + "/cmd/pacto"}}},
 		{"an area runs the specs of its routes in one rest shard", []string{frontend + "src/app/views/delivery/ViewDelivery.svelte"}, pr,
@@ -215,7 +215,7 @@ func check(t *testing.T, r result, w want) {
 			t.Errorf("kind group %s runs %v, want %v", name, got[name], s)
 		}
 	}
-	if d := slices.Contains(r.KindOwn, "delivery"); d != w.delivery {
+	if d := len(r.KindOwn) > 0; d != w.delivery {
 		t.Errorf("kind delivery = %v, want %v", d, w.delivery)
 	}
 	if !w.all && !slices.Equal(r.VitestRelated, w.vitest) {
@@ -296,7 +296,7 @@ func TestNames(t *testing.T) {
 // listing the valid ones.
 func TestTargetedRunsOnlyTheNamedScenarios(t *testing.T) {
 	m := realMap(t)
-	r, err := targeted("gitops-kargo, delivery\tobserve", m)
+	r, err := targeted("gitops-kargo, delivery-core\tobserve", m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,5 +502,50 @@ func TestEveryViewIsOnARoute(t *testing.T) {
 	routeViews["ghost"] = []string{"ghost"}
 	if _, _, err := specRoutes(root); err == nil || !strings.Contains(err.Error(), "ghost") {
 		t.Errorf("a route naming a missing area passed: %v", err)
+	}
+}
+
+// TestDeclarativeScenariosAreSelected: every ci.mk kind target that runs the
+// declarative runner (SCENARIO_RUN) is selected by a change to the runner,
+// by a change to its own scenario file and by a change to its profile, in a
+// ci-e2e-kind group or the delivery job; a YAML scenario CI never starts
+// cannot prove its port of the bash.
+func TestDeclarativeScenariosAreSelected(t *testing.T) {
+	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := regexp.MustCompile(`(?m)^test-acceptance-kind-([a-z0-9-]+):\n\t(?:[A-Z_]+=\S+ )*\$\(SCENARIO_RUN\) (tests/acceptance/kind/scenarios/[a-z0-9-]+\.yaml)`)
+	targets := recipe.FindAllStringSubmatch(string(mk), -1)
+	if len(targets) == 0 {
+		t.Fatal("no ci.mk target runs $(SCENARIO_RUN)")
+	}
+	m := realMap(t)
+	// A change to the runner selects every scenario whose build roots hold
+	// the runner package (its own closure is that package and its deps); a
+	// change to its own file or its profile is one of its inputs, which
+	// scenarioReads matches first. checkGroups puts each in a group or the
+	// delivery job, so it runs.
+	selected := func(changed, name string) bool {
+		in := m.Kind.Scenarios[name]
+		if changed == "tests/acceptance/kind/scenario/runner.go" {
+			return slices.Contains(in.Go, "tests/acceptance/kind/scenario")
+		}
+		return matchAny(in.Paths, changed)
+	}
+	profileRe := regexp.MustCompile(`(?m)^profile: *([a-z0-9-]+)`)
+	for _, tg := range targets {
+		name, file := tg[1], tg[2]
+		changes := []string{"tests/acceptance/kind/scenario/runner.go", file}
+		if b, err := os.ReadFile(filepath.Join(root, file)); err == nil {
+			if p := profileRe.FindStringSubmatch(string(b)); p != nil {
+				changes = append(changes, "tests/acceptance/kind/scenarios/profiles/"+p[1]+".yaml")
+			}
+		}
+		for _, c := range changes {
+			if !selected(c, name) {
+				t.Errorf("a change to %s does not select the declarative scenario %s", c, name)
+			}
+		}
 	}
 }

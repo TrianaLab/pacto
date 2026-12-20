@@ -47,7 +47,7 @@ describe('TodoRail', () => {
     flushSync();
     const li = document.querySelector('[data-mqdraft="draft:d-1"]')!;
     expect(li.querySelector('a')!.getAttribute('href')).toBe('#/settings');
-    expect(li.querySelector('.mq-t')!.textContent).toBe("Review claude@acme's draft of settings pacto-settings");
+    expect(li.querySelector('.mq-t')!.textContent).toBe("Review claude@acme's draft: settings pacto-settings");
     expect([...li.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['draft-publish:d-1']);
     expect(document.querySelector('#mq-review')!.textContent).toBe('Review 1');
     expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide 0 + Fix 0 + Review 1 = 1 for the payments team');

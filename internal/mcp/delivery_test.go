@@ -209,8 +209,8 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 			t.Fatalf("%s must not be registered: %s", gone, write)
 		}
 	}
-	if n := len(strings.Split(write, ",")); n != 14 {
-		t.Fatalf("want 12 read and 2 write delivery tools, got %d: %s", n, write)
+	if n := len(strings.Split(write, ",")); n != 15 {
+		t.Fatalf("want 13 read and 2 write delivery tools, got %d: %s", n, write)
 	}
 }
 
@@ -366,13 +366,14 @@ func TestDeliveryWriteToolCalls(t *testing.T) {
 }
 
 // TestDeliveryProposeKeepsBuiltRefusal: a refusal Pacto built itself (an
-// agent naming no person) keeps its code and path beside the fresh plan.
+// agent naming no person) keeps its code beside the fresh plan, at the
+// argument the agent names (cold test 10, C28).
 func TestDeliveryProposeKeepsBuiltRefusal(t *testing.T) {
 	api := &stubDelivery{plan: delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i", Predicted: delivery.PredictHeld}}}
 	server := mustNew("v", Authoring{}, Modes{Delivery: &DeliveryMode{API: api, Writes: true}})
 	api.err = refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person")
 	res := callToolOn(t, server, "pacto_delivery_operation_propose", map[string]any{"namespace": "prod", "stage": "s"})
-	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "--on-behalf-of" || !strings.Contains(lastText(t, res), "sha256:i") {
+	if r := structuredRefusal(t, res); r.Code != refusal.NoPrincipal || r.Path != "on_behalf_of" || !strings.Contains(lastText(t, res), "sha256:i") {
 		t.Fatalf("a principal refusal after planning: %+v", r)
 	}
 }

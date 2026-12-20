@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import RenderView from './RenderView.svelte';
 import Probe from './testdata/Probe.svelte';
@@ -20,9 +20,9 @@ describe('RenderView', () => {
     document.body.innerHTML = '';
   });
 
-  it('says Page not found at an address no page serves, with search and the way Home', () => {
+  it('says Page not found at an address no page serves, with search and the way Home', async () => {
     app = mount(RenderView, { target: document.body, props: { res: route('#/nowhere/acme') } });
-    expect(document.querySelector('h1')?.textContent).toBe('Page not found');
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Page not found'));
     expect(document.querySelector('.empty button')?.textContent).toBe('Search for it');
     expect(document.querySelector('.empty a')?.getAttribute('href')).toBe('#/');
   });
@@ -128,7 +128,7 @@ describe('RenderView', () => {
     unmount(app);
     app = mount(RenderView, { target: document.body, props: { res: route('#/metrics/nope') } });
     await settle();
-    expect(document.querySelector('h1')?.textContent).toBe('Page not found');
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Page not found'));
   });
 
   it('renders Home, whose page key is the empty string', async () => {

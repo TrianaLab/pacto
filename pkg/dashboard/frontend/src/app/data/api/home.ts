@@ -4,7 +4,6 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { PAL_ACTIONS, PAL_TERMS, svcCommands, asksRestore, restoreTarget } from '../../palette.ts';
 import { canChange, actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
@@ -301,16 +300,17 @@ const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'ifac
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => {
   const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
-  // a published service nothing runs yet says so (cold test 2, B3): it is found the moment it is published
+  // a published service no target reports yet says so (cold test 2, B3): it is found the moment it is published. Cold test
+  // 14 C10: in the words the service page uses for the same fact, since a Stage may deliver it while no target reports it
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? 'not delivered yet' : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? 'no target reports it yet' : undefined, h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
 // each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
-  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote deliver' }));
+  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote deliver', signs: true }));
   palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
 }
 // The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
@@ -350,8 +350,11 @@ export async function placeItems(text: string): Promise<PaletteItem[]> {
     ...(env?.environmentNames ?? []).map((n): PaletteItem => ({ k: 'Environment', t: n, s: 'environment', h: `#/delivery?focus=${encodeURIComponent('env:' + n)}` })),
     ...(env?.ladders ?? []).map((l): PaletteItem => ({ k: 'Ladder', t: l.name, s: `ladder · ${(l.stations ?? []).join(' → ')}`, h: `#/delivery?focus=${encodeURIComponent('ladder:' + l.id)}` }))].filter((x) => ok(x.t)).slice(0, 20);
 }
+// the palette's commands and terms load with the palette's first search, never in the first load (its budget)
+const palMod = () => import('../../palette.ts');
 export function installPalette(wait = 200) {
-  palette.items = [...PAL_ACTIONS, ...PAL_TERMS];
+  palette.items = [];
+  const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_TERMS, ...palette.items]; });
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
   void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {
@@ -365,6 +368,7 @@ export function installPalette(wait = 200) {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
+        const [{ asksRestore, restoreTarget, svcCommands, offCommands }] = await Promise.all([palMod(), base]);
         const restore = asksRestore(s), ft = restore ? restoreTarget(s) : s;
         const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : api.fleetEntities({ text: ft, kinds: ['service', 'external', 'owner', 'domain', 'offering', 'interface', 'adapter'], limit: 40 }).then((r) => r.entities ?? []).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
         const ents = raw.map(paletteItem);
@@ -394,7 +398,9 @@ export function installPalette(wait = 200) {
         const noData = restore && !wide ? stores.filter(([, st]) => !st.some((b) => b.backed)).map(([n, st]): PaletteItem => (st.length
           ? { k: 'Action', t: `Restore ${n}: add a backup to its data first`, h: boxHref(n, st[0].name), s: 'restore backup' }
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
-        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
+        const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
+        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false)), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(hits.map((h) => ({ ...h, kw: 'search:' + s })));
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }

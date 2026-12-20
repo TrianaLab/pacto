@@ -36,6 +36,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
@@ -800,8 +801,7 @@ func TestOfferingSecretBindingParity(t *testing.T) {
 // own ladder planner as the same refusals.
 func TestLadderRefusalParity(t *testing.T) {
 	noKube(t)
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	reg := host + "/acme"
@@ -859,8 +859,7 @@ func publishGates(t *testing.T, reg string) {
 // step references it.
 func TestGateInUseParity(t *testing.T) {
 	noKube(t)
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	reg := host + "/acme"
@@ -1182,8 +1181,7 @@ func TestAdapterDraftParity(t *testing.T) {
 // kernel) gives the same answer from the CLI, pacto_block_plan and POST
 // /api/block/plan.
 func TestOfferingBindingParityThroughThePlanner(t *testing.T) {
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	dir := filepath.Join("..", "..", "catalog", "starter", "interfaces", "postgresql")

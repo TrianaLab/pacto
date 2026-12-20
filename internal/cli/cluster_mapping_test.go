@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -156,14 +156,13 @@ func TestMapGroupsRefusesApproverMismatchAndFailedWrite(t *testing.T) {
 	// The registry refuses writes once the person logged in.
 	host, path, _ := strings.Cut(e.repo, "/")
 	var refuse atomic.Bool
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	proxy := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if refuse.Load() && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "read-only", http.StatusInternalServerError)
 			return
 		}
 		httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: host}).ServeHTTP(w, r)
 	}))
-	t.Cleanup(proxy.Close)
 	e.repo = strings.TrimPrefix(proxy.URL, "http://") + "/" + path
 	e.onLogin = func() { refuse.Store(true) }
 	if _, _, err := e.run(t, "map-groups", euProd, "--issuer", mapIssuer, "--map", "a=b"); err == nil || len(e.mappings(t, m.uid)) != 0 {
@@ -222,14 +221,13 @@ func TestMapGroupsClearAllRefusedWhenAMappingIsUnread(t *testing.T) {
 	}
 	blob := fmt.Sprintf("sha256:%x", sha256.Sum256(e.mappings(t, m.uid)[0].Bundle))
 	host, path, _ := strings.Cut(e.repo, "/")
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	proxy := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/blobs/"+blob) {
 			http.Error(w, "unavailable", http.StatusInternalServerError)
 			return
 		}
 		httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: host}).ServeHTTP(w, r)
 	}))
-	t.Cleanup(proxy.Close)
 	e.repo = strings.TrimPrefix(proxy.URL, "http://") + "/" + path
 	logins := e.logins
 	_, _, err := e.run(t, "map-groups", euProd, "--clear")

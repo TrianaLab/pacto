@@ -1,0 +1,953 @@
+# Platform mode with the starter catalog (#609), the declarative port of
+# idp-starter.sh: from an empty cluster, one helm install with profile
+# platform and one catalog copy give a service created from a golden path a
+# Ready PostgreSQL in staging and an HTTPS route with a certificate and an
+# OIDC login in front, and every refusal leaves the cluster as it was.
+#
+# The install is profile platform-starter's. The catalog is built from
+# catalog/starter with cmd/gencatalogpack and pushed to <registry>/upstream
+# signed with an upstream test key, as a publisher would; the installation
+# trusts the upstream key for interfaces and adapters and as their attester;
+# the awsRds adapter's package, which installs a cloud provider, is left out.
+# pacto block plan --start catalog: plans the copy into <registry>/acme and
+# pacto block publish copies exactly that plan. The organization accepts the
+# copied offerings by signing them in its own CI (keylesssign, a private
+# Sigstore) under the publisher rule delivery.publishers.registry derives.
+name: idp-starter
+summary: one install and one catalog copy give a golden-path service a Ready database and an HTTPS route with a certificate and an OIDC login, and every refusal changes nothing
+profile: platform-starter
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-idp-starter}
+  LOCAL_REG_PORT: "5631"
+  LOCAL_EV_PORT: "5632"
+  LOCAL_PUBLIC_PORT: "5633"
+  LOCAL_INTERNAL_PORT: "5634"
+  EV: http://127.0.0.1:${LOCAL_EV_PORT}
+  INTERNAL_HOST: invoices-int.${DOMAIN}
+  XR_KINDS: postgresqls.${GROUP},buckets.${GROUP},routes.${GROUP},tlscertificates.${GROUP},oidcauths.${GROUP}
+  OFFERINGS: postgresql,bucket,queue,http-route,certificate,oidc-auth,dns-record,vcluster,secrets-store,agent-sandbox,cache,observability,backup,model,pacto
+  INVOICES: ${WORK}/invoices-0.1.0/invoices
+  INTERNAL: ${WORK}/invoices-0.2.0/invoices
+  STARTER: ${ROOT}/catalog/starter
+
+templates:
+  invoices-values: |
+    configurations:
+      - {name: database, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true, values: {quotaGi: 10}}
+      - {name: route, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${HOST}, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
+      - {name: tls, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: ${HOST}, issuer: e2e-ca, durationDays: 10, renewBeforeDays: 2}}
+      - {name: login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true, values: {identityProvider: dex, route: route}}
+  invoices-internal-values: |
+    configurations:
+      - {name: database, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true, values: {quotaGi: 10}}
+      - {name: route, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${HOST}, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
+      - {name: tls, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: ${HOST}, issuer: e2e-ca, durationDays: 10, renewBeforeDays: 2}}
+      - {name: login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true, values: {identityProvider: dex, route: route}}
+      - {name: internal, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${INTERNAL_HOST}, visibility: internal}}
+  # billing keeps the golden path's database and backups (its environment
+  # files set their values) and claims invoices' host on an internal route.
+  billing-values: |
+    configurations:
+      - {name: database, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true, values: {quotaGi: 10}}
+      - {name: route, ref: "${ref:http-route}", configuration: provisioning, required: true, values: {host: ${HOST}, visibility: internal}}
+  raw-claim: |
+    apiVersion: ${GROUP}/v1
+    kind: PostgreSQL
+    metadata: {name: invoices-raw, namespace: ${APP_NS}}
+    spec: {version: "17", crossplane: {compositionRef: {name: postgresql-cloudnativepg-large}}}
+  raw-xrs: |
+    apiVersion: ${GROUP}/v1
+    kind: Route
+    metadata: {name: raw-route, namespace: ${APP_NS}, labels: {pacto.trianalab.io/service: invoices}}
+    spec: {host: raw.example.com, visibility: internal, crossplane: {compositionRef: {name: http-route-gateway-api}}}
+    ---
+    apiVersion: ${GROUP}/v1
+    kind: OIDCAuth
+    metadata: {name: raw-login, namespace: ${OTHER_NS}}
+    spec: {identityProvider: dex, route: raw-route, crossplane: {compositionRef: {name: oidc-auth-envoy-gateway}}}
+  sandbox-expired: |
+    apiVersion: ${GROUP}/v1
+    kind: PostgreSQL
+    metadata:
+      name: ${SB_XR}
+      namespace: ${APP_NS}
+      labels: {pacto.trianalab.io/expires: "20000101T000000Z"}
+      annotations: {pacto.trianalab.io/deletion-policy: "${SB_POLICY}"}
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-${user}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: ${user}}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${user}-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: ${user}}]
+  # The delivery pointer: admission lets only the GitOps controller or
+  # break-glass create it, so it is written as the organization's GitOps
+  # repository would, under break-glass.
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${svc}
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-staging}
+    spec:
+      interval: 1m
+      url: oci://${REG_HOST}/acme/apps/${svc}
+      insecure: true
+      ref: {tag: unreleased}
+  # The deployer account, the Kustomization and the Stage svc-staging.
+  stage: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${svc}-deployer, namespace: ${APP_NS}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: ${svc}-deployer, namespace: ${APP_NS}}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+      - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+      - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+      - {apiGroups: [${GROUP}], resources: [postgresqls], verbs: ["*"]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: ${svc}-deployer, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ${svc}-deployer}
+    subjects: [{kind: ServiceAccount, name: ${svc}-deployer}]
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${svc}, namespace: ${APP_NS}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${svc}}
+      path: ./
+      prune: true
+      targetNamespace: ${APP_NS}
+      serviceAccountName: ${svc}-deployer
+      wait: true
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}-staging, namespace: ${APP_NS}}
+    spec:
+      service: {name: ${svc}}
+      environment: staging
+      applyRef: {kind: OCIRepository, name: ${svc}}
+      workload: {kind: Deployment, name: ${svc}}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  # The Deployment of svc reading each connection Secret its starter
+  # offerings' producers declare (optional, so a missing one never stops
+  # the pod) and its Pacto.
+  deployment: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: ${svc}}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: ${svc}}}
+      template:
+        metadata: {labels: {app: ${svc}}, annotations: {version: "${ver}"}}
+        spec:
+          containers: [{name: app, image: "registry.k8s.io/pause:3.9", envFrom: [{secretRef: {name: ${svc}-database-staging-app, optional: true}}, {secretRef: {name: ${svc}-cache-staging-valkey-auth, optional: true}}, {secretRef: {name: ${svc}-login-staging-oidc-client, optional: true}}, {secretRef: {name: ${svc}-backups-staging-s3, optional: true}}]}]
+  pacto-cr: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: ${svc}, labels: {delivery.pacto.trianalab.io/environment: staging}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef: {oci: "${C_${svc}_${ver}}"}
+      target: {workloadRef: {name: ${svc}, kind: Deployment}}
+
+macros:
+  # create svc ver values set: pacto init svc from the golden path
+  # http-postgres the catalog copied, its signature checked with the trust
+  # of WORK/paths-trust.yaml (a signed golden path writes its Dockerfile with
+  # no prompt), then pacto push; saves C_svc_ver, the contract reference,
+  # and INIT_svc_ver, what pacto init printed.
+  create:
+    - pacto: [init, "${svc}", --from, "${ref:http-postgres}", --language, go, --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${values}", --set, "service.version=${ver}", --set, "${set}"]
+      dir: ${WORK}/${svc}-${ver}
+      save: {var: "INIT_${svc}_${ver}", regex: '(?s)^(.*)$'}
+      because: pacto init ${svc} ${ver} --from http-postgres succeeds
+    - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${WORK}/${svc}-${ver}/${svc}"]
+      save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
+      because: pushing ${svc}:${ver} resolves a digest
+  # artifact svc ver: the deploy artifact of svc ver at
+  # acme/apps/svc:held-ver (no Stage sees it until deliver tags it); saves
+  # D_svc_ver.
+  artifact:
+    - artifact:
+        ref: ${LREG}/acme/apps/${svc}:held-${ver}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files:
+          deployment.yaml: ${DEPLOYMENT}
+          pacto.yaml: ${PACTO_CR}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_${svc}_${ver}}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${svc}_${ver}
+  # manifests svc ver: the Deployment and Pacto of svc ver, as DEPLOYMENT
+  # and PACTO_CR.
+  manifests:
+    - write: {path: "${WORK}/manifests/${svc}-${ver}/deployment.yaml", template: deployment}
+      with: {svc: "${svc}", ver: "${ver}"}
+    - write: {path: "${WORK}/manifests/${svc}-${ver}/pacto.yaml", template: pacto-cr}
+      with: {svc: "${svc}", ver: "${ver}"}
+    - run: [cat, "${WORK}/manifests/${svc}-${ver}/deployment.yaml"]
+      save: DEPLOYMENT
+    - run: [cat, "${WORK}/manifests/${svc}-${ver}/pacto.yaml"]
+      save: PACTO_CR
+  # publish svc ver values set: create, then its deploy artifact.
+  publish:
+    - use: create
+      with: {svc: "${svc}", ver: "${ver}", values: "${values}", set: "${set}"}
+    - use: manifests
+      with: {svc: "${svc}", ver: "${ver}"}
+    - use: artifact
+      with: {svc: "${svc}", ver: "${ver}"}
+  # approver user: user may plan deliveries and edit APP_NS, so the chart's
+  # aggregated -edit role lets them record an Approval there.
+  approver:
+    - apply: {template: planner}
+      with: {user: "${user}"}
+    - wait:
+        timeout: 180s
+        check:
+          run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", "--as=${user}"]
+          expect: {equals: "yes"}
+          because: edit lets ${user} create an Approval in ${APP_NS} (the chart's -edit role is aggregated)
+  # flux svc: the delivery pointer, the deployer, the Kustomization and the
+  # Stage svc-staging.
+  flux:
+    - apply: {template: pointer}
+      with: {svc: "${svc}"}
+      as: break-glass
+      because: creating the delivery pointer OCIRepository ${APP_NS}/${svc} under break-glass is allowed
+    - apply: {template: stage}
+      with: {svc: "${svc}"}
+      as: hand
+  # deliver svc ver: svc ver runs in staging, the promote concluding
+  # Succeeded (carol approving each hold).
+  deliver:
+    - deliver: {service: "${svc}", environment: staging, namespace: "${APP_NS}", version: "${ver}", artifact: "${D_${svc}_${ver}}",
+        repository: "acme/apps/${svc}", noProvision: true}
+  # xr-ready plural name: the composite reads Ready within 10m.
+  xr-ready:
+    - platformJQ:
+        run: [kubectl, -n, "${APP_NS}", get, "${plural}.${GROUP}", "${name}", -o, json]
+        filter: any(.status.conditions[]?; .type == "Ready" and .status == "True")
+        wait: 600s
+      because: the ${plural} XR ${name} reads Ready
+  # composed-by plural name composition: the XR names the Composition of
+  # the adapter its offering binds.
+  composed-by:
+    - get: {kind: "${plural}.${GROUP}", name: "${name}", namespace: "${APP_NS}"}
+      expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: "${composition}"}]}
+      because: the ${plural} XR ${name} names the adapter's Composition ${composition}
+  # offerings filter wait because: pacto fleet offerings over the
+  # organization's registry, as JSON, holds the filter.
+  offerings:
+    - platformJQ:
+        pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json]
+        filter: ${filter}
+        args: {want: "${OFFERINGS}"}
+        wait: ${wait}
+      because: ${because}
+  # consumable filter wait because: the same read with the organization's
+  # Sigstore root and --consumable.
+  consumable:
+    - platformJQ:
+        pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json, --consumable]
+        filter: ${filter}
+        wait: ${wait}
+      because: ${because}
+  # xr-state as: every starter XR of APP_NS by kind and name with its spec,
+  # as one line (the composed-resource references Crossplane keeps are left
+  # out), saved as as.
+  xr-state:
+    - platformJQ:
+        run: [kubectl, -n, "${APP_NS}", get, "${XR_KINDS}", -o, json]
+        filter: '[.items[] | select(.metadata.name | startswith("raw-") | not) | {k: .kind, n: .metadata.name, s: (.spec | del(.crossplane))}] | sort_by(.k, .n)'
+      save: ${as}
+  # unchanged for after: for that long no XR changed after what.
+  unchanged:
+    - platformJQ:
+        run: [kubectl, -n, "${APP_NS}", get, "${XR_KINDS}", -o, json]
+        filter: '([.items[] | select(.metadata.name | startswith("raw-") | not) | {k: .kind, n: .metadata.name, s: (.spec | del(.crossplane))}] | sort_by(.k, .n)) == ($$b | fromjson)'
+        args: {b: "${XR_BEFORE}"}
+        always: ${for}
+      because: the cluster does not change after ${after}
+  # refused ver code: invoices ver runs, and the provision gate refuses it
+  # with code; no XR changes.
+  refused:
+    - use: deliver
+      with: {svc: invoices, ver: "${ver}"}
+    - provisioned: {namespace: "${APP_NS}", stage: invoices-staging, contract: "${C_invoices_${ver}}", refused: "${code}"}
+    - use: unchanged
+      with: {for: 15s, after: "${code}"}
+    - pass: "invoices ${ver}: the provision gate refused ${code} and no XR changed"
+  # check-refuses dir code set: pacto validate dir with --set set refuses
+  # code and names a next step.
+  check-refuses:
+    - platformJQ:
+        pacto: [validate, --output-format, json, --set, "${set}", "${dir}"]
+        anyExit: true
+        filter: .valid == false and any(.errors[]; .code == $$c) and (.next | length > 0)
+        args: {c: "${code}"}
+      because: pacto validate ${dir} --set ${set} refuses ${code} with a next step
+  # check-refuses-plain dir code: the same with no --set.
+  check-refuses-plain:
+    - platformJQ:
+        pacto: [validate, --output-format, json, "${dir}"]
+        anyExit: true
+        filter: .valid == false and any(.errors[]; .code == $$c) and (.next | length > 0)
+        args: {c: "${code}"}
+      because: pacto validate ${dir} refuses ${code} with a next step
+  # https status: GET https://HOST/ through the public proxy, trusting only
+  # the run's certificate authority, reads status and redirect.
+  # head file line out: file with its first line replaced by line, as out.
+  first-line:
+    - platformJQ:
+        run: [cat, "${file}"]
+        rawInput: true
+        filter: split("\n") | .[0] = $$l | join("\n")
+        args: {l: "${line}"}
+        raw: true
+      save: ${out}
+
+setup:
+  - name: catalog_copy
+    title: build and push the pack upstream, plan the copy, publish it
+    context: {phase: catalog_copy}
+    do:
+      - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
+        save: PACK
+      - pass: gencatalogpack pushed ${PACK} and its entries, signed with the upstream key
+      - pacto: [block, plan, offering, --start, "catalog:oci://${PACK}", --registry, "${REG_HOST}/acme", --trust-key, "${KEYS}/upstream.pub", -o, json]
+        save: PLAN
+        because: pacto block plan --start catalog:oci://${PACK} plans
+      - platformJQ:
+          input: ${PLAN}
+          filter: '(.intentDigest | startswith("sha256:")) and (.declarations | contains("action: copy")) and (.declarations | contains("kind: Configuration"))'
+        because: the catalog plan names a copy, a Configuration and an intent digest
+      - check:
+          all:
+            - {tags: acme/postgresql, expect: {equals: "[]"}}
+            - {tags: acme/http-postgres, expect: {equals: "[]"}}
+          because: planning the catalog copy writes nothing to ${REG_HOST}/acme
+      - platformJQ:
+          input: ${PLAN}
+          filter: '"\([.declarations | split("\n") | (index("---") // length) as $$i | .[:$$i][] | select(startswith("  - name: "))] | length) entries with intent \(.intentDigest)"'
+          raw: true
+        save: ROWS
+      - pass: the plan copies ${ROWS} and wrote nothing
+      - run: [oras, tag, --plain-http, "${LREG}/upstream/starter-catalog:${PACK_VERSION}", 1.0.1]
+        because: tagging the pack 1.0.1 succeeds
+      - pacto: [block, plan, offering, --start, "catalog:oci://${REG_HOST}/upstream/starter-catalog:1.0.1", --registry, "${REG_HOST}/acme", --trust-key, "${KEYS}/upstream.pub", -o, json]
+        expect: {exit: failure}
+        save: MISMATCH
+        because: the same pack tagged 1.0.1 is not planned
+      - platformJQ:
+          input: ${MISMATCH}
+          filter: '.exit.refusal.code == "ArgumentInvalid" and (.exit.refusal.message | contains("it is version " + $$v))'
+          args: {v: "${PACK_VERSION}"}
+        because: the pack tagged 1.0.1 is refused for its version
+      - platformJQ:
+          input: ${MISMATCH}
+          filter: .exit.refusal.message
+          raw: true
+        save: MISMATCH_MESSAGE
+      - pass: "the same pack tagged 1.0.1 is refused: ${MISMATCH_MESSAGE}"
+      # The awsRds adapter's package installs the Crossplane AWS RDS
+      # provider, which no starter offering binds by default and a kind
+      # cluster has no cloud for.
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      # Every entry lands at its own version: the interfaces, the adapters
+      # and their packages, the offerings, the golden paths and the
+      # interface packages.
+      - catalogShare: {copied: acme}
+      # One Configuration per package the plan installs, never a count
+      # pinned here.
+      - platformJQ:
+          run: [cat, "${WORK}/catalog-plan.json"]
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+        save: CFGS
+      - platformJQ:
+          run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
+          filter: '(.items | length) == ($$n | tonumber) and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))'
+          args: {n: "${CFGS}"}
+          wait: 600s
+        because: the ${CFGS} Configurations all read Healthy
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/postgresqls.${GROUP}", --timeout=120s]
+        because: the XRD postgresqls.${GROUP} reads Established
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/buckets.${GROUP}", --timeout=120s]
+        because: the XRD buckets.${GROUP} reads Established
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/routes.${GROUP}", --timeout=120s]
+        because: the XRD routes.${GROUP} reads Established
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/tlscertificates.${GROUP}", --timeout=120s]
+        because: the XRD tlscertificates.${GROUP} reads Established
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/oidcauths.${GROUP}", --timeout=120s]
+        because: the XRD oidcauths.${GROUP} reads Established
+      - pass: the ${CFGS} Configurations of the interface and adapter packages are Healthy and the interfaces' XRDs Established
+
+steps:
+  - name: offerings_listed
+    title: the copied offerings, their publisher and acceptance
+    do:
+      # Fifteen offerings: the fleet reads each copied row before it lists
+      # it. A key no signature this reader trusts verified reads "claims key:...".
+      - use: offerings
+        with:
+          filter: >-
+            ([.offerings[] | select(.declaration != "inferred") | .label] | sort) as $$got
+            | (($$want | split(",") | sort) - $$got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and all(.publishers[]; test("^(claims )?key:")))
+          wait: 540s
+          because: pacto fleet offerings lists every starter offering declared with its publisher
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json]
+          filter: '[.offerings[] | select(.label == "postgresql") | .publishers[]][0]'
+          raw: true
+        save: PUBLISHER
+      - pass: every starter offering is declared, publisher ${PUBLISHER}
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
+          filter: .count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")
+          wait: 60s
+        because: --consumable leaves the copied offerings out as not accepted
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --output-format, json, --consumable]
+          filter: '[.limitations[]? | select(.code == "OfferingNotAccepted") | .message][0]'
+          raw: true
+        save: NOT_ACCEPTED
+      - pass: "--consumable lists none of them: ${NOT_ACCEPTED}"
+
+  - name: create
+    title: invoices from the golden path, its versions and billing
+    do:
+      # The golden paths' trust: the upstream publisher's key as
+      # starter-catalog (a golden path references only canonical interfaces,
+      # so the catalog copy keeps its publisher's signature) and the
+      # organization's as acme-paths.
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      - write: {path: "${WORK}/invoices-values.yaml", template: invoices-values}
+      - write: {path: "${WORK}/invoices-internal-values.yaml", template: invoices-internal-values}
+      - write: {path: "${WORK}/billing-values.yaml", template: billing-values}
+      - write: {path: "${WORK}/raw-claim.yaml", template: raw-claim}
+      - use: create
+        with: {svc: invoices, ver: 0.1.0, values: "${WORK}/invoices-values.yaml", set: service.version=0.1.0}
+      - check:
+          run: [echo, "${INIT_invoices_0.1.0}"]
+          expect: {contains: [signed by starter-catalog]}
+          because: the golden path's signature is checked with the upstream publisher's key
+      - platformJQ:
+          run: [cat, "${INVOICES}/pacto.yaml"]
+          rawInput: true
+          filter: 'split("\n") as $$l | ($$l | index("readiness:")) as $$i | select($$i != null) | [$$l[$$i:][] | select(test("- category:|- id:"))] | length | select(. >= 4)'
+        save: CLAIMS
+        because: the created contract holds a readiness section with the golden path's checks
+      - pass: pacto init invoices --from http-postgres wrote a contract signed by starter-catalog with ${CLAIMS} readiness checks
+      - run: [cat, "${STARTER}/catalog.yaml"]
+        save: {var: PG_VERSION, regex: '\{name: postgresql, kind: offering, [^}]*version: ([0-9.]+)'}
+      - run: [cat, "${STARTER}/catalog.yaml"]
+        save: {var: HP_VERSION, regex: '\{name: http-postgres, kind: template, [^}]*version: ([0-9.]+)'}
+      - use: create
+        with: {svc: invoices, ver: 0.2.0, values: "${WORK}/invoices-internal-values.yaml", set: service.version=0.2.0}
+      - use: manifests
+        with: {svc: invoices, ver: 0.1.0}
+      - use: artifact
+        with: {svc: invoices, ver: 0.1.0}
+      - use: manifests
+        with: {svc: invoices, ver: 0.2.0}
+      - use: artifact
+        with: {svc: invoices, ver: 0.2.0}
+      # The gate refusals: each version changes one value the installation's
+      # lists or the profile refuse.
+      - use: publish
+        with: {svc: invoices, ver: 0.3.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[2].values.host=invoices.example.com"}
+      - use: publish
+        with: {svc: invoices, ver: 0.4.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[3].values.issuer=letsencrypt"}
+      - use: publish
+        with: {svc: invoices, ver: 0.5.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[4].values.identityProvider=okta"}
+      - use: publish
+        with: {svc: invoices, ver: 0.6.0, values: "${WORK}/invoices-internal-values.yaml", set: "configurations[0].ref=oci://${REG_HOST}/acme/postgresql:${PG_VERSION}"}
+      - use: create
+        with: {svc: invoices, ver: 0.7.0, values: "${WORK}/invoices-internal-values.yaml", set: service.version=0.7.0}
+      - use: manifests
+        with: {svc: invoices, ver: 0.7.0}
+      # 0.7.0's deploy artifact holds a PostgreSQL claim.
+      - run: [cat, "${WORK}/raw-claim.yaml"]
+        save: RAW_CLAIM
+      - artifact:
+          ref: ${LREG}/acme/apps/invoices:held-0.7.0
+          mediaType: ${FLUX_LAYER_TYPE}
+          files:
+            deployment.yaml: ${DEPLOYMENT}
+            pacto.yaml: ${PACTO_CR}
+            raw-claim.yaml: ${RAW_CLAIM}
+          annotations:
+            delivery.pacto.trianalab.io/contract: ${C_invoices_0.7.0}
+            org.opencontainers.image.source: ${SOURCE}
+        save: D_invoices_0.7.0
+      - use: publish
+        with: {svc: billing, ver: 0.1.0, values: "${WORK}/billing-values.yaml", set: service.version=0.1.0}
+      - pass: published invoices 0.1.0 to 0.7.0 and billing 0.1.0 with their deploy artifacts (0.7.0's holds a PostgreSQL claim)
+
+  - name: offerings_accepted
+    title: the organization's CI signs the copies and every deploy artifact
+    do:
+      # The interfaces and adapters the offerings bind are accepted the same
+      # way; one private Sigstore signs everything and the installation is
+      # told to trust it.
+      - sign:
+          offerings: [postgresql, bucket, queue, http-route, certificate, oidc-auth, dns-record, vcluster, secrets-store, agent-sandbox, cache,
+            observability, backup, model, pacto]
+          refs:
+            - acme/apps/invoices@${D_invoices_0.1.0}
+            - acme/apps/invoices@${D_invoices_0.2.0}
+            - acme/apps/invoices@${D_invoices_0.3.0}
+            - acme/apps/invoices@${D_invoices_0.4.0}
+            - acme/apps/invoices@${D_invoices_0.5.0}
+            - acme/apps/invoices@${D_invoices_0.6.0}
+            - acme/apps/invoices@${D_invoices_0.7.0}
+            - acme/apps/billing@${D_billing_0.1.0}
+      - use: consumable
+        with: {filter: '[.offerings[].label] as $$l | all("postgresql", "bucket", "http-route", "certificate", "oidc-auth"; . as $$o | $$l | index($$o))',
+          wait: 180s, because: the offerings the organization signed are consumable}
+      - platformJQ:
+          pacto: [fleet, offerings, --discover, "${REG_HOST}/acme", --local, "", --trusted-root, "${KEYS}/trusted_root.json", --output-format, json, --consumable]
+          filter: '[.offerings[].label] | join(", ")'
+          raw: true
+        save: CONSUMABLE
+      - pass: "signed by ${CI_SUBJECT}, the publisher rule accepts them: --consumable lists ${CONSUMABLE}"
+
+  - name: provisioned
+    title: invoices 0.1.0 runs in staging and its five resources are provisioned
+    do:
+      - use: approver
+        with: {user: carol}
+      - use: flux
+        with: {svc: invoices}
+      - use: deliver
+        with: {svc: invoices, ver: 0.1.0}
+      - provisioned: {namespace: "${APP_NS}", stage: invoices-staging, contract: "${C_invoices_0.1.0}"}
+        save: P1
+      - use: xr-ready
+        with: {plural: postgresqls, name: invoices-database-staging}
+      - use: xr-ready
+        with: {plural: buckets, name: invoices-backups-staging}
+      - use: xr-ready
+        with: {plural: tlscertificates, name: invoices-tls-staging}
+      - use: xr-ready
+        with: {plural: oidcauths, name: invoices-login-staging}
+      - use: xr-ready
+        with: {plural: routes, name: invoices-route-staging}
+      - pass: "${P1} provisioned invoices-database-staging (postgresql small), backups, route, tls and login: all five read Ready"
+      # Each offering implements a canonical interface and provisions through
+      # the adapter it binds: every XR names that adapter's Composition.
+      - use: composed-by
+        with: {plural: postgresqls, name: invoices-database-staging, composition: postgresql-cloudnativepg-small}
+      - use: composed-by
+        with: {plural: buckets, name: invoices-backups-staging, composition: bucket-seaweedfs}
+      - use: composed-by
+        with: {plural: routes, name: invoices-route-staging, composition: http-route-gateway-api}
+      - use: composed-by
+        with: {plural: tlscertificates, name: invoices-tls-staging, composition: certificate-cert-manager}
+      - use: composed-by
+        with: {plural: oidcauths, name: invoices-login-staging, composition: oidc-auth-envoy-gateway}
+      - pass: "every XR names its adapter's Composition: postgresql through cloudnativepg, the route through gatewayApi"
+      # Restore (KB-S8-5, A7): planned, never run. Into the namespace the
+      # backup came from, which holds invoices' workloads, it asks a person
+      # (DestructiveNeedsPerson) in plain words, and the change lists the
+      # objects it replaces (cold test 11 C11); into another existing
+      # namespace it is refused (RestoreNotAllowed).
+      - run: [date, -u, +%Y-%m-%dT%H:%M:%SZ]
+        save: NOW
+      - platformJQ:
+          pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --point-in-time, "${NOW}", --output-format, json]
+          anyExit: true
+          filter: '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | contains("replaces the data in " + $$ns))) and any(.provision.changes[]; any(.replaces[]?; test("^(StatefulSet|PersistentVolumeClaim)/")))'
+          args: {ns: "${APP_NS}"}
+        because: a restore of invoices' database over ${APP_NS} asks a person listing what it replaces
+      - platformJQ:
+          pacto: [delivery, plan, -n, "${APP_NS}", --stage, invoices-staging, --type, restore, --configuration, database, --target-namespace, "${OTHER_NS}", --output-format, json]
+          anyExit: true
+          filter: '.predicted == "Rejected" and any(.verdicts[]; .citation.code? == "RestoreNotAllowed")'
+        because: a restore into the existing ${OTHER_NS} is refused RestoreNotAllowed
+      - pass: a restore over ${APP_NS} asks a person (DestructiveNeedsPerson) and one into ${OTHER_NS} is refused RestoreNotAllowed
+      - portForward: {namespace: "${NS}", target: svc/pacto-evidence, local: "${LOCAL_EV_PORT}", remote: "8686"}
+      # invoices' own revision too: each provisioning report names it, and
+      # the fleet drops a report whose revision it never read.
+      - wait:
+          timeout: 270s
+          check:
+            pacto: [fleet, entity, service, invoices, --oci, "${C_invoices_0.1.0}", --local, "", --k8s, --evidence-url, "${EV}",
+              --oci, "${ref:postgresql}", --oci, "${ref:bucket}", --oci, "${ref:http-route}", --oci, "${ref:certificate}", --oci, "${ref:oidc-auth}", --oci, "${C_invoices_0.1.0}"]
+            dir: ${WORK}
+            expect:
+              contains: [crossplane-adapter]
+              matches:
+                - '(?m)staging +Ready +.* ${APP_NS}/invoices-database-staging( |$)'
+                - '(?m)staging +Ready +.* ${APP_NS}/invoices-backups-staging( |$)'
+                - '(?m)staging +Ready +.* ${APP_NS}/invoices-route-staging( |$)'
+                - '(?m)staging +Ready +.* ${APP_NS}/invoices-tls-staging( |$)'
+                - '(?m)staging +Ready +.* ${APP_NS}/invoices-login-staging( |$)'
+                - 'staging +Ready +.* ${APP_NS}/invoices-tls-staging .*expires '
+            because: pacto fleet entity reads the five resources Ready, reported by crossplane-adapter, with the certificate's expiry
+      - pacto: [fleet, entity, service, invoices, --oci, "${C_invoices_0.1.0}", --local, "", --k8s, --evidence-url, "${EV}",
+          --oci, "${ref:postgresql}", --oci, "${ref:bucket}", --oci, "${ref:http-route}", --oci, "${ref:certificate}", --oci, "${ref:oidc-auth}", --oci, "${C_invoices_0.1.0}"]
+        dir: ${WORK}
+        save: {var: TLS_LINE, regex: '(staging +Ready +.* ${APP_NS}/invoices-tls-staging.*)'}
+      - pass: "pacto fleet entity: ${TLS_LINE}"
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].metadata.name}", empty: false}]}
+        save: {var: PUBLIC_SVC, path: "{.items[0].metadata.name}"}
+        because: Envoy Gateway runs a proxy Service for the GatewayClass pacto
+      - portForward: {namespace: "${GWNS}", target: "svc/${PUBLIC_SVC}", local: "${LOCAL_PUBLIC_PORT}", remote: "443"}
+      # The status and redirect of GET https://HOST/ through the public
+      # proxy, trusting only the run's certificate authority.
+      - wait:
+          timeout: 300s
+          check:
+            run: [curl, -s, -o, /dev/null, -w, "%{http_code} %{redirect_url}", --max-time, "10", --cacert, "${KEYS}/e2e-ca.crt",
+              --connect-to, "${HOST}:443:127.0.0.1:${LOCAL_PUBLIC_PORT}", "https://${HOST}/"]
+            expect: {exit: any, matches: ['^302 ${DEX_ISSUER}/']}
+            because: an unauthenticated GET https://${HOST}/ through ${PUBLIC_SVC} is sent to Dex
+      - pass: GET https://${HOST}/ is served with the e2e CA's certificate and answers 302 to ${DEX_ISSUER}
+
+  - name: exposure
+    title: an internal route, a held host and raw XRs outside a block
+    do:
+      - use: deliver
+        with: {svc: invoices, ver: 0.2.0}
+      - provisioned: {namespace: "${APP_NS}", stage: invoices-staging, contract: "${C_invoices_0.2.0}"}
+        save: P2
+      - use: xr-ready
+        with: {plural: routes, name: invoices-internal-staging}
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto-internal}
+        expect: {json: [{path: "{.items[0].metadata.name}", empty: false}, {path: "{.items[0].spec.type}", equals: ClusterIP}]}
+        save: {var: INTERNAL_SVC, path: "{.items[0].metadata.name}"}
+        because: Envoy Gateway runs a ClusterIP proxy Service for the GatewayClass pacto-internal
+      - portForward: {namespace: "${GWNS}", target: "svc/${INTERNAL_SVC}", local: "${LOCAL_INTERNAL_PORT}", remote: "80"}
+      # The route matched when the proxy answers anything but 404 (the paused
+      # workload serves no HTTP, so the upstream may fail).
+      - wait:
+          timeout: 300s
+          check:
+            run: [curl, -s, -o, /dev/null, -w, "%{http_code}", --max-time, "10", --connect-to, "${INTERNAL_HOST}:80:127.0.0.1:${LOCAL_INTERNAL_PORT}", "http://${INTERNAL_HOST}/"]
+            expect: {exit: any, matches: ['^[0-9]{3}$'], notContains: ["000", "404"]}
+            because: the internal route ${INTERNAL_HOST} answers on ${INTERNAL_SVC}
+      - run: [curl, -s, -o, /dev/null, -w, "%{http_code}", --max-time, "10", -k, --connect-to, "${INTERNAL_HOST}:443:127.0.0.1:${LOCAL_PUBLIC_PORT}", "https://${INTERNAL_HOST}/"]
+        expect: {exit: any, matches: ['^(000|404)?$']}
+        because: the internal route ${INTERNAL_HOST} answers nothing but 404 on the public proxy ${PUBLIC_SVC}
+      - pass: "${P2}: ${INTERNAL_HOST} answers on ${INTERNAL_SVC} and nothing on ${PUBLIC_SVC}"
+      - use: flux
+        with: {svc: billing}
+      - use: deliver
+        with: {svc: billing, ver: 0.1.0}
+      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.1.0}", refused: HostNotAllowed, text: held by invoices in staging}
+        save: B1
+      - check:
+          not: {get: {kind: "routes.${GROUP}", name: billing-route-staging, namespace: "${APP_NS}"}}
+          because: billing's refused route is never created
+      - pass: "billing claiming ${HOST} is refused HostNotAllowed: the host is held by invoices in staging"
+      # A raw XR is a composite no block declared: admission refuses it
+      # before a composition could read its host or namespace.
+      - apply: {template: raw-xrs}
+        expect: {exit: failure}
+        save: {var: RAW, regex: '(?s)^(.*)$'}
+        because: raw XRs outside a block are refused
+      - platformJQ:
+          input: ${RAW}
+          rawInput: true
+          filter: '[split("\n")[] | select(contains("WrittenOutsideBlock"))] | length == 2'
+        because: the raw Route and OIDCAuth are both refused WrittenOutsideBlock
+      - always:
+          for: 15s
+          check:
+            all:
+              - run: [kubectl, -n, "${APP_NS}", get, "routes.${GROUP}/raw-route", gateways.gateway.networking.k8s.io/raw-route, httproutes.gateway.networking.k8s.io/raw-route]
+                expect: {exit: failure}
+              - run: [kubectl, -n, "${OTHER_NS}", get, "oidcauths.${GROUP}/raw-login", secret/raw-login-oidc-client]
+                expect: {exit: failure}
+            because: a raw XR outside a block neither exists nor composes a Gateway, an HTTPRoute or a Secret
+      - pass: raw XRs outside a block are refused WrittenOutsideBlock and compose nothing
+
+  - name: refusals
+    title: every refusal names its code and next step and changes nothing
+    do:
+      - use: xr-state
+        with: {as: XR_BEFORE}
+      - use: refused
+        with: {ver: 0.3.0, code: HostNotAllowed}
+      - use: refused
+        with: {ver: 0.4.0, code: IssuerNotAllowed}
+      - use: refused
+        with: {ver: 0.5.0, code: IdentityProviderNotAllowed}
+      - use: refused
+        with: {ver: 0.6.0, code: OfferingRefNotPinned}
+      # 0.7.0's promote is refused: its deploy artifact holds raw infrastructure.
+      - run: [oras, tag, --plain-http, "${LREG}/acme/apps/invoices@${D_invoices_0.7.0}", 0.7.0]
+        because: tagging invoices 0.7.0 succeeds
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: stage, name: invoices-staging, namespace: "${APP_NS}"}
+            expect: {json: [{path: "{.status.published}", matches: "${D_invoices_0.7.0}"}]}
+            because: invoices 0.7.0 reaches status.published
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, operations, -o, json]
+          filter: 'first(.items[] | select(.spec.stage == "invoices-staging" and .spec.params.to == $$d and .spec.type == "delivery.pacto.trianalab.io/promote") | .metadata.name)'
+          args: {d: "${D_invoices_0.7.0}"}
+          raw: true
+          wait: 180s
+        save: P7
+        because: a promote of invoices-staging to 0.7.0 appears
+      - provisioned: {namespace: "${APP_NS}", operation: "${P7}", refused: RawInfraInArtifact}
+      - get: {kind: stage, name: invoices-staging, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.status.pointer}", equals: "${D_invoices_0.6.0}"}]}
+        because: the refused 0.7.0 leaves invoices-staging on 0.6.0
+      - use: unchanged
+        with: {for: 15s, after: RawInfraInArtifact}
+      - check:
+          not: {get: {kind: "postgresqls.${GROUP}", name: invoices-raw, namespace: "${APP_NS}"}}
+          because: the PostgreSQL claim inside 0.7.0's deploy artifact is never applied
+      - pass: "invoices 0.7.0: the promote refused RawInfraInArtifact, invoices-staging stays on 0.6.0 and the claim was never applied"
+      - use: check-refuses
+        with: {dir: "${INVOICES}", code: ClassNotOffered, set: "configurations[0].values.class=huge"}
+      - use: check-refuses
+        with: {dir: "${INTERNAL}", code: PublicRouteWithoutTLS, set: "configurations[5].values.visibility=public"}
+      - platformJQ:
+          pacto: [validate, --output-format, json, --profile, platform, --set, "configurations[0].ref=oci://${REG_HOST}/acme/postgresql:${PG_VERSION}", "${INVOICES}"]
+          anyExit: true
+          filter: .valid == false and any(.errors[]; .code == "OfferingRefNotPinned") and (.next | length > 0)
+        because: pacto validate --profile platform refuses an unpinned offering ref OfferingRefNotPinned with a next step
+      - use: check-refuses
+        with: {dir: "${INVOICES}", code: ParameterSensitive, set: "configurations[0].values.password=hunter2"}
+      - use: check-refuses
+        with: {dir: "${INVOICES}", code: ParameterNotBelow, set: "configurations[3].values.renewBeforeDays=10"}
+      - run: [cp, -R, "${INVOICES}", "${WORK}/tier"]
+      - platformJQ:
+          run: [cat, "${INVOICES}/environments/production.yaml"]
+          rawInput: true
+          filter: 'split("\n") | map(if startswith("database:") then ., "  class: medium" else . end) | join("\n")'
+          raw: true
+        save: TIER_PRODUCTION
+      - write: {path: "${WORK}/tier/environments/production.yaml", content: "${TIER_PRODUCTION}\n"}
+      - use: check-refuses-plain
+        with: {dir: "${WORK}/tier", code: TierNotTunable}
+      - run: [cp, -R, "${STARTER}/offerings/queue", "${WORK}/open-offering"]
+      - run: [jq, .additionalProperties = true, "${STARTER}/offerings/queue/configuration/provisioning.schema.json"]
+        save: OPEN_SCHEMA
+      - write: {path: "${WORK}/open-offering/configuration/provisioning.schema.json", content: "${OPEN_SCHEMA}\n"}
+      - use: check-refuses-plain
+        with: {dir: "${WORK}/open-offering", code: OfferingSchemaOpen}
+      - check:
+          tags: acme/tier
+          expect: {equals: "[]"}
+          because: nothing is published to acme/tier before the push
+      - pacto: [push, "oci://${REG_HOST}/acme/tier:0.1.0", -p, "${WORK}/tier"]
+        expect: {exit: failure}
+        because: pacto push refuses a contract that sets a contract field per environment
+      - check:
+          tags: acme/tier
+          expect: {equals: "[]"}
+          because: the refused push writes nothing to acme/tier
+      - use: unchanged
+        with: {for: 9s, after: the check-time refusals}
+      - pass: pacto validate refuses ClassNotOffered, PublicRouteWithoutTLS, OfferingRefNotPinned (profile platform), ParameterSensitive, TierNotTunable and OfferingSchemaOpen with their next steps; nothing is published
+      - run: [curl, -fsS, -o, /dev/null, -D, "-", -H, "Accept: application/vnd.oci.image.manifest.v1+json", "http://${LREG}/v2/upstream/catalog/http-postgres/manifests/${HP_VERSION}"]
+        save: {var: UPSTREAM_PATH, regex: '(?i)docker-content-digest: (sha256:[0-9a-f]+)', format: "${REG_HOST}/upstream/catalog/http-postgres:${HP_VERSION}@{}"}
+      - platformJQ:
+          pacto: [block, plan, golden-path/held, --start, "golden-path:${UPSTREAM_PATH}", --language, go, --registry, "${REG_HOST}/acme", --owner, "${APP_NS}", -o, json]
+          anyExit: true
+          filter: '(.needsPerson // [] | index("BlockSignatureUnverified")) and ((.intentDigest // "") == "")'
+        because: a create from the golden path the organization never signed is held BlockSignatureUnverified
+      - check:
+          tags: acme/held
+          expect: {equals: "[]"}
+          because: the held create publishes nothing to acme/held
+      - pass: "a create from the upstream golden path is held: needs a person (BlockSignatureUnverified), no intent digest, nothing published"
+
+  - name: expiry
+    title: the certificate invoices asks for ten days raises PROVISIONING_EXPIRING
+    do:
+      # invoices' tls configuration sets durationDays 10 and renewBeforeDays
+      # 2, so cert-manager issues a certificate that expires within the
+      # 14-day window.
+      - run: [kubectl, -n, "${APP_NS}", get, certificates.cert-manager.io, invoices-tls-staging, -o, "jsonpath={.spec.duration} {.spec.renewBefore}"]
+        expect: {matches: ['^(240h0m0s 48h0m0s|240h 48h)$']}
+        because: the Certificate invoices-tls-staging asks for 10 days renewed 2 days before
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, "tlscertificates.${GROUP}", invoices-tls-staging, -o, json]
+          filter: '.status.expiresAt // empty | (sub("\\.[0-9]+"; "") | fromdateiso8601) - now <= (10 * 86400 + 600)'
+          wait: 360s
+        because: the certificate expires within ten days
+      - platformJQ:
+          pacto: [fleet, attention, --service, invoices, --output-format, json, --local, "", --k8s, --evidence-url, "${EV}",
+            --oci, "${ref:postgresql}", --oci, "${ref:bucket}", --oci, "${ref:http-route}", --oci, "${ref:certificate}", --oci, "${ref:oidc-auth}", --oci, "${C_invoices_0.1.0}"]
+          filter: '[.. | objects | select(.code? == "PROVISIONING_EXPIRING")] | any(.label + .summary + .reason | test("tls"))'
+          wait: 360s
+        dir: ${WORK}
+        because: a PROVISIONING_EXPIRING attention item names invoices' certificate
+      - platformJQ:
+          pacto: [fleet, attention, --service, invoices, --output-format, json, --local, "", --k8s, --evidence-url, "${EV}",
+            --oci, "${ref:postgresql}", --oci, "${ref:bucket}", --oci, "${ref:http-route}", --oci, "${ref:certificate}", --oci, "${ref:oidc-auth}", --oci, "${C_invoices_0.1.0}"]
+          filter: '[.. | objects | select(.code? == "PROVISIONING_EXPIRING") | .summary][0]'
+          raw: true
+        dir: ${WORK}
+        save: EXPIRING
+      - pass: "PROVISIONING_EXPIRING: ${EXPIRING}"
+
+  - name: sandbox
+    title: pacto block test --sandbox starts a postgresql that expires, and the adapter deletes it once it has
+    do:
+      # dave proposes, so carol is not approving her own change.
+      - use: approver
+        with: {user: dave}
+      - pacto: [block, test, "${ref:postgresql}", --sandbox, --stage, "${APP_NS}/invoices-staging", --class, small, -o, json]
+        as: person:dave:${APP_NS}
+        expect: {exit: any}
+        save: SANDBOX
+      - platformJQ:
+          input: ${SANDBOX}
+          filter: .Sandbox.Operation // empty
+          raw: true
+        save: SB_OP
+        because: pacto block test --sandbox starts a sandbox Operation
+      - platformJQ:
+          input: ${SANDBOX}
+          filter: .Sandbox.Expires // empty
+          raw: true
+        save: SB_EXPIRES
+        because: pacto block test --sandbox says when the sandbox expires
+      - provisioned: {namespace: "${APP_NS}", operation: "${SB_OP}", approver: carol}
+      - get: {kind: operation, name: "${SB_OP}", namespace: "${APP_NS}"}
+        save: {var: SB_XR, path: "{.status.plan.provision.changes[0].name}"}
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: "postgresqls.${GROUP}", name: "${SB_XR}", namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.metadata.labels.pacto\.trianalab\.io/expires}', empty: false}]}
+            because: the sandbox XR ${SB_XR} is created with pacto.trianalab.io/expires
+      - get: {kind: "postgresqls.${GROUP}", name: "${SB_XR}", namespace: "${APP_NS}"}
+        save: {var: SB_LABEL, path: '{.metadata.labels.pacto\.trianalab\.io/expires}'}
+      - pass: ${SB_OP} created ${SB_XR} (postgresql small) labelled pacto.trianalab.io/expires=${SB_LABEL}, the test said it expires ${SB_EXPIRES}
+      # A short TTL without waiting two hours: the expiry moves into the past
+      # under the adapter's own field manager, as only the adapter's label
+      # counts. It passes while the adapter is stopped: the expiry lives on
+      # the object, never in the adapter's memory, so the adapter that
+      # starts again deletes it.
+      - get: {kind: "postgresqls.${GROUP}", name: "${SB_XR}", namespace: "${APP_NS}"}
+        save: {var: SB_POLICY, path: '{.metadata.annotations.pacto\.trianalab\.io/deletion-policy}'}
+      # The adapter records the sandbox's intent as applied after it writes
+      # the XR: stopped before that, it applies the intent again on start and
+      # writes the XR its sweep just deleted.
+      - get: {kind: "postgresqls.${GROUP}", name: "${SB_XR}", namespace: "${APP_NS}"}
+        save: {var: SB_SEQ, path: '{.metadata.annotations.pacto\.trianalab\.io/intent-seq}'}
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, configmap, "${ADAPTER}-state", -o, json]
+          filter: (.data.lastSeq // "0" | tonumber) >= ($$s | tonumber)
+          args: {s: "${SB_SEQ}"}
+          wait: 180s
+        because: the adapter records intent ${SB_SEQ} of ${SB_XR} as applied
+      - run: [kubectl, -n, "${NS}", scale, deploy, "${ADAPTER}", --replicas=0]
+      - platformJQ:
+          run: [kubectl, -n, "${NS}", get, deploy, "${ADAPTER}", -o, json]
+          filter: (.status.replicas // 0) == 0
+          wait: 180s
+        because: ${ADAPTER} stops
+      - write: {path: "${WORK}/sandbox-expired.yaml", template: sandbox-expired}
+      - run: [kubectl, apply, --server-side, --force-conflicts, --field-manager=pacto-crossplane-adapter, -f, "${WORK}/sandbox-expired.yaml"]
+        as: hand
+        because: moving the expiry of ${SB_XR} into the past succeeds
+      - run: [kubectl, -n, "${NS}", scale, deploy, "${ADAPTER}", --replicas=1]
+      - run: [kubectl, -n, "${NS}", rollout, status, "deployment/${ADAPTER}", --timeout=180s]
+        because: ${ADAPTER} starts again
+      - wait:
+          timeout: 360s
+          check:
+            not: {get: {kind: "postgresqls.${GROUP}", name: "${SB_XR}", namespace: "${APP_NS}"}}
+            because: the restarted adapter deletes the expired sandbox ${SB_XR}
+      - pass: the sandbox ${SB_XR} expired while the adapter was stopped and the restarted adapter deleted it (deletion policy ${SB_POLICY})
+
+  - name: upgrade_origin
+    title: a golden path line invoices edited by hand conflicts on --upgrade-origin
+    do:
+      # The organization publishes the next minor of http-postgres, signed
+      # with its template key, changing the overview's title. invoices,
+      # created from the catalog's version, edited that same line in a copy
+      # of its tree; the plan lists it as OriginUpgradeConflict and writes
+      # nothing.
+      - platformJQ:
+          input: '"${HP_VERSION}"'
+          filter: split(".") | "\(.[0]).\(.[1] | tonumber + 1).0"
+          raw: true
+        save: HP_NEXT
+      - pacto: [pull, "oci://${REG_HOST}/acme/http-postgres:${HP_VERSION}", -o, "${WORK}/http-postgres-next"]
+        because: pacto pull acme/http-postgres:${HP_VERSION} succeeds
+      - platformJQ:
+          run: [cat, "${WORK}/http-postgres-next/pacto.yaml"]
+          rawInput: true
+          filter: 'split("\n") | (index("  version: " + $$f)) as $$i | .[$$i] = "  version: " + $$t | join("\n")'
+          args: {f: "${HP_VERSION}", t: "${HP_NEXT}"}
+          raw: true
+        save: GP_PACTO
+      - write: {path: "${WORK}/http-postgres-next/pacto.yaml", content: "${GP_PACTO}\n"}
+      - use: first-line
+        with: {file: "${WORK}/http-postgres-next/docs/overview.md", line: "# http-postgres, the HTTP API golden path", out: GP_OVERVIEW}
+      - write: {path: "${WORK}/http-postgres-next/docs/overview.md", content: "${GP_OVERVIEW}\n"}
+      - pacto: [push, "oci://${REG_HOST}/acme/http-postgres:${HP_NEXT}", -p, "${WORK}/http-postgres-next", --sign-key, "${KEYS}/org.key"]
+        because: pushing http-postgres ${HP_NEXT} signed with the organization's template key succeeds
+      - run: [mkdir, -p, "${WORK}/upgrade"]
+      - run: [cp, -R, "${INVOICES}", "${WORK}/upgrade/invoices"]
+      - platformJQ:
+          run: [cat, "${WORK}/upgrade/invoices/docs/overview.md"]
+          rawInput: true
+          filter: split("\n") | index("# http-postgres") != null
+        because: invoices holds the overview of its golden path
+      - use: first-line
+        with: {file: "${WORK}/upgrade/invoices/docs/overview.md", line: "# invoices", out: OURS}
+      - write: {path: "${WORK}/upgrade/invoices/docs/overview.md", content: "${OURS}\n"}
+      - pacto: [block, plan, golden-path, --upgrade-origin, --dir, "${WORK}/upgrade/invoices", --trust-key, "${WORK}/paths-trust.yaml", -o, json]
+        save: UPGRADE_PLAN
+        because: pacto block plan --upgrade-origin plans
+      - platformJQ:
+          input: ${UPGRADE_PLAN}
+          filter: '[.notes[]? | select(.code == "OriginUpgradeConflict") | .path] | index("docs/overview.md")'
+        because: the upgrade to ${HP_NEXT} lists docs/overview.md as OriginUpgradeConflict
+      - run: [cat, "${WORK}/upgrade/invoices/docs/overview.md"]
+        expect: {equals: "${OURS}"}
+        because: planning the upgrade leaves invoices' overview as it was
+      - platformJQ:
+          input: ${UPGRADE_PLAN}
+          filter: '[.notes[] | select(.code == "OriginUpgradeConflict") | .message][0]'
+          raw: true
+        save: CONFLICT
+      - pass: "OriginUpgradeConflict on docs/overview.md: ${CONFLICT}"

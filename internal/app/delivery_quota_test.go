@@ -14,6 +14,15 @@ import (
 // TestQuotaReadsTheTightestPodQuota: of the namespace's quotas, the one with
 // the least pod room, with the replicas the workload runs; a quota that
 // bounds no pods is left out, and with none Quota answers nil.
+
+// the backup inventory kinds the fake dynamic clients serve
+var (
+	gvrVolumeSnapshots = gvrOf(delivery.KindVolumeSnapshots)
+	gvrVeleroBackups   = gvrOf(delivery.KindVeleroBackups)
+	gvrCNPGBackups     = gvrOf(delivery.KindCNPGBackups)
+	gvrCNPGClusters    = gvrOf(delivery.KindCNPGClusters)
+)
+
 func TestQuotaReadsTheTightestPodQuota(t *testing.T) {
 	q := func(name string, hard, used map[string]any) runtime.Object {
 		return obj("v1", "ResourceQuota", "prod", name, map[string]any{"spec": map[string]any{"hard": hard}, "status": map[string]any{"used": used}})

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +21,7 @@ import (
 const mountRoot = "/var/lib/pacto/observation"
 
 // deploymentJSON is the shape `kubectl get deployment pacto-dashboard -o json`
-// serves for the four sources observation.sh declares: two PVC-backed, two
+// serves for the four sources observation.yaml declares: two PVC-backed, two
 // ConfigMap-backed. Only the fields the gate reads are kept.
 const deploymentJSON = `{
   "spec": {
@@ -500,6 +502,19 @@ func TestRunWiring_ParsesFlagsAndReadsStdin(t *testing.T) {
 	}
 	if _, err := runWiring(nil, strings.NewReader("not json")); err == nil {
 		t.Fatal("an undecodable deployment must be rejected")
+	}
+
+	// -in reads the deployment from a file instead (the declarative runner
+	// passes no stdin).
+	file := filepath.Join(t.TempDir(), "deploy.json")
+	if err := os.WriteFile(file, []byte(deploymentJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if errs, err := runWiring(append([]string{"-in", file}, args...), strings.NewReader("not json")); err != nil || len(errs) != 0 {
+		t.Fatalf("-in: %v %v", errs, err)
+	}
+	if _, err := runWiring([]string{"-in", file + ".missing"}, strings.NewReader(deploymentJSON)); err == nil {
+		t.Fatal("a missing -in file must be rejected")
 	}
 }
 

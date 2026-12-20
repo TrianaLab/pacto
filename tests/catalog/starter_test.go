@@ -426,7 +426,7 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 	// A golden path names each canonical interface it consumes (MQ1) at
 	// the digest the pack lists, and says so in its references.
 	gp := built.Bundles["http-postgres"]
-	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "1.0.0", "backup": "1.1.0"} {
+	for ref, version := range map[string]string{"postgresql": "1.1.0", "bucket": "1.0.0", "backup": "1.2.0"} {
 		want := "oci://" + base + "/catalog/interfaces/" + ref + ":" + version + "@" + digests["interface/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
 			t.Errorf("http-postgres does not reference %s", want)

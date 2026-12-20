@@ -107,7 +107,9 @@ func TestCatalogUnreadableIsPartial(t *testing.T) {
 		t.Fatalf("%+v %v", page, err)
 	}
 	unread := NewKernel(Options{Catalogs: f, Facts: func(context.Context) Facts { return Facts{} }})
-	if page, err := unread.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || !strings.Contains(page.Partial, "trust list could not be read") {
+	// the reason and how to give the list (cold test r12 M16)
+	if page, err := unread.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || !strings.Contains(page.Partial, "trust list could not be read: no --trust-file") ||
+		len(page.Limitations) != 1 || !strings.Contains(page.Limitations[0], "--trust-file <file>") {
 		t.Fatalf("unread trust: %+v %v", page, err)
 	}
 	none := catalogKernel(f)

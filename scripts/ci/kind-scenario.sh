@@ -15,6 +15,8 @@
 # scenario that failed, or a cluster the reset cannot bring back, is deleted,
 # so the next scenario creates its own. Every other kind cluster and the
 # containers the scenario ran beside them are deleted after each scenario.
+# KIND_LAST=true (ci.yml, on the job's last scenario) skips all of that: no
+# scenario follows on this runner, and the reset alone took up to ten minutes.
 set -uo pipefail
 s="$1"
 if [ -n "${KIND_GROUP:-}" ]; then
@@ -31,8 +33,16 @@ if [ -f "$running" ]; then
   rm -rf "${RUNNER_TEMP:-/tmp}/kind-shared"
 fi
 mkdir -p "${running%/*}" && echo "$s" > "$running"
-bash scripts/ci/kind-run.sh "$out/run.log" make "test-acceptance-kind-$s"
+# Every scenario runs inside a budget under the 60-minute step timeout: a
+# wait that never returns then ends here with a FAIL line and leaves time
+# for the diagnostics, the reset and the next scenario, where the step
+# timeout would kill all of them. timeout signals the whole process group.
+budget="${KIND_SCENARIO_BUDGET:-55m}"
+timeout --kill-after=30s "$budget" bash scripts/ci/kind-run.sh "$out/run.log" make "test-acceptance-kind-$s"
 rc=$?
+if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+  echo "  FAIL: $s ran past its $budget budget (KIND_SCENARIO_BUDGET): the last section above is the one that never returned" | tee -a "$out/run.log"
+fi
 [ "$rc" -eq 0 ] || bash scripts/ci/kind-diagnostics.sh "$out"
 # agent-infra writes its call metrics to one path; keep each scenario's file
 # (metrics/agent-infra.json, metrics/agent-infra-refusals.json).
@@ -41,6 +51,10 @@ if [ -f "${RUNNER_TEMP:-/tmp}/agent-infra-metrics.json" ]; then
   mv "${RUNNER_TEMP:-/tmp}/agent-infra-metrics.json" "${RUNNER_TEMP:-/tmp}/metrics/$s.json"
 fi
 pkill -f "kubectl.*port-forward" 2>/dev/null || true
+if [ "${KIND_LAST:-}" = true ]; then
+  rm -f "$running"
+  exit "$rc"
+fi
 keep=
 if [ "$rc" -eq 0 ] && [ -n "${PACTO_KIND_SHARED:-}" ]; then
   keep="$KIND_CLUSTER"

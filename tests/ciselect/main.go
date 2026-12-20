@@ -20,7 +20,6 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 )
 
@@ -116,7 +115,7 @@ func outputs(r result) [][2]string {
 		{"go_k8s", pkgs(r.All, r.GoK8s)},
 		{"engine_shards", js(r.EngineShards)},
 		{"kind_groups", js(r.KindGroups)},
-		{"kind_delivery", fmt.Sprint(slices.Contains(r.KindOwn, "delivery"))},
+		{"kind_delivery", fmt.Sprint(len(r.KindOwn) > 0)},
 		{"vitest_related", strings.Join(r.VitestRelated, " ")},
 		{"dashboard_e2e", js(r.DashboardE2E)},
 		{"dashboard_journeys", journeyGrep(r.DashboardJourneys)},

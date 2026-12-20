@@ -530,6 +530,13 @@ func revisionEditor(svc *app.Service) app.ContractEditor {
 	})
 }
 
+// checkoutPlanExample and checkoutPublishExample are the help's checkout
+// edit, run as they are by TestBlockPlanCheckout (cold test r12 B7).
+const (
+	checkoutPlanExample    = `pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json`
+	checkoutPublishExample = `pacto block publish --plan plan.json`
+)
+
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
 	var explain string
@@ -571,7 +578,9 @@ system for --owner, published under the block's name (default: the
 identity's last segment). inferred:<ref> accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (<namespace>/<name>), wrap:<file> drafts an offering from a running workload
-read into a file, golden-path:<ref> creates a service from a golden path,
+read into a file, golden-path:<ref> creates a service from a golden path
+with kind golden-path (golden-path/<service> --start golden-path:<ref>,
+the ref pinned by digest as pacto block list --kind golden-path answers it),
 catalog:<ref> copies a signed catalog of offerings and golden paths into
 --registry (never over a repository that holds a tag).
 
@@ -635,6 +644,10 @@ block get --detail schema --path does.
 
   # Plan accepting every proposed range of reports
   pacto block plan service/oci://ghcr.io/acme/reports --proposed
+
+  # Plan an edit of the checkout pacto init wrote, then write it into the folder (pacto publish pushes it)
+  ` + checkoutPlanExample + `
+  ` + checkoutPublishExample + `
 
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
@@ -743,6 +756,9 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	case blockJSON(v, output):
 		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
+		if err != nil {
+			view.Next = nil // a refused plan's next step is its refusal's
+		}
 		return printJSONExit(cmd, view, err)
 	case output == "patch":
 		_, _ = io.WriteString(w, adoptionPatch(p))
@@ -758,6 +774,11 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
 		_, _ = fmt.Fprintf(w, "nothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
+		for _, s := range app.BlockPlanNext(p) {
+			if strings.Contains(s.Command, " preview ") {
+				_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
+			}
+		}
 	}
 	return err
 }
@@ -791,19 +812,50 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	if g := p.Grade(); g != "" {
 		_, _ = fmt.Fprintf(w, "grade: %s\n", g)
+		for _, why := range p.GradeWhy() {
+			_, _ = fmt.Fprintf(w, "  because %s\n", why)
+		}
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
 	}
-	for _, n := range p.Notes {
-		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
-	}
+	printNotes(w, p.Notes)
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}
+}
+
+// printNotes prints notes apart from the grade's reasons (cold test r14
+// M24): the warnings first, each with its code, field and next step.
+func printNotes(w io.Writer, notes []block.Note) {
+	sorted := slices.Clone(notes)
+	slices.SortStableFunc(sorted, func(a, b block.Note) int {
+		return cmp.Compare(b2i(!refusal.Warns(a.Code)), b2i(!refusal.Warns(b.Code)))
+	})
+	for _, n := range sorted {
+		label := "note"
+		if refusal.Warns(n.Code) {
+			label = "warning"
+		}
+		_, _ = fmt.Fprintf(w, "%s %s at %s: %s\n", label, n.Code, cmp.Or(n.Path, "(root)"), n.Message)
+		if n.Next != "" {
+			_, _ = fmt.Fprintf(w, "  next: %s\n", n.Next)
+		}
+		if n.Command != "" {
+			_, _ = fmt.Fprintf(w, "  run: %s\n", n.Command)
+		}
+	}
+}
+
+// b2i is 1 for true, 0 for false.
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // printRender prints the objects the draft writes at its defaults, one
@@ -987,6 +1039,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 // one failed, naming the step a retry resumes from.
 func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep) error {
 	var err error
+	steps = block.DraftTagged(steps)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
 	}
@@ -1064,13 +1117,17 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	res, acc := seen.Declared, seen.Accepted
 	if blockJSON(v, output) {
 		rf, _ := refusal.As(err)
+		draft, _ := app.CheckoutDraftOf(r)
 		return printJSONExit(cmd, struct {
 			Ref      string                 `json:"ref,omitempty"`
+			Checkout string                 `json:"checkout,omitempty"`
+			Draft    string                 `json:"draft,omitempty"`
+			Next     string                 `json:"next,omitempty"`
 			Result   *app.DeclareResult     `json:"result,omitempty"`
 			Accepted *app.AcceptResult      `json:"accepted,omitempty"`
 			Catalog  []app.CatalogPublished `json:"catalog,omitempty"`
 			Refusal  *refusal.Refusal       `json:"refusal,omitempty"`
-		}{refText(r), res, acc, seen.Catalog, rf}, err)
+		}{refText(r), checkoutOf(r), draft, checkoutNext(r), res, acc, seen.Catalog, rf}, err)
 	}
 	w := cmd.OutOrStdout()
 	for _, c := range seen.Catalog {
@@ -1085,16 +1142,51 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	case acc != nil && acc.Executed:
 		_, _ = fmt.Fprintln(w, acceptOutcome(acc))
 	case seen.Catalog != nil:
+	case err == nil && isCheckoutDraft(r):
+		_, _ = fmt.Fprintf(w, "wrote a draft into %s; the checkout is unchanged: a key, an ambient token or --draft names no person\n  Next: %s\n", r.Repo, checkoutNext(r))
+	case err == nil && checkoutOf(r) != "":
+		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
+	case err == nil && strings.HasPrefix(r.Version, block.DraftTagPrefix):
+		_, _ = fmt.Fprintf(w, "wrote the draft %s; nothing is published: a key, an ambient token or --draft names no person\n  Next: a person publishes the same plan signed as them: pacto block publish --plan plan.json\n", refText(r))
 	case err == nil:
 		_, _ = fmt.Fprintf(w, "published %s\n", refText(r))
 	}
 	return err
 }
 
-// refText is r as printed, "" for none.
+// refText is r as printed, "" for none or for a checkout, which is no
+// registry reference.
 func refText(r block.Ref) string {
-	if r.Repo == "" {
+	if r.Repo == "" || checkoutOf(r) != "" || isCheckoutDraft(r) {
 		return ""
 	}
 	return "oci://" + r.String()
+}
+
+// checkoutOf is the folder r names when a publish wrote a checkout (cold
+// test r12 B7), else "".
+func checkoutOf(r block.Ref) string {
+	if dir, ok := app.CheckoutDir(r.Repo); ok && !isCheckoutDraft(r) {
+		return dir
+	}
+	return ""
+}
+
+// isCheckoutDraft says a publish wrote the draft of a checkout edit
+// (cold test r13 B2), which names neither a checkout nor a registry ref.
+func isCheckoutDraft(r block.Ref) bool {
+	_, ok := app.CheckoutDraftOf(r)
+	return ok
+}
+
+// checkoutNext is the command that pushes the checkout r names, "" for
+// any other ref.
+func checkoutNext(r block.Ref) string {
+	if dir, ok := app.CheckoutDraftOf(r); ok {
+		return app.CheckoutDraftNext(dir)
+	}
+	if dir := checkoutOf(r); dir != "" {
+		return "pacto publish " + dir
+	}
+	return ""
 }

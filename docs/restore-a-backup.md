@@ -19,7 +19,8 @@ replaces objects lists them and waits for a person
 (`DestructiveNeedsPerson`), and a target Pacto cannot read also waits for a
 person. Once approved, the first-party adapter writes `spec.restore` on the
 claim and the offering's Composition runs the restore. To undo a restore,
-restore an earlier backup.
+restore an earlier backup. To delete what a retire kept on purpose, see
+[Delete the data a retire kept](delete-kept-data.md).
 
 ## Back up now
 

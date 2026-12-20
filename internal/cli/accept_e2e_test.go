@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,10 +21,11 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	pactoauthn "github.com/trianalab/pacto/v5/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
-	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // acceptE2E is a registry holding reports 1.6.0, whose record proposes
@@ -33,7 +33,7 @@ import (
 // ambient token and a person whose browser login answers as ana.
 type acceptE2E struct {
 	*ciEnv
-	ss     *testutil.Sigstore
+	ss     *sigtest.Sigstore
 	trust  string
 	repo   string
 	logins int
@@ -44,7 +44,7 @@ func newAcceptE2E(t *testing.T) *acceptE2E {
 	for _, env := range []string{"SIGSTORE_ID_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"} {
 		t.Setenv(env, "")
 	}
-	e := &acceptE2E{ciEnv: newCIEnv(t), ss: testutil.New(t)}
+	e := &acceptE2E{ciEnv: newCIEnv(t), ss: sigtest.New(t)}
 	e.trust = filepath.Join(t.TempDir(), "trusted_root.json")
 	if err := os.WriteFile(e.trust, e.ss.RootJSON, 0o600); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func (e *acceptE2E) deps() deps {
 	d := defaultDeps()
 	d.freshLogin = func(context.Context, pactoauthn.FreshConfig) (string, error) {
 		e.logins++
-		return testutil.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": e2eIssuer}), nil
+		return sigtest.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": e2eIssuer}), nil
 	}
 	return d
 }
@@ -164,7 +164,7 @@ func TestAcceptDraftNonHumanRefused(t *testing.T) {
 	e := newAcceptE2E(t)
 	e.agentDraft(t)
 	const wf = "acme/reports/.github/workflows/accept.yml@refs/heads/main"
-	t.Setenv("SIGSTORE_ID_TOKEN", testutil.TokenWith(map[string]string{"sub": "https://github.com/" + wf, "iss": "https://token.actions.githubusercontent.com",
+	t.Setenv("SIGSTORE_ID_TOKEN", sigtest.TokenWith(map[string]string{"sub": "https://github.com/" + wf, "iss": "https://token.actions.githubusercontent.com",
 		"job_workflow_ref": wf, "repository": "https://github.com/acme/reports", "ref": "refs/heads/main"}))
 	_, refusal, err := e.accept(t, "--from-draft", e.repo+":pacto-accept-draft-1")
 	if err == nil || refusal == nil || refusal.Code != "PersonSigningUnavailable" ||
@@ -183,13 +183,12 @@ func TestMCPImpactHTTPReadsNoAcceptances(t *testing.T) {
 	t.Setenv("PACTO_NO_UPDATE_CHECK", "1")
 	var reads atomic.Int32
 	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/acme/web/") && (strings.Contains(r.URL.Path, "/referrers/") || strings.HasSuffix(r.URL.Path, "/tags/list")) {
 			reads.Add(1)
 		}
 		reg.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
 	e := &ciEnv{root: t.TempDir(), host: strings.TrimPrefix(srv.URL, "http://")}
 	t.Setenv("PACTO_INSECURE_REGISTRIES", e.host)
 	e.write(t, map[string]string{

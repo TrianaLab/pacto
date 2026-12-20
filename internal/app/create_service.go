@@ -212,7 +212,7 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	// The sensitive files go to the scratch folder: the plan lists them and
 	// the block planner holds them for a person.
 	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Domain: c.Domain, Registry: path.Dir(repo)},
-		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, Without: c.Without, ConfirmSensitive: func([]string) bool { return true }})
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, Without: c.Without, ConfirmSensitive: confirmAll})
 	if err != nil {
 		return err
 	}
@@ -274,7 +274,7 @@ func checkCreateInputs(name string, c CreateFrom) error {
 			WithCLI("pacto block plan golden-path --owner <team>")
 	}
 	if !pinnedPath(c.Path) {
-		return refusal.New(refusal.GoldenPathNotDeclared, "path", "a service is created only from a declared golden path, pinned by digest")
+		return refusal.New(refusal.GoldenPathRefNotPinned, "path", c.Path+" names no digest: a service is created only from a golden path pinned by digest, as pacto block list --kind golden-path answers it")
 	}
 	return nil
 }
@@ -1146,3 +1146,7 @@ func sameDocument(x, y []byte) bool {
 	var dx, dy any
 	return contract.DecodeYAML(x, &dx) == nil && contract.DecodeYAML(y, &dy) == nil && reflect.DeepEqual(dx, dy)
 }
+
+// confirmAll confirms every sensitive file: the block planner holds them for
+// a person instead.
+func confirmAll([]string) bool { return true }

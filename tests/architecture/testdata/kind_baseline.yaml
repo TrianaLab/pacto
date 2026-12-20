@@ -15,7 +15,7 @@ kinds:
       admission: raw claim applied by hand in a guarded namespace
       after_apply: out of range
     parity: block plan <kind>[/<name>]
-    e2e: delivery.sh
+    e2e: scenarios/delivery-core.yaml
   offering:
     conformance:
       check: required parameter missing
@@ -24,7 +24,7 @@ kinds:
       admission: raw claim applied by hand in a guarded namespace
       after_apply: out of range
     parity: block plan <kind>[/<name>]
-    e2e: crossplane-provisioning.sh
+    e2e: scenarios/crossplane-provisioning.yaml
   golden-path:
     conformance:
       check: "n/a: a golden path has no consumer values to check"
@@ -42,7 +42,7 @@ kinds:
       admission: "n/a: the composite kind comes from the offering's producer"
       after_apply: "n/a: the adapter reports the cluster an environment produced; a missing status path is a mismatch"
     parity: block plan environment-offering/<name>
-    e2e: environment-offerings.sh
+    e2e: scenarios/environment-offerings-create.yaml
   ladder:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -78,7 +78,7 @@ kinds:
       admission: "n/a: the document writes no object an admission policy guards"
       after_apply: "n/a: the operator applies or refuses each declaration and says which in its settings ConfigMap (internal/settings TestSettingsReconcilerRollsOnRestartKey)"
     parity: block plan <kind>[/<name>]
-    e2e: adoption-argocd.sh
+    e2e: scenarios/adoption-argocd.yaml
   adoption:
     conformance:
       check: "n/a: an adoption plan takes no consumer values to check"
@@ -87,7 +87,7 @@ kinds:
       admission: adoption annotation written by hand
       after_apply: "n/a: the operator applies each object's newest verified declaration to its annotations (internal/adoptdecl TestAdoptionDeclarationsApplied) and reports the switch in the Stage's Adopted condition"
     parity: block plan <kind>[/<name>]
-    e2e: adoption-argocd.sh
+    e2e: scenarios/adoption-argocd.yaml
   source:
     conformance:
       check: "n/a: a source has no consumer values to check"
@@ -96,7 +96,7 @@ kinds:
       admission: "n/a: a source writes nothing to a cluster"
       after_apply: "n/a: a source writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: idp-share-blocks.sh
+    e2e: scenarios/idp-share-blocks.yaml
   producer:
     conformance:
       check: "n/a: a producer has no consumer values to check"
@@ -132,7 +132,7 @@ kinds:
       admission: "n/a: the promoter creates the objects only in a namespace it creates"
       after_apply: "n/a: the promoter creates the limits with the namespace under profile platform (internal/delivery TestNamespaceGetsTheEnvironmentLimits)"
     parity: block plan <kind>[/<name>]
-    e2e: delivery-ladders.sh
+    e2e: scenarios/delivery-ladders.yaml
   stage:
     conformance:
       check: "n/a: the document is no contract pacto check reads; the plan checks it"
@@ -141,7 +141,7 @@ kinds:
       admission: stage written outside its block
       after_apply: "n/a: the promoter applies the newest declaration; the vulnerability gate it carries judges the next promote (internal/delivery TestStagesApplyFromOCI)"
     parity: block plan <kind>[/<name>]
-    e2e: delivery-vulnerabilities.sh
+    e2e: scenarios/delivery-publish.yaml
   interface:
     conformance:
       check: interface core invalid
@@ -150,7 +150,7 @@ kinds:
       admission: "n/a: an interface writes nothing a cluster admits; its XRD ships in its Crossplane package"
       after_apply: "n/a: an interface writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: crossplane-provisioning.sh
+    e2e: scenarios/crossplane-provisioning.yaml
   adapter:
     conformance:
       check: "n/a: an adapter has no consumer values to check; pacto block test runs the conformance kit"
@@ -159,4 +159,4 @@ kinds:
       admission: "n/a: the provider adapter writes the target through the bound offering (CI5)"
       after_apply: "n/a: the provider adapter checks the composed resources against creates (CI5)"
     parity: block plan <kind>[/<name>]
-    e2e: crossplane-provisioning.sh
+    e2e: scenarios/crossplane-provisioning.yaml

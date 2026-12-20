@@ -9,7 +9,8 @@ export type CodeSpec = { title: string; ref: string; digest?: string; cmd: strin
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
 // state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string };
+// signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
@@ -35,6 +36,8 @@ export const ui = $state<{ dialog: Dialog | null; palette: boolean; drill: boole
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every
 // keystroke, so the data layer can search the server and add what it finds to items. pending is true from a keystroke
 // until that search answered, and failed when it did not answer: the palette never says No match while either holds.
+// typed is the query itself, kept here from the moment the palette opens (cold test 11 B1): keys pressed before the palette
+// has drawn are buffered into it (Frame), and no load or redraw resets it; enter is an Enter pressed before it drew.
 export const palette = $state<{
   items: PaletteItem[];
   query: (q: string) => void;
@@ -43,9 +46,11 @@ export const palette = $state<{
   examples: { service?: string; team?: string; version?: string };
   pending: boolean;
   failed: boolean;
-  // what was typed while the palette's chunk loaded (flow audit B3): the palette starts from it, so no keystroke is lost
-  draft: string;
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, draft: '' });
+  // what was typed from the moment the palette opens, before its chunk drew (flow audit B3, cold test 11 B1): the palette
+  // starts from it, so no keystroke is lost; enter: an Enter typed before it drew, run once its results settle
+  typed: string;
+  enter: boolean;
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, typed: '', enter: false });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
@@ -79,6 +84,7 @@ export function closeDialog() {
 export function openSearch() {
   remember();
   ui.dialog = null;
+  if (!ui.palette) { palette.typed = ''; palette.enter = false; }
   ui.palette = true;
 }
 export function closeSearch() {
@@ -90,10 +96,12 @@ export function closeSearch() {
 // The one toast of the dashboard (cold test 5, C8), in the top bar clear of every page. A toast may link to what it names
 // (href), offer one button (act) and say what it is about (about: true while that state holds): it closes as soon as
 // that state changes ('Connected' goes when the connection is removed or undone), never outliving what it describes.
-export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean };
+// page: the page it was said on (set by toast): a toast with an action belongs to its page and closes when the person
+// leaves it (cold test 11 m3: Undo connect followed the person to Delivery and covered its buttons)
+export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean; page?: string };
 let toastT: ReturnType<typeof setTimeout> | undefined;
 export function toast(msg: string, o: number | ToastOpt = {}) {
-  const tx = typeof o === 'number' ? { ms: o } : o;
+  const tx = { ...(typeof o === 'number' ? { ms: o } : o), page: pathOf() };
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
@@ -103,7 +111,7 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds
-export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true);
+export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true) && (!ui.tx.act || !ui.tx.page || ui.tx.page === (nav.hash.replace(/^#/, '').split('?')[0] || '/'));
 
 // The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.

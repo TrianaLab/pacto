@@ -48,8 +48,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(v.locator('#svc-infra'), 'Uses lists it too').toContainText('postgresql');
     // a person approves every change of payments-webhooks, so the version waits, and the page says so (cold test 3 B2)
     await expect(v.locator('.ph-verdict'), 'the header says the version is published, not delivered yet').toContainText(`${to} is published, not delivered yet`);
-    await expect(v.locator('[data-svc-undelivered]'), 'Where it runs says it too').toContainText(`${to} is published, not delivered yet`);
-    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText('Review the decision');
+    // said once (cold test 11 m1): Where it runs adds no second copy
+    await expect(v.getByText(`${to} is published, not delivered yet`), 'the page says it once').toHaveCount(1);
+    await expect(v.locator('[data-st-decide], .ph a.btn.primary').first(), 'and offers the decision that delivers it').toHaveText(/^Approve .+ into \S+$/);
 
     await go(page, `#/audit?q=${SVC}`);
     await expect(view(page), 'the Audit log holds the publish').toContainText(to, { timeout: 15_000 });
@@ -147,7 +148,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.locator('#sq').fill(name);
     const hit = page.locator(`#search [role=option][data-h="#/services/${name}"]`);
     await expect(hit, 'search finds it').toBeVisible({ timeout: 10_000 });
-    await expect(hit, 'marked not delivered yet').toContainText('not delivered yet');
+    await expect(hit, 'marked as no target reporting it yet (cold test 14 C10)').toContainText('no target reports it yet');
     await expect.poll(payments, { message: 'Home counts it with team payments\' services' }).toBe(before + 1);
   });
 });

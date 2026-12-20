@@ -1,0 +1,366 @@
+# Kind acceptance for a service's first Stage on a cluster that runs Argo CD
+# and no Flux, the declarative port of delivery-argocd.sh. The Stage takes its
+# candidates from the registry (candidates.registry): the promoter lists the
+# service's version tags and verifies each digest's Sigstore signature
+# itself, so nothing from Flux is installed or needed. Argo CD's Application
+# is the applier.
+#
+# The publisher is a CI workflow: acme's release workflow on main, signing
+# keylessly against a private Sigstore (tests/acceptance/kind/keylesssign)
+# whose trusted root the chart is given. The installation names its registry
+# as ghcr.io/acme, so the promoter derives the rule "acme's GitHub Actions on
+# main" and keeps no signer list. The artifacts themselves live in the
+# in-cluster registry: the rule judges who signed, never where the artifact
+# sits.
+#
+# It proves against the cluster:
+#   - no Flux CRD is served, before and after Pacto is installed;
+#   - verify: a digest the derived rule's identity signed reaches
+#     status.published; an unsigned one is judged unsigned and never does;
+#   - promote: a promote moves the Application's OCI source to the accepted
+#     digest and Argo CD syncs it;
+#   - rollback: a rollback moves it back to the previous digest, and Argo CD
+#     syncs that.
+name: delivery-argocd
+summary: a first Stage on Argo CD with no Flux publishes only what the derived publisher rule signed and promotes and rolls back through the Application
+profile: argocd
+budget: 40m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-delivery-argo}
+  NS: pacto-system
+  DNS: pacto-delivery
+  APP_NS: payments
+  ARGO_NS: argocd
+  REG_HOST: pacto-registry.${NS}.svc.cluster.local:5000
+  LOCAL_REG_PORT: "5602"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  # The GitOps controller creates the labelled Application; here the harness
+  # does it as kind's admin.
+  GITOPS_USERS: '["system:serviceaccount:argocd:argocd-application-controller","kubernetes-admin"]'
+  # The same Argo CD images as gitops-argocd and delivery-demo, by digest.
+  ARGO_IMG: quay.io/argoproj/argocd:v3.5.2@sha256:e2aadfae709d904e87f46ba4aa49601d827b3022db22cd4d03aae816a2e7097b
+  REDIS_IMG: public.ecr.aws/docker/library/redis:8.2.3-alpine@sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba
+  PAUSE: registry.k8s.io/pause:3.9
+  APP_REPO: apps/payments
+  SOURCE: https://github.com/acme/payments
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  SIGSTORE: ${WORK}/sigstore
+  BUDGETCHECK: ${WORK}/budgetcheck
+  V1: sha256:${V1_HEX}
+  V2: sha256:${V2_HEX}
+  V3: sha256:${V3_HEX}
+  FLUX_CRDS: '{.items[*].metadata.name}'
+
+macros:
+  # no_flux when: the cluster serves no Flux CRD.
+  no_flux:
+    - get: {kind: crd}
+      expect: {json: [{path: "${FLUX_CRDS}", where: ['fluxcd\.io'], count: 0}]}
+      because: the cluster serves no Flux CRD (${when})
+  # publish v id: payments v pushed as a contract bundle, then as the
+  # artifact Argo CD pulls (a Deployment and its Pacto, annotated with its
+  # contract and its source repository, tagged v). Saves <id>_HEX; signs
+  # nothing.
+  publish:
+    - write:
+        path: ${WORK}/contract-${v}/pacto.yaml
+        content: |
+          pactoVersion: '2.0'
+          service:
+            name: payments
+            version: ${v}
+            owner: {team: team-payments, dri: d, contacts: [{type: email, value: a@e.com, purpose: escalation}]}
+          workload: service
+          state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
+    - pacto: [push, "oci://${REG_HOST}/demo/payments:${v}", -p, "${WORK}/contract-${v}"]
+      save: {var: CONTRACT_REF, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/demo/payments@{}"}
+      because: pushing payments ${v} resolves a digest
+    - artifact:
+        ref: ${LREG}/${APP_REPO}:${v}
+        mediaType: ${ARGO_LAYER_TYPE}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${CONTRACT_REF}
+          org.opencontainers.image.source: ${SOURCE}
+        files:
+          deployment.yaml: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata: {name: payments}
+            spec:
+              replicas: 1
+              selector: {matchLabels: {app: payments}}
+              template:
+                metadata: {labels: {app: payments}, annotations: {version: "${v}"}}
+                spec:
+                  containers: [{name: app, image: "${PAUSE}"}]
+          pacto.yaml: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: payments}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${CONTRACT_REF}"}
+              target: {workloadRef: {name: payments, kind: Deployment}}
+      save: {var: "${id}_HEX", regex: 'sha256:([0-9a-f]{64})'}
+  # concluded op outcome: within 240s the Operation op concludes, as outcome.
+  concluded:
+    - wait:
+        timeout: 240s
+        check:
+          get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+          expect: {json: [{path: '{.status.phase}', equals: Concluded}]}
+          because: ${APP_NS}/${op} concludes
+    - get: {kind: operation, name: "${op}", namespace: "${APP_NS}"}
+      expect:
+        json:
+          - {path: '{.status.outcome}', equals: Succeeded}
+          - {path: '{.status.verification}', equals: Verified}
+      because: ${APP_NS}/${op} concludes Succeeded/Verified
+  # verdict d want source: the publisher's verdict on digest d.
+  verdict:
+    - get: {kind: stage, name: payments, namespace: "${APP_NS}"}
+      expect:
+        json:
+          - {path: '{.status.publisher.verdicts[?(@.digest=="${d}")].verdict}', equals: "${want}"}
+          - {path: '{.status.publisher.verdicts[?(@.digest=="${d}")].source}', equals: "${source}"}
+      because: ${d} reads ${want}/${source}
+  # argo_on d version: the Application's source names d, Argo CD synced it,
+  # the cluster runs payments version and the Stage's pointer is d.
+  argo_on:
+    - wait:
+        timeout: 90s
+        check:
+          get: {kind: application, name: payments, namespace: "${APP_NS}"}
+          expect:
+            json:
+              - {path: '{.spec.source.targetRevision}', equals: "sha256:${hex}"}
+              - {path: '{.status.sync.status}', equals: Synced}
+              - {path: '{.status.sync.revision}', matches: '${hex}$'}
+          because: Argo CD is synced at ${version}
+    - get: {kind: deploy, name: payments, namespace: "${APP_NS}"}
+      expect: {json: [{path: '{.spec.template.metadata.annotations.version}', equals: "${version}"}]}
+      because: the cluster runs payments ${version}
+    - get: {kind: stage, name: payments, namespace: "${APP_NS}"}
+      expect: {json: [{path: '{.status.pointer}', equals: "sha256:${hex}"}]}
+      because: the Stage's pointer is ${version}'s digest
+
+steps:
+  - name: no-flux
+    title: no Flux on this cluster
+    do:
+      - use: no_flux
+        with: {when: before anything is installed}
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${DNS}"}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: "${APP_NS}"}}
+      - run: [go, build, -o, "${BUDGETCHECK}", ./tests/acceptance/budgetcheck]
+        dir: ${ROOT}
+        because: the budget checker builds
+      - pass: "kubectl get crd lists no fluxcd.io CRD: no Flux on this cluster"
+
+  - name: versions
+    title: the contracts and three versions of payments
+    do:
+      - use: publish
+        with: {v: 1.0.0, id: V1}
+      - use: publish
+        with: {v: 1.1.0, id: V2}
+      - use: publish
+        with: {v: 1.2.0, id: V3}
+      - pass: V1 = ${V1} (1.0.0), V2 = ${V2} (1.1.0), V3 = ${V3} (1.2.0)
+
+  - name: sign
+    title: acme's release workflow signs 1.0.0 and 1.1.0 keylessly; 1.2.0 stays unsigned
+    do:
+      - run: [mkdir, -p, "${SIGSTORE}"]
+      - run: ["${SIGN_BIN}", -root, "${SIGSTORE}/trusted_root.json", -registry, "${LREG}", -subject, "${CI_SUBJECT}", -repository, "${SOURCE}",
+          "${APP_REPO}@${V1}", "${APP_REPO}@${V2}"]
+        because: signing 1.0.0 and 1.1.0 succeeds
+      - pass: 1.0.0 and 1.1.0 carry a Sigstore signature by ${CI_SUBJECT}
+
+  - name: argocd
+    title: Argo CD (core install), before Pacto so the chart grants it
+    do:
+      - argoSynced: {version: "${ARGOCD_VERSION}", namespace: "${ARGO_NS}", cluster: "${CLUSTER}", pins: ["${ARGO_IMG}", "${REDIS_IMG}"]}
+      # Patched before the controller restarts, which is when it reads it:
+      # Applications in the Stage's namespace.
+      - run: [kubectl, -n, "${ARGO_NS}", patch, configmap, argocd-cmd-params-cm, --type, merge, -p, '{"data":{"application.namespaces":"${APP_NS}"}}']
+      - run: [kubectl, -n, "${ARGO_NS}", rollout, restart, statefulset/argocd-application-controller, deploy/argocd-repo-server]
+      # The core install has no API server, which is what creates the default
+      # AppProject.
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            metadata: {name: default, namespace: ${ARGO_NS}}
+            spec:
+              sourceRepos: ['*']
+              sourceNamespaces: [${APP_NS}]
+              destinations: [{server: '*', namespace: '*'}]
+              clusterResourceWhitelist: [{group: '*', kind: '*'}]
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata: {name: apps-payments, namespace: ${ARGO_NS}, labels: {argocd.argoproj.io/secret-type: repository}}
+            stringData: {name: payments, type: oci, url: "oci://${REG_HOST}/${APP_REPO}", insecureOCIForceHttp: "true"}
+      - argoSynced: {rollout: "${ARGO_NS}"}
+      - use: no_flux
+        with: {when: after Argo CD}
+
+  - name: operator
+    title: "the Pacto operator with delivery on: the publisher registry and the private Sigstore root, no signer list"
+    do:
+      - run: [helm, upgrade, --install, pacto-operator, "${OP_CHART}", -n, "${NS}",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, dashboard.enabled=false, --set, "insecureRegistries[0]=${REG_HOST}",
+          --set, delivery.enabled=true, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${SIGSTORE}/trusted_root.json",
+          --wait, --timeout, 240s]
+        because: the pacto-operator chart rolls out
+      - get: {kind: deploy, name: pacto-operator-delivery, namespace: "${DNS}"}
+        expect: {json: [{path: '{.spec.template.spec.containers[*].args[*]}', contains: [--flux=false, --argocd, --publishers-registry=ghcr.io/acme]}]}
+        because: the promoter runs without Flux, with Argo CD and with the publisher registry
+      - use: no_flux
+        with: {when: after Pacto}
+      # The budget of delivery.enabled over an applier that already owns the
+      # workload (#452 decision 1): the three --allow keys exist only because
+      # of this scenario's setup, and budgetcheck prints each one.
+      - run: [helm, get, values, pacto-operator, -n, "${NS}", -o, json]
+        save: VALUES
+      - run: ["${BUDGETCHECK}", values, --allow, dashboard.enabled, --allow, delivery.createNamespace, --allow, delivery.admissionPolicies.gitopsUsers]
+        stdin: ${VALUES}
+        expect:
+          contains: ["budget: observation values 0, delivery values 0, opt-in delivery.enabled=true, scenario harness: dashboard.enabled, scenario harness: delivery.createNamespace, scenario harness: delivery.admissionPolicies.gitopsUsers"]
+        save: BUDGET
+        because: the Argo CD path reads its budget
+      - pass: ${BUDGET}
+      - pass: the promoter runs with --flux=false and --argocd, judging publishers against the rule derived from ghcr.io/acme
+
+  - name: people
+    title: "people: alice, of payments' team, may update payments"
+    do:
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: alice-edit, namespace: ${APP_NS}}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: delivery-planner}
+            rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: delivery-planner}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: alice}]
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, operations.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=alice]
+            expect: {exit: any, equals: "yes"}
+            because: edit in ${APP_NS} lets alice create an Operation (the chart's -edit role is aggregated)
+
+  - name: first-stage
+    title: "payments' first Stage: an Argo CD Application, candidates from the registry"
+    do:
+      - apply:
+          manifest: |
+            apiVersion: argoproj.io/v1alpha1
+            kind: Application
+            metadata: {name: payments, namespace: ${APP_NS}, labels: {delivery.pacto.trianalab.io/apply-ref: payments}}
+            spec:
+              project: default
+              source: {repoURL: "oci://${REG_HOST}/${APP_REPO}", path: .}
+              destination: {server: https://kubernetes.default.svc, namespace: ${APP_NS}}
+              syncPolicy: {automated: {}}
+            ---
+            apiVersion: delivery.pacto.trianalab.io/v1
+            kind: Stage
+            metadata: {name: payments, namespace: ${APP_NS}}
+            spec:
+              service: {name: payments}
+              environment: argo
+              applyRef: {kind: Application, name: payments}
+              candidates: {registry: {}}
+              startLevel: advise
+              gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+        as: hand
+
+  - name: verify
+    title: "verify: the registry watch accepts what the rule covers and nothing unsigned"
+    do:
+      - wait:
+          timeout: 270s
+          check:
+            get: {kind: stage, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.status.published[*]}', contains: ["${V1}"]}]}
+            because: 1.0.0 reaches status.published
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: stage, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.status.published[*]}', contains: ["${V2}"]}]}
+            because: 1.1.0 reaches status.published
+      - use: verdict
+        with: {d: "${V1}", want: accepted, source: rule}
+      - wait:
+          timeout: 90s
+          check:
+            get: {kind: stage, name: payments, namespace: "${APP_NS}"}
+            expect:
+              json:
+                - {path: '{.status.publisher.verdicts[?(@.digest=="${V3}")].verdict}', equals: unsigned}
+                - {path: '{.status.publisher.verdicts[?(@.digest=="${V3}")].source}', equals: none}
+            because: 1.2.0 reads unsigned/none
+      - always:
+          for: 30s
+          check:
+            get: {kind: stage, name: payments, namespace: "${APP_NS}"}
+            expect: {json: [{path: '{.status.published[*]}', notContains: ["${V3}"]}]}
+            because: the unsigned 1.2.0 never reaches status.published
+      - pass: "verify: 1.0.0 and 1.1.0 are published (accepted by the rule derived from ghcr.io/acme); 1.2.0 is unsigned and never published"
+
+  - name: promote
+    title: "promote: alice ships 1.0.0, then 1.1.0, through the Application"
+    do:
+      - pacto: [delivery, propose, -n, "${APP_NS}", --stage, payments, --to, "${V1}", --name, payments-1-0-0, --reason, the first version]
+        as: person:alice:team-payments
+        because: alice proposes 1.0.0
+      - use: concluded
+        with: {op: payments-1-0-0}
+      - pacto: [delivery, propose, -n, "${APP_NS}", --stage, payments, --to, "${V2}", --name, payments-1-1-0, --reason, ship 1.1.0]
+        as: person:alice:team-payments
+        because: alice proposes 1.1.0
+      - use: concluded
+        with: {op: payments-1-1-0}
+      - use: argo_on
+        with: {hex: "${V2_HEX}", version: 1.1.0}
+      - pass: "promote: the promoter wrote 1.1.0's digest on spec.source.targetRevision and Argo CD synced it"
+
+  - name: rollback
+    title: "rollback: alice undoes 1.1.0, and the Application goes back to 1.0.0"
+    do:
+      - pacto: [delivery, propose, -n, "${APP_NS}", --stage, payments, --type, rollback, --undoes, payments-1-1-0, --name, payments-undo-1-1-0, --reason, roll back 1.1.0]
+        as: person:alice:team-payments
+        because: alice proposes the rollback of 1.1.0
+      - use: concluded
+        with: {op: payments-undo-1-1-0}
+      - use: argo_on
+        with: {hex: "${V1_HEX}", version: 1.0.0}
+      - pass: "rollback: the Application's source is back on 1.0.0's digest and Argo CD synced it"
+
+diagnostics:
+  - run: [kubectl, -n, "${APP_NS}", get, "stages,operations", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, application, payments, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=300]
+    expect: {exit: any}

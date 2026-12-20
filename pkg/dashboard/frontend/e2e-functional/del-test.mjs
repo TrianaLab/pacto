@@ -33,7 +33,7 @@ await Promise.all(([[1440, 900], [390, 844]]).map((v0) => [v0]).map(async ([[w, 
     const confirm = p.locator(kit ? '#dlg-root .dlg [data-confirm^="withdraw:"]' : '#dlg-root .dlg [data-act-del]');
     if (code) { if (!dlg.includes(code)) bad.push(tag + ': refusal code missing ' + code); if (await confirm.count()) bad.push(tag + ': refused deletion still offers confirm'); await p.keyboard.press('Escape'); return; }
     if (!(await confirm.count())) { bad.push(tag + ': no confirm'); return; } await confirm.click(); await p.waitForTimeout(750);
-    if (!(await p.isVisible('#toast [data-undo]'))) bad.push(tag + ': no undo'); if (!(await p.locator('.del-st').count())) bad.push(tag + ': no status after confirm');
+    if (!(await p.isVisible('#toast [data-undo]'))) bad.push(tag + ': no undo'); /* a withdrawal is written when the Undo window closes: until then its page says it is on its way (sendingSaid) */ if (kit ? !/Your withdrawal sends when the Undo window closes/.test((await p.locator('#app .ph-verdict').textContent().catch(() => '')) ?? '') : !(await p.locator('.del-st').count())) bad.push(tag + ': no status after confirm');
     await p.click('#toast [data-undo]'); await p.waitForTimeout(500); if (await p.locator('.del-st').count()) bad.push(tag + ': undo did not restore'); }); }
   await step(`${w} no page errors`, async () => { if (errs.length) bad.push(`${w} page errors: ${errs.join(' | ')}`); }); await p.context().close(); })); /* parallel: each iteration has its own page */
 /* Build map: every kind has a delete path by mouse (⋯ or the zoomed card) and by keyboard (focus, then Delete), through the kernel */

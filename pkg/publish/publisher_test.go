@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -18,11 +17,12 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/signing"
-	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 const (
@@ -37,8 +37,7 @@ var paymentsRef = delivery.ServiceRef{Name: "payments"}
 // referrers is false (as GHCR), and a client over it.
 func testRegistry(t *testing.T, referrers bool) (string, *Client) {
 	t.Helper()
-	srv := httptest.NewServer(registry.New(registry.WithReferrersSupport(referrers), registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.WithReferrersSupport(referrers), registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	return host, NewClient(anonymous, host)
 }
@@ -55,7 +54,7 @@ func push(t *testing.T, reg Registry, repo string) string {
 }
 
 // signerFor is a keyless signer of ss for token.
-func signerFor(t *testing.T, ss *testutil.Sigstore, token string) signing.Signer {
+func signerFor(t *testing.T, ss *sigtest.Sigstore, token string) signing.Signer {
 	t.Helper()
 	s, err := signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return token, nil }, ss.Root)
 	if err != nil {
@@ -64,9 +63,9 @@ func signerFor(t *testing.T, ss *testutil.Sigstore, token string) signing.Signer
 	return s
 }
 
-func ciSigner(t *testing.T, ss *testutil.Sigstore, subject, repo string) signing.Signer {
+func ciSigner(t *testing.T, ss *sigtest.Sigstore, subject, repo string) signing.Signer {
 	t.Helper()
-	return signerFor(t, ss, testutil.CIToken(subject, ghIssuer, repo, "refs/heads/main"))
+	return signerFor(t, ss, sigtest.CIToken(subject, ghIssuer, repo, "refs/heads/main"))
 }
 
 func acmeRules(t *testing.T) []delivery.PublisherRule {
@@ -93,7 +92,7 @@ func signed(t *testing.T, host string, reg Registry, signers ...signing.Signer) 
 }
 
 func TestCheckPublisherAcceptedByRule(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo))
 	v, _, _ := CheckPublisher(t.Context(), reg, ss.Root, false, repo, d, paymentsRef, acmeRepo, acmeRules(t), delivery.PublisherSourceRule, nil, nil)
@@ -103,7 +102,7 @@ func TestCheckPublisherAcceptedByRule(t *testing.T) {
 }
 
 func TestCheckPublisherAcceptedByPin(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	const sub = "https://github.com/contractor/payments/.github/workflows/ci.yml@refs/heads/main"
 	repo, d := signed(t, host, reg, ciSigner(t, ss, sub, "https://github.com/contractor/payments"))
@@ -115,7 +114,7 @@ func TestCheckPublisherAcceptedByPin(t *testing.T) {
 }
 
 func TestCheckPublisherNewSigner(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	const sub = "https://github.com/contractor/payments/.github/workflows/ci.yml@refs/heads/main"
 	repo, d := signed(t, host, reg, ciSigner(t, ss, sub, "https://github.com/contractor/payments"))
@@ -128,9 +127,9 @@ func TestCheckPublisherNewSigner(t *testing.T) {
 // TestCheckPublisherKeepsLookingPastOutsideSigner: a person signed first and
 // the CI the rule covers second, and the digest is accepted.
 func TestCheckPublisherKeepsLookingPastOutsideSigner(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
-	repo, d := signed(t, host, reg, signerFor(t, ss, testutil.Token("ana@acme.example", "https://accounts.example")), ciSigner(t, ss, acmeSubject, acmeRepo))
+	repo, d := signed(t, host, reg, signerFor(t, ss, sigtest.Token("ana@acme.example", "https://accounts.example")), ciSigner(t, ss, acmeSubject, acmeRepo))
 	v, _, _ := CheckPublisher(t.Context(), reg, ss.Root, false, repo, d, paymentsRef, "", acmeRules(t), delivery.PublisherSourceRule, nil, nil)
 	if v.Verdict != delivery.VerdictAccepted || v.Identity.Subject != acmeSubject {
 		t.Fatalf("verdict %+v", v)
@@ -138,9 +137,9 @@ func TestCheckPublisherKeepsLookingPastOutsideSigner(t *testing.T) {
 }
 
 func TestSignersOfReadsEverySignature(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
-	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), signerFor(t, ss, testutil.Token("ana@acme.example", "https://accounts.example")))
+	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), signerFor(t, ss, sigtest.Token("ana@acme.example", "https://accounts.example")))
 	signers, err := SignersOf(t.Context(), reg, ss.Root, false, repo, d)
 	if err != nil || len(signers) != 2 || signers[0].Class == "" || signers[0].Class == signers[1].Class {
 		t.Fatalf("signers %+v %v", signers, err)
@@ -148,7 +147,7 @@ func TestSignersOfReadsEverySignature(t *testing.T) {
 }
 
 func TestCheckPublisherUnsigned(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg)
 	v, _, _ := CheckPublisher(t.Context(), reg, ss.Root, false, repo, d, paymentsRef, "", acmeRules(t), delivery.PublisherSourceRule, nil, nil)
@@ -158,7 +157,7 @@ func TestCheckPublisherUnsigned(t *testing.T) {
 }
 
 func TestCheckPublisherUnreachable(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo))
 	v, _, _ := CheckPublisher(t.Context(), failingReferrers{reg}, ss.Root, false, repo, d, paymentsRef, "", acmeRules(t), delivery.PublisherSourceRule, nil, nil)
@@ -170,10 +169,10 @@ func TestCheckPublisherUnreachable(t *testing.T) {
 // TestCheckPublisherWrongRoot: a signature from another certificate
 // authority is never accepted, and neither is one with no root at all.
 func TestCheckPublisherWrongRoot(t *testing.T) {
-	ss, other := testutil.New(t), testutil.New(t)
+	ss, other := sigtest.New(t), sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg, ciSigner(t, other, acmeSubject, acmeRepo))
-	for _, root := range []*testutil.Sigstore{ss, nil} {
+	for _, root := range []*sigtest.Sigstore{ss, nil} {
 		tm := signing.Policy{}.Root
 		if root != nil {
 			tm = root.Root
@@ -188,7 +187,7 @@ func TestCheckPublisherWrongRoot(t *testing.T) {
 // TestCheckPublisherReadsSigTags: on a registry without the Referrers API the
 // signature is read from its pacto-sig tag.
 func TestCheckPublisherReadsSigTags(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, false)
 	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo))
 	v, _, _ := CheckPublisher(t.Context(), reg, ss.Root, false, repo, d, paymentsRef, "", acmeRules(t), delivery.PublisherSourceRule, nil, nil)
@@ -200,7 +199,7 @@ func TestCheckPublisherReadsSigTags(t *testing.T) {
 // TestSignersOfSkipsAttestation: a verified statement that is not a
 // signature, under an annotation that claims one, names no signer.
 func TestSignersOfSkipsAttestation(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg)
 	h, _ := v1.NewHash(d)
@@ -320,7 +319,7 @@ func TestNewScopedClientTransport(t *testing.T) {
 // slsaAttested pushes an image signed by nobody and attaches a keyless SLSA
 // provenance attestation by the CI identity of acmeRepo, annotated as GitHub
 // annotates one.
-func slsaAttested(t *testing.T, ss *testutil.Sigstore) (*Client, string, string) {
+func slsaAttested(t *testing.T, ss *sigtest.Sigstore) (*Client, string, string) {
 	t.Helper()
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg)
@@ -335,7 +334,7 @@ func slsaAttested(t *testing.T, ss *testutil.Sigstore) (*Client, string, string)
 }
 
 func TestProvenanceSignersAcceptsSLSA(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	reg, repo, d := slsaAttested(t, ss)
 	signers, err := ProvenanceSigners(t.Context(), reg, ss.Root, false, repo, d)
 	if err != nil || len(signers) != 1 || signers[0].Repository != acmeRepo || !signers[0].CI {
@@ -344,7 +343,7 @@ func TestProvenanceSignersAcceptsSLSA(t *testing.T) {
 }
 
 func TestProvenanceSignersAcceptsSignature(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo))
 	signers, err := ProvenanceSigners(t.Context(), reg, ss.Root, false, repo, d)
@@ -354,7 +353,7 @@ func TestProvenanceSignersAcceptsSignature(t *testing.T) {
 }
 
 func TestProvenanceSignersUnsigned(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg)
 	if signers, err := ProvenanceSigners(t.Context(), reg, ss.Root, false, repo, d); signers != nil || !errors.Is(err, ErrNoSignature) {
@@ -363,7 +362,7 @@ func TestProvenanceSignersUnsigned(t *testing.T) {
 }
 
 func TestVerifyDigestStillSkipsSLSA(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	reg, repo, d := slsaAttested(t, ss)
 	if err := VerifyDigest(t.Context(), reg, PolicyVerifier(signing.Policy{AnyIdentity: true, Root: ss.Root}), repo, d); !errors.Is(err, ErrNoSignature) {
 		t.Fatalf("an SLSA attestation counted as a signature: %v", err)
@@ -371,7 +370,7 @@ func TestVerifyDigestStillSkipsSLSA(t *testing.T) {
 }
 
 func TestSignersOfStillSkipsSLSA(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	reg, repo, d := slsaAttested(t, ss)
 	if signers, err := SignersOf(t.Context(), reg, ss.Root, false, repo, d); len(signers) != 0 || !errors.Is(err, ErrNoSignature) {
 		t.Fatalf("signers %+v %v", signers, err)
@@ -395,7 +394,7 @@ func (r layerFailsAfter) Layer(ctx context.Context, repo, digest string) ([]byte
 // A signer read that skipped an unreadable signature says so: the unread
 // one may name another repository.
 func TestProvenanceSignersSaysPartial(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), ciSigner(t, ss, "https://github.com/evil/x/.github/workflows/ci.yml@refs/heads/main", "https://github.com/evil/x"))
 	n := 1
@@ -412,7 +411,7 @@ func TestProvenanceSignersSaysPartial(t *testing.T) {
 // only keys signed, never when a keyless signature, which may still verify,
 // sits beside the key one, nor with no signature at all.
 func TestKeyHintOnlyWhenEveryKeyNamesOne(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	kp, err := signing.FromPrivateKey(priv)
 	if err != nil {
@@ -438,10 +437,10 @@ func TestKeyHintOnlyWhenEveryKeyNamesOne(t *testing.T) {
 // CI workload, a signer whose subject the policy refuses, an unreadable
 // root and an unsigned artifact name nobody.
 func TestSecretApprover(t *testing.T) {
-	ss := testutil.New(t)
+	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	const issuer = "https://accounts.example"
-	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), signerFor(t, ss, testutil.Token("ana@acme.example", issuer)))
+	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo), signerFor(t, ss, sigtest.Token("ana@acme.example", issuer)))
 	policy := func(subjects string) delivery.ClassPolicy {
 		return delivery.ClassPolicy{Signers: []delivery.PersonSigner{
 			{Issuer: "https://other.example", TrustedRoot: "not a root"},

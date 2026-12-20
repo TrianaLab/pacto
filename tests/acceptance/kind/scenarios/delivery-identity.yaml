@@ -1,0 +1,1467 @@
+# Kind acceptance for Pacto delivery, phase 4 ("dashboard and identity"), the
+# declarative port of delivery-identity.sh's identity_scenario, after phase 1
+# (it ships core's F again on prod). The cluster trusts two identity
+# providers through structured authentication: Dex for people (the dashboard
+# signs them in) and Keycloak for agents reaching Pacto's MCP server over HTTP
+# (RFC 8693 token exchange). Both map auth_time to userInfo.extra["delivery.
+# pacto.trianalab.io/auth-time"], only for tokens issued to the clients that
+# make a person log in again (azp pacto-dashboard or pacto-approve). The
+# providers, the dashboard and the MCP server run as containers in the
+# control-plane node's network namespace, so one address works for the
+# apiserver, the servers and the host. It proves:
+#   - delivery appears only where installed; a shared dashboard without
+#     sign-in shows no delivery data and offers no actions;
+#   - a person sees what waits on their team and decides from the dashboard
+#     under their own identity (the audit log shows their username);
+#   - the promoter ignores an approval whose login is older than its login
+#     freshness, and the dashboard refuses a decision on such a login until a
+#     fresh one; a token without the interactive azp, and a kubeconfig login,
+#     carry no auth-time, and admission refuses their approvals;
+#   - `pacto delivery approve` logs the person in again with its own client
+#     and records the approval as them;
+#   - only someone who may update the workload may approve; a ServiceAccount
+#     and an agent group are agents;
+#   - an agent reaches Pacto over HTTP as itself (token exchange) and cannot
+#     approve through the dashboard, the MCP server or the apiserver;
+#   - the operator-managed dashboard serves MCP at /mcp with its own sign-in;
+#     nobody gets an approve tool;
+#   - the dashboard's ServiceAccount only lists and watches Stages and
+#     Operations;
+#   - signed in, a person sees only the services of the namespaces Kubernetes
+#     RBAC lets them read; a visitor who has not signed in sees none.
+# Cases author_cannot_approve and agent_cannot_act_for_itself (ledger SEC-C)
+# are steps of their own.
+name: delivery-identity
+summary: delivery phase 4 after phase 1, people and agents act as themselves through Dex, Keycloak, the dashboard, MCP and the CLI
+profile: delivery
+budget: 43m
+vars:
+  DEX_IMG: ghcr.io/dexidp/dex@sha256:0ae7ade1bdf1c83f7f7ccb1935912ac4c116e3e8ecc7e7503b30bab77e7c896c
+  KC_IMG: quay.io/keycloak/keycloak@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+  OIDC_BIN: ${WORK}/oidclogin
+  OIDC_NODE_BIN: ${IDP_DIR}/oidclogin-node
+  NODE: ${CLUSTER}-control-plane
+  DSA: system:serviceaccount:${NS}:pacto-dashboard
+  SA_AGENT: system:serviceaccount:agents:agent-a
+  DEX_SCOPE: openid profile groups audience:server:client_id:pacto-cli
+  JSON: application/json
+
+templates:
+  # token-kubeconfig: the cluster as the host sees it with token as the only
+  # credential (the admin's client certificate would win over --token).
+  token-kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters: [{name: kind, cluster: {server: "${SERVER}", certificate-authority-data: "${CA}"}}]
+    users: [{name: u, user: {token: "${token}"}}]
+    contexts: [{name: c, context: {cluster: kind, user: u}}]
+    current-context: c
+  # node-kubeconfig: the cluster as the node sees it, with user (a token, or
+  # no credentials at all).
+  node-kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters: [{name: kind, cluster: {server: "https://127.0.0.1:6443", certificate-authority-data: "${CA}"}}]
+    users: [{name: u, user: ${user}}]
+    contexts: [{name: c, context: {cluster: kind, user: u}}]
+    current-context: c
+  approval: |
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Approval
+    metadata: {name: ${name}}
+    spec:
+      operation: idp-f
+      operationUID: ${IDPF_UID}
+      intentDigest: ${IDPF_DIGEST}
+      decision: approve
+      by: ${by}
+      ${groups}
+      authTime: "${at}"
+
+macros:
+  # in-node name args...: a container in the control-plane's network
+  # namespace, the one address every party shares (its args a JSON list).
+  docker-rm:
+    - run: [docker, rm, -f, "${name}"]
+      expect: {exit: any}
+  oidc-token:
+    - run: ["${OIDC_BIN}", token, -issuer, "${DEX_ISSUER}", -client, pacto-dashboard, -secret, "${DASH_SECRET}", -redirect, "${DASH_URL}/auth/callback",
+            -scope, "${scope}", -user, "${user}@example.com", -password, password, -jar, "${IDP_DIR}/jar-${user}-token", -ca, "${IDP_DIR}/tls.crt"]
+      save: ${var}
+      because: ${user} logs in through Dex
+  # login user var: the dashboard session a sign-in through Dex sets.
+  login:
+    - run: ["${OIDC_BIN}", dashboard, -dashboard, "${DASH_URL}", -user, "${user}@example.com", -password, password, -jar, "${IDP_DIR}/jar-${user}", -ca, "${IDP_DIR}/tls.crt"]
+      save: ${var}
+      because: ${user} signs in to the dashboard
+  login-fresh:
+    - run: ["${OIDC_BIN}", dashboard, -dashboard, "${DASH_URL}", -user, "${user}@example.com", -password, password, -jar, "${IDP_DIR}/jar-${user}", -fresh, -session, "${session}", -ca, "${IDP_DIR}/tls.crt"]
+      save: ${var}
+      because: ${user} logs in again
+  kc-agent-token:
+    - run: [curl, -sf, --connect-timeout, "5", --max-time, "30", --cacert, "${IDP_DIR}/tls.crt", "${KC_ISSUER}/protocol/openid-connect/token", -u, agent-bot:agent-secret, -d, grant_type=client_credentials]
+      save: {var: "${var}", path: "{.access_token}"}
+      because: Keycloak issues the agent a token
+  # kc-person-token user var: a person's token for the MCP server (dave:
+  # team-checkout, edit in test and prod; frank: no group).
+  kc-person-token:
+    - run: [curl, -sf, --connect-timeout, "5", --max-time, "30", --cacert, "${IDP_DIR}/tls.crt", "${KC_ISSUER}/protocol/openid-connect/token",
+            -d, grant_type=password, -d, client_id=mcp-client, -d, "username=${user}", -d, password=password, -d, scope=openid]
+      save: {var: "${var}", path: "{.access_token}"}
+      because: Keycloak issues ${user} a token
+  # kc-exchange token var: what the MCP server does with a caller's token.
+  kc-exchange:
+    - run: [curl, -sf, --connect-timeout, "5", --max-time, "30", --cacert, "${IDP_DIR}/tls.crt", "${KC_ISSUER}/protocol/openid-connect/token", -u, pacto-mcp:mcp-secret,
+            -d, "grant_type=urn:ietf:params:oauth:grant-type:token-exchange", -d, "subject_token=${token}",
+            -d, "subject_token_type=urn:ietf:params:oauth:token-type:access_token", -d, "requested_token_type=urn:ietf:params:oauth:token-type:access_token", -d, audience=pacto-cli]
+      save: {var: "${var}", path: "{.access_token}"}
+      because: Keycloak exchanges the token
+  # whoami token var: the apiserver's SelfSubjectReview of token (callers may
+  # not list CRDs, so the apiserver validates).
+  whoami:
+    - write: {path: "${IDP_DIR}/kubeconfig-${var}", template: token-kubeconfig}
+      with: {token: "${token}"}
+    - run: [kubectl, create, --validate=false, -o, json, -f, -]
+      env: {KUBECONFIG: "${IDP_DIR}/kubeconfig-${var}"}
+      stdin: "{apiVersion: authentication.k8s.io/v1, kind: SelfSubjectReview}"
+      save: ${var}
+      because: the apiserver reviews the token
+  # approval-prep token: the apiserver's view of token, its user, login
+  # time and groups line saved as APPROVER_USER, APPROVER_AT and
+  # APPROVER_GROUPS, and a kubeconfig of it.
+  approval-prep:
+    - use: whoami
+      with: {token: "${token}", var: APPROVER}
+    - run: [jq, -r, .status.userInfo.username]
+      stdin: ${APPROVER}
+      save: APPROVER_USER
+    - run: [jq, -r, '.status.userInfo.extra["delivery.pacto.trianalab.io/auth-time"][0] // ""']
+      stdin: ${APPROVER}
+      save: APPROVER_AT
+    - run: [jq, -r, '"groups: \(.status.userInfo.groups | tojson)"']
+      stdin: ${APPROVER}
+      save: APPROVER_GROUPS
+  # approval-create name groups var: an Approval of idp-f created straight at
+  # the apiserver with the prepared token, its groups line groups; the
+  # answer saved as var.
+  approval-create:
+    - write: {path: "${IDP_DIR}/approval-${name}.yaml", template: approval}
+      with: {name: "${name}", by: "${APPROVER_USER}", at: "${APPROVER_AT}", groups: "${groups}"}
+    - run: [kubectl, -n, prod, create, --validate=false, -f, "${IDP_DIR}/approval-${name}.yaml"]
+      env: {KUBECONFIG: "${IDP_DIR}/kubeconfig-APPROVER"}
+      expect: {exit: any}
+      save: {var: "${var}", from: combined}
+  # approval-own token name var: the Approval with the caller's own groups.
+  approval-own:
+    - use: approval-prep
+      with: {token: "${token}"}
+    - use: approval-create
+      with: {name: "${name}", groups: "${APPROVER_GROUPS}", var: "${var}"}
+  # approval-groups token name groups var: the Approval with groups (a
+  # groups line, or empty to leave them out) instead of the caller's.
+  approval-groups:
+    - use: approval-prep
+      with: {token: "${token}"}
+    - use: approval-create
+      with: {name: "${name}", groups: "${groups}", var: "${var}"}
+  # composed-tools tools: the tools of the composed server: fleet, delivery
+  # and capabilities, every tool annotated, and no contract file tool.
+  composed-tools:
+    - run: [jq, -e, '[.result.tools[].name] as $$n | ($$n | index("pacto_capabilities") != null and index("pacto_fleet_entities") != null and index("pacto_delivery_inbox") != null) and ([$$n[] | select(. == "pacto_block_publish" or . == "pacto_edit" or . == "pacto_check")] == [])']
+      stdin: ${tools}
+      because: the composed server lists fleet, delivery and capabilities and no contract file tool over HTTP
+    - run: [jq, -e, '[.result.tools[] | select(.annotations == null)] == []']
+      stdin: ${tools}
+      because: every tool is annotated
+  # audited verb resource user: the apiserver's audit log saw user do it.
+  audited:
+    - run: [docker, exec, "${NODE}", cat, /var/log/kubernetes/audit/audit.log]
+      save: AUDIT
+    - run: [jq, -e, --arg, v, "${verb}", --arg, r, "${resource}", --arg, u, "${user}", 'select(.verb == $$v and .objectRef.resource == $$r and .user.username == $$u and .responseStatus.code < 300)']
+      stdin: ${AUDIT}
+      because: the audit log shows ${user} ${verb} ${resource}
+  csrf:
+    - check:
+        http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}"}}
+        save: {var: CSRF, path: "{.csrf}"}
+  # names session want: the services rbac- the session sees.
+  names:
+    - check:
+        http: {url: "${DASH_URL}/api/fleet/services?text=rbac-", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}"}}
+        save: NAMES_BODY
+    - run: [jq, -c, '[.services[].name] | sort']
+      stdin: ${NAMES_BODY}
+      expect: {equals: "${want}"}
+      because: the session sees ${want}
+  # decide-<status> session op body text: a decision from the dashboard, as
+  # the browser makes it (its session, Origin and CSRF header).
+  decide-403:
+    - use: csrf
+      with: {session: "${session}"}
+    - check:
+        http: {method: POST, url: "${DASH_URL}/api/delivery/operations/prod/${op}/decision", body: "${body}", status: 403,
+               headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}", X-Pacto-CSRF: "${CSRF}"}}
+        expect: {contains: ["${text}"]}
+        save: DECISION
+        because: the decision on ${op} answers 403 with ${text}
+  decide-401:
+    - use: csrf
+      with: {session: "${session}"}
+    - check:
+        http: {method: POST, url: "${DASH_URL}/api/delivery/operations/prod/${op}/decision", body: "${body}", status: 401,
+               headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}", X-Pacto-CSRF: "${CSRF}"}}
+        expect: {contains: ["${text}"]}
+        save: DECISION
+        because: the decision on ${op} answers 401 with ${text}
+  decide-201:
+    - use: csrf
+      with: {session: "${session}"}
+    - check:
+        http: {method: POST, url: "${DASH_URL}/api/delivery/operations/prod/${op}/decision", body: "${body}", status: 201,
+               headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}", X-Pacto-CSRF: "${CSRF}"}}
+        expect: {contains: ["${text}"]}
+        save: DECISION
+        because: the decision on ${op} answers 201 with ${text}
+  # dash-post session path body: a POST from the dashboard that answers 201.
+  dash-post:
+    - use: csrf
+      with: {session: "${session}"}
+    - check:
+        http: {method: POST, url: "${DASH_URL}${path}", body: "${body}", status: 201,
+               headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}", X-Pacto-CSRF: "${CSRF}"}}
+        save: POSTED
+        because: POST ${path} answers 201
+  caller:
+    - check:
+        http: {url: "${DASH_URL}/api/delivery/caller", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${session}"}}
+        expect: {json: [{path: "{.user}", matches: '^${DEX_ISSUER}#'}]}
+        save: {var: "${var}", path: "{.user}"}
+        because: the dashboard's caller is issuer#sub
+  visitor-refused:
+    - check:
+        http: {url: "${DASH_URL}${path}", status: 401, headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}"}}
+        because: a visitor who has not signed in gets no ${path}
+  mcp-propose:
+    - mcpCall: {url: "${MCP_URL}/mcp", token: "${token}", method: tools/call, args: "${args}"}
+      expect: {exit: any}
+      save: MCP_OUT
+  absent:
+    - run: [kubectl, -n, prod, get, operation, "${op}"]
+      expect: {exit: failure}
+      because: no Operation ${op} was created
+  held-prod:
+    - use: held
+      with: {ns: prod, op: "${op}"}
+
+setup:
+  - name: identity_providers
+    title: "identity providers: Dex for people, Keycloak for agents over HTTP"
+    do:
+      - run: [docker, pull, -q, "${DEX_IMG}"]
+        infra: pull Dex
+      - run: [docker, pull, -q, "${KC_IMG}"]
+        infra: pull Keycloak
+      - run: [cp, "${ROOT}/tests/acceptance/kind/fixtures/identity/dex.yaml", "${ROOT}/tests/acceptance/kind/fixtures/identity/pacto-realm.json", "${IDP_DIR}/"]
+      - run: [chmod, "644", "${IDP_DIR}/dex.yaml", "${IDP_DIR}/pacto-realm.json"]
+      - use: docker-rm
+        with: {name: pacto-e2e-dex}
+      - run: [docker, run, -d, --name, pacto-e2e-dex, --network, "container:${NODE}", -e, DEX_SESSIONS_ENABLED=true, -v, "${IDP_DIR}:/etc/dex:ro", "${DEX_IMG}", dex, serve, /etc/dex/dex.yaml]
+        because: Dex starts in the node
+      - use: docker-rm
+        with: {name: pacto-e2e-keycloak}
+      - run: [docker, run, -d, --name, pacto-e2e-keycloak, --network, "container:${NODE}", -e, KC_BOOTSTRAP_ADMIN_USERNAME=admin, -e, KC_BOOTSTRAP_ADMIN_PASSWORD=admin,
+              -v, "${IDP_DIR}:/opt/keycloak/data/import:ro", -v, "${IDP_DIR}:/etc/x509:ro", "${KC_IMG}",
+              start-dev, --import-realm, --http-enabled=false, --https-port=8443, --http-management-port=9100,
+              --https-certificate-file=/etc/x509/tls.crt, --https-certificate-key-file=/etc/x509/tls.key, "--hostname=https://127.0.0.1:8443"]
+        because: Keycloak starts in the node
+      - run: [go, build, -o, "${OIDC_BIN}", ./tests/acceptance/kind/oidclogin]
+        dir: ${ROOT}
+        because: the login helper builds
+      # The same helper for the node: `pacto delivery approve` listens on the
+      # node's loopback, which only a process in its network namespace reaches.
+      - run: [docker, version, -f, "{{.Server.Arch}}"]
+        save: NODE_ARCH
+      - run: [go, build, -o, "${OIDC_NODE_BIN}", ./tests/acceptance/kind/oidclogin]
+        dir: ${ROOT}
+        env: {CGO_ENABLED: "0", GOOS: linux, GOARCH: "${NODE_ARCH}"}
+        because: the node's login helper builds
+  - name: identity_up
+    title: Dex and Keycloak are up and the apiserver trusts both
+    do:
+      - wait:
+          timeout: 180s
+          check:
+            run: [curl, -sf, --connect-timeout, "5", --max-time, "30", --cacert, "${IDP_DIR}/tls.crt", "${DEX_ISSUER}/.well-known/openid-configuration"]
+            because: Dex starts
+      - wait:
+          timeout: 300s
+          check:
+            run: [curl, -sf, --connect-timeout, "5", --max-time, "30", --cacert, "${IDP_DIR}/tls.crt", "${KC_ISSUER}/.well-known/openid-configuration"]
+            because: Keycloak starts
+      - use: kc-agent-token
+        with: {var: UP_AGENT}
+      - use: kc-exchange
+        with: {token: "${UP_AGENT}", var: UP_KC}
+      - use: oidc-token
+        with: {user: alice, scope: "${DEX_SCOPE}", var: UP_DEX}
+      # The apiserver reads a provider's keys in the background after it starts.
+      - write: {path: "${IDP_DIR}/kubeconfig-up-kc", template: token-kubeconfig}
+        with: {token: "${UP_KC}"}
+      - write: {path: "${IDP_DIR}/kubeconfig-up-dex", template: token-kubeconfig}
+        with: {token: "${UP_DEX}"}
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, create, --validate=false, -o, json, -f, -]
+            env: {KUBECONFIG: "${IDP_DIR}/kubeconfig-up-kc"}
+            stdin: "{apiVersion: authentication.k8s.io/v1, kind: SelfSubjectReview}"
+            expect: {json: [{path: "{.status.userInfo.username}", matches: '^${KC_ISSUER}#'}]}
+            because: the apiserver trusts Keycloak
+      - wait:
+          timeout: 120s
+          check:
+            run: [kubectl, create, --validate=false, -o, json, -f, -]
+            env: {KUBECONFIG: "${IDP_DIR}/kubeconfig-up-dex"}
+            stdin: "{apiVersion: authentication.k8s.io/v1, kind: SelfSubjectReview}"
+            expect: {json: [{path: "{.status.userInfo.username}", matches: '^${DEX_ISSUER}#'}]}
+            because: the apiserver trusts Dex
+      - pass: Dex and Keycloak are up and the apiserver trusts both
+  - name: carol_stale_login
+    title: carol logs in at the start of the run (her login goes stale before phase 4)
+    do:
+      - run: [date, +%s]
+        save: STALE_AT
+      - use: oidc-token
+        with: {user: carol, scope: "${DEX_SCOPE}", var: STALE_TOKEN}
+      - pass: carol logged in at the start of the run (her login goes stale before phase 4)
+
+steps:
+  - name: consumers
+    title: the consumers checkout (^1.0.0) and ledger (>=1.0.0) in both environments
+    do: [{use: core-consumers}]
+  - name: stages
+    title: Flux sources, Kustomizations and Stages
+    do: [{use: core-stages}]
+  - name: bootstrap
+    title: alice ships A to test and prod, and each Stage climbs to autonomous
+    do: [{use: core-bootstrap}]
+  - name: items_1_3_8
+    title: B (compatible) ships to production with no person, and a stale check never counts
+    do: [{use: core-stale-check}]
+  - name: item_2
+    title: C (broken) fails in test, is rolled back once, never reaches prod and is never retried
+    do: [{use: core-rollback}]
+  - name: item_5
+    title: a published artifact whose contract cannot be read waits for a person instead of shipping
+    do: [{use: core-unknown}]
+  - name: item_6
+    title: two agents propose at once; exactly one wins
+    do: [{use: core-race}]
+  - name: item_4
+    title: F (payments 2.0.0) breaks checkout; it waits, and only checkout's team is asked
+    do: [{use: core-breaking}]
+  - name: default_approvers
+    title: an Approval from someone who may not update the workload never counts
+    do: [{use: core-default-approvers}]
+  - name: item_7
+    title: a person's rollback in prod is not undone by automation
+    do: [{use: core-human-rollback}]
+  - name: admission
+    title: the intent is immutable, and only break-glass edits the pointer
+    do: [{use: core-admission}]
+  - name: no_witnessed_promote
+    title: no promote in the run produced a witnessed override
+    do: [{use: core-no-witnessed-promote}]
+  - name: metrics_events
+    title: the promoter counts what it concluded and says so in Events
+    do: [{use: core-metrics-events}]
+  - name: referrer_deleted_holds
+    title: a version whose signature was deleted is held by Flux's verify, never runs, and the Stage freezes
+    do: [{use: core-referrer-deleted}]
+
+  - name: structured_authentication
+    title: a dashboard login authenticates as issuer#sub with its groups and its auth-time; other tokens carry none
+    do:
+      - use: oidc-token
+        with: {user: alice, scope: "${DEX_SCOPE}", var: ALICE_TOKEN}
+      - use: whoami
+        with: {token: "${ALICE_TOKEN}", var: WHO_ALICE}
+      - run: [jq, -e, --arg, iss, "${DEX_ISSUER}", '(.status.userInfo.username | startswith($$iss + "#")) and (.status.userInfo.groups | index("team-payments")) and (.status.userInfo.extra["delivery.pacto.trianalab.io/auth-time"][0] | test("^[0-9]+$"))']
+        stdin: ${WHO_ALICE}
+        because: a Dex user is issuer#sub, with her groups mapped and an interactive login's auth-time
+      - pass: a dashboard login authenticates as issuer#sub with its groups and its auth-time
+      - use: oidc-token
+        with: {user: alice, scope: openid profile groups, var: NOAZP}
+      - use: whoami
+        with: {token: "${NOAZP}", var: WHO_NOAZP}
+      - run: [jq, -e, '.status.userInfo.username != null and (.status.userInfo.extra["delivery.pacto.trianalab.io/auth-time"] == null)']
+        stdin: ${WHO_NOAZP}
+        because: a token without the interactive azp gets no auth-time
+      - use: kc-agent-token
+        with: {var: AGENT_RAW}
+      - use: kc-exchange
+        with: {token: "${AGENT_RAW}", var: AGENT_EXCHANGED}
+      - use: whoami
+        with: {token: "${AGENT_EXCHANGED}", var: WHO_AGENT}
+      - run: [jq, -e, '(.status.userInfo.groups | index("pacto:agents")) and (.status.userInfo.extra["delivery.pacto.trianalab.io/auth-time"] == null)']
+        stdin: ${WHO_AGENT}
+        because: an exchanged agent token is an agent without auth-time
+      - run: [jq, -r, .status.userInfo.username]
+        stdin: ${WHO_AGENT}
+        save: AGENT_USER
+      - pass: a token without azp, and an exchanged agent token, authenticate with no auth-time
+      # A kubeconfig login: the CLI client's own token, which any process in
+      # the person's shell can reuse, so it never carries the login time.
+      - run: ["${OIDC_BIN}", token, -issuer, "${DEX_ISSUER}", -client, pacto-cli, -redirect, "http://127.0.0.1:8000",
+              -scope, "openid profile groups audience:server:client_id:pacto-dashboard", -user, alice@example.com, -password, password, -ca, "${IDP_DIR}/tls.crt"]
+        save: KUBELOGIN
+        because: alice logs in as a kubeconfig would
+      - use: whoami
+        with: {token: "${KUBELOGIN}", var: WHO_KUBELOGIN}
+      - run: [jq, -e, '.status.userInfo.username != null and (.status.userInfo.extra["delivery.pacto.trianalab.io/auth-time"] == null)']
+        stdin: ${WHO_KUBELOGIN}
+        because: a kubeconfig login gets no auth-time, so nothing in the shell can approve with it
+      - pass: a kubeconfig login authenticates with no auth-time
+      # Every client reads the one identity policy the chart publishes, with
+      # the person's own token. No team group prefix, no owner-team rule.
+      - run: [kubectl, -n, "${DNS}", get, configmap, pacto-delivery-identities, -o, 'jsonpath={.data.policy\.json}']
+        env: {KUBECONFIG: "${IDP_DIR}/kubeconfig-WHO_KUBELOGIN"}
+        save: POLICY
+        because: a signed-in person reads the published identity policy
+      - run: [jq, -e, '(.teamNarrowing // false) == false and .requireOwnerTeam == false and (.agentGroups | index("pacto:agents"))']
+        stdin: ${POLICY}
+        because: the published identity policy is the chart's
+      - pass: a signed-in person reads the identity policy the promoter runs with
+  - name: identities_and_rights
+    title: people hold edit where they work, and the dashboard's ServiceAccount only reads what its cache needs
+    do:
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: team-checkout-edit, namespace: test}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-checkout}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: team-checkout-edit, namespace: prod}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-checkout}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: team-payments-edit, namespace: test}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-payments}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: team-payments-edit, namespace: prod}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-payments}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: delivery-oidc-planner}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-checkout}, {apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-payments}]
+            ---
+            # Explicit on purpose: erin (team-viewers) may read, propose and
+            # create Approvals in prod and update nothing.
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: viewers-approver, namespace: prod}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-delivery-approver}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-viewers}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: delivery-oidc-agents}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-delivery-agent}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "pacto:agents"}]
+      # Only a plain "no" passes: a kubectl error prints nothing on stdout.
+      - run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not create approvals
+      - run: [kubectl, auth, can-i, create, operations.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not create operations
+      - run: [kubectl, auth, can-i, delete, operations.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not delete operations
+      - run: [kubectl, auth, can-i, update, stages.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not update stages
+      - run: [kubectl, auth, can-i, update, stages.delivery.pacto.trianalab.io, -A, --subresource=status, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not update stage status
+      - run: [kubectl, auth, can-i, list, approvals.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not list approvals
+      - run: [kubectl, auth, can-i, impersonate, users, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not impersonate users
+      - run: [kubectl, auth, can-i, impersonate, userextras, --subresource=delivery.pacto.trianalab.io/auth-time, --as, "${DSA}"]
+        expect: {exit: any, matches: ['^no']}
+        because: the dashboard's ServiceAccount may not impersonate the auth-time extra
+      # Its shared cache lists and watches Stages and Operations, nothing more.
+      - run: [kubectl, auth, can-i, list, stages.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {equals: "yes"}
+        because: the dashboard's ServiceAccount lists stages for its shared cache
+      - run: [kubectl, auth, can-i, watch, stages.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {equals: "yes"}
+        because: the dashboard's ServiceAccount watches stages for its shared cache
+      - run: [kubectl, auth, can-i, list, operations.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {equals: "yes"}
+        because: the dashboard's ServiceAccount lists operations for its shared cache
+      - run: [kubectl, auth, can-i, watch, operations.delivery.pacto.trianalab.io, -A, --as, "${DSA}"]
+        expect: {equals: "yes"}
+        because: the dashboard's ServiceAccount watches operations for its shared cache
+      - run: [kubectl, auth, can-i, create, tokenreviews.authentication.k8s.io, --as, "${DSA}"]
+        expect: {equals: "yes"}
+        because: the dashboard's ServiceAccount creates TokenReviews, so a sign-in link works
+      - pass: the dashboard's ServiceAccount only reads Stages and Operations in delivery, reviews tokens and cannot impersonate
+      - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+        expect:
+          json:
+            - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_OIDC_ISSUER_URL")].value}', equals: "${DEX_ISSUER}"}
+            - {path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_OIDC_CLIENT_SECRET")].valueFrom.secretKeyRef.name}', equals: dashboard-oidc}
+        save: {var: DASH_INDEX, path: '{.spec.template.spec.containers[0].env[?(@.name=="PACTO_DASHBOARD_INDEX")].value}'}
+        because: the operator passes the chart's sign-in settings to the dashboard, the secret by reference
+      - pass: the operator-managed dashboard gets its sign-in from the chart, the secret by reference
+      - run: [printf, "%s", "${DASH_INDEX}"]
+        expect: {equals: "${REG_HOST}/pacto-index"}
+        because: the operator points its dashboard at the installation's index
+      - pass: the operator-managed dashboard reads the installation's organization index
+  - name: servers
+    title: the dashboard and the MCP server, in the node's network namespace
+    do:
+      # One MCP server serves the fleet and delivery: it reads Pactos and
+      # asks SubjectAccessReviews with the dashboard's ServiceAccount, and
+      # delivery runs with each caller's exchanged token.
+      - run: [kubectl, -n, "${NS}", create, token, pacto-dashboard, --duration, 2h]
+        save: DASH_SA_TOKEN
+      - write: {path: "${IDP_DIR}/kubeconfig-dash", template: node-kubeconfig}
+        with: {user: "{token: \"${DASH_SA_TOKEN}\"}"}
+      - write: {path: "${IDP_DIR}/kubeconfig-mcp", template: node-kubeconfig}
+        with: {user: "{}"}
+      - run: [chmod, "644", "${IDP_DIR}/kubeconfig-dash", "${IDP_DIR}/kubeconfig-mcp"]
+      # The node's own resolver does not know cluster names.
+      - get: {kind: svc, name: kube-dns, namespace: kube-system}
+        save: {var: KUBE_DNS, path: "{.spec.clusterIP}"}
+      - write: {path: "${IDP_DIR}/resolv.conf", content: "search svc.cluster.local cluster.local\nnameserver ${KUBE_DNS}\noptions ndots:5\n"}
+      - use: docker-rm
+        with: {name: pacto-e2e-dashboard}
+      # The registry is plain HTTP: without it every contract pull fails.
+      - run: [docker, run, -d, --name, pacto-e2e-dashboard, --network, "container:${NODE}",
+              -e, "PACTO_INSECURE_REGISTRIES=${REG_HOST}", -e, KUBECONFIG=/kube/config, -e, SSL_CERT_FILE=/ca/tls.crt, -e, HOME=/tmp, -v, "${IDP_DIR}/resolv.conf:/etc/resolv.conf:ro",
+              -e, "PACTO_DASHBOARD_OIDC_CLIENT_SECRET=${DASH_SECRET}", -e, "PACTO_DASHBOARD_INDEX=${DASH_INDEX}", -v, "${IDP_DIR}/kubeconfig-dash:/kube/config:ro", -v, "${IDP_DIR}/tls.crt:/ca/tls.crt:ro",
+              "${DASH_IMG}", dashboard, --host, 0.0.0.0, --port, "3300", --oidc-issuer-url, "${DEX_ISSUER}", --oidc-client-id, pacto-dashboard,
+              --oidc-redirect-url, "${DASH_URL}/auth/callback", --oidc-extra-scopes, "audience:server:client_id:pacto-cli", --token-login]
+        because: the dashboard starts in the node
+      - use: docker-rm
+        with: {name: pacto-e2e-mcp}
+      - run: [docker, run, -d, --name, pacto-e2e-mcp, --network, "container:${NODE}",
+              -e, "PACTO_INSECURE_REGISTRIES=${REG_HOST}", -e, KUBECONFIG=/kube/config, -e, SSL_CERT_FILE=/ca/tls.crt, -e, HOME=/tmp, -v, "${IDP_DIR}/resolv.conf:/etc/resolv.conf:ro",
+              -e, PACTO_MCP_EXCHANGE_CLIENT_SECRET=mcp-secret, -v, "${IDP_DIR}/kubeconfig-dash:/kube/config:ro", -v, "${IDP_DIR}/tls.crt:/ca/tls.crt:ro",
+              "${DASH_IMG}", mcp, --fleet, --k8s, --delivery, -t, http, --host, 0.0.0.0, --port, "8585", --auth-issuer, "${KC_ISSUER}",
+              --resource, "${MCP_URL}/mcp", --audience, pacto-mcp, --exchange-client-id, pacto-mcp]
+        because: the MCP server starts in the node
+      - wait:
+          timeout: 120s
+          check:
+            http: {url: "${DASH_URL}/health"}
+            because: the dashboard starts
+      - wait:
+          timeout: 120s
+          check:
+            http: {url: "${MCP_URL}/mcp", status: 401}
+            because: the MCP server starts
+  - name: signed_out
+    title: the dashboard answers nothing before sign-in, and offers delivery to people who signed in
+    do:
+      - check:
+          http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}"}}
+          expect: {json: [{path: "{.mode}", equals: shared}, {path: "{.login}", equals: "true"}, {path: "{.signedIn}", equals: "false"}]}
+          because: the session reads signed out
+      - check:
+          http: {url: "${DASH_URL}/"}
+          because: the sign-in page loads signed out
+      - check:
+          http: {url: "${DASH_URL}/health"}
+          because: /health is open to probes
+      - use: visitor-refused
+        with: {path: /api/delivery/inbox}
+      - use: login
+        with: {user: alice, var: SIGNED}
+      - check:
+          http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${SIGNED}"}}
+          expect: {json: [{path: "{.mode}", equals: shared}, {path: "{.login}", equals: "true"}, {path: "{.signedIn}", equals: "true"}]}
+          because: the session reads signed in
+      - check:
+          http: {url: "${DASH_URL}/api/capabilities", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${SIGNED}"}}
+          expect: {json: [{path: "{.delivery}", equals: "true"}]}
+          because: delivery is offered to a person who signed in
+      - pass: the dashboard answers nothing before sign-in, and offers delivery to people who signed in
+  - name: rbac_views
+    title: viewing the dashboard reuses Kubernetes RBAC
+    do:
+      # Each Pacto names a readable contract of its own, depending on nothing.
+      - use: contract
+        with: {name: rbac-open-svc, ver: 1.0.0, workload: service, deps: "", var: RBAC_OPEN}
+      - use: contract
+        with: {name: rbac-closed-svc, ver: 1.0.0, workload: service, deps: "", var: RBAC_CLOSED}
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: Namespace, metadata: {name: rbac-open}}
+            ---
+            {apiVersion: v1, kind: Namespace, metadata: {name: rbac-closed}}
+      - apply:
+          manifest: |
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: rbac-open-svc, namespace: rbac-open}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${RBAC_OPEN}"}
+              target: {workloadRef: {name: rbac-open-svc, kind: Deployment}}
+            ---
+            apiVersion: pacto.trianalab.io/v1
+            kind: Pacto
+            metadata: {name: rbac-closed-svc, namespace: rbac-closed}
+            spec:
+              checkIntervalSeconds: 30
+              contractRef: {oci: "${RBAC_CLOSED}"}
+              target: {workloadRef: {name: rbac-closed-svc, kind: Deployment}}
+        as: hand
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata: {name: pacto-viewer, namespace: rbac-open}
+            rules: [{apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: pacto-viewer, namespace: rbac-open}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-viewer}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: team-viewers}]
+      - use: login
+        with: {user: erin, var: ERIN_S}
+      - use: login
+        with: {user: alice, var: ALICE_S}
+      # The dashboard rebuilds its snapshot on an interval.
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - http: {url: "${DASH_URL}/api/fleet/services?text=rbac-", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${ALICE_S}"}}
+                save: ALICE_NAMES
+              - run: [jq, -c, '[.services[].name] | sort']
+                stdin: ${ALICE_NAMES}
+                expect: {equals: '["rbac-closed-svc","rbac-open-svc"]'}
+            because: alice, who reads Pactos everywhere, sees both services
+      - use: names
+        with: {session: "${ERIN_S}", want: '["rbac-open-svc"]'}
+      - check:
+          http: {url: "${DASH_URL}/api/fleet/snapshot", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${ERIN_S}"}}
+          expect: {notContains: [rbac-closed]}
+          because: erin's snapshot names nothing she may not read
+      - check:
+          http: {url: "${DASH_URL}/api/capabilities", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${ERIN_S}"}}
+          expect: {json: [{path: "{.auth.hidden}", equals: "true"}]}
+          because: erin is told that some services are hidden
+      - check:
+          http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${ERIN_S}"}}
+          save: ERIN_SESSION
+      - run: [jq, -e, --arg, iss, "${DEX_ISSUER}", '(.user | startswith($$iss + "#")) and (.groups | index("team-viewers"))']
+        stdin: ${ERIN_SESSION}
+        because: erin's session names her user and groups
+      # Signed out, every fleet view is refused, not narrowed.
+      - use: visitor-refused
+        with: {path: "/api/fleet/services?text=rbac-"}
+      - use: visitor-refused
+        with: {path: /api/fleet/snapshot}
+      - use: visitor-refused
+        with: {path: /api/fleet/overview}
+      - use: visitor-refused
+        with: {path: /api/capabilities}
+      - use: visitor-refused
+        with: {path: /api/sources}
+      - use: visitor-refused
+        with: {path: /metrics}
+      - pass: signed in, erin sees only rbac-open's services and alice sees both; a visitor gets no fleet view at all
+  - name: token_sign_in
+    title: a ServiceAccount token signs in only when minted for the dashboard, and never reaches delivery
+    do:
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: ServiceAccount, metadata: {name: rbac-viewer, namespace: rbac-open}}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: rbac-viewer, namespace: rbac-open}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-viewer}
+            subjects: [{kind: ServiceAccount, name: rbac-viewer, namespace: rbac-open}]
+      - check:
+          http: {method: POST, url: "${DASH_URL}/auth/token", body: '{"token":"not-a-token"}', status: 401, headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}"}}
+          because: a token the cluster refuses does not sign in
+      - run: [kubectl, -n, rbac-open, create, token, rbac-viewer]
+        save: WRONG_AUD
+      - check:
+          http: {method: POST, url: "${DASH_URL}/auth/token", body: '{"token":"${WRONG_AUD}"}', status: 401, headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}"}}
+          expect: {contains: [--audience pacto-dashboard]}
+          because: a ServiceAccount token minted for another audience does not sign in and is told to use --audience pacto-dashboard
+      - run: [kubectl, -n, rbac-open, create, token, rbac-viewer, --audience, pacto-dashboard, --duration, 10m]
+        save: VIEWER_TOKEN
+      - dashSession: {url: "${DASH_URL}", token: "${VIEWER_TOKEN}", link: true}
+        save: SA_S
+      - run: [printf, "%s", "${SA_S}"]
+        expect: {matches: ['^.{4,}$']}
+        because: a ServiceAccount token minted for the dashboard signs in
+      - check:
+          http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${SA_S}"}}
+          expect: {json: [{path: "{.method}", equals: token}, {path: "{.user}", equals: "system:serviceaccount:rbac-open:rbac-viewer"}]}
+          because: the token session names the ServiceAccount
+      - use: names
+        with: {session: "${SA_S}", want: '["rbac-open-svc"]'}
+      - check:
+          http: {url: "${DASH_URL}/api/capabilities", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${SA_S}"}}
+          expect: {json: [{path: "{.delivery}", equals: "false"}]}
+          because: the sign-in link session is not offered delivery
+      - use: decide-403
+        with: {session: "${SA_S}", op: any, body: '{"decision":"approve"}', text: SignInLinkReadsFleet}
+      - pass: a ServiceAccount token signs in only when minted for the dashboard, sees only what its RBAC reads and never reaches delivery
+  - name: backstage_reader
+    title: a Backstage reader's bearer token reads only what its RBAC reads, only on /api/backstage/, and only reads
+    do:
+      - run: [kubectl, -n, rbac-open, create, token, rbac-viewer, --audience, pacto-dashboard, --duration, 10m]
+        save: BEARER
+      - wait:
+          timeout: 120s
+          check:
+            http: {url: "${DASH_URL}/api/backstage/entities", headers: {Authorization: "Bearer ${BEARER}"}}
+            expect: {contains: [rbac-open-svc]}
+            save: ENTITIES
+            because: the Backstage reader's token reads its entities
+      - run: [printf, "%s", "${ENTITIES}"]
+        expect: {notContains: [rbac-closed-svc]}
+        because: the Backstage reader sees no namespace its RBAC hides
+      - check:
+          http: {url: "${DASH_URL}/api/backstage/entities", status: 401, headers: {Authorization: "Bearer not-a-token"}}
+          because: a token the cluster refuses reads no Backstage entities
+      - check:
+          http: {url: "${DASH_URL}/api/fleet/snapshot", status: 401, headers: {Authorization: "Bearer ${BEARER}"}}
+          because: a bearer token reads nothing outside /api/backstage/
+      - check:
+          http: {method: POST, url: "${DASH_URL}/api/backstage/entities", status: 405, headers: {Authorization: "Bearer ${BEARER}"}}
+          because: a bearer token is refused a write on /api/backstage/
+      - use: visitor-refused
+        with: {path: /api/backstage/entities}
+      - pass: a Backstage reader's bearer token reads only what its RBAC reads, only on /api/backstage/, and only reads
+  - name: index_only_service
+    title: a service published only to the registry reaches the Backstage entities of a reader of every namespace
+    do:
+      - write: {path: "${WORK}/contracts/index-only-svc-1.0.0/pacto.yaml", template: contract}
+        with: {name: index-only-svc, ver: 1.0.0, workload: service, deps: ""}
+      - pacto: [push, "oci://${REG_HOST}/demo/index-only-svc:1.0.0", -p, "${WORK}/contracts/index-only-svc-1.0.0", --index, "${DASH_INDEX}"]
+        expect: {contains: ["indexed as ${DASH_INDEX}:"]}
+        because: the push of index-only-svc writes its entry in ${DASH_INDEX}
+      # A service with no namespace shows only to a reader of everything.
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata: {name: pacto-viewer-all}
+            rules:
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list]}
+            - {apiGroups: [apps], resources: [deployments, statefulsets, daemonsets], verbs: [get, list]}
+            - {apiGroups: [batch], resources: [cronjobs], verbs: [get, list]}
+            - {apiGroups: [argoproj.io], resources: [applications], verbs: [get, list]}
+            - {apiGroups: [source.toolkit.fluxcd.io], resources: [gitrepositories], verbs: [get, list]}
+            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [get, list]}
+            - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [get, list]}
+            ---
+            {apiVersion: v1, kind: ServiceAccount, metadata: {name: index-reader, namespace: rbac-open}}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata: {name: index-reader}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-viewer-all}
+            subjects: [{kind: ServiceAccount, name: index-reader, namespace: rbac-open}]
+      - run: [kubectl, -n, rbac-open, create, token, index-reader, --audience, pacto-dashboard, --duration, 10m]
+        save: ALL_TOKEN
+      - wait:
+          timeout: 180s
+          check:
+            http: {url: "${DASH_URL}/api/backstage/entities", headers: {Authorization: "Bearer ${ALL_TOKEN}"}}
+            expect: {contains: ["name: index-only-svc"]}
+            because: a reader of every namespace sees index-only-svc in the Backstage entities
+      - check:
+          http: {url: "${DASH_URL}/api/backstage/entities", headers: {Authorization: "Bearer ${BEARER}"}}
+          expect: {notContains: [index-only-svc]}
+          because: the rbac-open reader does not see index-only-svc, which its RBAC does not reach
+      - check:
+          http: {url: "${DASH_URL}/api/fleet/entities?kinds=source", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${ALICE_S}"}}
+          save: SOURCES
+      - run: [jq, -e, 'any(.meta.sources[]; .id == "registry-index" and .kind == "index" and .status == "available")']
+        stdin: ${SOURCES}
+        because: the dashboard's sources show an available registry-index
+      - pass: a service published only to the registry reaches the Backstage entities of a reader of every namespace, from the index the operator named
+  - name: dashboard_people
+    title: people propose and cancel from the dashboard as themselves; only someone who may update payments unfreezes it
+    do:
+      # prod is frozen from phase 1, so automation stays out of the way until
+      # alice unfreezes it below.
+      - run: [date, +%s]
+        save: CAROL_AT
+      - use: login
+        with: {user: carol, var: CAROL_S}
+      - use: caller
+        with: {session: "${CAROL_S}", var: CAROL}
+      - use: dash-post
+        with: {session: "${CAROL_S}", path: /api/delivery/operations, body: '{"namespace":"prod","stage":"payments","to":"${F}","name":"idp-carol","reason":"phase 4"}'}
+      - get: {kind: operation, name: idp-carol, namespace: prod}
+        expect: {json: [{path: "{.spec.actor.user}", equals: "${CAROL}"}]}
+        because: the proposal is carol's
+      - use: audited
+        with: {verb: create, resource: operations, user: "${CAROL}"}
+      - use: held-prod
+        with: {op: idp-carol}
+  - name: author_cannot_approve
+    title: the person who proposed idp-carol, of the team it asks and signed in moments ago, cannot approve it (OwnChange)
+    do:
+      - use: decide-403
+        with: {session: "${CAROL_S}", op: idp-carol, body: '{"decision":"approve"}', text: OwnChange}
+      - get: {kind: approvals, namespace: prod}
+        expect: {json: [{path: '{.items[?(@.spec.operation=="idp-carol")].metadata.name}', empty: true}]}
+        because: no Approval of idp-carol exists after its author was refused
+      - get: {kind: operation, name: idp-carol, namespace: prod}
+        expect: {json: [{path: "{.status.phase}", equals: Held}]}
+        because: idp-carol is still held after its author was refused
+      - pass: ok author_cannot_approve OwnChange
+  - name: dashboard_unfreeze
+    title: carol cancels from the dashboard; erin's unfreeze is refused and alice's unfreezes prod
+    do:
+      - use: csrf
+        with: {session: "${CAROL_S}"}
+      - check:
+          http: {method: DELETE, url: "${DASH_URL}/api/delivery/operations/prod/idp-carol",
+                 headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${CAROL_S}", X-Pacto-CSRF: "${CSRF}"}}
+          because: carol cancels from the dashboard
+      - use: audited
+        with: {verb: delete, resource: operations, user: "${CAROL}"}
+      # erin may update nothing in prod: only someone who may update payments,
+      # or break-glass, unfreezes it.
+      - use: login
+        with: {user: erin, var: ERIN_U}
+      - use: caller
+        with: {session: "${ERIN_U}", var: ERIN}
+      - use: dash-post
+        with: {session: "${ERIN_U}", path: /api/delivery/operations, body: '{"namespace":"prod","stage":"payments","type":"delivery.pacto.trianalab.io/unfreeze","name":"idp-unfreeze","reason":"phase 4"}'}
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: operation, name: idp-unfreeze, namespace: prod}
+            expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+            because: erin's unfreeze concludes
+      - get: {kind: operation, name: idp-unfreeze, namespace: prod}
+        expect: {json: [{path: "{.status.outcome}/{.status.verification}", equals: Rejected/}, {path: "{.spec.actor.user}", equals: "${ERIN}"}]}
+        because: erin's unfreeze is hers and is rejected
+      - check:
+          any:
+            - get: {kind: operation, name: idp-unfreeze, namespace: prod}
+              expect: {json: [{path: "{.status.reason}", matches: CannotUpdateWorkload}]}
+            - get: {kind: operation, name: idp-unfreeze, namespace: prod}
+              expect: {json: [{path: "{.status.message}", matches: cannot update deployments/payments in prod}]}
+          because: erin's unfreeze is refused because she cannot update payments
+      - use: login
+        with: {user: alice, var: ALICE_U}
+      - use: caller
+        with: {session: "${ALICE_U}", var: ALICE}
+      - use: dash-post
+        with: {session: "${ALICE_U}", path: /api/delivery/operations, body: '{"namespace":"prod","stage":"payments","type":"delivery.pacto.trianalab.io/unfreeze","name":"idp-unfreeze-alice","reason":"phase 4"}'}
+      - wait:
+          timeout: 120s
+          check:
+            get: {kind: operation, name: idp-unfreeze-alice, namespace: prod}
+            expect: {json: [{path: "{.status.phase}", equals: Concluded}]}
+            because: alice's unfreeze concludes
+      - get: {kind: operation, name: idp-unfreeze-alice, namespace: prod}
+        expect: {json: [{path: "{.status.outcome}", equals: Succeeded}, {path: "{.spec.actor.user}", equals: "${ALICE}"}]}
+        because: alice's unfreeze is hers and succeeds
+      - get: {kind: stage, name: payments, namespace: prod}
+        expect: {json: [{path: "{.status.frozen}", matches: '^(false)?$'}]}
+        because: prod is no longer frozen
+      - pass: propose and cancel from the dashboard run as carol; erin's unfreeze of payments is refused, alice, who may update it, unfreezes it, and the audit log shows them
+  - name: remote_mcp
+    title: "remote MCP: agents as themselves, people read-only, nobody approves"
+    do:
+      - run: [curl, -s, --connect-timeout, "5", --max-time, "30", -D, -, -o, /dev/null, -X, POST, "${MCP_URL}/mcp"]
+        expect: {matches: ['(?i)www-authenticate: Bearer resource_metadata="http://127\.0\.0\.1:8585/\.well-known/oauth-protected-resource/mcp"']}
+        because: an unauthenticated MCP call is told where to authenticate
+      - check:
+          http: {url: "${MCP_URL}/.well-known/oauth-protected-resource/mcp"}
+          expect: {json: [{path: "{.authorization_servers[*]}", equals: "${KC_ISSUER}"}]}
+          because: the protected-resource metadata names Keycloak
+      - use: kc-agent-token
+        with: {var: MCP_AGENT}
+      - mcpCall: {url: "${MCP_URL}/mcp", token: "${MCP_AGENT}", method: tools/list, args: "{}"}
+        save: AGENT_TOOLS
+      - run: [jq, -e, '[.result.tools[].name] | (index("pacto_delivery_operation_propose") != null) and (map(select(test("approve"))) | length == 0)']
+        stdin: ${AGENT_TOOLS}
+        because: an agent gets propose and no approve tool over HTTP
+      - use: kc-person-token
+        with: {user: dave, var: DAVE}
+      - mcpCall: {url: "${MCP_URL}/mcp", token: "${DAVE}", method: tools/list, args: "{}"}
+        save: PERSON_TOOLS
+      - run: [jq, -e, '[.result.tools[].name] | (index("pacto_delivery_get") != null) and (index("pacto_delivery_operation_propose") == null)']
+        stdin: ${PERSON_TOOLS}
+        because: a person gets the read tools and no propose over HTTP
+      - pass: over HTTP an agent gets propose and cancel, a person the read tools, nobody an approve tool
+      # One remote server serves the fleet and delivery, every tool annotated.
+      - use: composed-tools
+        with: {tools: "${AGENT_TOOLS}"}
+      - use: composed-tools
+        with: {tools: "${PERSON_TOOLS}"}
+      - pass: over HTTP one server lists fleet, delivery and capabilities, every tool annotated, and no contract file tool
+  - name: same_person_everywhere
+    title: MCP capabilities, the MCP delivery caller and the dashboard name dave's token as the apiserver does
+    do:
+      - use: kc-exchange
+        with: {token: "${DAVE}", var: DAVE_EX}
+      - use: whoami
+        with: {token: "${DAVE_EX}", var: WHO_DAVE}
+      - run: [jq, -r, .status.userInfo.username]
+        stdin: ${WHO_DAVE}
+        expect: {matches: ['^${KC_ISSUER}#']}
+        save: DAVE_USER
+        because: the apiserver names dave's exchanged token
+      - use: kc-person-token
+        with: {user: dave, var: DAVE}
+      - mcpCall: {url: "${MCP_URL}/mcp", token: "${DAVE}", tool: pacto_capabilities, args: "{}"}
+        save: CAPS
+      - run: [jq, -e, --arg, u, "${DAVE_USER}", '.modes == ["fleet","delivery"] and .caller.user == $$u and .caller.callerSource == "reviewed"']
+        stdin: ${CAPS}
+        because: pacto_capabilities reports both modes and the reviewed caller
+      - mcpCall: {url: "${MCP_URL}/mcp", token: "${DAVE}", tool: pacto_delivery_caller, args: "{}"}
+        expect: {json: [{path: "{.user}", equals: "${DAVE_USER}"}]}
+        because: pacto_delivery_caller is dave
+      - dashSession: {url: "${DASH_URL}", token: "${DAVE_EX}"}
+        save: DAVE_S
+      - run: [printf, "%s", "${DAVE_S}"]
+        expect: {matches: ['^.{4,}$']}
+        because: dave's exchanged token signs in to the dashboard
+      - check:
+          http: {url: "${DASH_URL}/api/delivery/caller", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${DAVE_S}"}}
+          expect: {json: [{path: "{.user}", equals: "${DAVE_USER}"}]}
+          because: the dashboard's caller for the same token is dave
+      - pass: MCP capabilities, the MCP delivery caller and the dashboard name dave's token as the apiserver does
+  - name: rbac_hides_over_mcp
+    title: frank's RBAC hides rbac-closed from his fleet answers, his inbox and his impact over MCP
+    do:
+      - use: kc-person-token
+        with: {user: frank, var: FRANK}
+      - use: kc-exchange
+        with: {token: "${FRANK}", var: FRANK_EX}
+      - use: whoami
+        with: {token: "${FRANK_EX}", var: WHO_FRANK}
+      - run: [jq, -r, .status.userInfo.username]
+        stdin: ${WHO_FRANK}
+        expect: {matches: ['^${KC_ISSUER}#']}
+        save: FRANK_USER
+        because: the apiserver names frank's exchanged token
+      - run: [kubectl, -n, rbac-open, create, rolebinding, pacto-viewer-frank, --role=pacto-viewer, "--user=${FRANK_USER}", --dry-run=client, -o, yaml]
+        save: FRANK_RB
+      - apply: {manifest: "${FRANK_RB}"}
+      # The server rebuilds its snapshot when a call arrives 30s after the last.
+      - wait:
+          timeout: 120s
+          check:
+            all:
+              - run: [curl, -sf, --connect-timeout, "5", --max-time, "30", --cacert, "${IDP_DIR}/tls.crt", "${KC_ISSUER}/protocol/openid-connect/token",
+                      -d, grant_type=password, -d, client_id=mcp-client, -d, username=frank, -d, password=password, -d, scope=openid]
+                save: {var: FRANK, path: "{.access_token}"}
+              - step: {mcpCall: {url: "${MCP_URL}/mcp", token: "${FRANK}", tool: pacto_fleet_entities, args: '{"kind":"service","text":"rbac-"}'}}
+                save: FRANK_ENTITIES
+              - run: [jq, -c, '[.entities[] | select(.kind=="service") | .label] | sort']
+                stdin: ${FRANK_ENTITIES}
+                expect: {equals: '["rbac-open-svc"]'}
+            because: frank sees exactly rbac-open-svc over MCP
+      - run: [jq, -e, '(.meta.limitations // []) | map(.code) | index("HIDDEN_BY_PERMISSIONS") != null']
+        stdin: ${FRANK_ENTITIES}
+        because: frank's fleet answer says services are hidden
+      - run: [printf, "%s", "${FRANK_ENTITIES}"]
+        expect: {notContains: [rbac-closed-svc]}
+        because: frank's fleet answer does not name rbac-closed-svc
+      - mcpCall: {url: "${MCP_URL}/mcp", token: "${FRANK}", tool: pacto_delivery_inbox, args: "{}"}
+        expect: {notContains: [rbac-closed]}
+        because: frank's inbox is not refused and does not name rbac-closed
+      - get: {kind: pacto, name: rbac-closed-svc, namespace: rbac-closed}
+        save: {var: CLOSED_REF, path: "{.spec.contractRef.oci}"}
+      - mcpCall: {url: "${MCP_URL}/mcp", token: "${FRANK}", tool: pacto_impact, args: '{"old_ref":"${CLOSED_REF}","new_ref":"${CLOSED_REF}"}'}
+        expect: {exit: failure, contains: ["ERROR:", is not a revision in your fleet view]}
+        because: frank's impact over a revision he cannot see is refused
+      - pass: frank's RBAC hides rbac-closed from his fleet answers, his inbox and his impact over MCP
+  - name: agent_proposes
+    title: an agent proposes over HTTP as itself, naming the person it acts for; F waits for team-checkout
+    do:
+      # Unfrozen, prod promotes its candidate on its own. A promote
+      # supersedes an older one by (creationTimestamp, uid), with one-second
+      # resolution: wait for that promote, then start a new second.
+      - wait:
+          timeout: 60s
+          check:
+            all:
+              - get: {kind: operations, namespace: prod}
+                save: PROD_OPS
+              - run: [jq, -e, '[.items[] | select((.metadata.name | startswith("payments-auto-")) and .status.phase != "Concluded")] | length > 0']
+                stdin: ${PROD_OPS}
+            because: unfrozen, prod promotes its candidate on its own
+      - run: [sleep, "1"]
+      - get: {kind: stage, name: payments, namespace: prod}
+        save: {var: FROM, path: "{.status.pointer}"}
+      # Naming nobody it acts for, it is refused before anything reaches the
+      # cluster.
+      - use: kc-agent-token
+        with: {var: MCP_AGENT}
+      - use: mcp-propose
+        with: {token: "${MCP_AGENT}", args: '{"name":"pacto_delivery_operation_propose","arguments":{"namespace":"prod","stage":"payments","to":"${F}","from":"${FROM}","name":"idp-nobody","reason":"phase 4"}}'}
+      - run: [printf, "%s", "${MCP_OUT}"]
+        expect: {contains: [must name the person it acts for]}
+        because: an agent that names nobody it acts for is refused
+      - use: absent
+        with: {op: idp-nobody}
+      - pass: an agent that names nobody it acts for is refused
+  - name: agent_cannot_act_for_itself
+    title: an agent naming itself as the person it acts for is refused (SelfPrincipal); nothing is created
+    do:
+      - use: kc-agent-token
+        with: {var: MCP_AGENT}
+      - use: mcp-propose
+        with: {token: "${MCP_AGENT}", args: '{"name":"pacto_delivery_operation_propose","arguments":{"namespace":"prod","stage":"payments","to":"${F}","from":"${FROM}","name":"idp-self","reason":"phase 4","on_behalf_of":"${AGENT_USER}"}}'}
+      - run: [printf, "%s", "${MCP_OUT}"]
+        expect: {matches: [SelfPrincipal|on behalf of itself]}
+        because: an agent cannot propose on behalf of itself
+      - use: absent
+        with: {op: idp-self}
+      - pass: ok agent_cannot_act_for_itself SelfPrincipal
+  - name: agent_proposes_f
+    title: the agent proposes F on prod as itself; F waits for team-checkout
+    do:
+      - use: kc-agent-token
+        with: {var: MCP_AGENT}
+      - use: mcp-propose
+        with: {token: "${MCP_AGENT}", args: '{"name":"pacto_delivery_operation_propose","arguments":{"namespace":"prod","stage":"payments","to":"${F}","from":"${FROM}","name":"idp-f","reason":"phase 4","on_behalf_of":"dana@example.com"}}'}
+      - get: {kind: operation, name: idp-f, namespace: prod}
+        expect: {json: [{path: "{.spec.actor.user}", equals: "${AGENT_USER}"}]}
+        because: the agent proposed over HTTP as its own identity
+      - use: audited
+        with: {verb: create, resource: operations, user: "${AGENT_USER}"}
+      - use: held-prod
+        with: {op: idp-f}
+      - get: {kind: operation, name: idp-f, namespace: prod}
+        expect: {json: [{path: "{.status.actorClass}", equals: agent}, {path: "{.status.plan.floor.owners[*]}", equals: team-checkout}]}
+        because: F is held for team-checkout as an agent's operation
+      - pass: an agent proposed over HTTP as itself; F waits for team-checkout
+  - name: decisions
+    title: carol sees F in her inbox and is offered the decision, which needs the CSRF header and the dashboard's origin
+    do:
+      - check:
+          http: {url: "${DASH_URL}/api/delivery/inbox", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${CAROL_S}"}}
+          save: INBOX
+      - run: [jq, -e, '.held | map(select(.name == "idp-f"))[0] | (.question | contains("team-checkout")) and (.consumers | index("checkout")) and (.order.moveFirst | map(.service) == ["checkout"])']
+        stdin: ${INBOX}
+        because: carol's inbox shows F with its question, the services it affects and what moves first
+      - check:
+          http: {url: "${DASH_URL}/api/delivery/operations/prod/idp-f", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${CAROL_S}"}}
+          expect: {json: [{path: "{.actions[*]}", contains: [approve]}]}
+          because: carol is offered the decision
+      - pass: carol (team-checkout) sees F in her inbox with the question and the decision
+      - check:
+          http: {method: POST, url: "${DASH_URL}/api/delivery/operations/prod/idp-f/decision", body: '{"decision":"approve"}', status: 403,
+                 headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${CAROL_S}"}}
+          because: a decision without the CSRF header is refused
+      - use: csrf
+        with: {session: "${CAROL_S}"}
+      - check:
+          http: {method: POST, url: "${DASH_URL}/api/delivery/operations/prod/idp-f/decision", body: '{"decision":"approve"}', status: 403,
+                 headers: {Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${CAROL_S}", X-Pacto-CSRF: "${CSRF}"}}
+          because: a decision without an Origin is refused
+      - pass: a decision needs the CSRF header and the dashboard's own origin
+  - name: only_updaters_approve
+    title: only someone who may update payments approves; frank's own token is refused for want of a login time
+    do:
+      - use: login-fresh
+        with: {user: erin, session: "", var: ERIN_FRESH}
+      - use: decide-403
+        with: {session: "${ERIN_FRESH}", op: idp-f, body: '{"decision":"approve"}', text: CannotUpdateWorkload}
+      - run: [printf, "%s", "${DECISION}"]
+        expect: {contains: [cannot update deployments/payments in prod]}
+        because: erin cannot decide without update rights
+      # A person's own pasted token decides under the same rule as a sign-in
+      # through the provider: frank's exchanged token carries no login time,
+      # and prod publishes a login freshness, so he is refused
+      # AuthTimeUnavailable before his update rights are read.
+      - use: kc-person-token
+        with: {user: frank, var: FRANK}
+      - use: kc-exchange
+        with: {token: "${FRANK}", var: FRANK_TOK}
+      - apply:
+          manifest: |
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata: {name: delivery-reader, namespace: prod}
+            rules: [{apiGroups: [delivery.pacto.trianalab.io], resources: [operations, stages], verbs: [get, list, watch]}]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: delivery-reader-frank, namespace: prod}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: delivery-reader}
+            subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: "${FRANK_USER}"}]
+      - run: [kubectl, auth, can-i, update, deployments, -n, prod, --as, "${FRANK_USER}"]
+        expect: {exit: any, equals: "no"}
+        because: frank may not update deployments in prod
+      - dashSession: {url: "${DASH_URL}", token: "${FRANK_TOK}"}
+        save: FRANK_S
+      - check:
+          http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${FRANK_S}"}}
+          expect: {json: [{path: "{.method}", equals: token}, {path: "{.user}", equals: "${FRANK_USER}"}]}
+          because: frank's token session names him
+      # A refused decision changes nothing, so it is retried while his new
+      # Role reaches the reviews.
+      - wait:
+          timeout: 30s
+          check:
+            all:
+              - http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${FRANK_S}"}}
+                save: {var: FRANK_CSRF, path: "{.csrf}"}
+              - http: {method: POST, url: "${DASH_URL}/api/delivery/operations/prod/idp-f/decision", body: '{"decision":"approve"}', status: 403,
+                       headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${FRANK_S}", X-Pacto-CSRF: "${FRANK_CSRF}"}}
+                expect: {contains: [AuthTimeUnavailable]}
+            because: frank's token session is refused by the approver rule
+      - pass: "a person's own token signs in as a bearer session and decides under the approver rule: frank, with no login time, is refused AuthTimeUnavailable"
+      - get: {kind: operation, name: idp-f, namespace: prod}
+        save: {var: IDPF_UID, path: "{.metadata.uid}"}
+      - get: {kind: operation, name: idp-f, namespace: prod}
+        save: {var: IDPF_DIGEST, path: "{.spec.intentDigest}"}
+      - use: oidc-token
+        with: {user: erin, scope: "${DEX_SCOPE}", var: ERIN_TOKEN}
+      - use: approval-own
+        with: {token: "${ERIN_TOKEN}", name: idp-erin, var: ERIN_APPROVAL}
+      - run: [kubectl, -n, prod, get, approval, idp-erin]
+        because: erin's own Approval is admitted
+      - always:
+          for: 15s
+          check:
+            get: {kind: operation, name: idp-f, namespace: prod}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: the promoter takes no approval from someone who may not update payments
+      - get: {kind: operation, name: idp-f, namespace: prod}
+        expect: {json: [{path: "{.status.message}", matches: cannot update deployments/payments in prod}]}
+        because: the promoter says why erin's approval does not count
+      - pass: "only someone who may update payments approves: the dashboard refuses erin and the promoter ignores her Approval"
+  - name: approvals_admission
+    title: admission refuses forged groups, a login with no auth-time and every agent, at the apiserver and through the dashboard
+    do:
+      # The promoter trusts an Approval's groups, so admission refuses any
+      # that are not exactly the approver's.
+      - use: oidc-token
+        with: {user: alice, scope: "${DEX_SCOPE}", var: ALICE_TOKEN}
+      - use: approval-groups
+        with: {token: "${ALICE_TOKEN}", name: idp-forged, groups: 'groups: ["team-checkout"]', var: FORGED_OUT}
+      - run: [printf, "%s", "${FORGED_OUT}"]
+        expect: {contains: [spec.groups must be the groups of the user creating the approval]}
+        because: admission refuses alice giving an Approval groups that are not hers
+      - use: approval-groups
+        with: {token: "${ALICE_TOKEN}", name: idp-forged, groups: "", var: OMITTED_OUT}
+      - run: [printf, "%s", "${OMITTED_OUT}"]
+        expect: {contains: [spec.groups must be the groups of the user creating the approval]}
+        because: admission refuses alice leaving her groups out
+      - run: [kubectl, -n, prod, get, approval, idp-forged]
+        expect: {exit: failure}
+        because: no Approval with forged groups exists
+      - pass: admission refuses an Approval whose groups are not exactly the approver's, forged or left out
+      # A token without the interactive azp carries no auth-time.
+      - use: approval-own
+        with: {token: "${NOAZP}", name: idp-noazp, var: NOAZP_OUT}
+      - run: [printf, "%s", "${NOAZP_OUT}"]
+        expect: {contains: [approving needs a fresh interactive login]}
+        because: an approval without auth-time is refused for it
+      # An agent cannot approve: not with its exchanged token...
+      - use: approval-own
+        with: {token: "${AGENT_EXCHANGED}", name: idp-agent, var: AGENT_OUT}
+      - run: [printf, "%s", "${AGENT_OUT}"]
+        expect: {matches: ['cannot create resource "approvals"|agents cannot approve']}
+        because: an agent's Approval is refused as an agent's
+      # ...nor with edit rights (robot is in team-checkout)...
+      - use: oidc-token
+        with: {user: robot, scope: "${DEX_SCOPE}", var: ROBOT_TOKEN}
+      - use: approval-own
+        with: {token: "${ROBOT_TOKEN}", name: idp-robot, var: ROBOT_OUT}
+      - run: [printf, "%s", "${ROBOT_OUT}"]
+        expect: {contains: [agents cannot approve]}
+        because: admission refuses an agent with edit rights
+      # ...nor as a ServiceAccount that may update payments.
+      - apply:
+          manifest: |
+            {apiVersion: v1, kind: ServiceAccount, metadata: {name: ci-bot, namespace: prod}}
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata: {name: ci-bot-edit, namespace: prod}
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+            subjects: [{kind: ServiceAccount, name: ci-bot, namespace: prod}]
+      - run: [kubectl, -n, prod, create, token, ci-bot, --duration, 10m]
+        save: CI_BOT_TOKEN
+      - use: approval-own
+        with: {token: "${CI_BOT_TOKEN}", name: idp-ci-bot, var: CI_BOT_OUT}
+      - run: [printf, "%s", "${CI_BOT_OUT}"]
+        expect: {contains: [agents cannot approve]}
+        because: admission refuses a ServiceAccount that may update payments
+      - run: [kubectl, -n, prod, get, approval, idp-noazp, idp-agent, idp-robot, idp-ci-bot, --ignore-not-found, -o, name]
+        expect: {equals: ""}
+        because: no refused Approval exists
+      # ...nor through the dashboard, signed in as a person in an agent group.
+      - use: login-fresh
+        with: {user: robot, session: "", var: ROBOT_S}
+      - use: decide-403
+        with: {session: "${ROBOT_S}", op: idp-f, body: '{"decision":"approve"}', text: AgentsMayNotApprove}
+      - pass: no auth-time, no approval; an agent cannot approve at the apiserver, through MCP or through the dashboard
+  - name: stale_login
+    title: an approval on a stale login is ignored, and a session from an old login cannot decide
+    do:
+      # carol's first login, now older than the promoter's login freshness,
+      # with a minute to spare.
+      - run: [jq, -n, --argjson, a, "${STALE_AT}", --argjson, f, "${AUTH_FRESHNESS}", '$$a + $$f + 60']
+        save: STALE_DEADLINE
+      - wait:
+          timeout: 10m
+          interval: 5s
+          check:
+            run: [jq, -n, -e, --argjson, d, "${STALE_DEADLINE}", 'now >= $$d']
+            because: carol's first login goes stale
+      - use: approval-own
+        with: {token: "${STALE_TOKEN}", name: idp-stale, var: STALE_OUT}
+      - run: [kubectl, -n, prod, get, approval, idp-stale]
+        because: carol's stale Approval is admitted (its auth-time matches)
+      - always:
+          for: 15s
+          check:
+            get: {kind: operation, name: idp-f, namespace: prod}
+            expect: {json: [{path: "{.status.phase}", equals: Held}]}
+            because: the promoter takes no approval whose login is older than its login freshness
+      # The dashboard decides only on a login younger than two thirds of the
+      # freshness, so the promoter still counts it.
+      - run: [jq, -n, --argjson, a, "${CAROL_AT}", --argjson, f, "${AUTH_FRESHNESS}", '$$a + ($$f * 2 / 3 | floor) + 15']
+        save: CAROL_DEADLINE
+      - wait:
+          timeout: 10m
+          interval: 5s
+          check:
+            run: [jq, -n, -e, --argjson, d, "${CAROL_DEADLINE}", 'now >= $$d']
+            because: carol's dashboard login goes stale
+      - use: decide-401
+        with: {session: "${CAROL_S}", op: idp-f, body: '{"decision":"approve"}', text: FreshLoginRequired}
+      - pass: an approval on a stale login is ignored, and a session from an old login cannot decide
+  - name: fresh_login_decides
+    title: carol approves from the dashboard after a fresh login; the audit log shows her, F ships
+    do:
+      - use: login-fresh
+        with: {user: carol, session: "${CAROL_S}", var: FRESH}
+      - run: [printf, "%s", "${FRESH}"]
+        expect: {notContains: ["${CAROL_S}"]}
+        because: a fresh login rotates the session id
+      - check:
+          http: {url: "${DASH_URL}/api/session", headers: {Origin: "${DASH_URL}", Content-Type: "${JSON}", Cookie: "__Host-pacto-session=${CAROL_S}"}}
+          expect: {json: [{path: "{.signedIn}", equals: "false"}]}
+          because: the rotated session no longer works
+      - use: decide-201
+        with: {session: "${FRESH}", op: idp-f, body: '{"decision":"approve","note":"checkout is ready"}', text: approval}
+      - run: [printf, "%s", "${DECISION}"]
+        save: {var: APPROVAL, path: "{.approval}"}
+      - get: {kind: approval, name: "${APPROVAL}", namespace: prod}
+        expect: {json: [{path: "{.spec.by}", equals: "${CAROL}"}]}
+        because: the Approval is carol's
+      - use: audited
+        with: {verb: create, resource: approvals, user: "${CAROL}"}
+      - use: concluded
+        with: {ns: prod, op: idp-f, want: Succeeded/Verified}
+      - get: {kind: operation, name: idp-f, namespace: prod}
+        expect: {json: [{path: "{.status.approvals[*].name}", equals: "${APPROVAL}"}]}
+        because: the promoter consumed carol's fresh approval and no other
+      - pass: carol approved from the dashboard after a fresh login; the audit log shows her, F shipped
+  - name: rollback_from_dashboard
+    title: carol rolls F back from the dashboard as herself
+    do:
+      - use: dash-post
+        with: {session: "${FRESH}", path: /api/delivery/operations, body: '{"namespace":"prod","stage":"payments","type":"delivery.pacto.trianalab.io/rollback","undoes":"idp-f","name":"idp-undo","reason":"phase 4"}'}
+      - get: {kind: operation, name: idp-undo, namespace: prod}
+        expect: {json: [{path: "{.spec.actor.user} {.spec.params.undoes}", equals: "${CAROL} ${IDPF_UID}"}]}
+        because: the rollback is carol's undoing of F
+      - use: concluded
+        with: {ns: prod, op: idp-undo, want: Succeeded/Verified}
+      - use: runs
+        with: {ns: prod, stage: payments, digest: "${FROM}"}
+  - name: managed_mcp
+    title: the operator-managed dashboard serves MCP at /mcp with its own sign-in, and nobody is offered approve
+    do:
+      - portForward: {name: managed-dashboard, namespace: "${NS}", target: svc/pacto-dashboard, local: "3310", remote: "3000"}
+      - run: [kubectl, -n, agents, create, token, agent-a, --duration, 10m]
+        save: AUD_TOKEN
+      - run: [jq, -rR, 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]']
+        stdin: ${AUD_TOKEN}
+        expect: {matches: ['\S']}
+        save: AUD
+        because: a ServiceAccount token names the cluster's API audience
+      - run: [kubectl, -n, agents, create, token, agent-a, --audience, pacto-dashboard, --audience, "${AUD}", --duration, 10m]
+        save: DUAL
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${DUAL}", method: tools/list, args: "{}"}
+        save: DUAL_TOOLS
+      - run: [jq, -e, '[.result.tools[].name] | index("pacto_delivery_operation_propose") != null and index("pacto_delivery_cancel") != null and (map(select(test("approve"))) == [])']
+        stdin: ${DUAL_TOOLS}
+        because: the agent's dual-audience token gets propose and cancel and no approve on the managed /mcp
+      - run: [jq, -nc, --arg, to, "${F}", --arg, from, "${FROM}", '{namespace: "prod", stage: "payments", to: $$to, from: $$from, reason: "phase 4, through the managed /mcp", on_behalf_of: "dana@example.com"}']
+        save: MCP_ARGS
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${DUAL}", tool: pacto_delivery_operation_plan, args: "${MCP_ARGS}"}
+        save: {var: INTENT, path: "{.intentDigest}"}
+        because: the agent's plan on the managed /mcp has an intent digest
+      - run: [printf, "%s", "${INTENT}"]
+        expect: {matches: ['\S']}
+        because: the plan names its intent digest
+      - run: [jq, -c, --arg, d, "${INTENT}", '. + {intent_digest: $$d, name: "idp-mcp"}']
+        stdin: ${MCP_ARGS}
+        save: MCP_PROPOSE_ARGS
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${DUAL}", tool: pacto_delivery_operation_propose, args: "${MCP_PROPOSE_ARGS}"}
+        expect: {exit: any}
+      - get: {kind: operation, name: idp-mcp, namespace: prod}
+        expect: {json: [{path: "{.spec.actor.user}", equals: "${SA_AGENT}"}]}
+        because: the agent proposes through the managed /mcp as ${SA_AGENT}
+      - use: audited
+        with: {verb: create, resource: operations, user: "${SA_AGENT}"}
+      - use: held-prod
+        with: {op: idp-mcp}
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${DUAL}", tool: pacto_delivery_cancel, args: '{"namespace":"prod","name":"idp-mcp"}'}
+        expect: {exit: any}
+      - wait:
+          timeout: 90s
+          check:
+            any:
+              - run: [kubectl, -n, prod, get, operation, idp-mcp]
+                expect: {exit: failure}
+              - get: {kind: operation, name: idp-mcp, namespace: prod}
+                expect: {json: [{path: "{.status.outcome}/{.status.verification}", equals: Cancelled/}]}
+            because: the agent's cancel through the managed /mcp cancels idp-mcp
+      - use: audited
+        with: {verb: delete, resource: operations, user: "${SA_AGENT}"}
+      - pass: through the managed dashboard's /mcp an agent planned, proposed and cancelled as ${SA_AGENT}; nobody is offered approve
+      - run: [kubectl, -n, agents, create, token, agent-a, --audience, pacto-dashboard, --duration, 10m]
+        save: ONLY
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${ONLY}", method: tools/list, args: "{}"}
+        save: ONLY_TOOLS
+      - run: [jq, -e, '[.result.tools[].name] | index("pacto_fleet_status") != null and (map(select(startswith("pacto_delivery_") or test("approve"))) == [])']
+        stdin: ${ONLY_TOOLS}
+        because: the agent's audience-only token is fleet-only on the managed /mcp
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${ONLY}", tool: pacto_capabilities, args: "{}"}
+        save: ONLY_CAPS
+      - run: [jq, -e, --arg, a, "--audience ${AUD}", '.caller.fleetOnly == true and (.caller.hint | contains($$a))']
+        stdin: ${ONLY_CAPS}
+        because: the fleet-only hint names the cluster's audience
+      - pass: the same agent's audience-only token reads the fleet only, and the hint names --audience ${AUD}
+      - use: oidc-token
+        with: {user: alice, scope: "${DEX_SCOPE}", var: ALICE_MCP}
+      - mcpCall: {url: "http://127.0.0.1:3310/mcp", token: "${ALICE_MCP}", method: tools/list, args: "{}"}
+        save: ALICE_TOOLS
+      - run: [jq, -e, '[.result.tools[].name] | index("pacto_fleet_status") != null and index("pacto_delivery_get") != null and index("pacto_delivery_operation_propose") == null and (map(select(test("approve"))) == [])']
+        stdin: ${ALICE_TOOLS}
+        because: a person's Dex token reads fleet and delivery on the managed /mcp, with no propose and no approve
+      - stop: managed-dashboard
+      - pass: a person's Dex token reads fleet and delivery on the managed /mcp, with no propose and no approve
+  - name: reject_from_dashboard
+    title: carol rejects F again from the dashboard, as herself
+    do:
+      - use: kc-agent-token
+        with: {var: MCP_AGENT}
+      - use: mcp-propose
+        with: {token: "${MCP_AGENT}", args: '{"name":"pacto_delivery_operation_propose","arguments":{"namespace":"prod","stage":"payments","to":"${F}","from":"${FROM}","name":"idp-f2","reason":"phase 4 again","on_behalf_of":"dana@example.com"}}'}
+      - use: held-prod
+        with: {op: idp-f2}
+      - use: login-fresh
+        with: {user: carol, session: "${FRESH}", var: AGAIN}
+      - use: decide-201
+        with: {session: "${AGAIN}", op: idp-f2, body: '{"decision":"reject","note":"not this week"}', text: approval}
+      - run: [printf, "%s", "${DECISION}"]
+        save: {var: REJECTION, path: "{.approval}"}
+      - get: {kind: approval, name: "${REJECTION}", namespace: prod}
+        expect: {json: [{path: "{.spec.by}", equals: "${CAROL}"}, {path: "{.spec.decision}", equals: reject}]}
+        because: the rejection is carol's
+      - use: concluded
+        with: {ns: prod, op: idp-f2, want: Rejected/}
+      # The promoter splits "RejectedByHuman: <by>: <note>" into the reason
+      # code and the message.
+      - get: {kind: operation, name: idp-f2, namespace: prod}
+        expect: {json: [{path: "{.status.reason}", equals: RejectedByHuman}, {path: "{.status.message}", matches: '^${CAROL}: '}]}
+        because: F2 is rejected by carol
+      - use: runs
+        with: {ns: prod, stage: payments, digest: "${FROM}"}
+      - pass: carol rolled F back and rejected it again from the dashboard, each as herself
+  - name: cli_approve
+    title: carol approves from the CLI after the command's own fresh login; F ships
+    do:
+      - use: kc-agent-token
+        with: {var: MCP_AGENT}
+      - use: mcp-propose
+        with: {token: "${MCP_AGENT}", args: '{"name":"pacto_delivery_operation_propose","arguments":{"namespace":"prod","stage":"payments","to":"${F}","from":"${FROM}","name":"idp-f3","reason":"phase 4, from the CLI","on_behalf_of":"dana@example.com"}}'}
+      - use: held-prod
+        with: {op: idp-f3}
+      # The command runs in the node with a kubeconfig that holds no
+      # credentials at all: the token it sends is the fresh login's.
+      - use: docker-rm
+        with: {name: pacto-e2e-approve}
+      - run: [docker, run, -d, --name, pacto-e2e-approve, --network, "container:${NODE}", -e, KUBECONFIG=/kube/config, -e, SSL_CERT_FILE=/ca/tls.crt, -e, HOME=/tmp,
+              -v, "${IDP_DIR}/resolv.conf:/etc/resolv.conf:ro", -v, "${IDP_DIR}/kubeconfig-mcp:/kube/config:ro", -v, "${IDP_DIR}/tls.crt:/ca/tls.crt:ro",
+              "${DASH_IMG}", delivery, approve, -n, prod, idp-f3, --note, from the terminal, --oidc-issuer-url, "${DEX_ISSUER}",
+              --oidc-extra-scopes, "audience:server:client_id:pacto-cli", --oidc-redirect-port, "8001"]
+        because: pacto delivery approve starts in the node
+      - wait:
+          timeout: 90s
+          check:
+            run: [docker, logs, pacto-e2e-approve]
+            expect: {matches: ['https://127\.0\.0\.1:5556/dex/auth']}
+            save: {var: LOGIN_URL, regex: '(https://127\.0\.0\.1:5556/dex/auth[^ \n]*)'}
+            because: pacto delivery approve asks for a login
+      - run: [printf, "%s", "${LOGIN_URL}"]
+        expect: {contains: [prompt=login, max_age=0]}
+        because: the CLI's login is forced
+      - run: [docker, run, --rm, --network, "container:${NODE}", -v, "${OIDC_NODE_BIN}:/oidclogin:ro", -v, "${IDP_DIR}/tls.crt:/ca/tls.crt:ro",
+              --entrypoint, /oidclogin, "${DASH_IMG}", open, -url, "${LOGIN_URL}", -user, carol@example.com, -password, password, -ca, /ca/tls.crt]
+        because: carol logs in for the CLI
+      - run: [docker, wait, pacto-e2e-approve]
+        expect: {equals: "0"}
+        because: pacto delivery approve succeeds
+      - run: [docker, logs, pacto-e2e-approve]
+        save: {var: CLI_APPROVAL, regex: '(?m)^recorded approve on prod/idp-f3 as Approval (\S+)', from: stdout}
+        because: pacto delivery approve names the Approval it recorded
+      - get: {kind: approval, name: "${CLI_APPROVAL}", namespace: prod}
+        expect: {json: [{path: "{.spec.by}", equals: "${CAROL}"}, {path: "{.spec.note}", equals: from the terminal}]}
+        because: the CLI's Approval is carol's
+      - use: concluded
+        with: {ns: prod, op: idp-f3, want: Succeeded/Verified}
+      - pass: carol approved from the CLI after the command's own fresh login; F shipped
+diagnostics:
+  - run: [docker, logs, --tail, "60", pacto-e2e-dex]
+    expect: {exit: any}
+  - run: [docker, logs, --tail, "60", pacto-e2e-keycloak]
+    expect: {exit: any}
+  - run: [docker, logs, --tail, "60", pacto-e2e-dashboard]
+    expect: {exit: any}
+  - run: [docker, logs, --tail, "60", pacto-e2e-mcp]
+    expect: {exit: any}
+  - run: [docker, logs, --tail, "60", pacto-e2e-approve]
+    expect: {exit: any}
+teardown:
+  # A failed run in CI keeps the containers: scripts/ci/kind-diagnostics.sh
+  # saves their full logs after the scenario exits.
+  - run: [sh, -c, '[ -n "$${CI:-}" ] && [ "$$1" != 0 ] || docker rm -f pacto-e2e-dex pacto-e2e-keycloak pacto-e2e-dashboard pacto-e2e-mcp pacto-e2e-approve', sh, "${rc}"]
+    expect: {exit: any}

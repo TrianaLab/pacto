@@ -14,6 +14,11 @@ creates:
   - {group: networking.k8s.io, kind: NetworkPolicy}
   - {group: batch, kind: Job}
 outputs:
+  keys: [NATS_URL, NATS_STREAM, NATS_SUBJECTS]
+  # The connection Secret the Composition writes beside the ConfigMap of
+  # the same name and keys; a consumer's workload reads it (Pacto wires it
+  # as a connection).
+  secret: "{name}-nats"
   # The server pods are labelled app.kubernetes.io/name: nats; a default-deny
   # environment allows a consumer egress there on 4222.
   endpoint: {port: 4222, protocol: TCP, selector: {app.kubernetes.io/name: nats}}

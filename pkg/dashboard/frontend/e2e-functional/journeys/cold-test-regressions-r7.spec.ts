@@ -8,7 +8,7 @@ import { type Page } from '@playwright/test';
 import { test, expect, view, open, settled, publishes, acceptGates, LIVE } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
-const named = (page: Page, prefix: string) => room(page).locator(`.iso-n[data-name^="${prefix}"]`).last();
+const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 
@@ -22,24 +22,24 @@ test.describe('cold test round 7', () => {
     await expect(b).toBeVisible({ timeout: 30_000 });
     await b.locator('[data-db-restore]').click();
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // a day before the demo's clock (one fixed epoch, C5), never the runner's
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^Restore$/ }).click();
-    await expect(page.locator('#toast')).toContainText('proposing in 10 s', { timeout: 20_000 });
+    await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
+    await expect(page.locator('#toast')).toContainText('Takes effect in 10 s, even if you leave', { timeout: 20_000 });
     await expect(page.locator('#toast'), 'never the refusal code').not.toContainText('DestructiveNeedsPerson');
     // after the undo window the record is written; the toast links to it
     const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
     await expect(link, 'the toast links to the operation record').toBeVisible({ timeout: 30_000 });
     // who asked never decides it (OwnChange): someone else in the team asked does
-    await expect(page.locator('#toast')).toContainText('waits for someone else in team billing to approve it');
+    await expect(page.locator('#toast')).toContainText('waits until someone in team billing other than you approves');
     const href = await link.getAttribute('href');
     // the data page lists it at once, read from the same record, and links to it
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();
     await expect(asked, 'the data page reads the record').toContainText(/Restore asked for by alice/, { timeout: 30_000 });
-    await expect(asked).toContainText('waits for someone else in team billing to approve it');
+    await expect(asked).toContainText('waits until someone in team billing other than you approves');
     await expect(asked.locator('a')).toHaveAttribute('href', href!);
     // the record opens (To decide lists it for the team asked: src/app/data/attention.test.ts)
     await asked.locator('a').click();
@@ -82,17 +82,22 @@ test.describe('cold test round 7', () => {
     await go(page, '#/services/payments-webhooks/data/postgresql?env=prod');
     const b = view(page).locator('[data-db-backups]');
     await expect(b.locator('[data-db-restore]')).toBeEnabled({ timeout: 60_000 });
+    // cold test 11 B3: a database created minutes ago keeps no write-ahead log and has no backup yet, so it returns to no
+    // earlier moment: back it up first, and the finished backup becomes what the restore starts from (cold test 11 C10)
+    await b.locator('[data-db-backup-now]').click();
+    const bk = page.locator('[role=dialog]');
+    await expect(bk).toContainText(/Back up now \S+ \(payments-webhooks, prod\)/, { timeout: 20_000 });
+    await bk.getByRole('button', { name: /^(Back up now|Ask for a backup)$/ }).click();
+    await expect(b.locator('[data-db-run="succeeded"]').first(), 'the finished backup is a run').toBeVisible({ timeout: 90_000 });
     await b.locator('[data-db-restore]').click();
     const dl = page.locator('[role=dialog]');
-    await expect(dl).toContainText('Restore payments-webhooks in prod', { timeout: 20_000 });
-    await dl.locator('input[data-opf=from][value=pitr]').check();
-    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // a day before the demo's clock (one fixed epoch, C5), never the runner's
-    const pad = (n: number) => String(n).padStart(2, '0');
-    await dl.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await dl.getByRole('button', { name: /^Restore$/ }).click();
+    await expect(dl).toContainText('Restore postgresql (payments-webhooks, prod)', { timeout: 20_000 });
+    await expect(dl.locator('input[data-opf=from][value=pitr]'), 'no moment before the database existed').toBeDisabled();
+    await expect(dl.locator('input[data-opf=from][value=snapshot]')).toBeChecked({ timeout: 20_000 });
+    await dl.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
     const link = page.locator('#toast a[href^="#/delivery/decisions/prod/"]');
     await expect(link, 'the record is written on the Stage, in namespace prod').toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('#toast'), 'who asked never decides it').toContainText('waits for someone else in team payments to approve it');
+    await expect(page.locator('#toast'), 'who asked never decides it').toContainText('waits until someone in team payments other than you approves');
     const href = await link.getAttribute('href');
     // the box runs in namespace payments; its data page still reads the record from the Stage's namespace
     const asked = view(page).locator('[data-db-asked-op="restore"]').first();

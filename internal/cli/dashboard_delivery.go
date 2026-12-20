@@ -322,7 +322,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	if err != nil {
 		return nil, err
 	}
-	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
+	act := (&app.Delivery{Dynamic: dyn, PodLog: podLogReader(cfg), Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
 		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
 		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
@@ -795,6 +795,11 @@ func (a dashDelivery) Heartbeat(ctx context.Context) (*time.Time, *int32, error)
 
 // HeartbeatNamespace is the namespace Heartbeat reads the Lease in.
 func (a dashDelivery) HeartbeatNamespace() string { return a.d.HeartbeatNamespace() }
+
+// Logs reads the newest lines of each pod of service in ns as the caller.
+func (a dashDelivery) Logs(ctx context.Context, ns, service string, tail int) ([]delivery.PodLog, error) {
+	return a.d.Logs(ctx, ns, service, tail)
+}
 
 // Day2Facts reads the Stage's replicas and pod quota as the caller.
 func (a dashDelivery) Day2Facts(ctx context.Context, ns, stage string) (delivery.Day2Facts, error) {

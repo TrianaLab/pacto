@@ -28,29 +28,29 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, EDIT); await ready(page);
     expect.soft(await warns(page), 'nothing to lose: leaving asks nothing').toBe(false);
     await addCache(page);
-    await expect(bar(page)).toHaveAttribute('data-cb-bar', '2');
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '1');
     expect.soft(await warns(page), 'an unpublished change: leaving asks first').toBe(true);
     await page.reload(); await settled(page); await ready(page);
-    await expect(bar(page), 'the draft came back after a reload').toHaveAttribute('data-cb-bar', '2', { timeout: 20_000 });
+    await expect(bar(page), 'the draft came back after a reload').toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
     // the testers' reload: the same address in a new tab (or the browser opened again), the publishes kept, the draft too
     await page.close();
     const again = await context.newPage();
     await go(again, EDIT); await ready(again);
-    await expect(bar(again), 'the draft came back in a new tab').toHaveAttribute('data-cb-bar', '2', { timeout: 20_000 });
+    await expect(bar(again), 'the draft came back in a new tab').toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
     await expect(view(again).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(1);
     // the environments read after the draft opened never swap it for another
     await again.waitForTimeout(6_000);
-    await expect(bar(again)).toHaveAttribute('data-cb-bar', '2');
+    await expect(bar(again)).toHaveAttribute('data-cb-bar', '1');
   });
 
   test('r4: starting a temporary environment adds nothing to Your changes', async ({ page }) => {
     await go(page, EDIT); await ready(page);
     await addCache(page);
-    await expect(bar(page)).toHaveAttribute('data-cb-bar', '2');
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '1');
     await tryIt(page);
     // live ticks fold the preview's revision into the fleet: the draft is what the person made, no more and no less
     await page.waitForTimeout(6_000);
-    await expect(bar(page), 'the draft still holds the two changes').toHaveAttribute('data-cb-bar', '2');
+    await expect(bar(page), 'the draft still holds the one change (the cache with its connection, cold test 11 C17)').toHaveAttribute('data-cb-bar', '1');
     await expect(view(page).locator('[data-cf-review]'), 'and it can be published').toBeEnabled();
     // taken back out of the draft, the cache the preview runs never comes back into the drawing on its own
     await view(page).locator('[data-cb-mode="draft"]').click();
@@ -70,7 +70,7 @@ test.describe('cold test round 5, lane A', () => {
     await view(page).locator('[data-cb-discard]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
     await page.waitForTimeout(6_000);
-    await expect(bar(page), 'the draft keeps the cache after the discard').toHaveAttribute('data-cb-bar', '2');
+    await expect(bar(page), 'the draft keeps the cache after the discard').toHaveAttribute('data-cb-bar', '1');
     await expect(view(page).locator('[data-cf-review]'), 'Review and publish stays enabled').toBeEnabled();
     // the service page: Uses lists what is published, never what was tried
     await page.evaluate((h) => { location.hash = h; }, `#/services/${SVC}`); await settled(page);
@@ -79,7 +79,7 @@ test.describe('cold test round 5, lane A', () => {
     await expect(view(page).locator('#svc-infra .rows a', { hasText: /^cache$/ }), 'Uses names no cache').toHaveCount(0);
     // edit mode offers the cache as a change again, and it publishes
     await page.evaluate((h) => { location.hash = h; }, EDIT); await settled(page); await ready(page);
-    await expect(bar(page)).toHaveAttribute('data-cb-bar', '2', { timeout: 20_000 });
+    await expect(bar(page)).toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
     await expect(view(page).locator('[data-cf-review]')).toBeEnabled();
   });
 
@@ -121,6 +121,8 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, `${EDIT}&try=1`); await ready(page);
     const msg = view(page).locator('[data-cb-msg]');
     await expect(msg, 'the Try door says what to do first').toContainText('Add or change something');
+    // cold test 12 C16: a service with no route is never promised something to open
+    await expect(msg).toContainText('so you can check it');
     await addCache(page);
     // no route: said before it starts that it will have no address
     await expect(view(page).locator('[data-cb-noaddr]')).toContainText('no address');
@@ -128,7 +130,11 @@ test.describe('cold test round 5, lane A', () => {
     await tryIt(page);
     await expect(msg, 'ready, and the old hint is gone').toContainText('is ready');
     await expect(view(page).locator('[data-cb-pvruns]'), 'what it runs').toContainText('cache');
-    await expect(view(page).locator('[data-cb-pv] .cli code').first()).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
+    // cold test 12 C16: what it runs is said in the temporary environment's name, never the service's environments
+    await expect(view(page).locator('[data-cb-pvruns]')).toContainText(/ in preview-[a-z0-9]+/);
+    await expect(view(page).locator('[data-cb-pvruns]')).not.toContainText(/ in (test|prod)\b/);
+    // r8 M14: the status and logs command shows under its sentence, never folded away
+    await expect(view(page).locator('[data-cb-pvcli]')).toContainText(/pacto fleet entity environment preview-[a-z0-9]+/);
     await expect(view(page).locator('[data-cb-pvstale]'), 'it runs the draft').toHaveCount(0);
     // Undo takes the change out of the draft: the preview says it no longer runs what the drawing shows
     await view(page).locator('[data-cb-mode="draft"]').click();
@@ -139,8 +145,10 @@ test.describe('cold test round 5, lane A', () => {
     await addCache(page);
     await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     await expect(view(page).locator('[data-cb-pvupdate]')).toBeVisible({ timeout: 20_000 });
+    // r8 C13: the button names what it does; r8 M13: the result names the environment that replaced the old one
+    await expect(view(page).locator('[data-cb-pvupdate]')).toHaveText('Update the temporary environment to my draft');
     await view(page).locator('[data-cb-pvupdate]').click();
-    await expect(view(page).locator('[data-cb-pvsaid]')).toContainText('Updated: it now runs', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-pvsaid]')).toHaveText(/^Updated: \S+ replaces \S+ and runs /, { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-pvruns]')).toContainText('postgresql');
     await expect(view(page).locator('[data-cb-pvstale]')).toHaveCount(0);
   });
@@ -243,15 +251,34 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, EDIT); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     const list = view(page).locator('[data-cb-changes] li');
-    // two steps the person sees: the block, then its connection
-    await expect(list).toHaveText([/^Add a redis/, new RegExp(`^${SVC} uses redis`)]);
+    // one change the person sees: the block with the connection it implies (cold test 11 C17)
+    await expect(list).toHaveText([new RegExp(`^Add a redis .* for ${SVC}`)]);
     await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
-    await expect(list, 'the block stays, unconnected').toHaveText([/^redis waits for a service to use it/]);
+    await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses redis yet: use it in /]);
     await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toBeVisible();
     await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
     // then one Undo removes the block
     await view(page).locator('[data-cb-undo]').click();
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
     await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toHaveCount(0);
+  });
+
+  test('r10 B9, C8: the temporary environment is ready before publish and after every reload, its lines run full width, its actions stay in view and the first Discard ends it', async ({ page }) => {
+    await go(page, EDIT); await ready(page);
+    await page.waitForTimeout(20_000); // the tab's clock runs on before the person asks; each reload starts it at the epoch again
+    await addCache(page);
+    await tryIt(page);
+    const pv = view(page).locator('[data-cb-pv]');
+    for (let i = 0; i < 2; i++) {
+      await page.reload(); await settled(page); await ready(page);
+      await expect(pv, 'a reload keeps it ready, never starting again').toHaveAttribute('data-cb-pv', 'ready', { timeout: 15_000 });
+    }
+    const row = await view(page).locator('.cb-pvrow').evaluate((e) => e.getBoundingClientRect().width);
+    const lines = await view(page).locator('.cb-pvrow > *').evaluateAll((es) => es.map((e) => e.getBoundingClientRect().width));
+    expect(Math.min(...lines), 'no line of the row is a squeezed column').toBeGreaterThan(row * 0.9);
+    expect(await view(page).locator('.cb-pvhead').evaluate((e) => getComputedStyle(e).position), 'the status and its actions stay in view').toBe('sticky');
+    await expect(view(page).locator('.cb-pvhead [data-cb-discard]')).toBeEnabled();
+    await view(page).locator('[data-cb-discard]').click();
+    await expect(pv, 'the first Discard ends it').toHaveCount(0, { timeout: 20_000 });
   });
 });

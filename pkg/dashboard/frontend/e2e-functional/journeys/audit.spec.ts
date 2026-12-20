@@ -39,7 +39,8 @@ test.describe('UC-AGENT', () => {
       await agentsPanel(page);
       const d = dialog(page);
       await expect(d).toBeVisible();
-      if (!/pacto_[a-z_]+/.test(await d.innerText())) missing.push(h);
+      // the panel lists the server's tools once /api/agent-tools answers
+      if (!(await d.getByText(/pacto_[a-z_]+/).first().waitFor({ timeout: 10_000 }).then(() => true, () => false))) missing.push(h);
       await page.keyboard.press('Escape');
     }
     expect(missing, 'pages whose Agents panel names no pacto_* tool').toEqual([]);
@@ -231,6 +232,8 @@ test.describe('UC-APPROVE', () => {
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
     expect(t, 'the dialog title is words, not a raw id').not.toMatch(/^[a-z-]+:[a-z0-9-]+/);
     for (const s of ['Impact', 'Consumers', 'Signer']) await expect(d, `the dialog has a ${s} row`).toContainText(s, { timeout: 1000 });
+    // cold test 8 C2: the dialog names the environment the change enters, never the Stage's object name
+    await expect(d.locator('.dlg-facts dt', { hasText: /^Environment$/ }), 'the dialog has an Environment row').toBeVisible();
   });
 });
 
@@ -318,9 +321,9 @@ test.describe('UC-PUBLISH', () => {
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
   for (const [at, act, confirm] of [
-    ['#/services/payments-service', /^Deprecate service/, /^Deprecate/],
-    // Remove request's confirm says the same words as its menu item (M15l services P18)
-    ['#/services/payments-service', /^Remove request/, /^Remove request/],
+    // a removal steps through Check, Confirm, Sign and Done: its first button confirms in the menu item's words (M15l services P18)
+    ['#/services/payments-service', /^Deprecate service/, /^Confirm: deprecate/],
+    ['#/services/payments-service', /^Remove request/, /^Confirm: remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
@@ -335,7 +338,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
-    await expect(dialog(page).getByRole('button', { name: /^Retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
+    await expect(dialog(page).getByRole('button', { name: /^Confirm: retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
@@ -347,20 +350,28 @@ test.describe('UC-OFFER-AUTHOR', () => {
 
 // ---- the audit's last text, layout and dialog gaps (each red on the demo first) ----
 test.describe('UC-AUTONOMY', () => {
-  test('[UC-AUTONOMY] edge: a raise the plan refuses names the level in words and cannot be asked (delivery-06)', async ({ page }) => {
+  // a step up is offered only where the autonomy read proposes one; where a blocker stands, the chip says it first and
+  // offers no step (round 12: the read was refused, so every chip offered a guessed level)
+  test('[UC-AUTONOMY] edge: a chip says what keeps its Stage from the next level before any step, and a step names the level in words (delivery-06)', async ({ page }) => {
     await open(page, '#/delivery?show=all');
     const chips = view(page).locator('[data-tok]');
-    let found = false;
-    for (let i = 0; i < await chips.count() && !found; i++) {
+    let stops = false, raised = false;
+    for (let i = 0; i < await chips.count() && !(stops && raised); i++) {
       await chips.nth(i).click();
-      const raise = dialog(page).locator('button[data-act^="raise:"]');
-      if (await raise.count()) { await raise.first().click(); found = true; } else await page.keyboard.press('Escape');
+      const d = dialog(page), raise = d.locator('button[data-act^="raise:"]');
+      if (await d.locator('[data-step-stops]').count()) {
+        stops = true;
+        await expect(raise, 'no step while a blocker stands').toHaveCount(0);
+        await expect(d.locator('[data-step-stops]'), 'each blocker in words, never its kind').not.toContainText(/needs-verified|no-record-store|needs-cleared-breaking|unlabelled-apply-ref/);
+      } else if (!raised && await raise.count()) {
+        raised = true;
+        await raise.first().click();
+        await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
+        if (/refused/i.test(await d.innerText())) await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+      }
+      await page.keyboard.press('Escape');
     }
-    expect(found, 'a chip offers its next step up').toBe(true);
-    const d = dialog(page);
-    await expect(d).toContainText(/refused/i);
-    await expect(d.locator('h2, h3').first(), 'the title names the level in words').not.toContainText(/auto-nonbreaking|autonomous|observe|advise/);
-    await expect(d.getByRole('button', { name: /^Ask$/ }), 'a refused plan cannot be asked').toBeDisabled({ timeout: 2000 });
+    expect(stops, 'a chip says what blocks its next level').toBe(true);
   });
 });
 
@@ -383,7 +394,7 @@ test.describe('UC-FEED', () => {
 
 test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] edge: an inferred golden path the list shows opens its own page (catalog-19)', async ({ page }) => {
-    await open(page, '#/build/golden-paths');
+    await open(page, '#/build/catalog');
     await expect(view(page)).toContainText('springboot-service');
     await open(page, '#/golden-paths/springboot-service');
     const t = await view(page).innerText();
@@ -436,9 +447,10 @@ test.describe('UC-AGENT', () => {
     const labels: string[] = [];
     for (const href of (await whys()).slice(0, 3)) {
       await open(page, href);
-      const ap = page.locator('.dcause').getByRole('button', { name: /^Ask an agent:/ });
+      const ap = page.locator('.dcause').getByRole('button', { name: 'Ask an agent', exact: true });
       await expect(ap).toBeVisible({ timeout: 10000 });
-      labels.push((await ap.getAttribute('aria-label')) || '');
+      // its name is Ask an agent alone; the item it is for is in its description (cold test 13 M7)
+      labels.push((await ap.getAttribute('title')) || '');
     }
     expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
   });

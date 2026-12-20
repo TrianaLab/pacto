@@ -15,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -212,9 +213,20 @@ func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mc
 		if q != full {
 			ctx = context.WithValue(ctx, fullKey{}, full)
 		}
-		return h(q)(ctx, req, a)
+		res, out, err := h(q)(ctx, req, a)
+		if err == nil && res != nil && !res.IsError && full.SnapshotForSerialization().Completeness == fleet.CompletenessEmpty {
+			res.Content = append(res.Content, &mcpsdk.TextContent{Text: EmptyFleetHint})
+		}
+		return res, out, err
 	}
 }
+
+// EmptyFleetHint is what every fleet answer adds when no source of this
+// server read any record (cold test 9, C27): the answer is empty because
+// nothing was read, and the flags that read something.
+const EmptyFleetHint = "The fleet is empty: no source of this server read a contract or a running target, so this answer knows nothing yet. " +
+	"Ask the person to restart pacto mcp --fleet with a source: --local <folder with pacto.yaml files>, --oci <registry>/<repository> " +
+	"or --k8s (the cluster your kubeconfig reaches); pacto fleet takes the same flags."
 
 // fullKey carries, in a viewed call's context, the unrestricted query the
 // caller's view narrows.
@@ -421,6 +433,9 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 		}
 		next := a.Offset + res.Count
 		r, err := jsonResult(withNextCursor(res, pg, next, next < res.Total))
+		if err == nil && res.Total == 0 && q.ReadsOnlyFolders() {
+			r = withKey(r, "next", noRegistryNext)
+		}
 		return r, nil, err
 	}
 }
@@ -509,11 +524,17 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
 			res, err = q.GetExternal(a.Service)
 		case a.Service != "":
-			res, err = serviceWithBudgets(ctx, q, a, budgets)
+			var v *fleet.ServiceView
+			if v, err = serviceWithBudgets(ctx, q, a, budgets); err == nil {
+				res = withCheckout(v)
+			}
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide 'service', 'target' or 'offering'")
+		}
+		if nf := new(fleet.NotFoundError); errors.As(err, &nf) && q.ReadsOnlyFolders() {
+			return nil, nil, refusal.New(refusal.NotFound, nf.Kind, nf.Error()+": "+noRegistryNext).WithCLI(RestartCommand("<registry>")).WithMCP("")
 		}
 		if err != nil {
 			return nil, nil, err
@@ -521,6 +542,41 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// noRegistryNext is the next step of a fleet answer that found nothing on a
+// server that reads only folders (cold test r14 C19): a service published
+// to a registry is not in this fleet until the server reads that registry.
+var noRegistryNext = "this server reads only local folders, so a service published to a registry is not in its fleet: " +
+	askRestart + RestartCommand("<registry>") + " (pacto_capabilities answers restartAs with the registry filled in when it knows it)"
+
+// localService is a service view read from a checkout: the folder and how
+// pacto_block_plan names it, since no registry holds it by name (cold test
+// r13 M19).
+type localService struct {
+	*fleet.ServiceView
+	Checkout string `json:"checkout"`
+	PlanAs   string `json:"planAs"`
+	Local    string `json:"local"`
+}
+
+// withCheckout is v marked local when a revision of it was read from a
+// folder (a file:// ref), else v.
+func withCheckout(v *fleet.ServiceView) any {
+	dir, ok := "", false
+	for _, r := range v.Revisions {
+		if d, local := strings.CutPrefix(r.RequestedRef, "file://"); local && !ok {
+			dir, ok = d, true
+		}
+	}
+	if !ok {
+		return v
+	}
+	if !block.NamesCheckout(dir) {
+		dir = "./" + dir
+	}
+	return localService{ServiceView: v, Checkout: dir, PlanAs: "service/" + dir,
+		Local: "read from the checkout " + dir + ", not a registry: pacto_block_plan names it by its folder, " + dir + ", until it is published"}
 }
 
 // serviceWithBudgets is the service a names, with its Stages' error budgets
@@ -1072,6 +1128,9 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
 		if err == nil && slices.Contains(f.Kinds, fleet.KindRepository) {
 			r = withKey(r, "summary", repositorySummary(res))
+		}
+		if err == nil && res.Total == 0 && q.ReadsOnlyFolders() {
+			r = withKey(r, "next", noRegistryNext)
 		}
 		return r, nil, err
 	}

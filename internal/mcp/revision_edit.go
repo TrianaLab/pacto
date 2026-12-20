@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -97,12 +98,16 @@ func revisionEditInput(set map[string]any) (EditInput, error) {
 	return in, localRef(in)
 }
 
-// localRef refuses the first contract in reached by a local reference
-// rather than oci://: an edit of a published revision reads no folder.
-func localRef(in EditInput) error {
-	var refs []struct{ at, ref string }
+// addedRef is one contract reference an edit adds, at the input path it
+// came from.
+type addedRef struct{ at, ref string }
+
+// addedRefs are the contract references in adds: configurations,
+// dependencies, policies and environment offerings.
+func addedRefs(in EditInput) []addedRef {
+	var refs []addedRef
 	add := func(key string, i int, ref string) {
-		refs = append(refs, struct{ at, ref string }{fmt.Sprintf("edit.%s[%d].ref", key, i), ref})
+		refs = append(refs, addedRef{fmt.Sprintf("edit.%s[%d].ref", key, i), ref})
 	}
 	for i, r := range in.AddConfigurationRefs {
 		add("add_configuration_refs", i, r.Ref)
@@ -115,13 +120,44 @@ func localRef(in EditInput) error {
 	}
 	for i, e := range in.AddEnvironments {
 		if e.Offering != nil {
-			refs = append(refs, struct{ at, ref string }{fmt.Sprintf("edit.add_environments[%d].offering.ref", i), e.Offering.Ref})
+			refs = append(refs, addedRef{fmt.Sprintf("edit.add_environments[%d].offering.ref", i), e.Offering.Ref})
 		}
 	}
+	return refs
+}
+
+// offeringRefNext is the listing a reference that is no offering
+// reference is fixed with (cold test r12 C25).
+const offeringRefNext = `pacto_block_list {"kind":"offering"}`
+
+// missingLocalRef refuses the first reference in that is neither an
+// oci:// reference nor a folder beside dir, the service's folder (cold test
+// r12 C25): a bare offering name is never read as a path, and the refusal
+// names no folder Pacto staged the edit in.
+func missingLocalRef(dir string, in EditInput) error {
+	for _, r := range addedRefs(in) {
+		// a dependency may name a service that is not published yet
+		if r.ref == "" || strings.Contains(r.ref, "://") || strings.HasPrefix(r.at, "edit.add_dependencies") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, r.ref)); err != nil {
+			return refusal.New(refusal.ArgumentInvalid, strings.TrimPrefix(r.at, "edit."), r.ref+" is no offering reference and no folder beside the service: "+
+				"name the offering by the oci:// reference pacto_block_list {kind: offering} lists, or a folder that holds a pacto.yaml").
+				WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(offeringRefNext)
+		}
+	}
+	return nil
+}
+
+// localRef refuses the first contract in reached by a local reference
+// rather than oci://: an edit of a published revision reads no folder.
+func localRef(in EditInput) error {
+	refs := addedRefs(in)
 	for _, r := range refs {
 		if r.ref != "" && !strings.HasPrefix(r.ref, contract.OCIScheme) { // an empty one fails validation
 			return refusal.New(refusal.ExecuteNeedsStdio, r.at, r.ref+" is a local contract, read from a folder, and a published revision has none beside it: "+
-				"reference the published contract by oci://, or edit the service's folder with pacto_edit over pacto mcp --transport stdio beside it")
+				"reference the published contract by oci://, or edit the service's folder beside it: pacto block plan service/./<dir> on the CLI, or pacto_edit over pacto mcp --transport stdio").
+				WithCLI("pacto block plan service/./<dir>")
 		}
 	}
 	return nil

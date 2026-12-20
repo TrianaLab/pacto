@@ -24,8 +24,8 @@ describe('envOrder', () => {
 
 describe('domainName', () => {
   it('names a missing domain in one wording', () => {
-    expect(domainName('')).toBe('no domain');
-    expect(domainName(undefined)).toBe('no domain');
+    expect(domainName('')).toBe('no domain group');
+    expect(domainName(undefined)).toBe('no domain group');
     expect(domainName('payments')).toBe('payments');
   });
 });
@@ -68,7 +68,8 @@ describe('withAsk consumers', () => {
     const { withAsk } = await import('./delivery.ts');
     const tok = { st: 'waiting', key: 'prod/pay', lad: 'main', from: '', pi: 1, pv: [] };
     const row = (h: unknown) => withAsk([tok] as never, h ? [h] as never : [], [])[0].pv[0];
-    expect(row({ namespace: 'prod', name: 'pay', consumers: [] })).toEqual(['Consumers', 'no service calls it']);
+    // none named: the fleet's callers answer, as on the decision and its confirm step (consumersOf, cold test 11 C6)
+    expect(row({ namespace: 'prod', name: 'pay', service: 'pay-none', consumers: [] })).toEqual(['Consumers', 'Pacto is reading who calls it']);
     expect(row({ namespace: 'prod', name: 'pay', consumers: ['a', 'b'] })).toEqual(['Consumers', 'a, b']);
     expect(row(null)[1]).toMatch(/^unknown/);
   });

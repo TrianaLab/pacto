@@ -10,9 +10,11 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -21,6 +23,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	ocidigest "github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -115,8 +118,35 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 		st := r.Cluster.detectApplier(ctx, stage, r.now())
 		in.Status.Applier = &st
 		in.DeclaredGates = r.declaredGates(ctx, stage, in.To)
+		// Every promote asks the placement question while it waits for a
+		// person, the automatic one included: only its approval confirms it.
+		q, err := r.Environments.question(ctx, stage, false)
+		if err != nil {
+			return delivery.Plan{}, err
+		}
+		p := delivery.PlanFor(ctx, in)
+		holdForPlacement(&p, q)
+		return p, nil
 	}
 	return delivery.PlanFor(ctx, in), nil
+}
+
+// holdForPlacement holds a promote of a Stage whose placement waits for a
+// person (q, the placement sentence) on every level and whoever raised it,
+// and starts its question with q: confirmPlacement counts only an approval
+// of a promote that asked it, so a promote that skipped it would wait out
+// its deadline. It only ever holds: a refused or waiting plan stays as it
+// is, and the gates in pkg/delivery never read a placement.
+func holdForPlacement(p *delivery.Plan, q string) {
+	if q == "" || strings.HasPrefix(p.Question, q) || p.Predicted == delivery.PredictRejected || p.Predicted == delivery.PredictWaits {
+		return
+	}
+	if p.Floor.Human {
+		p.Question = q + " " + p.Question
+	} else {
+		p.Question = q + " Approve " + ocidigest.Short(p.To) + "? Asked of: " + cmp.Or(strings.Join(p.Floor.Owners, ", "), "any person")
+	}
+	p.Floor.Human, p.Floor.Decision, p.Predicted = true, delivery.Approve, delivery.PredictHeld
 }
 
 // managedStage says Pacto created stage, as wireConnections requires before
@@ -335,6 +365,41 @@ func (p planSources) Namespace(ctx context.Context, name string) delivery.Namesp
 		}
 	}
 	return v
+}
+
+// list lists a backup inventory kind with the promoter's client, nil when
+// the cluster does not serve it (delivery.ObjectLister).
+func (p planSources) list(ctx context.Context, k delivery.ListedKind, ns string) ([]map[string]any, error) {
+	l := &unstructured.UnstructuredList{}
+	l.SetGroupVersionKind(schema.GroupVersionKind{Group: k.Group, Version: k.Version, Kind: k.Kind + "List"})
+	var opts []client.ListOption
+	if ns != "" {
+		opts = append(opts, client.InNamespace(ns))
+	}
+	if err := p.c.Client.List(ctx, l, opts...); err != nil {
+		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]map[string]any, len(l.Items))
+	for i := range l.Items {
+		out[i] = l.Items[i].Object
+	}
+	return out, nil
+}
+
+// Backups lists the backups in ns, so the restore gate judges the
+// inventory the restore dialog lists (delivery.BackupSource, cold test 11
+// B3).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return delivery.ListBackups(ctx, p.list, ns)
+}
+
+// ContinuousLogs lists the continuous logs in ns, so the restore gate
+// judges a point in time by the recovery record the dialog reads.
+func (p planSources) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return delivery.ListContinuousLogs(ctx, p.list, ns)
 }
 
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {

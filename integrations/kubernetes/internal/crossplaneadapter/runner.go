@@ -51,6 +51,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/ucond"
 )
 
 // Defaults of a Runner's durations.
@@ -182,6 +183,9 @@ type outcome struct {
 	// served, which still declares the configuration, so its Deleting report
 	// replaces that revision's last Ready one.
 	revision string
+	// composed is what the object composed (ComposedRefs): what it
+	// composes now, or what a delete that orphaned them kept.
+	composed []string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -298,7 +302,7 @@ func (r *Runner) runIntent(ctx context.Context, stream string, p delivery.Provis
 				}
 			}
 			outcomes[i] = o
-			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
+			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete || c.Action == delivery.ProvisionDeleteData
 		}
 	}
 	return outcomes, nil
@@ -332,34 +336,44 @@ func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
 // one the next tick may not meet: the API or the registry failed.
 func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c delivery.ProvisionIntentChange,
 	xrds []unstructured.Unstructured, wait bool) (outcome, error) {
-	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
+	if c.Action != delivery.ProvisionDelete && c.Action != delivery.ProvisionDeleteData && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
 	if why := r.handoffScope(p, c); why != "" {
 		return outcome{why: why}, nil
 	}
+	if c.Action == delivery.ProvisionDeleteData {
+		return r.deleteData(ctx, p, c)
+	}
 	ad, why, err := r.adapter(ctx, c)
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
-	gvr, kind, err := Resource(c.Offering, target(ad.bind()), xrds)
+	f, err := formOf(c.Offering, target(ad.bind()), xrds)
 	if err != nil {
 		return r.unresolved(ctx, c, err), nil
 	}
-	ri := r.Dynamic.Resource(gvr).Namespace(c.Namespace)
-	existing, err := ri.Get(ctx, c.Name, metav1.GetOptions{})
+	// The object c names: c's own namespace and name, or a cluster-scoped XR.
+	ns, name := objectAt(f, c.ProvisionChange)
+	ri := r.Dynamic.Resource(f.gvr).Namespace(ns)
+	existing, err := ri.Get(ctx, name, metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
 		existing = nil
 	case err != nil:
 		return outcome{}, err
 	}
-	ref := fleet.ManagedObjectRef(kind, c.Namespace, c.Name)
+	at := objectRef{key: ns + "/" + name, name: name, ref: fleet.ManagedObjectRef(f.kind, ns, name)}
 	if c.Action == delivery.ProvisionDelete {
-		return r.delete(ctx, ri, existing, p, c, ref)
+		return r.delete(ctx, ri, existing, p, c, at)
 	}
-	return r.apply(ctx, ri, existing, p, c, ad, xrds, kind, ref, wait)
+	return r.apply(ctx, ri, existing, p, c, ad, xrds, f.kind, at, wait)
 }
+
+// objectRef is where the object of a change sits: its key in the adapter's
+// tracking (namespace/name, the namespace empty for a cluster-scoped XR),
+// its name and its fleet.ManagedObjectRef.
+type objectRef struct{ key, name, ref string }
 
 // unresolved is the refusal of a change whose kind the adapter cannot find
 // (err), about the revision the object at its name served when the adapter
@@ -379,7 +393,7 @@ func (r *Runner) unresolved(ctx context.Context, c delivery.ProvisionIntentChang
 // its phase.
 func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
 	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ad *adapterSchema,
-	xrds []unstructured.Unstructured, kind, ref string, wait bool) (outcome, error) {
+	xrds []unstructured.Unstructured, kind string, at objectRef, wait bool) (outcome, error) {
 	sch, why, err := r.offering(ctx, c)
 	if why == "" && err == nil && ad != nil {
 		why = ad.implementsOf(sch.implements)
@@ -398,22 +412,29 @@ func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if !wait {
 		return outcome{}, nil
 	}
-	return r.await(ctx, ri, p, c, sch, ad, ref)
+	return r.await(ctx, ri, p, c, sch, ad, at)
 }
 
 // await waits for the object of c to read Ready or Failed and reports it.
 func (r *Runner) await(ctx context.Context, ri dynamic.ResourceInterface, p delivery.ProvisionIntent,
-	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, ref string) (outcome, error) {
-	obj, err := r.waitReady(ctx, ri, c.Name)
+	c delivery.ProvisionIntentChange, sch offeringSchema, ad *adapterSchema, at objectRef) (outcome, error) {
+	bound, start := cmp.Or(r.ReadyBound, DefaultReadyBound), r.now()
+	log := r.Log.WithValues("intent", p.Seq, "object", at.ref)
+	log.Info("waiting for the change to read Ready or Failed", "bound", bound.String())
+	obj, err := r.waitReady(ctx, ri, at.name)
 	if err != nil {
 		return outcome{}, err
 	}
+	if ph := Phase(obj); ph != evidence.PhaseReady && ph != evidence.PhaseFailed {
+		log.Info("the change did not read Ready or Failed within the bound", "phase", ph, "waited", r.now().Sub(start).String(),
+			"generation", obj.GetGeneration(), "conditions", ucond.List(obj.Object))
+	}
 	expires, unreadExpiry := statusExpiry(obj)
-	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry),
+	o := outcome{phase: Phase(obj), ref: at.ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry), composed: ComposedRefs(obj),
 		objects: r.objectsOf(obj, func() bool { return r.cniEnforces(ctx) })}
 	// observeApplied reports it again only once its phase, reason, expiry,
-	// produced cluster or objects change.
-	key := c.Namespace + "/" + c.Name
+	// produced cluster, composed objects or objects change.
+	key := at.key
 	if o.phase == evidence.PhaseReady {
 		checked := r.ready(o, c, obj, sch, ad)
 		if checked.why != "" {
@@ -453,7 +474,7 @@ func appliedSig(o outcome) string {
 		cluster = c.UID + "|" + c.OIDCIssuer + "|" + c.MemberKeyID + "|" + c.KubeconfigSecret
 	}
 	var sig strings.Builder
-	sig.WriteString(string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster)
+	sig.WriteString(string(o.phase) + "|" + o.reason + "|" + exp + "|" + cluster + "|" + strings.Join(o.composed, ","))
 	for _, x := range o.objects {
 		sig.WriteString("|" + x.Kind + " " + x.Name + " " + x.Hash + " " + string(x.Condition) + "=" + string(x.Status))
 	}
@@ -503,7 +524,7 @@ func (r *Runner) observeApplied(ctx context.Context) {
 			}
 			expires, unread := statusExpiry(obj)
 			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
-				expiresAt: expires, reason: reportReason(obj, unread)}
+				expiresAt: expires, reason: reportReason(obj, unread), composed: ComposedRefs(obj)}
 			p, c := wrapContext(obj)
 			observeCluster(&o, c, obj, p.Environment)
 			o.objects = r.objectsOf(obj, cni)
@@ -658,7 +679,7 @@ func send(ctx context.Context, ri dynamic.ResourceInterface, existing, obj *unst
 	if err := upgradeManager(ctx, ri, existing); err != nil {
 		return "", err
 	}
-	_, err := ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
+	_, err := ri.Apply(ctx, obj.GetName(), obj, metav1.ApplyOptions{FieldManager: FieldManager})
 	if apierrors.IsConflict(err) {
 		// Another field manager changed what the intent sets: it is not
 		// overwritten, and the API server's message names the manager and
@@ -704,10 +725,10 @@ func existingObject(u *unstructured.Unstructured) map[string]any {
 // delete deletes the object of c when Writable and DeleteOptions allow it.
 // An object already gone is deleted.
 func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, existing *unstructured.Unstructured,
-	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, ref string) (outcome, error) {
+	p delivery.ProvisionIntent, c delivery.ProvisionIntentChange, at objectRef) (outcome, error) {
 	if existing == nil {
-		r.forget(ctx, c.Namespace+"/"+c.Name)
-		return outcome{phase: evidence.PhaseDeleting, ref: ref}, nil
+		r.forget(ctx, at.key)
+		return outcome{phase: evidence.PhaseDeleting, ref: at.ref}, nil
 	}
 	if why := r.otherStream(existing, p); why != "" {
 		return outcome{why: why}, nil
@@ -727,11 +748,17 @@ func (r *Runner) delete(ctx context.Context, ri dynamic.ResourceInterface, exist
 		orphan := metav1.DeletePropagationOrphan // a wrapped workload ran before Pacto and outlives it
 		opts.PropagationPolicy = &orphan
 	}
-	if err := ri.Delete(ctx, c.Name, opts); err != nil && !apierrors.IsNotFound(err) {
+	if err := r.deleteXR(ctx, ri, existing, opts); err != nil {
 		return outcome{}, err
 	}
-	r.forget(ctx, c.Namespace+"/"+c.Name)
-	return outcome{phase: evidence.PhaseDeleting, ref: ref, revision: existing.GetAnnotations()[AnnotationRevision]}, nil
+	r.forget(ctx, at.key)
+	o := outcome{phase: evidence.PhaseDeleting, ref: at.ref, revision: existing.GetAnnotations()[AnnotationRevision]}
+	if *opts.PropagationPolicy == metav1.DeletePropagationOrphan {
+		// Kept on purpose, never silently: the report lists what stays,
+		// which a delete-data operation a person approves removes.
+		o.composed = ComposedRefs(existing)
+	}
+	return o, nil
 }
 
 // otherStream is why intent p may not update or delete existing: another
@@ -768,6 +795,9 @@ func (r *Runner) handoffScope(p delivery.ProvisionIntent, c delivery.ProvisionIn
 		}
 	}
 	switch {
+	case c.Action == delivery.ProvisionDeleteData:
+		// A member never names what a retire on the hub kept.
+		return string(refusal.HandoffOutOfScope) + ": a delete-data runs only from the cluster's own intent stream, never from " + p.Stream()
 	case c.Action == delivery.ProvisionDelete:
 		return ""
 	case r.Placement == nil:
@@ -934,7 +964,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster, Objects: o.objects}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster, Composed: o.composed, Objects: o.objects}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

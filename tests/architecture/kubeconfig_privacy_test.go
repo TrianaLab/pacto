@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestKubeconfigPrivacySkipsOnlyVendoredFlux: the environment-offerings
+// TestKubeconfigPrivacySkipsOnlyVendoredFlux: the produced environment
 // kubeconfig privacy check skips exactly the ServiceAccounts of the Flux
 // controllers the chart vendors (helm-controller reads spec.kubeConfig before
 // it impersonates), never the whole flux-system namespace.
@@ -32,13 +32,13 @@ func TestKubeconfigPrivacySkipsOnlyVendoredFlux(t *testing.T) {
 		}
 		want = append(want, "flux-system:"+string(m[1]))
 	}
-	b, err := os.ReadFile(filepath.Join(root, "tests/acceptance/kind/environment-offerings.sh"))
+	b, err := os.ReadFile(filepath.Join(root, "tests/acceptance/kind/environment-lib.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`(?m)^FLUX_VENDORED_SAS="([^"]*)"$`).FindSubmatch(b)
 	if m == nil {
-		t.Fatal("environment-offerings.sh declares no FLUX_VENDORED_SAS")
+		t.Fatal("environment-lib.sh declares no FLUX_VENDORED_SAS")
 	}
 	got := strings.Fields(string(m[1]))
 	slices.Sort(got)

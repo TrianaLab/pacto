@@ -1,0 +1,322 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Model
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: aigateway.envoyproxy.io/v1alpha1
+              kind: AIGatewayRoute
+              name: fixture
+            - apiVersion: aigateway.envoyproxy.io/v1alpha1
+              kind: AIServiceBackend
+              name: fixture
+            - apiVersion: gateway.envoyproxy.io/v1alpha1
+              kind: BackendTrafficPolicy
+              name: fixture-quota
+            - apiVersion: gateway.envoyproxy.io/v1alpha1
+              kind: Backend
+              name: fixture-issuer
+            - apiVersion: gateway.envoyproxy.io/v1alpha1
+              kind: Backend
+              name: fixture-predictor-backend
+            - apiVersion: gateway.envoyproxy.io/v1alpha1
+              kind: SecurityPolicy
+              name: fixture-caller
+            - apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              name: fixture
+            - apiVersion: serving.kserve.io/v1beta1
+              kind: InferenceService
+              name: fixture
+            - apiVersion: v1
+              kind: Service
+              name: fixture-model
+status:
+    audience: fixture
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: caller-identity, gateway, inference, and 2 more'
+          reason: Creating
+          status: "False"
+          type: Ready
+    endpoint: http://fixture-model.fixture.svc.cluster.local/v1
+    model: granite-3.1-8b-instruct
+---
+apiVersion: aigateway.envoyproxy.io/v1alpha1
+kind: AIServiceBackend
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: backend
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    backendRef:
+        group: gateway.envoyproxy.io
+        kind: Backend
+        name: fixture-predictor-backend
+    schema:
+        name: OpenAI
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: caller-identity
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-caller
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    jwt:
+        providers:
+            - audiences:
+                - fixture
+              claimToHeaders:
+                - claim: sub
+                  header: x-pacto-caller
+              issuer: https://kubernetes.default.svc.cluster.local
+              name: workload
+              remoteJWKS:
+                backendRefs:
+                    - group: gateway.envoyproxy.io
+                      kind: Backend
+                      name: fixture-issuer
+                      port: 443
+                uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
+    targetRefs:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: fixture
+---
+apiVersion: v1
+kind: Service
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: endpoint
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-model
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    externalName: envoy-fixture-fixture-conformance.envoy-gateway-system.svc.cluster.local
+    ports:
+        - name: http
+          port: 80
+    type: ExternalName
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: gateway
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    gatewayClassName: pacto-models
+    listeners:
+        - allowedRoutes:
+            namespaces:
+                from: Same
+          hostname: fixture-model.fixture.svc.cluster.local
+          name: http
+          port: 80
+          protocol: HTTP
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: inference
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    predictor:
+        model:
+            args:
+                - --max-model-len=8192
+                - --served-model-name=granite-3.1-8b-instruct
+            modelFormat:
+                name: vLLM
+            resources:
+                limits:
+                    nvidia.com/gpu: "1"
+                requests:
+                    nvidia.com/gpu: "1"
+            storageUri: oci://quay.io/redhat-ai-services/modelcar-catalog:granite-3.1-8b-instruct@sha256:f56f353421807e5c8cd6b93eace2e1b9d65cc6aa60b2b9b8f23e0adb2617580a
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: issuer
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-issuer
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    endpoints:
+        - fqdn:
+            hostname: kubernetes.default.svc.cluster.local
+            port: 443
+    tls:
+        caCertificateRefs:
+            - group: ""
+              kind: ConfigMap
+              name: kube-root-ca.crt
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: predictor
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-predictor-backend
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    endpoints:
+        - fqdn:
+            hostname: fixture-predictor.fixture.svc.cluster.local
+            port: 80
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: quota
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-quota
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    rateLimit:
+        global:
+            rules:
+                - clientSelectors:
+                    - headers:
+                        - name: x-pacto-caller
+                          type: Distinct
+                  limit:
+                    requests: 60
+                    unit: Minute
+        type: Global
+    targetRefs:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: fixture
+---
+apiVersion: aigateway.envoyproxy.io/v1alpha1
+kind: AIGatewayRoute
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: route
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Model
+          name: fixture
+          uid: 436ef03d-bcc7-5064-8ae8-9f65c7119bb7
+spec:
+    parentRefs:
+        - group: gateway.networking.k8s.io
+          kind: Gateway
+          name: fixture
+    rules:
+        - backendRefs:
+            - name: fixture
+          matches:
+            - headers:
+                - name: x-ai-eg-model
+                  type: Exact
+                  value: granite-3.1-8b-instruct

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,7 @@ type attachEdit struct {
 type attachConfigs struct {
 	cfgs  map[string]contract.Configuration
 	refs  validation.ConfigRefs
+	res   validation.ValidationResult
 	envs  []string
 	added map[string]int
 }
@@ -71,12 +73,11 @@ func (s *Service) attachInto(ctx context.Context, repo string, files map[string]
 		at := fmt.Sprintf("edit.%s[%d]", block.AttachPath, i)
 		a, ok := sc.side(e.Attachable)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".attachable", "the service declares no configuration "+e.Attachable+" that names an offering by ref")
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".attachable", sc.unusable(e.Attachable))
 		}
 		t, ok := sc.side(e.Target)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".target", "the service declares no configuration "+e.Target+
-				" that names an offering by ref: name one, or leave target empty to attach to the service itself")
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".target", sc.unusable(e.Target)+"; or leave target empty to attach to the service itself")
 		}
 		out, r := block.Attach(a, t, sc.envs)
 		if r != nil {
@@ -120,8 +121,32 @@ func (s *Service) attachConfigs(ctx context.Context, repo string, c *contract.Co
 	for _, e := range c.Environments {
 		sc.envs = append(sc.envs, e.Name)
 	}
-	sc.refs, _ = validation.ResolveConfigRefs(ctx, c, mapFS(files), validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + repo)})
+	sc.refs, sc.res = validation.ResolveConfigRefs(ctx, c, mapFS(files), validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + repo)})
 	return sc, nil
+}
+
+// unusable is why name is no configuration an attach takes, the real
+// problem rather than a guess (cold test r11 C25): the service declares
+// none of that name (naming the closest), its ref is no oci:// reference,
+// or the ref did not resolve to an offering (with the resolver's reason).
+func (sc attachConfigs) unusable(name string) string {
+	cfg, ok := sc.cfgs[name]
+	switch {
+	case !ok:
+		return "the service declares no configuration " + name + contract.DidYouMean(name, slices.Sorted(maps.Keys(sc.cfgs))) +
+			": attach names configurations, the names of configurations or add_configuration_refs, never a block ref"
+	case !strings.HasPrefix(cfg.Ref, contract.OCIScheme):
+		return "configuration " + name + " names its offering as " + cmp.Or(cfg.Ref, "no ref") + ", which is no oci:// reference: give it ref " +
+			contract.OCIScheme + strings.TrimPrefix(cfg.Ref, "/") + ", as pacto_block_list answers it"
+	}
+	why := ""
+	for _, e := range sc.res.Errors {
+		if strings.Contains(e.Path, name) || strings.Contains(e.Message, cfg.Ref) {
+			why = ": " + e.Message
+			break
+		}
+	}
+	return "configuration " + name + " names " + cfg.Ref + ", which did not resolve to an offering" + why
 }
 
 // side is the configuration name as the attach rule reads it, the service

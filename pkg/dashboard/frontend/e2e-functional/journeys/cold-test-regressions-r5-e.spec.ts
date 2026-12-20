@@ -66,8 +66,8 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r4 B6: on a database not delivered yet, Back up now and Restore are disabled and say why beside them', async ({ page }) => {
     const b = await undelivered(page);
-    await disabledWithWhy(page, b.locator('[data-db-backup-now]'), /waits? until payments-webhooks \S+ runs in \w+/);
-    await disabledWithWhy(page, b.locator('[data-db-restore]'), /waits? until payments-webhooks \S+ runs in \w+/);
+    await disabledWithWhy(page, b.locator('[data-db-backup-now]'), /Deliver payments-webhooks \S+ to \w+ first: \w+ runs payments-webhooks \S+, which does not have \S+ yet\./);
+    await disabledWithWhy(page, b.locator('[data-db-restore]'), /Deliver payments-webhooks \S+ to \w+ first: \w+ runs payments-webhooks \S+, which does not have \S+ yet\./);
   });
 
   test('r5 C13: Remove service words every code plainly, asks to confirm and then lands on Home', async ({ page }) => {
@@ -77,18 +77,21 @@ test.describe('cold test round 5, lane F', () => {
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
-    // r4 M14: the step shown is the step highlighted: the plan is done and its impact is on screen
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Impact');
+    // r4 M14: the step shown is the step highlighted: the check is done, the next step is the button that asks (cold test 10 C19)
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');
     await expect(dlg.locator('p, .callout').filter({ hasText: /NeedsPerson/ }), 'no raw code: each is worded from the catalog').toHaveCount(0);
     await dlg.locator('[data-act-del]').click();
     // a real Confirm step: nothing is removed until the person confirms
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Sign');
     await expect(dlg.locator('[data-del-confirm]')).toBeVisible();
     await publishes(page, dlg.locator('[data-del-confirm]'));
-    // afterwards it lands on Home and closes, never staying open over "Service not found"
+    // afterwards it ends on its Done step (cold test 11 C21), the consumer check still checked, and Continue lands on Home
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Done', { timeout: 20_000 });
+    await expect(dlg).toContainText(`Removed ${NAME}`);
+    await expect(dlg, 'the consumer check never flips back to checking').toContainText('Nothing uses it.');
+    await dlg.locator('[data-del-continue]').click();
     await expect.poll(() => page.evaluate(() => location.hash.split('?')[0]), { timeout: 20_000 }).toBe('#/');
     await expect(page.locator('#dlg-root .dlg')).toHaveCount(0);
-    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}`);
   });
 
   test('r4 C14: a removed service offers no actions in search, even from its old page', async ({ page }) => {
@@ -101,8 +104,7 @@ test.describe('cold test round 5, lane F', () => {
     const confirm = dlg.locator('[data-del-confirm]');
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
     await signInAgain(page);
-    // the toast says so (Home's folded Done today list holds the same words, hidden)
-    await expect(page.locator('#toast')).toContainText(`Removed ${NAME}`, { timeout: 20_000 });
+    await expect(dlg.locator('[role=status]').filter({ hasText: `Removed ${NAME}` }), 'its Done step says it was removed').toBeVisible({ timeout: 20_000 });
     await page.keyboard.press('Escape');
     await go(page, `#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);
@@ -130,8 +132,8 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r5 C6: the Build card counts services and says what a ladder is; Dependencies fit uses the list\'s word', async ({ page }) => {
     await open(page, '#/build');
-    await expect(view(page).locator('[data-bk-count="service"]')).toHaveText(/^(more than )?[\d,]+ services to change$/, { timeout: 20_000 });
-    await expect(view(page).locator('[data-bk-count="path"]')).toContainText('the orders a version moves through them');
+    await expect(view(page).locator('[data-bk-count="service"]')).toHaveText(/^([\d,]+ services to change|[\d,]+ your team can change · [\d,]+ in the fleet)$/, { timeout: 20_000 });
+    await expect(view(page).locator('[data-bk-door="platform"]')).toContainText('ladders (the order a version moves through them)');
     await open(page, '#/services/payments-webhooks');
     const fit = view(page).locator('.strip4 .s4', { hasText: 'Dependencies fit' }).locator('.s4w');
     await expect(fit).toHaveText(/^(OK|Problem|Can't tell)$/, { timeout: 20_000 });
@@ -234,9 +236,9 @@ test.describe('cold test round 5, lane F', () => {
     await expect(foot).toBeInViewport({ ratio: 1 });
     await acceptGates(page.locator('#dlg-root'));
     await page.locator('#dlg-root [data-confirm]').click();
-    // r4 C2: the panel reads the Approve result at once
+    // r4 C2 and cold test 11 C1: the panel reads the Approve at once as on its way, never as done before the server stored it
     await expect(fig).not.toContainText('waits for your approval');
-    await expect(view(page)).toContainText(`payments-webhooks ${ver} is approved`);
+    await expect(fig).toContainText('your approval sends when the Undo window closes');
     // r4 M7 + C2: once done it keeps its version and hands over to prod, or says where it runs
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`);
     await expect(view(page).locator('figure.fig2')).toContainText(/Test is done; prod now needs (your|a person's) approval/, { timeout: 90_000 });
@@ -285,16 +287,17 @@ test.describe('cold test round 5, lane F', () => {
     await expect(page, 'its page, not the builder again').toHaveURL(new RegExp(`#/services/${name}$`));
   });
 
-  test('r4 C15: Create a service and Build > Build a service open the same chooser, From scratch included', async ({ page }) => {
-    await open(page, '#/build');
+  test('r4 C15: Create a service and Build > A service open the same chooser, From scratch included', async ({ page }) => {
+    await open(page, '#/?show=all');
     await view(page).locator('[data-createm]').click();
-    await page.getByRole('menuitem', { name: /Build a service/ }).click();
+    await expect(page.getByRole('menuitem'), 'the Create menu is the three doors and settings (cold test 8 minor 16)').toHaveCount(4);
+    await page.getByRole('menuitem', { name: /^A service/ }).click();
     await expect(page).toHaveURL(/#\/build\/service$/);
     await expect(view(page).locator('h2').filter({ hasText: 'Which service?' })).toBeVisible();
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('[data-cb-start="golden-path"]').first()).toBeVisible();
     await open(page, '#/build');
-    await view(page).locator('[data-bk-job="service"]').click();
+    await view(page).locator('[data-bk-door="service"]').click();
     await expect(page).toHaveURL(/#\/build\/service$/);
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
   });

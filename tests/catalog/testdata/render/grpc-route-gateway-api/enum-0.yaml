@@ -1,0 +1,91 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: GRPCRoute
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: gateway.networking.k8s.io/v1
+              kind: GRPCRoute
+              name: fixture
+            - apiVersion: gateway.networking.k8s.io/v1
+              kind: Gateway
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: gateway, route'
+          reason: Creating
+          status: "False"
+          type: Ready
+    url: http://rpc.conformance.test
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: gateway
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: GRPCRoute
+          name: fixture
+          uid: 7d3529e9-3212-5d5a-9e30-d2821c68cc73
+spec:
+    gatewayClassName: pacto-internal
+    listeners:
+        - allowedRoutes:
+            namespaces:
+                from: Same
+          hostname: rpc.conformance.test
+          name: http
+          port: 80
+          protocol: HTTP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: route
+        external-dns.alpha.kubernetes.io/hostname: rpc.conformance.test
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: GRPCRoute
+          name: fixture
+          uid: 7d3529e9-3212-5d5a-9e30-d2821c68cc73
+spec:
+    hostnames:
+        - rpc.conformance.test
+    parentRefs:
+        - name: fixture
+    rules:
+        - backendRefs:
+            - name: fixture
+              port: 9090

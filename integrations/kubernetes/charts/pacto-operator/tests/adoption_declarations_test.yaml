@@ -45,6 +45,19 @@ tests:
           pattern: "variables.spec == variables.oldSpec$"
         documentIndex: 2
 
+  - it: TestAdoptionDeclarationsLeaveThePlatformInstallsToTheOperator
+    set:
+      registry: ghcr.io/acme
+    asserts:
+      - equal:
+          path: spec.matchConditions[1].name
+          value: notPlatformInstall
+        documentIndex: 2
+      - matchRegex:
+          path: spec.matchConditions[1].expression
+          pattern: "request.namespace == 'pacto-operator-system' &&\\s+\\[object, oldObject\\]\\.all\\(o, .*'idp-installs'\\)\\)$"
+        documentIndex: 2
+
   - it: TestAdoptionDeclarationsWithTheFluxGateAllowTheHold
     set:
       registry: ghcr.io/acme

@@ -129,6 +129,7 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
       ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
       ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
       ...(p?.description ? { description: p.description } : {}), ...(p?.example != null ? { examples: [p.example] } : {}), ...(p?.format ? { format: p.format } : {}),
+      ...(p?.labels ? { 'x-pacto-labels': p.labels } : {}),
       ...(p?.pattern ? { pattern: p.pattern } : {}), ...(p?.minLength != null ? { minLength: p.minLength } : {}), ...(p?.maxLength != null ? { maxLength: p.maxLength } : {}),
     };
     m.properties![ks.at(-1)!] = leaf;
@@ -208,6 +209,11 @@ type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers'
 // owner: who owns the offering in words, 'team platform' or 'teams platform and data' (teamOf)
 export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string };
 // Who runs an offering in words: 'team data', 'teams platform and data' when its providers disagree, else team platform.
+// offeringOwner (builder round 10 C23): the one team that changes an offering, read by its header, its Edit in Build, its
+// How it is built editors and its to do rail alike: its owner, else platform (an offering found running, or one whose
+// providers disagree, which the header names as claims until they agree). Cold test 11 C23: Change owner reads it too, so
+// no control of the page names another team; the team that changes it is the one the server lets publish it.
+export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov === 'inferred' ? PLATFORM : o.owner || PLATFORM);
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
   const o = await offering(name).catch(() => null);
@@ -220,11 +226,18 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
 export const REQUEST_STATES = ['Requested', 'Approved', 'Creating', 'Ready'] as const;
-export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null): number {
+// cold test 12 C13: the step follows delivery: a published version no environment runs yet, with nothing created, waits at
+// Approved (its approval into an environment), never at Creating
+export function requestAt(draft: boolean, published: boolean, st: RequestStatus | null, undelivered = false): number {
   if (st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
   if (draft && !st?.uses) return 0;
-  return published || st?.uses ? 2 : 0;
+  if (!(published || st?.uses)) return 0;
+  return undelivered && !st?.provisioning.length ? 1 : 2;
 }
+// cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has
+// no connection Secret, so none is listed as unknown
+const NO_SECRET = ['backup', 'route'];
+export const producesSecret = (family: string) => !NO_SECRET.includes(family);
 
 
 // The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
@@ -362,8 +375,10 @@ async function readWholeCatalog(): Promise<Catalog> {
 // page it carries none, and a page reads the facts of the cards it draws.
 // The family of the offering name names (relational, keyValue...), read by that name alone so a catalog past its first
 // page still answers; '' when no offering of that name is read.
-export async function familyOf(name: string): Promise<string> {
-  const page = await cached(`off:fam:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch(() => null);
+// strict: a failed read rejects instead of answering '' (cold test 13 B6: a block whose kind could not be read is never
+// classified as a use; the service page reads it again)
+export async function familyOf(name: string, strict = false): Promise<string> {
+  const page = await cached(`off:fam:${name}`, () => api.fleetEntities({ kinds: ['offering'], text: name, limit: 50 })).catch((e) => { if (strict) throw e; return null; });
   return (page?.entities ?? []).find((x) => x.label === name && x.family)?.family ?? '';
 }
 export async function catalogWithFacts(): Promise<Catalog> {

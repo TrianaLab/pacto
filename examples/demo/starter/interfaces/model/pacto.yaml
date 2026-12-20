@@ -28,6 +28,8 @@ interface:
     - {group: serving.kserve.io}
     - {group: aigateway.envoyproxy.io}
     - {group: gateway.envoyproxy.io}
+    - {group: gateway.networking.k8s.io, kind: Gateway}
+    - {group: "", kind: Service}
 state:
   type: stateless
   persistence:

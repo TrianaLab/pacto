@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +11,12 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/lock"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // revsSource is a fleet source of revs alone.
@@ -72,5 +75,53 @@ func TestStarterGoldenPathsCreateValidServices(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestSharedGatewayServesTLS: the gateway the shared-gateway golden path
+// makes serves https with a certificate configuration of its own, so a
+// public route through it is accepted, never refused PublicRouteWithoutTLS
+// (the kernel reads tls.certificate; cold test r11 C28).
+func TestSharedGatewayServesTLS(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(tree, "templates", "shared-gateway", "pacto.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgs := map[string]contract.Configuration{}
+	for _, cfg := range c.Configurations {
+		cfgs[cfg.Name] = cfg
+	}
+	gw := cfgs["gateway"].Values
+	tls, _ := gw["tls"].(map[string]any)
+	cert, _ := tls["certificate"].(string)
+	listeners, _ := gw["listeners"].([]any)
+	first, _ := listeners[0].(map[string]any)
+	if gw["class"] != "public" || first["protocol"] != "https" || cert == "" || !strings.Contains(cfgs[cert].Ref, "/certificate:") || cfgs[cert].Values["host"] != first["hostname"] {
+		t.Fatalf("gateway %v, certificate %q %+v", gw, cert, cfgs[cert])
+	}
+}
+
+// TestPreviewValuesExampleFitsVcluster: the preview values every surface
+// shows (block.RulePreviewValues, {class: vcluster-small}) fit the starter
+// vcluster offering with its kubernetesVersion default applied (cold test
+// r11 C26).
+func TestPreviewValuesExampleFitsVcluster(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(tree, "offerings", "vcluster", "configuration", "provisioning.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(block.RulePreviewValues, "{class: vcluster-small}") {
+		t.Fatal("the example moved: " + block.RulePreviewValues)
+	}
+	if got := validation.BlockFindings(doc, map[string]any{"class": "vcluster-small"}, nil, nil, nil); len(got) != 0 {
+		t.Fatalf("%+v", got)
 	}
 }

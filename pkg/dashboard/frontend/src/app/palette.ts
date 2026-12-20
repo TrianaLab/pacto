@@ -1,6 +1,6 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
-import { NEW_LADDER } from './kit/vocab.ts';
+import { BUILD_GOALS as G, doorOf } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
@@ -10,14 +10,19 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 // the person join them from the Delivery inbox (data layer).
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
-  A('Build: Path to production, offerings, golden paths', '#/build', 'new environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
-  A('Start a new service', '#/build/service', 'new service build a service create a service golden path template start'), A('Create an offering', '#/build/new?goal=offer&step=1'), A('Create a golden path', '#/build/new?goal=golden-path&step=1'), A('Add a gate on a step', '#/build/path'),
-  A('Create an environment', '#/build/path?focus=new:env', 'new environment add environment add an environment staging namespace cluster'), A('New ladder', NEW_LADDER, 'create a ladder promotion order'),
-  A('Connect a data source', '#/sources/connect?step=1', 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
-  A('New agent access', '#/build/new?goal=agent&step=1', 'agent access mcp read only propose changes'),
-  // the import or install of every other catalog kind, each opening its one place in Build (#600 M16 phase 9)
-  A('Import an interface', '#/build/offer?import=interface', 'add interface canonical'), A('Import an adapter', '#/build/offer?import=adapter', 'add adapter implementation'),
-  A('Install a producer', '#/sources?focus=src:crossplane&install=1', 'add producer crossplane provider package'), A('Share a catalog', '#/build/registry?share=1', 'share export starter catalog give another installation'), A('Import a catalog', '#/build/offer?import=catalog', 'add remote signed catalog starter'),
+  // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
+  // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
+  A('Go to Build', '#/build', 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
+  A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production environments ladders gates data sources agent permissions'),
+  A('Create an environment', G.environment[1], 'new environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
+  A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
+  A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
+  // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
+  A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
+  // cold test 11 m10: changing how an offering is built has a command: the catalog, where each offering opens How it is built
+  A('Change the adapter of an offering', '#/build/catalog', 'change adapter switch adapter binding implementation cloud accounts how it is built'),
+  A('Install a producer', G.producer[1], 'add producer crossplane provider package'), A('Share a catalog', '#/build/registry?share=1', 'share export starter catalog give another installation'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
   A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
@@ -42,6 +47,9 @@ export function svcCommands(n: string, may = true): PaletteItem[] {
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
     A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
 }
+// The commands one offering answers to (cold test 11 m10): change how it is built (its adapter per environment and the
+// cloud accounts it may reach), on its How it is built tab, for each offering a search names
+export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, `#/build/offer/${encodeURIComponent(n)}?tab=built`, 'change adapter switch adapter binding implementation cloud accounts how it is built')];
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back|data ?box)\w*/gi;
 export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').test(text);
@@ -125,7 +133,9 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its
   // keywords find; then a word found inside a name; then a match in what a result says about itself (cold test minor 7)
   const tier = (r: PaletteItem) => (words.every((w) => atWord(r.t, w)) ? 0 : r.k === 'Action' && words.every((w) => atWord(r.t, w) || atWord(r.kw || '', w)) ? 1 : words.every((w) => inName(r.t, w)) ? 2 : 3);
-  res.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
+  // other match, so a fast Enter never lands on one)
+  res.sort((a, b) => (norm(a.t) === s ? 0 : 1) - (norm(b.t) === s ? 0 : 1) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
   // one row per object (flow audit C10): the same address, or the same kind and name reached two ways, shows once
   const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => { const ks = [r.h, r.k + ':' + norm(r.t)]; if (ks.some((k) => seen.has(k))) return false; ks.forEach((k) => seen.add(k)); return true; });

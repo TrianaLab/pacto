@@ -64,7 +64,7 @@ func (inv blockInventory) Touched(ctx context.Context, q block.ListQuery) (block
 		for _, sel := range touchedSelectors {
 			list, err := dyn.Resource(gvr).List(ctx, metav1.ListOptions{LabelSelector: sel})
 			switch {
-			case apierrors.IsNotFound(err):
+			case deliveryOff(err):
 				continue // the resource is not installed, so Pacto wrote none
 			case apierrors.IsForbidden(err):
 				gaps = append(gaps, "you cannot list "+gvr.Resource)

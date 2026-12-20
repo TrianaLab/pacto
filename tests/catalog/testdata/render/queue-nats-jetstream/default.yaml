@@ -1,0 +1,297 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Queue
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: apps/v1
+              kind: Deployment
+              name: fixture
+            - apiVersion: batch/v1
+              kind: Job
+              name: fixture-stream
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture
+            - apiVersion: v1
+              kind: ConfigMap
+              name: fixture-nats
+            - apiVersion: v1
+              kind: ConfigMap
+              name: fixture-server
+            - apiVersion: v1
+              kind: PersistentVolumeClaim
+              name: fixture-data
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-nats
+            - apiVersion: v1
+              kind: Service
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: server, stream'
+          reason: Creating
+          status: "False"
+          type: Ready
+    configMapName: fixture-nats
+---
+apiVersion: v1
+data:
+    NATS_STREAM: fixture
+    NATS_SUBJECTS: fixture.>
+    NATS_URL: nats://fixture.fixture.svc:4222
+kind: ConfigMap
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: connection
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-nats
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+---
+apiVersion: v1
+data:
+    NATS_STREAM: <generated>
+    NATS_SUBJECTS: <generated>
+    NATS_URL: <generated>
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: connection-secret
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-nats
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+type: Opaque
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: data
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-data
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+spec:
+    accessModes:
+        - ReadWriteOnce
+    resources:
+        requests:
+            storage: 10Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: network-policy
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+spec:
+    ingress:
+        - from:
+            - podSelector: {}
+    podSelector:
+        matchLabels:
+            app.kubernetes.io/instance: fixture
+            app.kubernetes.io/name: nats
+    policyTypes:
+        - Ingress
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: server
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+spec:
+    replicas: 1
+    selector:
+        matchLabels:
+            app.kubernetes.io/instance: fixture
+            app.kubernetes.io/name: nats
+    strategy:
+        type: Recreate
+    template:
+        metadata:
+            annotations:
+                catalog.pacto.trianalab.io/max-payload: "1024"
+            labels:
+                app.kubernetes.io/instance: fixture
+                app.kubernetes.io/name: nats
+        spec:
+            containers:
+                - args:
+                    - -c
+                    - /etc/nats/nats.conf
+                    - -m
+                    - "8222"
+                  image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
+                  name: nats
+                  ports:
+                    - containerPort: 4222
+                      name: client
+                    - containerPort: 8222
+                      name: monitor
+                  readinessProbe:
+                    httpGet:
+                        path: /healthz?js-enabled-only=true
+                        port: monitor
+                  volumeMounts:
+                    - mountPath: /data
+                      name: data
+                    - mountPath: /etc/nats
+                      name: config
+                      readOnly: true
+            volumes:
+                - name: data
+                  persistentVolumeClaim:
+                    claimName: fixture-data
+                - configMap:
+                    name: fixture-server
+                  name: config
+---
+apiVersion: v1
+data:
+    nats.conf: |
+        port: 4222
+        max_payload: 1048576
+        jetstream { store_dir: /data }
+kind: ConfigMap
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: server-config
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-server
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+---
+apiVersion: v1
+kind: Service
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: service
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+spec:
+    ports:
+        - name: client
+          port: 4222
+          targetPort: client
+    selector:
+        app.kubernetes.io/instance: fixture
+        app.kubernetes.io/name: nats
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: stream
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-stream
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Queue
+          name: fixture
+          uid: 6b51d9bd-8960-5482-93d9-8e6d9f9c54d7
+spec:
+    backoffLimit: 20
+    template:
+        spec:
+            containers:
+                - args:
+                    - nats
+                    - --server=nats://fixture.fixture.svc:4222
+                    - stream
+                    - add
+                    - fixture
+                    - --subjects=fixture.>
+                    - --max-age=168h
+                    - --storage=file
+                    - --replicas=1
+                    - --retention=limits
+                    - --defaults
+                  image: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
+                  name: create-stream
+            restartPolicy: OnFailure

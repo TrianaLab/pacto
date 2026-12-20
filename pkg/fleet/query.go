@@ -111,14 +111,23 @@ func (q *Query) ContentID() string { return q.content() }
 // [AmbiguousError] listing the qualified keys, so unrelated same-named services
 // are never silently conflated.
 func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
-	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
-		return s, nil
-	}
-	var matches []*ServiceRecord
+	var matches, published []*ServiceRecord
 	for _, s := range q.snap.Services {
 		if s.Name == identifier {
 			matches = append(matches, s)
+			if !q.onlyLocal(s) {
+				published = append(published, s)
+			}
 		}
+	}
+	// A published revision outranks a local folder of the same name (cold
+	// test r14 C19): the bare key a checkout gets never hides the one
+	// published service so named.
+	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
+		if len(published) == 1 && q.onlyLocal(s) {
+			return published[0], nil
+		}
+		return s, nil
 	}
 	switch len(matches) {
 	case 0:
@@ -133,6 +142,28 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 		sort.Strings(keys)
 		return nil, &AmbiguousError{Kind: "service", ID: identifier, Matches: keys}
 	}
+}
+
+// ReadsOnlyFolders reports whether every source of the snapshot reads
+// folders (or there is none): no registry, cluster or evidence feeds it, so
+// a missing service may well be published elsewhere (cold test r14 C19).
+func (q *Query) ReadsOnlyFolders() bool {
+	for _, s := range q.snap.Sources {
+		if s.Kind != "local" {
+			return false
+		}
+	}
+	return true
+}
+
+// onlyLocal reports whether every revision of s was read from a folder.
+func (q *Query) onlyLocal(s *ServiceRecord) bool {
+	for _, rk := range s.Revisions {
+		if r := q.snap.Revisions[rk]; r == nil || !strings.HasPrefix(r.RequestedRef, "file://") {
+			return false
+		}
+	}
+	return len(s.Revisions) > 0
 }
 
 // resolveServiceOrReplaced is resolveService that, when identifier names no

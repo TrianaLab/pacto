@@ -16,7 +16,8 @@ import (
 )
 
 // TestUpgradeOriginEndToEnd runs the golden path upgrade through the CLI
-// against a registry: init from a signed 1.0.0, the team edits two files,
+// against a registry: init from a signed 1.0.0 (prompt-free under the
+// trusted key, held for a person without it), the team edits two files,
 // pacto block plan --upgrade-origin plans the move to the signed 1.1.0
 // (the path's change merged where the team did not touch, the file both
 // changed and the CI workflow listed as OriginUpgradeConflict) and pacto
@@ -55,8 +56,14 @@ func TestUpgradeOriginEndToEnd(t *testing.T) {
 		}
 	}
 
+	// Unverified, the path's CI workflow waits for a person; signed by a
+	// trusted template key, the path's own files need no confirmation.
+	untrusted := filepath.Join(t.TempDir(), "gift-cards")
+	if out, err := runCommand(t, reg, "init", untrusted, "--from", repo+":1.0.0", "--owner", "checkout"); err == nil || !strings.Contains(err.Error(), "only a person approves") {
+		t.Fatalf("init --from an unverified path wrote its sensitive files: %v\n%s", err, out)
+	}
 	svc := filepath.Join(t.TempDir(), "gift-cards")
-	if out, err := runCommand(t, reg, "init", svc, "--from", repo+":1.0.0", "--owner", "checkout", "--trust", trust, "--confirm-sensitive"); err != nil {
+	if out, err := runCommand(t, reg, "init", svc, "--from", repo+":1.0.0", "--owner", "checkout", "--trust", trust); err != nil {
 		t.Fatalf("init --from 1.0.0: %v\n%s", err, out)
 	}
 	for name, body := range map[string]string{"README.md": "A\nb\nc\n", "docs/x.md": "z\n"} {

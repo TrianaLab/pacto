@@ -7,18 +7,6 @@
 (function () {
   "use strict";
 
-  // One fixed epoch (C5): the tab's clock starts at the demo seed's instant on every load and runs on from there, so
-  // every time the demo shows reads the same on each reload and "as of", "3 min ago" and the Audit log agree. The engine
-  // worker runs on the same shifted clock (engine.js reads ?shift=), and so does the Go runtime inside it, which reads
-  // Date.now before it starts. The instant is the one the docs screenshots are taken at (e2e-screenshots/capture.spec.ts).
-  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
-  var shift = EPOCH - Date.now();
-  (function (D) {
-    window.Date = class extends D {
-      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
-      static now() { return D.now() + shift; }
-    };
-  })(window.Date);
 
   // Story mode: ?story (the demo menu, or one demo with ?story=<id>), a ?frame deep link, or a bare URL in a tab a
   // story was running in (it resumes that frame) opens the demo story (story.js mounts it) as alice. Any other bare URL
@@ -42,6 +30,32 @@
   // story.js reads it: the dashboard lands a bare address on #/ before the story mounts.
   window.__pactoStoryMode = storyMode;
 
+  // One fixed epoch (C5): the tab's clock starts at the demo seed's instant when this browser first opens this build of
+  // the demo and runs on from there, so "as of", "3 min ago" and the Audit log agree. It keeps running across reloads
+  // (cold test 12 M4, round 11 C9): the real time of that first open is kept beside the writes (KEPT, below), so a reload
+  // resumes the clock where it is now, never at the epoch again, and a write replayed with its own time is never later
+  // than now. The story starts over by design, at the epoch. The engine worker runs on the same shifted clock (engine.js
+  // reads ?shift=), and so does the Go runtime inside it, which reads Date.now before it starts. The instant is the one the
+  // docs screenshots are taken at (e2e-screenshots/capture.spec.ts), which open a fresh browser each time.
+  var EPOCH = Date.parse("2026-11-09T12:00:00Z");
+  var KEPT = "pacto.demo.writes";
+  var realNow = Date.now();
+  var firstOpen = (function () {
+    if (storyMode) { return realNow; }
+    try {
+      var src = (document.currentScript && document.currentScript.src) || window.location.href;
+      var v = JSON.parse(window.localStorage.getItem(KEPT) || "null");
+      return v && v.build === new URL(src).search && v.real > 0 && v.real <= realNow ? v.real : realNow;
+    } catch (e) { return realNow; }
+  })();
+  var shift = EPOCH - firstOpen;
+  (function (D) {
+    window.Date = class extends D {
+      constructor() { super(...(arguments.length ? arguments : [D.now() + shift])); }
+      static now() { return D.now() + shift; }
+    };
+  })(window.Date);
+
   // The demo's reader last opened the dashboard ten days ago, before the newest version
   // of each service (published a week before the demo loads): the line Home, the feed and the contract history's "Since
   // my last visit" draw at (lib/lastVisit.ts reads it once, then stores now).
@@ -54,7 +68,6 @@
   // with a different seed drops them instead of replaying them into a world they do not fit. The story keeps none: it
   // starts over by design. Only the routes that change something are kept: a plan, an impact analysis or a check sent as
   // a POST changes nothing.
-  var KEPT = "pacto.demo.writes";
   var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
   function keptBuild() { return new URL(scriptURL).search; }
   function kept() {
@@ -70,12 +83,45 @@
     var v = kept();
     if (v && v.start > 0) { return v.start; }
     var start = Date.now();
-    try { window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: start, writes: keptWrites() })); } catch (e) { /* storage off: this load's start */ }
+    try { window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: start, real: firstOpen, writes: keptWrites() })); } catch (e) { /* storage off: this load's start */ }
     return start;
   }
+  // A write is kept as it is sent and settled once the engine answers (cold test 9 B5): a person who leaves the tab while
+  // a write is on its way, or inside its Undo window, finds it again after the reload: a held write replayed after its
+  // window runs at once (dashboard.Holding reads x-pacto-at), so closing the tab never drops it (cold test 13 B1). The
+  // answer adds what names it (x-pacto-name); a refused write is taken out again. keepWrite returns the kept write's id.
+  var keptSeq = 0;
   function keepWrite(w) {
-    if (storyMode || !WRITES.test(w.path.split("?")[0])) { return; }
-    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
+    if (storyMode || !WRITES.test(w.path.split("?")[0])) { return null; }
+    w.id = String(Date.now()) + "-" + (++keptSeq);
+    try { var v = keptWrites(); v.push(w); window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v })); } catch (e) { /* storage off or full: a reload starts over */ }
+    return w.id;
+  }
+  function settleWrite(id, w) {
+    if (!id) { return; }
+    try {
+      var v = keptWrites().flatMap(function (x) { return x.id !== id ? [x] : w ? [Object.assign(w, { id: id })] : []; });
+      window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v }));
+    } catch (e) { /* storage off or full: a reload starts over */ }
+  }
+  // settleHold follows a held write kept here (cold test 13 B1): Undo inside its window (DELETE, 200) takes it out; once
+  // sent, a refusal takes it out and an operation it proposed names its replay (x-pacto-name), as settleWrite does.
+  function settleHold(id, method, res) {
+    var h = null;
+    try { h = JSON.parse(res.body); } catch (e) { return; }
+    var gone = method === "DELETE" ? res.status === 200 : h && h.state === "sent" && !(h.status >= 200 && h.status < 300);
+    var op = null;
+    try { op = h.state === "sent" && JSON.parse(h.body).operation.metadata.name; } catch (e) { /* no operation in the answer */ }
+    if (!gone && !op) { return; }
+    try {
+      var v = keptWrites().flatMap(function (x) {
+        if (!x.headers || x.headers["x-pacto-hold-id"] !== id) { return [x]; }
+        if (gone) { return []; }
+        x.headers["x-pacto-name"] = op;
+        return [x];
+      });
+      window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v }));
+    } catch (e) { /* storage off or full: a reload starts over */ }
   }
   // The dashboard says it beside every publish (kit/ChangeFlow.svelte): the one place this copy lives.
   window.__pactoKeepsWrites = storyMode ? "" : "This demo keeps your changes in this browser.";
@@ -198,12 +244,15 @@
             }, function (e) { return String(e && e.message || e); });
           };
           // The people of the demo: each is already signed in, so Switch person picks one instead of leaving for a login.
+          // [id, name, who, email, teams]: the approvers a request names come from this same list (cold test 11 B4).
           var PEOPLE = [
-            ["alice", "Alice", "team payments; changes that break other teams go to those teams"],
-            ["carol", "Carol", "team orders; asked when a change breaks orders"],
-            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters"],
-            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them"],
-            ["val", "Val", "view only; on no team, reads every page and changes nothing"]
+            ["alice", "Alice", "team payments; changes that break other teams go to those teams", "alice@example.com", ["payments", "payments-leads"]],
+            ["sam", "Sam", "team payments; approves a restore or a backup alice asked for", "sam@example.com", ["payments"]],
+            ["lena", "Lena", "team billing; approves a restore of subscriptions somebody else asked for", "lena@example.com", ["billing"]],
+            ["carol", "Carol", "team orders; asked when a change breaks orders", "carol@example.com", ["orders"]],
+            ["pat", "Pat", "team platform; owns the offerings, golden paths, ladders and clusters", "pat@example.com", ["platform"]],
+            ["pay-agent", "pay-agent", "an agent working for a developer; it can propose changes but cannot decide them", "", []],
+            ["val", "Val", "view only; on no team, reads every page and changes nothing", "val@example.com", []]
           ];
           // The User menu lists them under Switch person, so switching is one click from the menu.
           window.__pactoPeople = PEOPLE;
@@ -216,8 +265,9 @@
           };
           // A kept person the engine no longer knows falls back to alice; a ?as= the reader typed stays as typed.
           call("persona", [as, false]).then(function (err) {
-            if (err && as === kept && !asked && !storyMode && as !== "alice") { window.__pactoAs = as = "alice"; return call("persona", ["alice", false]); }
-          }).then(function () { return replay(as); }).then(resolveReady, resolveReady);
+            if (err && as === kept && !asked && !storyMode && as !== "alice") { window.__pactoAs = "alice"; return call("persona", ["alice", false]).then(function () { return "alice"; }); }
+            return as;
+          }).then(function (who) { return replay(who); }).then(resolveReady, resolveReady);
         } else {
           replay("").then(resolveReady, resolveReady);
         }
@@ -259,9 +309,13 @@
     // POST body must be read from the Request itself (its text() is async). Reading it
     // here is what lets POST operations (e.g. the product Impact analysis) work in the
     // in-browser demo, not only query-param GETs.
-    var bodyPromise;
+    // The dashboard's own Request carries its body as text too (sentBody, lib/transport.ts), so a write is known, and kept,
+    // the moment it is sent (cold test 12 C14): a person who closes the tab right after an Undo window ends still finds it.
+    var bodyPromise, known = false;
     if (init.body != null) {
-      bodyPromise = Promise.resolve(String(init.body));
+      bodyPromise = Promise.resolve(String(init.body)); known = true;
+    } else if (isRequest && typeof input.sentBody === "string") {
+      bodyPromise = Promise.resolve(input.sentBody); known = true;
     } else if (isRequest && method !== "GET" && method !== "HEAD") {
       bodyPromise = input.clone().text();
     } else {
@@ -275,16 +329,33 @@
     // x-pacto-at: when the person made a write, kept with it, so its replay leaves the same stamps (cold test 5 B3, M10)
     if (method !== "GET" && method !== "HEAD") { headers["x-pacto-at"] = String(Date.now()); }
     if (down) { restartEngine(); }
+    var write = method !== "GET" && method !== "HEAD";
+    var keep = function (body) { return write ? keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: body && body.length ? body : null, headers: Object.assign({}, headers) }) : null; };
+    var keptNow = known ? keep(isRequest && typeof input.sentBody === "string" ? input.sentBody : init.body != null ? String(init.body) : null) : null;
     return window.__pactoReady
       .then(function () { return bodyPromise; })
       .then(function (body) {
         var b = body && body.length ? body : null;
+        var keptId = known ? keptNow : keep(b);
         return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
-          if (method !== "GET" && method !== "HEAD" && res && res.status >= 200 && res.status < 300) {
-            keepWrite({ as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+          var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
+          if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
+          if (write && res && res.status === 202 && headers["x-pacto-hold"]) {
+            // held by the Undo window (dashboard.Holding): kept with its hold id, so Undo can take it out again
+            try { headers["x-pacto-hold-id"] = JSON.parse(res.body).hold.id; } catch (e) { /* no hold in the answer */ }
+            settleWrite(keptId, { as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+          } else if (write && res && res.status >= 200 && res.status < 300) {
+            // x-pacto-name: the operation it proposed, so its replay names it the same (cold test 7 B1: a link to it, its
+            // decision and the address a person reloads keep working)
+            var op = null;
+            try { op = /^\/api\/delivery\/operations$/.test(u.pathname) && JSON.parse(res.body).operation.metadata.name; } catch (e) { /* no operation in the answer */ }
+            if (op) { headers["x-pacto-name"] = op; }
+            settleWrite(keptId, { as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+          } else if (write) {
+            settleWrite(keptId, null);
           }
           return res;
-        });
+        }, function (e) { settleWrite(keptId, null); throw e; });
       })
       .then(function (res) {
         return new Response(res.body, {

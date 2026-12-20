@@ -77,8 +77,10 @@ func camel(kebab string) string {
 const (
 	whyMemberModePerson = "only a person signs a member request, through the CLI: the MCP propose tool refuses it with MemberRequestNeedsPerson and the command, and the dashboard hands off that command"
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
+	whyLogsCLI          = "a person at a terminal reads a pod's logs with kubectl logs, which the dashboard prints beside each temporary environment; the dashboard and an agent read them as the caller"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
 	whyRestoreObject    = "the dashboard body carries a restore as one object, body.restore, which the --configuration row names"
+	whyDeleteData       = "the CLI names a delete-data's configuration with --configuration, the flag of the restore_configuration row"
 	whyDashboardPage    = "browser only: paging and narrowing of a dashboard table; the CLI and MCP answer the whole list"
 	whyNoEdit           = "the CLI has no edit command: people edit pacto.yaml and run pacto validate"
 	whyNoCreateFlag     = "pacto init reads it from the service folder (Dockerfile, manifests, workload labels) instead of a flag"
@@ -365,6 +367,9 @@ func deliveryRows() []surfaceRow {
 			{"delivery history --all", "", "", "pacto_delivery_history and the history route walk every Stage when stage is empty"},
 			{"", "pacto_delivery_history.namespace", "GET /api/delivery/history?namespace", whyNamespace},
 			{"", "pacto_delivery_blame.namespace", "GET /api/delivery/blame?namespace", whyNamespace},
+			{"", "pacto_delivery_logs.namespace", "GET /api/delivery/logs?namespace", whyLogsCLI},
+			{"", "pacto_delivery_logs.service", "GET /api/delivery/logs?service", whyLogsCLI},
+			{"", "pacto_delivery_logs.tail", "GET /api/delivery/logs?tail", whyLogsCLI},
 			{"", "pacto_delivery_candidates.namespace", "", whyNamespace + "; the dashboard lists candidates in its propose panel through plan"},
 			{"delivery record get <id-or-ref>", "pacto_delivery_record_get.record", "GET /api/delivery/record?id", ""},
 			{"", "pacto_delivery_record_get.ref", "", whyRecordRef},
@@ -431,6 +436,8 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --point-in-time", "pacto_delivery_operation_propose.restore_point_in_time", "", whyRestoreObject},
 			{"delivery plan --target-namespace", "pacto_delivery_operation_plan.restore_target_namespace", "", whyRestoreObject},
 			{"delivery propose --target-namespace", "pacto_delivery_operation_propose.restore_target_namespace", "", whyRestoreObject},
+			{"", "pacto_delivery_operation_plan.delete_data_configuration", plan + " body.deleteData", whyDeleteData},
+			{"", "pacto_delivery_operation_propose.delete_data_configuration", propose + " body.deleteData", whyDeleteData},
 			{"delivery plan --record", "", plan + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"delivery propose --record", "", propose + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},
@@ -550,7 +557,7 @@ func authoringRows() []surfaceRow {
 		alike("", "pacto_edit", "", whyNoEdit, "add-config-properties", "add-configuration-refs", "add-dependencies", "add-environments", "add-interfaces",
 			"add-policy-refs", "data-loss-impact", "data-shared-across-instances", "data-survives-restart", "domain", "dry-run", "lifecycle", "name",
 			"offering", "owner", "path", "remove-configuration-refs", "remove-dependencies", "remove-environments", "remove-interfaces", "remove-metadata",
-			"set-bindings", "set-environment-expires", "set-environment-values", "set-metadata", "stores-data", "summary", "template", "version", "workload"),
+			"set-bindings", "set-environment-expires", "set-environment-values", "set-metadata", "set-publish", "stores-data", "summary", "template", "version", "workload"),
 	)
 }
 
@@ -848,6 +855,9 @@ func blockRows() []surfaceRow {
 			"attached-policy", "cluster"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
+		alike("block preview", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
+			"rekor-url", "trusted-root", "delivery-trust"),
+		alike("block preview", "", "", "every MCP caller is an agent, so pacto_block_publish's preview always writes drafts; the CLI asks with --draft", "draft"),
 		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block plan", "", "", whyRequirePQ, "require-post-quantum"),
 		alike("block publish", "", "", whyRequirePQ, "require-post-quantum"),
@@ -873,6 +883,8 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
+		body("", "", "POST /api/block/drafts/ask/plan", "covered by pacto_block_plan: the dashboard previews an ask on top of the open draft with the same change body as POST /api/block/plan, and writes nothing",
 			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
 		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
 			{"block publish --without", "", pub + " body.without", whyPub}},

@@ -371,6 +371,7 @@ func (d *demoDelivery) move(st *delivery.StageObject, o *delivery.OperationObjec
 		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: next.Digest}
 		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
 		st.Status.Pointer, st.Status.LastOp = next.Digest, o.Metadata.UID
+		d.startLogs(st, next, o.Status.Times.Applied)
 		if d.onDelivered != nil {
 			d.onDelivered(st.Metadata.Namespace, st.Spec.Service.Name, next.ContractRef)
 		}

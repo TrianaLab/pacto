@@ -13,7 +13,7 @@
   import MenuButton from './MenuButton.svelte';
   import { getContext } from 'svelte';
   import { canChange } from '../../lib/session.svelte.ts';
-  import { openDialog, closeDialog, toast } from '../ui.svelte.ts';
+  import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
   import { ApiError } from '../../lib/api.ts';
   import { forget } from '../data/core.ts';
@@ -80,14 +80,25 @@
         if (after.errs.length || !(await after.publish(true))) return;
         done = `${msg} ${i.then.kind} ${i.then.name}: ${said(after.published[0])}`;
       } else done = msg;
-      // a removal that takes the page's subject away lands where the person can go on, never over "not found"
-      if (i.away) { closeDialog(); toast(done, 6000); location.hash = i.away; }
+      // a removal that takes the page's subject away ends on its Done step (cold test 11 C21), whose Continue lands where
+      // the person can go on, never over "not found"
     } catch (e) { actErr = refusalOf(e); } finally { acting = false; }
   }
   const pastOf = (v: string) => ({ Withdraw: 'Withdrew', Reset: 'Reset' } as Record<string, string>)[v] ?? (v.endsWith('e') ? v + 'd' : v + 'ed');
   const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cliOf(i.change) : ''}`;
   const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.what ?? i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused() ? [refused()!.code] : [], cmd: i.change ? cliOf(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused() ? `Resolve ${refused()!.code} first: ${refused()!.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
-  // the step the dialog shows (r4 M14): Plan while Pacto plans, Impact once it answered, Confirm once asked, Publish once done
+  // the step the dialog shows (r4 M14), each named as the button that takes it (cold test 10 C19, cold test 11 C21): Check
+  // while Pacto checks what uses it, Confirm, Sign (the sign-in that signs it), then Done
+  const STEPS = ['Check', 'Confirm', 'Sign', 'Done'];
+  // the count of what uses it shows once Pacto checked, never 0 beside "checking" (cold test 10 C19), and stays as checked
+  // while the removal is written (cold test 11 C21)
+  const checked = (i: DelItem) => !i.change || counted || i.uses.length > 0 || !!refused();
+  // why only a person approves, with only the causes that apply (cold test 10 C19): the shared removal rule (pkg/block
+  // destructive) cites a code whose words name a stateful offering whatever is removed, so a removal says its own cause
+  const personSaid = (p: { needsPerson?: string[] | null; needsPersonWhy?: string }, i: DelItem) => {
+    const why = (p.needsPersonWhy ?? '').split('; ');
+    return personLine({ needsPerson: p.needsPerson, needsPersonWhy: (p.needsPerson ?? []).map((c, k) => (c === 'DestructiveNeedsPerson' ? `it ${i.verb.toLowerCase()}s the ${i.kind} ${i.name}, which only a person decides` : why[k])).filter(Boolean).join('; ') });
+  };
   const stepAt = () => (done ? 3 : ask ? 2 : refused() || flow.plan || (x?.act && !busy()) ? 1 : 0);
   const pick = (e: Event, i: DelItem) => { (e.currentTarget as Element).closest('.ovm')?.removeAttribute('open'); void open(i); };
   const fold = $derived(items.length >= 3 || (!!extra && items.length > 0));
@@ -96,14 +107,14 @@
 {#snippet dlg()}{#if x && !mayRemove(x)}
   <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x}{@const h = x.heading ?? x.label}{@const r = refused()}
-  <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2><ol class="del-steps">{#each ['Plan', 'Impact', x.sensitive ? 'Second person' : 'Confirm', 'Publish'] as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
+  <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2><ol class="del-steps">{#each STEPS as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
-  <h3 class="h4">{x.usesLabel} <span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span></h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more">{busy() ? 'Pacto is checking what uses it.' : 'Nothing uses it.'}</p>{/if}
+  <h3 class="h4">{x.usesLabel}{#if checked(x)}{' '}<span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span>{/if}</h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more" data-del-uses={checked(x) ? 'checked' : 'checking'}>{checked(x) ? 'Nothing uses it.' : 'Pacto is checking what uses it.'}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
-  {#if r}<Refusal {r} />{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto planned it with no refusal.{personLine(flow.plan) ? ` ${personLine(flow.plan)}` : ''} Publishing writes it as you.</p>{/if}
+  {#if r}<Refusal {r} />{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto found nothing that stops it.{personSaid(flow.plan, x) ? ` ${personSaid(flow.plan, x)}` : ''} You sign it as yourself.</p>{/if}
   <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}
-  {#if ask && !r && !done}<p class="callout warn" data-del-ask role="status">Select Yes to {x.label.toLowerCase()} {x.name}.</p>{/if}
-  <div class="actions">{#if !refused() && !done}{#if ask}<button type="button" class="btn primary" data-del-confirm={x.key} disabled={busy()} aria-busy={busy() ? 'true' : undefined} onclick={() => confirm(x!)}>Yes, {x.label.toLowerCase()}</button><button type="button" class="btn" data-del-back="1" disabled={busy()} onclick={() => (ask = false)}>Back</button>{:else}<button type="button" class="btn" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => (ask = true)}>{x.label}</button>{/if}{/if}<AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  {#if ask && !r && !done}<p class="callout warn" data-del-ask role="status">Sign to {x.label.toLowerCase()} {x.name}. This cannot be undone from here.</p>{/if}
+  <div class="actions">{#if done && x.away}<a class="btn primary" href={x.away} data-del-continue="1">Continue</a>{:else if !refused() && !done}{#if ask}<button type="button" class="btn danger" data-del-confirm={x.key} disabled={busy()} aria-busy={busy() ? 'true' : undefined} onclick={() => confirm(x!)}>Sign and {x.label.toLowerCase()}</button><button type="button" class="btn" data-del-back="1" disabled={busy()} onclick={() => (ask = false)}>Back</button>{:else}<button type="button" class="btn danger" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => (ask = true)}>Confirm: {x.label.toLowerCase()}</button>{/if}{/if}<AgentPrompt spec={spec(x)} />{#if !(done && x.away)}<button type="button" class="btn" data-dclose="1">Close</button>{/if}</div>
 {/if}{/snippet}
 
 {#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{/if}

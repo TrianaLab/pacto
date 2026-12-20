@@ -7,8 +7,9 @@
   import { live } from '../lib/live.svelte.ts';
   import type { Component } from 'svelte';
   import type { Resolved } from './router.ts';
-  import NotYet from './NotYet.svelte';
   import { titleFromPage } from './ui.svelte.ts';
+  // Page not found is its own chunk (with PageHeader): the first load carries only what every page needs
+  const NotYet = () => import('./NotYet.svelte');
   // Home's skeleton (#600 M16 phase 6): its rows in both columns while its area loads and its first answers read, drawn
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
@@ -46,15 +47,18 @@
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
       const p = pg?.load ? await pg.load(r.route) : {};
+      const v = pg?.view ?? (await NotYet()).default;
       if (my !== seq) return;
-      view = pg?.view ?? NotYet;
+      view = v;
       pageProps = p;
       error = '';
       shown = r.key;
       chunkOk();
     } catch (e) {
       if (my !== seq) return;
-      error = pageError(e);
+      const said = await pageError(e);
+      if (my !== seq) return;
+      error = said;
       if (!error) return; // the page reloads
       if (error !== UPDATED) error = whyText(e).replace(/^./, (c) => c.toUpperCase());
       shown = r.key;
@@ -95,7 +99,7 @@
 </script>
 
 {#if res.kind === 'missing'}
-  <NotYet />
+  {#await NotYet() then M}<M.default />{/await}
 {:else if res.kind === 'area' && shown !== res.key && !res.route.seg.length}
   <HomeSkel />
 {:else if res.kind === 'area' && shown !== res.key}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
@@ -42,7 +42,19 @@ describe('paletteGroups', () => {
     expect(paletteGroups('regis', its, [], () => []).groups).toEqual([]);
     expect(paletteGroups('temporary', its, [], () => []).groups[0].list[0].h).toBe('#/try');
   });
-    it('answers name@major from the versions callback', () => {
+  it('puts an exact name first, above a pinned command, and every result that signs or approves after the rest (cold test 11 B1)', () => {
+    const its = [
+      { k: 'Action', t: 'Promote: payments-webhooks 1.8.0 to prod', h: 'act:approve:x', signs: true },
+      { k: 'Action', t: 'Go to payments-webhooks', h: '#/pinned', pin: 1 },
+      { k: 'Service', t: 'payments-webhooks', h: '#/services/payments-webhooks' },
+    ];
+    expect(paletteGroups('payments-webhooks', its, [], () => []).groups[0].list.map((r) => r.h)).toEqual(['#/services/payments-webhooks', '#/pinned', 'act:approve:x']);
+  });
+  it('finds a command to change an offering\'s adapter (cold test 11 m10)', () => {
+    expect(paletteGroups('change adapter', PAL_ACTIONS, [], () => []).groups[0].list[0]).toMatchObject({ t: 'Change the adapter of an offering', h: '#/build/catalog' });
+    expect(offCommands('postgresql')).toEqual([{ k: 'Action', t: 'Change the adapter of postgresql', h: '#/build/offer/postgresql?tab=built', s: expect.any(String) }]);
+  });
+  it('answers name@major from the versions callback', () => {
     const v = paletteGroups('billing@1', items, [], (n, m) => [{ k: 'Contract', t: `${n}@${m}.2.0`, h: 'x' }]);
     expect(v.groups[0].list.map((r) => r.t)).toEqual(['billing@1.2.0']);
   });
@@ -55,7 +67,7 @@ describe('catalog kinds (#600 M15l D15)', () => {
     const adp = paletteItem({ kind: 'adapter', key: 'acme/aws-rds', label: 'aws-rds', href: '/fleet/adapters/aws-rds' } as never);
     expect([gp, ifc, adp].map((x) => [x.k, x.h])).toEqual([['Golden path', '#/golden-paths/http-service'], ['Interface', '#/interfaces/postgresql'], ['Adapter', '#/adapters/aws-rds']]);
     expect(paletteGroups('p', [gp, ifc, adp], [], () => []).groups[0].list.map((r) => r.k)).toEqual(['Interface', 'Golden path']);
-    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/offer?import=interface', '#/build/offer?import=adapter', '#/sources?focus=src:crossplane&install=1', '#/build/offer?import=catalog']);
+    expect(PAL_ACTIONS.filter((a) => /^(Import|Install) /.test(a.t)).map((a) => a.h)).toEqual(['#/build/catalog?import=interface', '#/build/catalog?import=adapter', '#/build/catalog?import=producer', '#/build/catalog?import=catalog']);
     expect(PAL_ACTIONS.find((a) => a.t === 'Request an offering for a service')?.h).toBe('#/offerings?tab=add');
   });
 });

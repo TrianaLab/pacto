@@ -1,0 +1,257 @@
+# Profile platform-starter: the install idp-starter.sh makes, typed: the kind
+# cluster, MetalLB, CloudNativePG, the registry, the run's certificate
+# authority and keys and one helm install with profile platform, its Flux,
+# Crossplane, Envoy Gateway, cert-manager and Dex. The scenario names
+# CLUSTER and LOCAL_REG_PORT, and KIND_CONFIG for a kind config of its own
+# (a worker beside the control plane: the control plane runs pods too).
+#
+# In a CI group that shares its cluster the install is not shared: the
+# cluster is marked noReuse, so the reset after the scenario deletes it and
+# the next scenario installs on a new one.
+vars:
+  NS: pacto-operator-system
+  CATALOG_ORG: acme
+  BUDGETS: fixtures/starter-catalog/budgets.tsv
+  # The coordinates every starter scenario shares: the team namespaces, the
+  # promoter's namespace, the allowed domain and its demo host, Dex's
+  # issuer, the organization's CI identity and the starter kinds.
+  APP_NS: team-a
+  OTHER_NS: team-b
+  DNS: pacto-delivery
+  DOMAIN: apps.e2e.test
+  HOST: invoices.${DOMAIN}
+  DEX_ISSUER: https://pacto-dex.pacto-operator-system.svc:5554/dex
+  SOURCE: https://github.com/acme/platform
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+  FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
+  GROUP: catalog.pacto.trianalab.io
+  ADAPTER: pacto-operator-crossplane-adapter
+  PACK_VERSION: 1.0.0
+  GWNS: envoy-gateway-system
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  SIGN_BIN: ${WORK}/keylesssign
+  PACTO_CHART: ${WORK}/chart
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+templates:
+  # The install's values beside its helm arguments: Dex serving its issuer
+  # with a certificate the run's CA signed, the dashboard signing in through
+  # it and the allowed lists.
+  platform-values: |
+    dex:
+      enabled: true
+      fullnameOverride: pacto-dex
+      rbac: {create: false}
+      https: {enabled: true}
+      volumes: [{name: tls, secret: {secretName: dex-tls}}]
+      volumeMounts: [{name: tls, mountPath: /etc/dex/tls, readOnly: true}]
+      envVars:
+        - name: PACTO_DASHBOARD_CLIENT_SECRET
+          valueFrom: {secretKeyRef: {name: pacto-dashboard-oidc, key: client-secret}}
+        - name: PACTO_ADMIN_PASSWORD_HASH
+          valueFrom: {secretKeyRef: {name: pacto-dashboard-oidc, key: admin-password-hash}}
+      config:
+        issuer: ${DEX_ISSUER}
+        storage: {type: memory}
+        web: {https: 0.0.0.0:5554, tlsCert: /etc/dex/tls/tls.crt, tlsKey: /etc/dex/tls/tls.key}
+        oauth2: {skipApprovalScreen: true, responseTypes: [code]}
+        enablePasswordDB: true
+        staticPasswords:
+          - {email: admin@example.com, username: admin, userID: admin, hashFromEnv: PACTO_ADMIN_PASSWORD_HASH}
+        staticClients:
+          - {id: pacto-dashboard, name: Pacto dashboard, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [http://localhost:3000/auth/callback]}
+          - {id: invoices, name: invoices, secretEnv: PACTO_DASHBOARD_CLIENT_SECRET, redirectURIs: [https://${HOST}/oauth2/callback]}
+    dashboard:
+      auth:
+        oidc:
+          issuerURL: ${DEX_ISSUER}
+          caBundle: {secret: e2e-ca, key: ca.crt}
+          clientID: pacto-dashboard
+          clientSecretRef: {name: pacto-dashboard-oidc, key: client-secret}
+          redirectURL: http://localhost:3000/auth/callback
+    platform:
+      flux: {install: true}
+      crossplane: {install: true}
+      gateway: {install: true}
+      certManager: {install: true}
+      allowed:
+        domains: [${DOMAIN}]
+        issuers: [e2e-ca]
+        storageLocations: [default]
+        identityProviders:
+          - name: dex
+            issuer: ${DEX_ISSUER}
+            clientID: invoices
+            clientSecret: {name: pacto-dashboard-oidc, key: client-secret}
+            namespaces: [${APP_NS}]
+            caConfigMapRef: {name: e2e-ca, key: ca.crt}
+  # The ClusterRoles a platform team adds so Crossplane may compose every
+  # kind the starter Compositions compose (each adapter's
+  # crossplane/composition-*.yaml) and read the RuntimeClasses agent-sandbox
+  # checks, and so the Crossplane adapter deletes what a retire kept once a
+  # person approves a delete-data.
+  compose-rbac: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: e2e-crossplane-compose-starter
+      labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+    rules:
+    - apiGroups: [""]
+      resources: [secrets, configmaps, services, persistentvolumeclaims]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [apps]
+      resources: [deployments]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [batch]
+      resources: [jobs]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [networking.k8s.io]
+      resources: [networkpolicies]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [postgresql.cnpg.io]
+      resources: [clusters, scheduledbackups]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [external-secrets.io]
+      resources: [secretstores, externalsecrets]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [velero.io]
+      resources: [schedules, backups, restores]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [gateway.networking.k8s.io]
+      resources: [gateways, httproutes, backendtlspolicies]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [cert-manager.io]
+      resources: [certificates]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [gateway.envoyproxy.io]
+      resources: [securitypolicies, backends, backendtrafficpolicies]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [externaldns.k8s.io]
+      resources: [dnsendpoints]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [source.toolkit.fluxcd.io]
+      resources: [ocirepositories]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [helm.toolkit.fluxcd.io]
+      resources: [helmreleases]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [opentelemetry.io]
+      resources: [opentelemetrycollectors, instrumentations]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [extensions.agents.x-k8s.io]
+      resources: [sandboxtemplates, sandboxwarmpools]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [aigateway.envoyproxy.io]
+      resources: [aiservicebackends, aigatewayroutes, backendsecuritypolicies]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [serving.kserve.io]
+      resources: [inferenceservices]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [node.k8s.io]
+      resources: [runtimeclasses]
+      verbs: [get, list, watch]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: e2e-crossplane-adapter-data-starter
+      labels: {pacto.trianalab.io/aggregate-to-crossplane-adapter-data: "true"}
+    rules:
+    - apiGroups: ["", apps, batch, networking.k8s.io, postgresql.cnpg.io, external-secrets.io, velero.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io]
+      resources: [secrets, configmaps, services, persistentvolumeclaims, deployments, statefulsets, jobs, networkpolicies, clusters, scheduledbackups,
+        secretstores, externalsecrets, schedules, backups, ocirepositories, helmreleases]
+      verbs: [get, delete]
+setup:
+  - name: install
+    title: one helm install with profile platform, Dex and the registry
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      # The cluster is created while the images build and pull.
+      - kindCluster: {name: "${CLUSTER}", start: true, config: "${KIND_CONFIG:-}"}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: keylesssign builds
+      - kindCluster: {name: "${CLUSTER}", noReuse: true, config: "${KIND_CONFIG:-}"}
+      # kind taints the control plane of a cluster with workers; it runs
+      # pods here as on a single node, so its CPU counts too. A single node
+      # carries no taint.
+      - run: [kubectl, taint, nodes, --all, node-role.kubernetes.io/control-plane-]
+        expect: {exit: any}
+      # Envoy Gateway, cert-manager, Dex, MetalLB, CloudNativePG, SeaweedFS
+      # and the Functions are pulled in the cluster, by the upstream charts
+      # or by digest.
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      # The release namespace exists before the registry goes in it, as
+      # idp_starter_install created it first; installPlatform creates the
+      # others and leaves this one as it is.
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${NS}\"}}"}
+      - registry: {namespace: "${NS}", cluster: "${CLUSTER}"}
+        save: REG_HOST
+      - portForward: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      # The run's certificate authority: Dex serves its issuer with a
+      # certificate it signed, the ClusterIssuer e2e-ca issues from it and
+      # curl trusts it.
+      - keys:
+          dir: ${KEYS}
+          ca: [{name: e2e-ca, days: 365}]
+          leaf: [{name: dex, ca: e2e-ca, dns: "pacto-dex.${NS}.svc"}]
+          ed25519: [upstream, org, recorder]
+      - write: {path: "${WORK}/values.yaml", template: platform-values}
+      - installPlatform:
+          release: pacto-operator
+          chart: ${PACTO_CHART}
+          namespace: ${NS}
+          namespaces: ["${DNS}", "${APP_NS}", "${OTHER_NS}"]
+          keys: ${KEYS}
+          values: ${WORK}/values.yaml
+          # The upstream key publishes the catalog's interfaces and adapters
+          # and signs each adapter's conformance proof: the installation
+          # trusts it for both kinds and as the attester of adapters. Set
+          # here, not in the values file: a --set list replaces a values list.
+          setFile: ["blocks.publishers[0].key=${KEYS}/upstream.pub"]
+          # Profile platform, this build's images from the node, the
+          # registry REG_HOST/acme over plain HTTP and delivery with its
+          # recorder.
+          set: [profile=platform, global.imageRegistry=, "image.repository=${OP_REPO}", "image.tag=${VER}", image.pullPolicy=Never,
+            fullnameOverride=pacto-operator, "registry=${REG_HOST}/acme", "insecureRegistries[0]=${REG_HOST}",
+            controller.stabilizationWindow=5s, delivery.createNamespace=false,
+            "delivery.image.repository=${DL_REPO}", "delivery.image.tag=${VER}", delivery.image.pullPolicy=Never,
+            "delivery.insecureRegistries[0]=${REG_HOST}", delivery.promoter.poll=2s, delivery.promoter.resync=15s,
+            delivery.publishers.registry=ghcr.io/acme,
+            delivery.recorder.enabled=true, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", delivery.recorder.poll=5s,
+            delivery.recorder.signing.ed25519.secretName=recorder-key, delivery.recorder.signing.allowOperatorReadableKey=true,
+            "blocks.publishers[0].kinds={interface,adapter}", "blocks.publishers[0].attests={adapter}"]
+          deliveryNamespace: ${DNS}
+          gatewayNamespace: ${GWNS}
+          adapter: ${ADAPTER}
+      # Crossplane v2 composes any Kubernetes kind once its core may manage
+      # it: the platform team grants the kinds the starter Compositions compose.
+      - apply: {template: compose-rbac}
+diagnostics:
+  - dumpDiag:
+      namespace: ${NS}
+      starter: {appNamespace: "${APP_NS}", deliveryNamespace: "${DNS}", gatewayNamespace: "${GWNS}", adapter: "${ADAPTER}", group: "${GROUP}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

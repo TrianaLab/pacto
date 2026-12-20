@@ -174,10 +174,10 @@ spec:
       messageExpression: "'ObjectNotLabeled: the producer installer writes only objects labelled pacto.trianalab.io/block. Next: add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto'"
     - expression: "!variables.isPackage || (has(object.spec.skipDependencyResolution) && object.spec.skipDependencyResolution == true)"
       reason: Forbidden
-      messageExpression: "'BlockRefNotPinned: ' + request.kind.kind + ' resolves its dependencies; every dependency is pinned and installed by Pacto. Next: pin the reference to its digest with pacto lock'"
+      messageExpression: "'BlockRefNotPinned: ' + request.kind.kind + ' resolves its dependencies; every dependency is pinned and installed by Pacto. Next: pin the reference to its digest: name it oci://<repository>@sha256:<digest>, the digest pacto block get <ref> answers'"
     - expression: "!variables.isPackage || (has(params.data) && 'packages' in params.data && object.spec.package in params.data.packages.split('\\n'))"
       reason: Forbidden
-      messageExpression: "'BlockSignatureUnverified: ' + object.spec.package + ' is no package of a verified producer naming this cluster. Next: add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)'"
+      messageExpression: "'BlockSignatureUnverified: ' + object.spec.package + ' is no package of a verified producer naming this cluster. Next: add a key that signs the block to the trust config: --trust-key <file> on pacto block plan, --trust <file> on pacto init'"
 ---
 # Source: pacto-operator/templates/idp/producer-installer-admission.yaml
 apiVersion: admissionregistration.k8s.io/v1
@@ -205,7 +205,7 @@ spec:
   matchConditions:
     - name: composed-or-guarded-provider
       expression: >-
-        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels)
+        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels && request.userInfo.username == 'system:serviceaccount:crossplane-system:crossplane')
   validations:
     - expression: "false"
       reason: Forbidden

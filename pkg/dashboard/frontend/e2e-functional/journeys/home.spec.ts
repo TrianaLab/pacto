@@ -1,7 +1,7 @@
 // Home, map, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
 // UC-MAP, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, LIVE } from './lib';
+import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, nodeAt, LIVE } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 // feedback 6: one read of the rail (key figures over the to do list) and the drawing, so a line that fills in above them
@@ -55,9 +55,8 @@ test.describe('UC-HOME', () => {
       const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
       // bring the drawing into view before clicking a node
       await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded();
-      const at = await page.evaluate((n) => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt(n), name);
-      expect(at, `${h} draws ${name}`).not.toBeNull();
-      await page.mouse.click(at!.x, at!.y); // 1
+      const at = await nodeAt(page, name);
+      await page.mouse.click(at.x, at.y); // 1
       const pick = page.locator('#me-queue [data-mq-pick]');
       await expect(pick, `${h} the list names the node`).toContainText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+ of the \\d+`));
       await expect(pick.locator('a[data-open]')).toHaveText(`Open ${name}`);
@@ -85,6 +84,9 @@ test.describe('UC-HOME', () => {
       const q = page.locator('#me-queue');
       await expect(q.getByRole('heading', { name: /^To do/ }), `reload ${n}: the to do list is on the page`).toBeAttached();
       await expect(page.locator('#wfy'), `reload ${n}: no second Waiting for you on top`).toHaveCount(0);
+      // measured once both are drawn: the map draws after its own read, which this reload may hold back
+      await expect(page.locator('#mapwrap .graph'), `reload ${n}: the map is drawn`).toBeVisible({ timeout: 30_000 });
+      // measured at once, the held-back read still out: the rail keeps its floor while it reads, so the layout never waits on it
       const [rl, k, q2, g] = await railBoxes(page);
       expect(k.y + k.height <= q2.y + 1 && Math.abs(k.x - q2.x) < 2, `reload ${n}: the key figures top the rail, the to do list under them (${JSON.stringify([k, q2])})`).toBe(true);
       expect(rl.x + rl.width <= g.x + 1, `reload ${n}: the drawing sits beside the rail (${JSON.stringify([rl, g])})`).toBe(true);
@@ -174,8 +176,13 @@ test.describe('UC-HOME unowned', () => {
     await open(page, '#/?show=all&lens=unowned');
     const fold = view(page).locator('#ov-needs');
     await fold.locator('> summary').click();
-    await expect(fold.locator('> summary')).toContainText(/\d+ services? in this view/);
+    await expect(fold.locator('> summary')).toContainText(/\d+ services? with a problem in this view/);
     await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
+  });
+  // cold test 12 C4: the List fold says whom its count is over
+  test('[UC-HOME] edge: the list says whom it searches over', async ({ page }) => {
+    await open(page, '#/');
+    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over \d+ services? in \S/);
   });
 });
 
@@ -509,12 +516,10 @@ test.describe('UC-HOME rebuilt', () => {
     await row.locator('[data-why]').click(); // 1
     await check();
     await open(page, '#/');
-    // Home paints before its node pages read (r4 M1): wait until the drawing has placed the service
-    const nodeAt = () => page.evaluate(() => (window as unknown as { __perf: { nodeAt: (n: string) => Promise<{ x: number; y: number } | null> } }).__perf.nodeAt('chargebacks-service'));
-    await expect.poll(nodeAt, { message: 'the drawing draws chargebacks-service', timeout: 15_000 }).not.toBeNull();
+    // Home paints before its node pages read (r4 M1): nodeAt waits until the drawing has placed the service
     await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
-    const at = await nodeAt();
-    await page.mouse.click(at!.x, at!.y); // 1
+    const at = await nodeAt(page, 'chargebacks-service');
+    await page.mouse.click(at.x, at.y); // 1
     await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();
     await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2
     await check();

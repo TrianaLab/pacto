@@ -129,7 +129,7 @@ test.describe('the demo story', () => {
     await held(page, 'publish', 'prod');
     // 3: the service names approving 2.2.1 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
     await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.2.1 into prod.', { timeout: T });
-    await app(page).locator('.ph a.btn.primary', { hasText: 'Review the decision' }).click();
+    await app(page).locator('.ph a.btn.primary', { hasText: /^Approve .+ into / }).click();
     await expect(app(page).locator('h1')).toHaveText(`${SERVICE} 2.2.1 to prod`, { timeout: T });
     await expect(app(page).locator('.ph-verdict')).toHaveText('Waiting for you because prod needs a person from team payments-leads to approve.');
     await held(page, 'prod', 'approve');
@@ -138,7 +138,9 @@ test.describe('the demo story', () => {
     await page.locator('[data-confirm]').waitFor({ timeout: T });
     for (const b of await page.locator('[data-accept-gate]').all()) await b.check(); // the reader accepts each unknown gate first
     await page.locator('[data-confirm]').click({ timeout: T });
-    await expect(app(page).locator('.ph-verdict')).toHaveText(/^Approved by .+, starting once the Undo window closes\.$/, { timeout: T });
+    await expect(app(page).locator('.ph-verdict')).toHaveText('Your approval sends when the Undo window closes; nothing is signed yet.', { timeout: T });
+    // the approval is written when the 10 s Undo window closes: the operation runs from then on
+    await expect(app(page).locator('.ph-verdict')).toHaveText(/^(Running|Verifying|Done)\b/, { timeout: T });
     await held(page, 'approve', 'audit');
     // 5: the Audit log about payments-service, the reader's approval and publish at the top.
     await app(page).locator(`a[href^="#/audit?q=${SERVICE}"]`).first().click({ timeout: T });

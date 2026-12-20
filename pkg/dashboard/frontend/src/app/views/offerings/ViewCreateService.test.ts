@@ -27,6 +27,7 @@ it('sends the template variables and shows the plan\'s ParameterOutOfRange refus
   g.querySelector<HTMLButtonElement>('[data-gpub]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ variables: { replicas: 9 } }));
   expect(g.querySelector('[data-refusal]')!.getAttribute('data-code')).toBe('ParameterOutOfRange');
+  expect(g.querySelector('[data-refusal]')!.textContent, 'cold test 11: no raw code shown').not.toContain('ParameterOutOfRange');
   expect(accept).not.toHaveBeenCalled();
 });
 
