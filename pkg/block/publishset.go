@@ -63,6 +63,19 @@ const (
 // place of the version a person publishes (publish.DraftPrefix).
 const DraftTagPrefix = "draft-"
 
+// DraftTagged is steps with every published step whose ref names a draft
+// tag (DraftTagPrefix) marked StepDrafted: what --draft wrote is no
+// version (cold test r14).
+func DraftTagged(steps []PublishStep) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished && strings.Contains(out[i].Ref, ":"+DraftTagPrefix) {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
+
 // Drafted is steps with every published step marked StepDrafted, as an
 // agent's ordered publish or preview reports them.
 func Drafted(steps []PublishStep) []PublishStep {
@@ -114,9 +127,6 @@ func PublishSet(plans []Plan, from int, publish func(i int, p Plan) (Ref, error)
 		if n >= from && !failed {
 			r, err := publish(i, p)
 			s.Status, s.Digest = StepPublished, r.Digest
-			if strings.HasPrefix(r.Version, DraftTagPrefix) {
-				s.Status = StepDrafted // a signer that names no person wrote a draft tag, never a version
-			}
 			if r.Repo != "" {
 				s.Ref = "oci://" + r.String()
 			}

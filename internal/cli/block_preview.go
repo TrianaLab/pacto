@@ -209,6 +209,7 @@ func (p previewArgs) environmentOffering(ctx context.Context, svc *app.Service, 
 // and fails when a step failed.
 func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview) error {
 	var err error
+	pv.Steps = block.DraftTagged(pv.Steps)
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: discard what published with --discard, then preview again", pv.Steps[i].Kind, pv.Steps[i].Name, pv.Steps[i].Error)
 	}

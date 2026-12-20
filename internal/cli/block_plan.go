@@ -1039,6 +1039,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 // one failed, naming the step a retry resumes from.
 func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expires string, steps []block.PublishStep) error {
 	var err error
+	steps = block.DraftTagged(steps)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
 	}
