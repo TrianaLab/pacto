@@ -508,7 +508,13 @@ func TestRevisionEditOnCheckout(t *testing.T) {
 		t.Fatalf("%+v\n%s", p.Notes, p.Declarations)
 	}
 	p.Change = c
-	ref, err := pl.Publish(ctx, p, block.Approval{Agent: true})
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	if ref, err := pl.Publish(ctx, p, block.Approval{Agent: true}); err != nil || ref.Version != checkoutDraftVersion {
+		t.Fatalf("an agent wrote the checkout: %+v %v", ref, err) // cold test r13 B2
+	}
+	person := e.ctx(t, func(c *BlockCaller) { c.Declare.Signing.Key = "" }) // no key: the person at the terminal
+	ref, err := pl.Publish(person, p, block.Approval{})
 	if err != nil || ref.Repo != dir || ref.Version != "0.3.1" || ref.Digest != "" {
 		t.Fatalf("%+v %v", ref, err)
 	}
@@ -554,8 +560,50 @@ func TestWriteCheckoutRefusesAnUnwritableFolder(t *testing.T) {
 	}
 	files := map[string][]byte{"sub/pacto.yaml": []byte("x")}
 	d := revisionDraft{checkout: f, files: files, from: &contract.Bundle{FS: mapFS(nil)}}
-	if _, err := writeCheckout(d, block.Plan{IntentDigest: filesDigest(files)}); !isRefusal(err, refusal.ArgumentInvalid) {
+	if _, err := writeCheckout(t.Context(), d, block.Plan{IntentDigest: filesDigest(files)}, block.Approval{}); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+}
+
+// TestCheckoutWriteNeedsAPerson (cold test r13 B2): only a person writes a
+// checkout; an agent, or a key that names no person, writes the edited
+// bundle and its plan as a draft outside the checkout, which stays as it
+// was, and the draft answers no checkout and no registry ref.
+func TestCheckoutWriteNeedsAPerson(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("HOME", cache)
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("SIGSTORE_ID_TOKEN", "")
+	dir := t.TempDir()
+	files := map[string][]byte{"pacto.yaml": []byte("service:\n  name: pay\n")}
+	d := revisionDraft{checkout: dir, files: files, from: &contract.Bundle{FS: mapFS(nil)}, to: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "pay"}}}}
+	p := block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: dir}, IntentDigest: filesDigest(files)}
+	key := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: "installation.key"}}})
+	for name, run := range map[string]func() (block.Ref, error){
+		"agent": func() (block.Ref, error) { return writeCheckout(t.Context(), d, p, block.Approval{Agent: true}) },
+		"key":   func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
+	} {
+		r, err := run()
+		draft, ok := CheckoutDraftOf(r)
+		if err != nil || !ok || !strings.HasPrefix(draft, CheckoutDraftsDir()) {
+			t.Fatalf("%s: %+v %v", name, r, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "pacto.yaml")); !os.IsNotExist(err) {
+			t.Fatalf("%s wrote the checkout", name)
+		}
+		raw, err := os.ReadFile(filepath.Join(draft, "plan.json"))
+		if err != nil || !strings.Contains(string(raw), p.IntentDigest) || !strings.Contains(CheckoutDraftNext(draft), filepath.Join(draft, "plan.json")) {
+			t.Fatalf("%s: %s %v", name, raw, err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(draft, "bundle", "pacto.yaml")); string(got) != string(files["pacto.yaml"]) {
+			t.Fatalf("%s: draft bundle %q", name, got)
+		}
+	}
+	if r, err := writeCheckout(t.Context(), d, p, block.Approval{}); err != nil || r.Repo != dir {
+		t.Fatalf("a person's write: %+v %v", r, err)
+	}
+	if _, ok := CheckoutDraftOf(block.Ref{Repo: dir}); ok {
+		t.Fatal("a checkout read as a draft")
 	}
 }
 

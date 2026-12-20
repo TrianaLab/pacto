@@ -1224,7 +1224,7 @@ func TestBlockPublishSet(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}))
-	if steps, _ = m["steps"].([]any); steps[1].(map[string]any)["status"] != "published" || len(pl.published) != 3 {
+	if steps, _ = m["steps"].([]any); steps[1].(map[string]any)["status"] != "drafted" || len(pl.published) != 3 {
 		t.Fatalf("%v", m)
 	}
 	if m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:held"}, "on_behalf_of": "ana"})); m["written"] != false || len(pl.published) != 3 {
@@ -1239,7 +1239,7 @@ func publishSetInOrder(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 	t.Helper()
 	m := blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "change_set": "canvas-1", "on_behalf_of": "ana"}))
 	steps, _ := m["steps"].([]any)
-	if m["changeSet"] != "canvas-1" || len(steps) != 2 || steps[0].(map[string]any)["name"] != "web" || steps[1].(map[string]any)["status"] != "published" ||
+	if m["changeSet"] != "canvas-1" || len(steps) != 2 || steps[0].(map[string]any)["name"] != "web" || steps[1].(map[string]any)["status"] != "drafted" ||
 		len(pl.published) != 2 || pl.published[0].ChangeSet != "canvas-1" || !pl.published[1].Agent {
 		t.Fatalf("%v %+v", m, pl.published)
 	}

@@ -1083,15 +1083,17 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	res, acc := seen.Declared, seen.Accepted
 	if blockJSON(v, output) {
 		rf, _ := refusal.As(err)
+		draft, _ := app.CheckoutDraftOf(r)
 		return printJSONExit(cmd, struct {
 			Ref      string                 `json:"ref,omitempty"`
 			Checkout string                 `json:"checkout,omitempty"`
+			Draft    string                 `json:"draft,omitempty"`
 			Next     string                 `json:"next,omitempty"`
 			Result   *app.DeclareResult     `json:"result,omitempty"`
 			Accepted *app.AcceptResult      `json:"accepted,omitempty"`
 			Catalog  []app.CatalogPublished `json:"catalog,omitempty"`
 			Refusal  *refusal.Refusal       `json:"refusal,omitempty"`
-		}{refText(r), checkoutOf(r), checkoutNext(r), res, acc, seen.Catalog, rf}, err)
+		}{refText(r), checkoutOf(r), draft, checkoutNext(r), res, acc, seen.Catalog, rf}, err)
 	}
 	w := cmd.OutOrStdout()
 	for _, c := range seen.Catalog {
@@ -1106,6 +1108,8 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	case acc != nil && acc.Executed:
 		_, _ = fmt.Fprintln(w, acceptOutcome(acc))
 	case seen.Catalog != nil:
+	case err == nil && isCheckoutDraft(r):
+		_, _ = fmt.Fprintf(w, "wrote a draft into %s; the checkout is unchanged: a key, an ambient token or --draft names no person\n  Next: %s\n", r.Repo, checkoutNext(r))
 	case err == nil && checkoutOf(r) != "":
 		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
 	case err == nil:
@@ -1117,7 +1121,7 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 // refText is r as printed, "" for none or for a checkout, which is no
 // registry reference.
 func refText(r block.Ref) string {
-	if r.Repo == "" || checkoutOf(r) != "" {
+	if r.Repo == "" || checkoutOf(r) != "" || isCheckoutDraft(r) {
 		return ""
 	}
 	return "oci://" + r.String()
@@ -1126,15 +1130,25 @@ func refText(r block.Ref) string {
 // checkoutOf is the folder r names when a publish wrote a checkout (cold
 // test r12 B7), else "".
 func checkoutOf(r block.Ref) string {
-	if dir, ok := app.CheckoutDir(r.Repo); ok {
+	if dir, ok := app.CheckoutDir(r.Repo); ok && !isCheckoutDraft(r) {
 		return dir
 	}
 	return ""
 }
 
+// isCheckoutDraft says a publish wrote the draft of a checkout edit
+// (cold test r13 B2), which names neither a checkout nor a registry ref.
+func isCheckoutDraft(r block.Ref) bool {
+	_, ok := app.CheckoutDraftOf(r)
+	return ok
+}
+
 // checkoutNext is the command that pushes the checkout r names, "" for
 // any other ref.
 func checkoutNext(r block.Ref) string {
+	if dir, ok := app.CheckoutDraftOf(r); ok {
+		return app.CheckoutDraftNext(dir)
+	}
 	if dir := checkoutOf(r); dir != "" {
 		return "pacto publish " + dir
 	}

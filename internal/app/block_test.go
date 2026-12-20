@@ -379,7 +379,7 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 		t.Fatalf("%s %v %v", p.Declarations, p.Refusals, err)
 	}
 	p, err = k.PlanChange(t.Context(), objectsWrapChange(9))
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest == "" {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest != "" { // a refused plan carries no intent (cold test r13 B2)
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
 	// A helm wrap's Release only observes, so its chart is not inventoried.

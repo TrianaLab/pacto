@@ -84,6 +84,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	pv.Steps = block.Drafted(pv.Steps)
 	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf}
 	if url != "" {
 		ans["url"] = url
@@ -160,10 +161,12 @@ func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) 
 	if len(a.ExtendPreview) > 0 {
 		var x block.Extended
 		x, err = block.ExtendPreview(a.ExtendPreview, time.Duration(a.ExtendMinutes)*time.Minute, time.Now(), plan, publish)
-		ans["steps"], ans["expires"] = x.Steps, x.Expires
+		ans["steps"], ans["expires"] = block.Drafted(x.Steps), x.Expires
 		flag, refs, ttl, path = "--extend ", a.ExtendPreview, " --ttl "+strconv.Itoa(a.ExtendMinutes)+"m", "extend_preview"
 	} else {
-		ans["steps"], err = block.DiscardPreview(a.DiscardPreview, plan, publish)
+		var steps []block.PublishStep
+		steps, err = block.DiscardPreview(a.DiscardPreview, plan, publish)
+		ans["steps"] = block.Drafted(steps)
 	}
 	if err != nil {
 		return nil, nil, err

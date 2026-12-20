@@ -553,3 +553,30 @@ func TestWithOCIRefs(t *testing.T) {
 		t.Fatal("a change with no edit gained one")
 	}
 }
+
+// refusingPlanner plans a draft with an intent digest that carries a
+// refusal of its own, as a planner whose check refuses the draft does.
+type refusingPlanner struct{ fakePlanner }
+
+func (f *refusingPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	p, err := f.fakePlanner.Plan(ctx, c)
+	p.Refusals = []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "configurations.web.values.gateway", "no such gateway")}
+	return p, err
+}
+
+// TestRefusedPlanCarriesNoIntent (cold test r13 B2): a refused plan holds
+// no intent digest, and a publish of a plan file that drops the refusals
+// plans again and writes nothing.
+func TestRefusedPlanCarriesNoIntent(t *testing.T) {
+	pl := &refusingPlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}})
+	c := Change{Kind: KindService, Name: "pay"}
+	p, err := k.PlanChange(t.Context(), c)
+	if codeOf(err) != refusal.ParameterOutOfRange || p.IntentDigest != "" || len(p.Refusals) != 1 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	file := Plan{Kind: KindService, Name: "pay", Change: c, IntentDigest: "sha256:intent"}
+	if _, err := k.Publish(t.Context(), file, Approval{}); codeOf(err) != refusal.ParameterOutOfRange || len(pl.approvals) != 0 {
+		t.Fatalf("published a refused plan: %v", err)
+	}
+}

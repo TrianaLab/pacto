@@ -544,6 +544,16 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
+	p, err := k.planChange(ctx, c)
+	if len(p.Refusals) > 0 || err != nil {
+		// A refused plan is nothing to publish, so it carries no intent
+		// digest a publish could name (cold test r13 B2).
+		p.IntentDigest, p.plannerIntent = "", ""
+	}
+	return p, err
+}
+
+func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	c = withOCIRefs(c)
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
@@ -859,6 +869,14 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	}
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
+	}
+	// The change is planned again and every check runs on what would be
+	// written: a plan file carries no refusals of its own, so a refused
+	// plan saved and passed back still writes nothing (cold test r13 B2).
+	again := p.Change
+	again.Kind = cmp.Or(again.Kind, p.Kind)
+	if _, err := k.PlanChange(ctx, again); err != nil {
+		return Ref{}, err
 	}
 	if !removes(p.Change) {
 		// The scan runs again on what is written: a plan file can be
