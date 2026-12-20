@@ -441,6 +441,9 @@ type ServiceDetailData struct {
 	RoutesBehind []RouteBehind `json:"routesBehind,omitempty" doc:"Each configuration of a service's newest contract that sends to this service through a use: on a gateway service, the routes that name it as their gateway"`
 	// SendsHere are the services whose newest revision uses this one, with
 	// the environment, cluster, tenant and admitted state of each.
+	// Parts is how the configurations of the newest revision fold under
+	// their heads, and the required needs left empty.
+	Parts         *ServiceParts                `json:"parts,omitempty" doc:"How the configurations of the newest revision fold: each part under its head, each part two heads share and each required need left empty"`
 	SendsHere     []UseConsumer                `json:"sendsHere,omitempty" doc:"Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown)"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
@@ -1588,6 +1591,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependents:   s.HiddenDependents,
 		RoutesBehind:       routesBehind(q.snap, s),
 		SendsHere:          q.useConsumersOf(s),
+		Parts:              servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),

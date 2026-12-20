@@ -10755,6 +10755,18 @@ export interface components {
             ref: string;
             revision?: string;
         };
+        "Fleet.ServiceParts": {
+            /** @description Each required need a configuration leaves unset */
+            empty?: components["schemas"]["Fleet.ServiceSlot"][] | null;
+            /** @description Each part reached from one head, by configuration: the head it folds under */
+            head?: {
+                [key: string]: string;
+            };
+            /** @description Each part two or more heads reach, by configuration: those heads, sorted; it folds under neither */
+            shared?: {
+                [key: string]: string[] | null;
+            };
+        };
         "Fleet.ServiceRecord": {
             businessDomain?: string;
             businessDomainUnknown?: boolean;
@@ -10814,6 +10826,11 @@ export interface components {
             running: components["schemas"]["Fleet.RevisionSecurity"][] | null;
             /** Format: int64 */
             runningTotal: number;
+        };
+        "Fleet.ServiceSlot": {
+            configuration: string;
+            offering: string;
+            path: string;
         };
         "Fleet.ServiceSummary": {
             compliance: components["schemas"]["Fleet.ComplianceTally"];
@@ -14046,6 +14063,8 @@ export interface components {
             origin?: components["schemas"]["ProductOriginDetail"];
             ownerRevision?: components["schemas"]["ProductRef"];
             ownership?: components["schemas"]["ProductOwnership"];
+            /** @description How the configurations of the newest revision fold: each part under its head, each part two heads share and each required need left empty */
+            parts?: components["schemas"]["Fleet.ServiceParts"];
             placement: components["schemas"]["ProductPlacementPreview"];
             policies: components["schemas"]["ProductPoliciesPreview"];
             publishedRevision?: components["schemas"]["Fleet.EntityRef"];

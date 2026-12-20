@@ -193,3 +193,59 @@ func uiSlots(doc map[string]any, slots []schemax.Slot) []schemax.Slot {
 	}
 	return out
 }
+
+// ServiceParts is how the configurations of a service's newest revision
+// fold: each part reached from one head (Head: part -> head), each part
+// two or more heads reach (Shared: part -> heads, sorted, folding under
+// neither) and each required need left unset (Empty). A head is in
+// neither map.
+type ServiceParts struct {
+	Head   map[string]string   `json:"head,omitempty" doc:"Each part reached from one head, by configuration: the head it folds under"`
+	Shared map[string][]string `json:"shared,omitempty" doc:"Each part two or more heads reach, by configuration: those heads, sorted; it folds under neither"`
+	Empty  []ServiceSlot       `json:"empty,omitempty" doc:"Each required need a configuration leaves unset"`
+}
+
+// ServiceSlot is a required need configuration leaves unset at path: the
+// offering it needs.
+type ServiceSlot struct {
+	Configuration string `json:"configuration"`
+	Path          string `json:"path"`
+	Offering      string `json:"offering"`
+}
+
+// servicePartsOf folds the configurations of rev (block.PartsOf over the
+// needs each sets, read through ConfigurationSlots); nil when nothing
+// folds and no need is empty. A configuration whose slots do not read
+// needs nothing here.
+func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *ServiceParts {
+	if rev == nil || rev.Contract == nil {
+		return nil
+	}
+	needs := map[string][]string{}
+	out := &ServiceParts{}
+	for _, cfg := range rev.Contract.Configurations {
+		needs[cfg.Name] = nil
+		slots, _ := ConfigurationSlots(snap, rev, cfg.Name)
+		for _, s := range slots {
+			if s.Kind != schemax.SlotNeed {
+				continue
+			}
+			if v, _ := s.Value(cfg.Values).(string); v != "" {
+				needs[cfg.Name] = append(needs[cfg.Name], v)
+			} else if s.Required {
+				out.Empty = append(out.Empty, ServiceSlot{Configuration: cfg.Name, Path: s.Path, Offering: s.Offering})
+			}
+		}
+	}
+	idx := block.PartsOf(needs)
+	if len(idx.Head) > 0 {
+		out.Head = idx.Head
+	}
+	if len(idx.Shared) > 0 {
+		out.Shared = idx.Shared
+	}
+	if out.Head == nil && out.Shared == nil && out.Empty == nil {
+		return nil
+	}
+	return out
+}

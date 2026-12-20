@@ -899,3 +899,29 @@ func TestPlanViewCarriesNotes(t *testing.T) {
 		t.Fatalf("%+v", v.Notes)
 	}
 }
+
+// TestBlockGetNamesNeedsAndServes: the summary of a block names the sibling
+// configurations its schema needs, from the schema alone, so a user-made
+// offering lists its needs as a starter does; a plan view carries a
+// service's parts and empty slots.
+func TestBlockGetNamesNeedsAndServes(t *testing.T) {
+	b := testBlock(t, "reg.io/acme/seen")
+	b.Params = schemax.Doc{"type": "object", "required": []any{"store"}, "properties": map[string]any{
+		"store": map[string]any{"type": "string", "x-pacto-dependency": "bucket"}, "size": map[string]any{"type": "integer"}}}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{b}}})})
+	var d BlockDetail
+	getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef), http.StatusOK, &d)
+	if len(d.Needs) != 1 || d.Needs[0] != (block.Need{Path: "store", Offering: "bucket", Required: true}) || d.Serves != nil {
+		t.Fatalf("needs %+v serves %+v", d.Needs, d.Serves)
+	}
+	var code BlockDetail
+	getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+"&detail=code", http.StatusOK, &code)
+	if code.Needs != nil {
+		t.Fatalf("a detail view names needs: %+v", code.Needs)
+	}
+	p := block.Plan{Kind: block.KindService, Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket"}}}
+	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" {
+		t.Fatalf("%+v %+v", v.Parts, v.Slots)
+	}
+}

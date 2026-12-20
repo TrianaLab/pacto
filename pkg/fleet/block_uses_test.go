@@ -390,3 +390,38 @@ func TestRoutesBehind(t *testing.T) {
 		}
 	}
 }
+
+// TestServicePartsFoldUnderTheirHead: two heads that need one sibling
+// share it, a head whose part needs another folds both under it,
+// a required need left unset is empty, and a service whose configurations
+// need nothing folds nothing.
+func TestServicePartsFoldUnderTheirHead(t *testing.T) {
+	const schema = `{"type":"object","required":["db"],"properties":{"db":{"type":"string","x-pacto-dependency":"postgresql"},"store":{"type":"string","x-pacto-dependency":"bucket"}}}`
+	snap := routesFleet(t, schema)
+	key := NewServiceKeyDomain("reg.io/acme", "shop")
+	rev := NewestRevision(snap, snap.Services[key], func(r *ContractRevision) bool { return r.Contract != nil })
+	set := func(name string, v map[string]any) {
+		i := slices.IndexFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == name })
+		rev.Contract.Configurations[i].Values = v
+	}
+	set("route-a", map[string]any{"db": "db"})
+	set("route-b", map[string]any{"db": "db"})
+	set("db", map[string]any{})
+	got := servicePartsOf(snap, rev)
+	if got == nil || len(got.Head) != 0 || !slices.Equal(got.Shared["db"], []string{"route-a", "route-b"}) {
+		t.Fatalf("shared: %+v", got)
+	}
+	if len(got.Empty) != 1 || got.Empty[0] != (ServiceSlot{Configuration: "db", Path: "db", Offering: "postgresql"}) {
+		t.Fatalf("empty: %+v", got.Empty)
+	}
+	set("route-a", map[string]any{"db": "route-b"})
+	if got := servicePartsOf(snap, rev); got == nil || got.Head["route-b"] != "route-a" || got.Head["db"] != "route-a" || len(got.Shared) != 0 {
+		t.Fatalf("head: %+v", got)
+	}
+	if servicePartsOf(snap, nil) != nil || servicePartsOf(snap, snap.Revisions["b1"]) != nil {
+		t.Fatal("no revision folds")
+	}
+	if servicePartsOf(routesFleet(t, ""), rev) != nil {
+		t.Fatal("unread slots fold")
+	}
+}

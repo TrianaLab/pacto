@@ -78,6 +78,12 @@ func TestUseConsumersNameTenantAndAdmission(t *testing.T) {
 	if got := q.UseConsumers("nowhere"); got != nil {
 		t.Errorf("an unknown service: %+v", got)
 	}
+	// the service page names the same consumers: who sends here
+	d, err := consumersFleet(t, "ingest.allow", []any{"payments/checkout@dev"}, "obs-platform@ops").serviceDetail("obs-platform")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkConsumers(t, "detail", d.Service.SendsHere, "payments.checkout.dev", &yes)
 	if tenant, admitted := q.admission(nil, "obs-platform", nil, nil, "", "otlp", "dev"); tenant != "" || admitted != nil {
 		t.Errorf("no provider revision: %q %v", tenant, admitted)
 	}
