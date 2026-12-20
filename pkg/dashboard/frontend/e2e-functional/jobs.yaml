@@ -741,6 +741,21 @@ jobs:
       held and a ladder is added, after a reload and after Back and Forward; every org and ladder variant at five widths
     routes:
       - delivery
+  - job: theme-repaint
+    file: theme-repaint.mjs
+    class: data-bound
+    checks: >-
+      the user menu's Switch theme repaints every drawing without a reload: the 2D fleet map's canvas pixels and the SVG
+      fills and strokes of the isometric scenes, the builder, the ladders, the platform map and the Metrics charts carry
+      the new theme's tokens and none of the old one's, there and back
+    routes:
+      - build
+      - delivery
+      - domains
+      - metrics
+      - offerings
+      - services
+      - teams
   - job: offcard-layout
     file: offcard-layout.mjs
     class: generic

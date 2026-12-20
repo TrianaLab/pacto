@@ -20,6 +20,7 @@
   import { problemsOf, itemPk, readAttention } from '../data/api/home.ts';
   import { callersOf, type ServiceModel } from '../data/api/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
+  import { onTheme } from '../../lib/theme.ts';
   import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
@@ -337,6 +338,8 @@
     const r = cv.getBoundingClientRect(), [sx, sy] = toScreen(cam.view, pn.x, pn.y);
     return { x: r.left + sx, y: r.top + sy };
   }
+  // a theme switch repaints with the new tokens (theme.ts: draw reads them at paint time)
+  $effect(() => onTheme(request));
   onMount(() => {
     areaHooks.bench = bench;
     areaHooks.nodeAt = nodeAt as never;
