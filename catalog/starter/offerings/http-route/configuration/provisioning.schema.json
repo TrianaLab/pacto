@@ -94,7 +94,7 @@
     },
     "gateway": {
       "type": "string",
-      "description": "The shared gateway the route attaches to: the name of another service of the registry that owns a gateway configuration, pinned by digest when the change is planned, as <service>, <service>/<configuration> or either with @<environment> (a bare value means the route's own environment). A public route serves its own certificate when tls.certificate names one, else the gateway's. Unset, the route runs a gateway of its own.",
+      "description": "The shared gateway the route attaches to: the name of another service of the registry that owns a gateway configuration, pinned by digest when the change is planned, as a service name, or a service and one of its configurations joined by a slash, either followed by @ and an environment (a bare value means the route's own environment). A public route serves its own certificate when tls.certificate names one, else the gateway's. Unset, the route runs a gateway of its own.",
       "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?(@[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
       "maxLength": 191,
       "x-pacto-service": "gateway",

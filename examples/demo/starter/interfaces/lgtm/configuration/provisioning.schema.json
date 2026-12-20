@@ -52,7 +52,7 @@
         },
         "allow": {
           "type": "array",
-          "description": "The services whose collectors may send to the stack, each as <domain>/<service> (the stack's own environment) or <domain>/<service>@<environment>. Each entry is a tenant of its own.",
+          "description": "The services whose collectors may send to the stack, each a domain and a service joined by a slash (the stack's own environment), or that followed by @ and an environment. Each entry is a tenant of its own.",
           "maxItems": 64,
           "uniqueItems": true,
           "items": {
