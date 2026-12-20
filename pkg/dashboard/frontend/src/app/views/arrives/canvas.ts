@@ -168,7 +168,7 @@ export function looseOf(c: Canvas, pairs: readonly AttachPair[], offs: readonly 
     // what else it may go on that the drawing lacks, so a block on the drawing never hides the catalog's other targets
     const absent = [...new Set(pairs.filter((p) => p.attachable === n.offering && !['service', 'environment'].includes(p.target) && !targets.some((t) => node(c, t)?.offering === p.target)).map((p) => p.target))];
     const text = attach
-      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}${absent.length ? `, or put it on a new ${andOr(absent)}` : ''}.` : `${n.name} goes on nothing yet: it goes on ${attachesTo(n.offering, pairs)}, and none is on the drawing yet.`
+      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}${absent.length ? `, or put it on a new ${andOr(absent)}` : ''}.` : `${n.name} goes on nothing yet, and nothing on the drawing takes it: first add ${attachesTo(n.offering, pairs)}.`
       : `No service uses ${n.name} yet: ${svc ? `use it in ${c.scope}` : 'connect a service to it'}, or remove it.`;
     return { node: n, attach, targets, text };
   });
@@ -405,8 +405,9 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
 // What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
 // and the claim it brings with it are one item, and a claim names the environments it reaches.
 // node: the block or connection it is about, which a click on the item selects (cold test 13 C1); act: a loose block's one
-// action, Attach to for an attachable, Use it for another offering
-export type ChangeItem = { text: string; node?: string; act?: 'attach' | 'use' };
+// action, Attach to for an attachable (Find, with the words to search, when nothing on the drawing takes it), Use it for
+// another offering
+export type ChangeItem = { text: string; node?: string; act?: 'attach' | 'find' | 'use'; find?: string };
 // was: the values each published block (by name) was published with: an edited one says each field from that value to its
 // new one, the same diff the YAML shows (cold test 5 C9)
 // pairs: the kernel's attach pairs; given, a loose block says the loose-block record's sentence and carries its action
@@ -445,7 +446,7 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
   }
   for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ node: n.id, text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
   for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
-  if (pairs) for (const l of looseOf(c, pairs, offs)) out.push({ node: l.node.id, act: l.attach ? 'attach' : 'use', text: l.text });
+  if (pairs) for (const l of looseOf(c, pairs, offs)) out.push({ node: l.node.id, act: !l.attach ? 'use' : l.targets.length ? 'attach' : 'find', ...(l.attach && !l.targets.length ? { find: attachesTo(l.node.offering, pairs) } : {}), text: l.text });
   else for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ node: n.id, text: `${n.name} waits for a service to use it` });
   return out;
 }

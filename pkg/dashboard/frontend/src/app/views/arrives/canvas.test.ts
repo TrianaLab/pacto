@@ -522,6 +522,10 @@ describe('the canvas model (#452 Lane M)', () => {
     // with no database on the drawing yet, the environment is offered and the catalog's other target is named too
     const lone: Canvas = { env: 'dev', scope: 'shop', nodes: [{ id: 's', kind: 'service', name: 'shop' }, { id: 'b', kind: 'offering', name: 'backup', offering: 'backup' }], edges: [] };
     expect(looseOf(lone, PAIRS, OFFS)[0].text).toBe('backup goes on nothing yet: attach it to the dev environment, or put it on a new postgresql.');
+    // nothing on the drawing takes it: the one action finds what it goes on, and the sentence says to add one first
+    const noEnv = PAIRS.filter((p) => p.target !== 'environment');
+    expect(looseOf(lone, noEnv, OFFS)[0].text).toBe('backup goes on nothing yet, and nothing on the drawing takes it: first add postgresql.');
+    expect(changeItemsOf(lone, [], {}, noEnv, OFFS).find((x) => x.act)).toEqual({ node: 'b', act: 'find', find: 'postgresql', text: 'backup goes on nothing yet, and nothing on the drawing takes it: first add postgresql.' });
     // a reload is a draft read back: the loose block and its one action come from the draft alone
     const back = JSON.parse(JSON.stringify(c)) as Canvas;
     const loose = looseOf(back, PAIRS, OFFS);

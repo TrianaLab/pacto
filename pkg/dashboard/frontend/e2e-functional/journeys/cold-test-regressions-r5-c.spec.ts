@@ -128,6 +128,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'backup');
     await expect(view(page).locator('[data-cb-attaches]')).toContainText(/(bucket or postgresql|postgresql or bucket)\./);
+    // cold test 13 C1: nothing on the drawing takes it, so its one action finds what it goes on
+    await expect(view(page).locator('[data-cb-attaches] [data-cb-findfor]')).toBeVisible();
+    await expect(view(page).locator('[data-cb-attaches] [data-cb-attachpick]')).toHaveCount(0);
     await view(page).locator('[data-cb-remove]').click();
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
