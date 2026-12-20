@@ -168,13 +168,16 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 	if _, err := s.Get(ctx, "9999999999-x"); err == nil {
 		t.Fatal("a malformed draft was read")
 	}
-	s.keep(nil) // forget good, read by the listing
+	if _, err := s.Replace(ctx, "9999999999-x", draft("a")); err == nil {
+		t.Fatal("a malformed draft was replaced")
+	}
+	s.keep(scan{}) // forget good, read by the listing
 	failManifest = true
 	if _, err := s.Get(ctx, good.ID); err == nil {
 		t.Fatal("an unreadable draft was read")
 	}
 	fail = true
-	for name, err := range map[string]error{"list": second(s.List(ctx)), "get": second(s.Get(ctx, "x")), "put": second(s.Put(ctx, draft("a"))), "close": s.Close(ctx, "x", blockdraft.StateWithdrawn, "a", "")} {
+	for name, err := range map[string]error{"replace": second(s.Replace(ctx, "x", draft("a"))), "list": second(s.List(ctx)), "get": second(s.Get(ctx, "x")), "put": second(s.Put(ctx, draft("a"))), "close": s.Close(ctx, "x", blockdraft.StateWithdrawn, "a", "")} {
 		if err == nil {
 			t.Fatalf("%s with a failing registry = %v", name, err)
 		}
@@ -362,6 +365,19 @@ func TestDraftWriteFailures(t *testing.T) {
 	if l, err := s.List(ctx); err != nil || len(l) != 1 {
 		t.Fatalf("list = %v %v", l, err)
 	}
+	id := l1(t, s).ID
+	failPut = draftPrefix + id + revSep
+	if _, err := s.Replace(ctx, id, draft("bot")); err == nil {
+		t.Fatal("a replace whose revision failed stored")
+	}
+}
+
+func l1(t *testing.T, s *Store) blockdraft.Draft {
+	l, err := s.List(t.Context())
+	if err != nil || len(l) == 0 {
+		t.Fatalf("list = %v %v", l, err)
+	}
+	return l[0]
 }
 
 func TestRefusedDelete(t *testing.T) {
@@ -398,5 +414,49 @@ func TestDraftAnchorUnreadable(t *testing.T) {
 	})
 	if _, err := s.List(t.Context()); err == nil {
 		t.Fatal("a listing whose anchor is unreadable answered")
+	}
+}
+
+// TestDraftReplaceKeepsItsID (cold test 14 B2): a draft replaced in place
+// keeps its id, author, creation and expiry, every read answers its newest
+// content, a closure retires its revisions too, and a draft no longer
+// pending cannot be replaced.
+func TestDraftReplaceKeepsItsID(t *testing.T) {
+	s, now := open(t, nil)
+	ctx := t.Context()
+	a, err := s.Put(ctx, draft("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	for _, owner := range []string{"team-b", "team-c"} {
+		next := draft("mallory")
+		next.Change.Owner = owner
+		got, err := s.Replace(ctx, a.ID, next)
+		if err != nil || got.ID != a.ID || got.Author != "alice" || !got.CreatedAt.Equal(a.CreatedAt) || !got.ExpiresAt.Equal(a.ExpiresAt) {
+			t.Fatalf("replace = %+v %v", got, err)
+		}
+	}
+	l, err := s.List(ctx)
+	if err != nil || len(l) != 1 || l[0].ID != a.ID || l[0].Change.Owner != "team-c" {
+		t.Fatalf("list = %+v %v", l, err)
+	}
+	if g, err := s.Get(ctx, a.ID); err != nil || g.Change.Owner != "team-c" {
+		t.Fatalf("get = %+v %v", g, err)
+	}
+	big := draft("alice")
+	big.IntentDigest = strings.Repeat("y", MaxDraftBytes)
+	if _, err := s.Replace(ctx, a.ID, big); code(err) != refusal.ArgumentInvalid {
+		t.Fatalf("an oversized replace = %v", err)
+	}
+	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Replace(ctx, a.ID, draft("alice")); code(err) != refusal.NotFound {
+		t.Fatalf("replacing a closed draft = %v", err)
+	}
+	sc, err := s.scan(ctx)
+	if err != nil || !slices.Contains(sc.gone, draftPrefix+a.ID+revSep+"2") || len(sc.pending) != 0 {
+		t.Fatalf("scan = %+v %v", sc, err)
 	}
 }

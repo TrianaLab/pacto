@@ -330,8 +330,9 @@ type BlockPlan struct {
 	NotPublishable string            `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
 	Checks         []block.Note      `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
 	Grade          string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
-	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
+	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
 	BaseFiles      map[string]string `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
+	Joins          *BlockDraftView   `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
 }
 
 // BlockLevelChange is a settings change of profile: from and to on the

@@ -94,3 +94,25 @@ func TestDemoWriterMayPublish(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoDraftsReplaceInPlace (cold test 14 B2): a joined change keeps the
+// draft's id, author, creation and expiry, an id is never reused after a
+// close, and a draft no longer pending cannot be replaced.
+func TestDemoDraftsReplaceInPlace(t *testing.T) {
+	s, ctx := &demoDrafts{}, context.Background()
+	a, _ := s.Put(ctx, blockdraft.Draft{Kind: block.KindOffering, Name: "postgresql", Author: "alice"})
+	b, err := s.Replace(ctx, a.ID, blockdraft.Draft{Kind: block.KindOffering, Name: "postgresql", Author: "mallory", IntentDigest: "sha256:2"})
+	if err != nil || b.ID != a.ID || b.Author != "alice" || !b.ExpiresAt.Equal(a.ExpiresAt) {
+		t.Fatalf("replace = %+v %v", b, err)
+	}
+	if ds, _ := s.List(ctx); len(ds) != 1 || ds[0].IntentDigest != "sha256:2" {
+		t.Fatalf("drafts = %+v", ds)
+	}
+	_ = s.Close(ctx, a.ID, "withdrawn", "alice", "")
+	if c, _ := s.Put(ctx, blockdraft.Draft{Author: "alice"}); c.ID == a.ID {
+		t.Fatalf("an id was reused: %s", c.ID)
+	}
+	if _, err := s.Replace(ctx, a.ID, blockdraft.Draft{}); err == nil {
+		t.Fatal("a closed draft was replaced")
+	}
+}

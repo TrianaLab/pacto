@@ -14,6 +14,7 @@ block-attachments: {tool: pacto_block_plan} # the plan refuses an attachment the
 block-check: {tool: pacto_block_check}
 block-connection: {tool: pacto_delivery_operation_plan} # each provision change carries its connection: the Secret and the name the workload reads each key as
 block-draft-ask: {tool: pacto_block_plan} # an agent's plan is kept as a draft, as a person's ask is
+block-draft-ask-plan: {tool: pacto_block_plan} # an agent plans its change on top of what it has open, as the ask preview does
 block-draft-plan: {person-only: AgentsMayNotApprove} # a person plans an agent's draft again before signing it
 block-draft-publish: {person-only: AgentsMayNotApprove} # a person publishes an agent's draft with their own signature
 block-draft-withdraw: {tool: pacto_block_withdraw}

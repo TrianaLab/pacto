@@ -274,7 +274,7 @@ func TestBlockDraftAskJoinsOpenDraft(t *testing.T) {
 	expect(t, set["service.summary"] == "on aws" && set["service.owner.dri"] == "ana", "the joined draft holds %+v", set)
 	var bad map[string]any
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Action: "delete"}, http.StatusUnprocessableEntity, &bad)
-	expect(t, strings.Contains(fmt.Sprint(bad), "conflicts with "+second.ID+", your open draft on it: this change cannot join it. Add to it or withdraw it"), "%v", bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "conflicts with your open draft on it: this change cannot join it. Add to it or withdraw it"), "%v", bad)
 	reg.blocks = append(reg.blocks, block.Block{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:2"}})
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusUnprocessableEntity, &bad)
 	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since it was planned"), "%v", bad)
@@ -306,10 +306,10 @@ func TestBlockDraftPlanBase(t *testing.T) {
 	st.pending[0].BaseDigest = "sha256:0"
 	var bad map[string]any
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "3"}, http.StatusUnprocessableEntity, &bad)
-	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since 3 was planned"), "%v", bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since this draft was planned"), "%v", bad)
 	reg.blocks = nil
 	postJSON(t, base+"/api/block/drafts/plan", BlockDraftWithdrawInput{ID: "1"}, http.StatusUnprocessableEntity, &bad)
-	expect(t, strings.Contains(fmt.Sprint(bad), "Pacto cannot read the revision 1 changes"), "%v", bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "Pacto cannot read the published revision this change edits"), "%v", bad)
 }
 
 // baseWriter plans every change at the head sha256:1.
@@ -424,4 +424,70 @@ func TestPlanChecksOncePerCheck(t *testing.T) {
 		c := planChecks(block.Plan{Kind: block.KindOffering, Name: "pg", NeedsPerson: []refusal.Code{code}})
 		expect(t, !placeholder.MatchString(c[0].Next), "%s next = %q", code, c[0].Next)
 	}
+}
+
+// replaceDrafts is a store that replaces a draft in place (cold test 14 B2).
+type replaceDrafts struct {
+	joinDrafts
+	replaceErr error
+}
+
+func (r *replaceDrafts) Replace(_ context.Context, id string, d blockdraft.Draft) (blockdraft.Draft, error) {
+	if r.replaceErr != nil {
+		return d, r.replaceErr
+	}
+	for i := range r.pending {
+		if r.pending[i].ID == id {
+			d.ID = id
+			r.pending[i] = d
+		}
+	}
+	return d, nil
+}
+
+// TestBlockDraftOneStoredObject (cold test 14 B1 and B2): a draft is one
+// stored object. The preview of a second change on an open draft plans both
+// changes on top of the published revision (the first change is in it, joins
+// names the draft and base is that revision), and the ask that follows keeps
+// the draft's id on a store that replaces in place, closing nothing.
+func TestBlockDraftOneStoredObject(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen",
+		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: seen\n")}}}}
+	st := &replaceDrafts{joinDrafts: joinDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}}
+	o.Drafts, o.BlockRegistry = st, "reg.io/acme"
+	o.Blocks = block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindService: echoPlanner{}}})
+	base := serveOptions(t, o)
+	var preview BlockPlan
+	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "on aws"}}, http.StatusOK, &preview)
+	expect(t, preview.Joins == nil && preview.Base == "service:\n  name: seen\n" && len(st.pending) == 0, "a first preview = %+v, stored %+v", preview, st.pending)
+	var first, second BlockDraftView
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "on aws"}}, http.StatusOK, &first)
+	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.owner.dri": "ana"}}, http.StatusOK, &preview)
+	expect(t, preview.Joins != nil && preview.Joins.ID == first.ID && slices.Equal(preview.Joins.Fields, []string{"service.summary"}), "the preview joins %+v", preview.Joins)
+	expect(t, strings.Contains(preview.Declarations, "on aws") && strings.Contains(preview.Declarations, "ana"), "the preview plans the first change too: %q", preview.Declarations)
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.owner.dri": "ana"}}, http.StatusOK, &second)
+	expect(t, second.ID == first.ID && second.Joined == first.ID && len(st.pending) == 1 && len(st.closed) == 0 && slices.Equal(second.Fields, []string{"service.owner.dri", "service.summary"}),
+		"second = %+v pending = %+v closed = %+v", second, st.pending, st.closed)
+	var bad map[string]any
+	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Action: "delete"}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "conflicts with your open draft on it"), "%v", bad)
+	st.replaceErr = errors.New("replace refused")
+	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusServiceUnavailable, nil)
+	reg.blocks[0].Files = nil
+	reg.blocks = []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/other", Digest: "sha256:9"}, Kind: block.KindService, Name: "other"}}
+	st.pending = nil
+	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "x"}}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "Pacto cannot read the published revision this change edits"), "%v", bad)
+}
+
+// echoPlanner plans a change whose declarations name the fields it sets.
+type echoPlanner struct{ askPlanner }
+
+func (echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	var set map[string]any
+	if c.Edit != nil {
+		set = c.Edit.Set
+	}
+	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask", Declarations: []byte(fmt.Sprint(set))}, nil
 }

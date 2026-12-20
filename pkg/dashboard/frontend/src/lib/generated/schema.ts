@@ -204,6 +204,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/drafts/ask/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan a change as your ask would store it
+         * @description Plans one change of a building block exactly as POST /api/block/drafts/ask would store it, and writes nothing: on top of your open draft on the same block when you hold one (joins names it), so the plan holds every change the draft will hold. base and baseFiles are the published revision it changes, what its review diffs against field by field.
+         */
+        post: operations["block-draft-ask-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/drafts/plan": {
         parameters: {
             query?: never;
@@ -2952,7 +2972,7 @@ export interface components {
             id: string;
             /** @description The plan's intent digest: publishing plans the change again and refuses one that moved */
             intentDigest: string;
-            /** @description On an ask: the id of your open draft on the same block this change joined; that draft is closed and this one holds both changes */
+            /** @description On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both) */
             joined?: string;
             /** @description The block's kind */
             kind: string;
@@ -3011,7 +3031,7 @@ export interface components {
             name: string;
         };
         BlockPlan: {
-            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
             baseFiles?: {
@@ -3038,6 +3058,8 @@ export interface components {
             impact?: components["schemas"]["Block.Affected"][] | null;
             /** @description What POST /api/block/publish takes, with the same change */
             intentDigest?: string;
+            /** @description For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both */
+            joins?: components["schemas"]["BlockDraftView"];
             kind: string;
             /** @description For settings that change the profile: the write scale it moves along, what the new level adds and what stops */
             level?: components["schemas"]["BlockLevelChange"];
@@ -5705,7 +5727,7 @@ export interface components {
             name: string;
         };
         DeliveryError: {
-            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against */
+            /** @description For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
             baseFiles?: {
@@ -5739,6 +5761,8 @@ export interface components {
             impact?: components["schemas"]["Block.Affected"][] | null;
             /** @description What POST /api/block/publish takes, with the same change */
             intentDigest?: string;
+            /** @description For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both */
+            joins?: components["schemas"]["BlockDraftView"];
             kind?: string;
             /** @description For settings that change the profile: the write scale it moves along, what the new level adds and what stops */
             level?: components["schemas"]["BlockLevelChange"];
@@ -16052,6 +16076,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockDraftView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-draft-ask-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockChangeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockPlan"];
                 };
             };
             /** @description Error */
