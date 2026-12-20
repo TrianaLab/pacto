@@ -289,7 +289,7 @@ func TestRestoreReadsTheBackupInventory(t *testing.T) {
 		{"point in time", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Logs: logs}, Pass, ""},
 		{"before created", RestoreParams{PointInTime: "2026-12-17T05:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "no point 2026-12-17T05:00:00Z to restore to: the earliest moment it can return to is 2026-12-18T04:00:00Z"},
 		{"after now", RestoreParams{PointInTime: "2026-12-18T09:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "the latest moment it can return to is 2026-12-18T08:00:00Z"},
-		{"no log of its own", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Runs: []Backup{mine}, Logs: logs[1:]}, Fail, "keeps no continuous log"},
+		{"no log of its own", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Runs: []Backup{mine}, Logs: logs[1:]}, Fail, "returning to a moment needs a backup bucket"},
 		{"not read", RestoreParams{}, nil, Pass, ""},
 		{"unreadable", RestoreParams{}, &BackupInventory{Why: "forbidden"}, Unknown, "could not read the backups of database"},
 	} {

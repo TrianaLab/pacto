@@ -85,7 +85,7 @@ describe('a data box\'s page', () => {
   it('cold test 11 B3: reads the recovery record: a database created minutes ago offers no week, and one with its own log and no policy offers Add a backup', () => {
     const range = { from: '2026-12-14T11:55:00Z', to: '2026-12-14T12:00:00Z', continuous: true, since: 'created', days: 7 };
     let t = page({ range }, ['prod']);
-    expect(t.querySelector('[data-db-range]')!.textContent).toMatch(/\(when it was created\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(.+\)\.$/);
+    expect(t.querySelector('[data-db-range]')!.textContent).toMatch(/\(when it started recording changes\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(.+\)\.$/);
     expect(t.querySelector('[data-db-backup-now]')).not.toBeNull();
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({ range, policy: null, restore: ['pointInTime'] }, ['prod']);
@@ -94,7 +94,7 @@ describe('a data box\'s page', () => {
     expect(t.querySelector('[data-db-backups] [data-db-addbackup]')!.textContent).toBe('Add a backup');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({}, ['prod']);
-    expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('keeps no write-ahead log');
+    expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('returns to a moment only once a backup bucket is set');
   });
   it('cold test 12 B3: a request that ended without running stays listed with how and why it ended', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);

@@ -358,15 +358,15 @@ func Recovery(runs []BackupRun, logs []ContinuousLog, restore []string, now time
 func (r *BackupRange) Refusal(at time.Time) string {
 	switch {
 	case r == nil:
-		return "there is nothing to restore from: no backup and no continuous log"
+		return "there is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket"
 	case !r.Continuous:
-		return "it keeps no continuous log, so it can return only to one of its backups"
+		return "it returns only to one of its backups: returning to a moment needs a backup bucket"
 	}
 	from, _ := time.Parse(time.RFC3339, r.From)
 	to, _ := time.Parse(time.RFC3339, r.To)
 	switch {
 	case at.Before(from):
-		why := map[string]string{"created": "the database did not exist before then", "retention": "its log keeps " + fmt.Sprint(r.Days) + " days"}[r.Since]
+		why := map[string]string{"created": "it recorded no changes before then", "retention": "it keeps changes for " + fmt.Sprint(r.Days) + " days"}[r.Since]
 		return "the earliest moment it can return to is " + r.From + ": " + why
 	case at.After(to):
 		return "the latest moment it can return to is " + r.To

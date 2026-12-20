@@ -109,17 +109,17 @@ describe('the data box rules', () => {
     expect(recoveryRefusal(log, at('2026-12-14T11:30:00Z'), now)).toBe('');
     expect(recoveryRefusal(log, at(log.from), now), 'the earliest moment itself').toBe('');
     expect(recoveryRefusal(log, at('2026-12-14T12:00:00Z'), now), 'now, to the minute').toBe('');
-    expect(recoveryRefusal(log, at('2026-12-08T12:00:00Z'), now)).toBe(`The earliest moment it can return to is ${localStamp(log.from)} (${tz}): the database did not exist before then.`);
+    expect(recoveryRefusal(log, at('2026-12-08T12:00:00Z'), now)).toBe(`The earliest moment it can return to is ${localStamp(log.from)} (${tz}): it recorded no changes before then.`);
     expect(recoveryRefusal(log, at('2026-12-14T12:30:00Z'), now)).toBe(`The latest moment it can return to is now, ${localStamp('2026-12-14T12:00:00Z')} (${tz}).`);
-    expect(recoveryRefusal({ ...log, since: 'retention', days: 2 }, at('2026-12-01T00:00:00Z'), now)).toMatch(/its write-ahead log keeps 2 days\.$/);
+    expect(recoveryRefusal({ ...log, since: 'retention', days: 2 }, at('2026-12-01T00:00:00Z'), now)).toMatch(/it keeps changes for 2 days\.$/);
     expect(recoveryRefusal({ ...log, continuous: false }, at('2026-12-14T11:30:00Z'))).toMatch(/only to one of its backups/);
     expect(recoveryRefusal(null, at('2026-12-14T11:30:00Z'))).toMatch(/nothing to restore from/);
     expect(recoveryRefusal(log, at(''), now)).toBe('Pick a moment.');
   });
   it('says the record in one sentence for the page and the dialog, in the field\'s time zone (cold test 11 B3, 12 B1)', () => {
     expect(recoveryWords(null)).toBe('');
-    expect(recoveryWords(log, now)).toBe(`You can return to any moment from ${localStamp(log.from)} (when it was created) to now, ${localStamp('2026-12-14T12:00:00Z')} (${tz}).`);
-    expect(recoveryWords({ ...log, since: 'retention' }, now)).toContain('7 days ago, as far back as its write-ahead log keeps');
+    expect(recoveryWords(log, now)).toBe(`You can return to any moment from ${localStamp(log.from)} (when it started recording changes) to now, ${localStamp('2026-12-14T12:00:00Z')} (${tz}).`);
+    expect(recoveryWords({ ...log, since: 'retention' }, now)).toContain('7 days ago, as far back as it keeps changes');
     expect(recoveryWords({ from: '2026-12-12T02:00:00Z', to: '2026-12-14T02:00:00Z', continuous: false, since: 'backup' })).toMatch(/^You can return to one of its backups, from /);
   });
   it('cold test 12 B1: the record reaches now while it is read, and a database created seconds ago has nothing to return to yet', () => {
@@ -165,7 +165,7 @@ describe('the data box rules', () => {
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1' })).toBe('Restoring db from backup s1 replaces the data pay reads in prod. The current data is snapshotted before anything changes, so you can go back to it.');
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', snapshot: 's1', consumers: '3 consumers' })).toContain('replaces the data pay reads in prod, so pay and its 3 consumers see the data as it was then.');
     expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', consumers: 'its consumers' })).toContain('so pay and its consumers see');
-    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', tns: 'prod-copy' })).toBe('A copy of db from the newest backup is restored into the new namespace prod-copy; what pay reads in prod is not touched.');
+    expect(restoreImpact({ box: 'db', svc: 'pay', ns: 'prod', tns: 'prod-copy' })).toBe('A copy of db from the backup you pick is restored into the new namespace prod-copy; what pay reads in prod is not touched.');
     expect(restoreImpact({ box: '', svc: 'pay', ns: '', at: '2026-12-14T11:30:00Z' })).toContain(`the data from the moment ${localStamp('2026-12-14T11:30:00Z')} replaces the data pay reads in its namespace`);
   });
   it('lists where the version that has it runs, one row per environment (C9, C16)', () => {

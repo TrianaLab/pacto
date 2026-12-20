@@ -363,7 +363,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(t, 'the option names the window once (cold test 12 C11)').toMatch(/A point in time from \d{4}-\d\d-\d\d \d\d:\d\d to now /);
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
     const w = d.querySelector('[data-pit-window]')!.textContent!;
-    expect(w, 'the recovery record in words (cold test 11 B3)').toMatch(/any moment from .+ \(7 days ago, as far back as its write-ahead log keeps\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(/i);
+    expect(w, 'the recovery record in words (cold test 11 B3)').toMatch(/any moment from .+ \(7 days ago, as far back as it keeps changes\) to now, \d{4}-\d\d-\d\d \d\d:\d\d \(/i);
   });
 
   it('names the button by what happens, and says when a person approves it as it is proposed (C6)', async () => {
@@ -385,7 +385,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     at.value = '2026-11-20T00:00'; at.dispatchEvent(new Event('input')); flushSync();
     d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
     expect(plan, 'a moment the gate refuses is never planned').not.toHaveBeenCalled();
-    expect(d.querySelector('.ferr')!.textContent).toMatch(/^The earliest moment it can return to is .+: its write-ahead log keeps 7 days\.$/);
+    expect(d.querySelector('.ferr')!.textContent).toMatch(/^The earliest moment it can return to is .+: it keeps changes for 7 days\.$/);
   });
 
   it('cold test 12 B1: judges the moment as it is typed, accepts both ends of the window and says the impact only for a moment it accepts', async () => {

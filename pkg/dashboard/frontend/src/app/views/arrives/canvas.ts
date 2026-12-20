@@ -898,7 +898,7 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
     if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
     // cold test 11 B3: the write-ahead log is archived only into a backup bucket, the rule the recovery record reads
     // (delivery.ListContinuousLogs): without one the words never promise a moment it cannot return to
-    if (leaf === 'backupRetentionDays') return bucket ? `its write-ahead log archived in ${bucket} for ${v} days, so it can return to any moment since it was created, up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : 'no backup and no write-ahead log archive until a backup bucket is set';
+    if (leaf === 'backupRetentionDays') return bucket ? `its changes recorded in ${bucket} for ${v} days, so it can return to any moment up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : 'a return to any moment only once a backup bucket is set'; // cold test 13 C14: never "no backup" beside an attached backup
     const label = o.tune.find((t) => t.k === k)?.p?.labels?.[v];
     return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
   }).join(', ');
