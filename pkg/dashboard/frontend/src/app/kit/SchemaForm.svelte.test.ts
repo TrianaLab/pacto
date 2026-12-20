@@ -376,3 +376,12 @@ describe('cold test 14 C6: one glossary phrase for backups', () => {
     expect(helpOf({ k: 'backupRetentionDays', s: { type: 'integer', description: 'How many days of backups and write-ahead log are kept' }, required: false } as never, '', [])).not.toContain('write-ahead');
   });
 });
+
+describe('cold test 14 M11: a schedule says its example once', () => {
+  it('a cron field whose description gives an example adds no second one', async () => {
+    const { helpOf } = await import('./SchemaForm.svelte');
+    const s = { type: 'string', description: 'When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.', pattern: '^([0-9*/,-]+ ){4}[0-9*/,-]+$' } as JsonSchema;
+    const h = helpOf({ k: 'schedule', s, required: false } as never, '', []);
+    expect(h.match(/\* \* \*/g)?.length, 'one example').toBe(1);
+  });
+});

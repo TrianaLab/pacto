@@ -317,6 +317,8 @@ details.md > summary + * { margin-top: var(--sp-3); }
 .rows { container-type: inline-size; } @container (max-width: 560px) { .rows li .r { margin-left: 0; flex-basis: 100%; } } /* a narrow list puts the actions under the text, at its start edge (one alignment rule) */
 .cost-src .rows li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); } .cost-src .rows li .r { margin-left: 0; } .cost-src .rows li .s { grid-column: 1 / -1; } @container (max-width: 560px) { .cost-src .rows li { grid-template-columns: minmax(0, 1fr); } } /* one row per cluster, the status of every row in one column */
 .bg-grants li { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .bg-grants li .r { margin-left: 0; } @container (max-width: 560px) { .bg-grants li { grid-template-columns: minmax(0, 1fr); } } /* a break-glass grant's state sits in one column on every row */
+/* cold test 14 M9: a data store's status reads right after its name, never at the far edge of a wide row */
+.rows.data-rows li .r { margin-left: 0; }
 .rows li .s { flex-basis: 100%; font-size: var(--text-xs); color: var(--c-text-3); overflow-wrap: anywhere; }
 pre.code { margin: 0; padding: var(--sp-3); background: var(--c-surface-inset); border: 1px solid var(--c-border); border-radius: var(--radius-sm); font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--c-text); overflow: auto; max-inline-size: 100%; white-space: pre; }
 pre.code .c { color: var(--c-text-3); } pre.code .a { color: var(--c-ok); } pre.code .d { color: var(--c-err); } pre.code .k { color: var(--c-accent); }
@@ -1971,7 +1973,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-1); flex: none; }
-.cb-pvsaid { flex: 1 1 100%; margin: 0; color: var(--c-ok); }
+.cb-pvsaid { flex: none; margin: 0; color: var(--c-ok); } /* cold test 14 C12: a line of a column row, never a 100% basis that opens a gap below it */
 .cb-follow { margin: 0; font-size: var(--text-sm); }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }
 .cb-side .btn { white-space: normal; text-align: start; block-size: auto; } /* cold test 4 M4: a control grows with its text */

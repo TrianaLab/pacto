@@ -208,8 +208,10 @@
   // "set once" (the tier says that once), what it allows, then the tier; a field the schema leaves undescribed gets a
   // plain line for its kind, never its label said again.
   export function helpOf(l: Leaf, tier: string, keys: string[]): string {
-    const s = l.s, t = typeOf(s), unit = unitOf(l.k), allows = s.enum?.length || t === 'boolean' ? '' : allowsOf(s);
+    const s = l.s, t = typeOf(s), unit = unitOf(l.k);
     const desc = FIELD_HELP[l.k.split('.').pop() ?? ''] ?? plainKeys((s.description ?? '').replace(/,? set once(?=[.;]|$)/i, ''), labelOf, keys).trim();
+    // cold test 14 M11: a cron field whose description already gives its example says no second one
+    const allows = s.enum?.length || t === 'boolean' || (isCron(l.k, s) && /cron/i.test(desc)) ? '' : allowsOf(s);
     const own = desc ? (/[.!?]$/.test(desc) ? desc : desc + '.')
       : t === 'boolean' ? 'Turn it on, or leave it off.'
       : s.enum?.length ? 'Pick one of the choices in the list.'
@@ -332,6 +334,6 @@
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}
-  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced <span class="more">{split.adv.length}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team <span class="more">{split.adv.length}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
   {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? ''))}><summary>More settings <span class="more">{split.folded.length}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
 </fieldset>
