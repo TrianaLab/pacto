@@ -67,10 +67,12 @@ export const NEW_LADDER = '#/build/path?new=ladder';
 // choosing how deep to go (BUILD_LEVELS): a service is level 1, the catalog opens at level 2 and drills down to 5, and the
 // platform is where and under which rules every level runs, apart from the levels.
 export type Door = 'service' | 'platform' | 'catalog';
-export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv: string }[] = [
-  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: '#/build/service', lv: 'Level 1: service' },
-  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, ladders (the orders a version moves through them), gates, data sources and agent permissions.', h: '#/build/path', lv: 'Where every level runs' },
-  { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference.', h: '#/build/catalog', lv: 'Levels 2 to 5: offering down to producer' },
+// lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
+// Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
+export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
+  { id: 'service', t: 'A service', says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: '#/build/service', lv: [1, 1] },
+  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, the order a version moves through them, gates, data sources and agent permissions. It holds every level below.', h: '#/build/path' },
+  { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
