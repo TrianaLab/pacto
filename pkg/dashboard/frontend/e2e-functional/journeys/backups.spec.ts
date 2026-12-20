@@ -35,14 +35,15 @@ test.describe('UC-BACKUP', () => {
     await expect(b.locator('[data-db-range]'), 'how far back it reaches, and why').toContainText('7 days ago, as far back as it keeps changes', { timeout: 20_000 });
     await b.locator('[data-db-restore]').click();
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
     await expect(d.locator('[data-pit-window]'), 'the dialog says the same record').toContainText('as far back as it keeps changes');
     const t = new Date((await page.evaluate(() => Date.now())) - 30 * 864e5);
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
-    await expect(d.locator('.ferr'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
+    // cold test 13 C11: a moment the record refuses closes the button, and the record's words say why as it is typed
+    await expect(d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ })).toBeDisabled();
+    await expect(d.locator('[data-pit-check]'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
   });
 
   test('[UC-BACKUP] edge: cold test 12 B1 and B3 the window is inclusive at both ends, judged as typed, and a request outlives a reload', async ({ page }) => {
@@ -50,7 +51,7 @@ test.describe('UC-BACKUP', () => {
     const b = view(page).locator('[data-db-backups]');
     await b.locator('[data-db-restore]').click();
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
     await expect(d.locator('[data-pit-window]'), 'the range in the field\'s time zone').toContainText(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
     const at = d.locator('input[data-opf=pitr]');
@@ -92,7 +93,7 @@ test.describe('UC-BACKUP', () => {
     // the restore opens on the data box's page, once: the address keeps no ?op, so the page never reopens it
     await expect(page).toHaveURL(/#\/services\/subscriptions\/data\/database$/);
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     // the backups to pick from are the box's own succeeded runs
     await expect(d.locator('select[data-opf=snap] option').first()).toHaveText(/postgresql|velero|CNPG|Velero/i, { timeout: 10_000 });
     await d.locator('input[data-opf=from][value=pitr]').check(); clicks++;

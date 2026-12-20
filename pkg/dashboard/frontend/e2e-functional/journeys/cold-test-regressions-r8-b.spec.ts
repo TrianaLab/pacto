@@ -52,12 +52,12 @@ test.describe('cold test round 8', () => {
     await open(page, '#/services/subscriptions/data/database');
     await view(page).locator('[data-db-backups] [data-db-restore]').click();
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
+    await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
     const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
     await expect(link).toBeVisible({ timeout: 30_000 });
     const href = (await link.getAttribute('href'))!;

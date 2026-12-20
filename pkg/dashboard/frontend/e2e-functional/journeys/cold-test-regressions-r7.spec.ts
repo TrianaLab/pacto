@@ -22,7 +22,7 @@ test.describe('cold test round 7', () => {
     await expect(b).toBeVisible({ timeout: 30_000 });
     await b.locator('[data-db-restore]').click();
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
