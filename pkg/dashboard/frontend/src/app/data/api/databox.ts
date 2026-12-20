@@ -36,6 +36,19 @@ const revisionOf = (service: string) => cached(`databox:rev:${service}`, async (
   const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
 }).catch(() => null);
+// cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
+// (to, a digest) that the one it replaces (from) does not hold, and the other way round. [] when Pacto cannot read them.
+const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
+export async function effectsOf(service: string, to?: string, from?: string): Promise<string[]> {
+  if (!to?.startsWith('sha256:')) return [];
+  const rev = (d: string) => cached(`det:revision:${service}@${d}`, () => api.fleetEntityDetail('revision', `${service}@${d}`))
+    .then((r) => (r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null), () => null);
+  const [now, was] = await Promise.all([rev(to), from?.startsWith('sha256:') ? rev(from) : null]);
+  if (!now) return [];
+  const blocks = (r: RevItems | null) => new Map((r?.configurations?.items ?? []).filter((c) => c.ref).map((c) => [c.name ?? '', offeringOfRef(c.ref ?? '')]));
+  const a = blocks(now), b = blocks(was);
+  return [...[...a].filter(([n]) => !b.has(n)).map(([n, o]) => `Creates ${blockName(n, o)}`), ...[...b].filter(([n]) => !a.has(n)).map(([n, o]) => `Removes ${blockName(n, o)}`)];
+}
 // gateway: the gateway service a route configuration sends its traffic through (its values.gateway), '' for any other
 export async function boxesOf(service: string): Promise<{ name: string; ref: string; offering: string; uses: string[]; gateway: string; values: Record<string, string> }[] | null> {
   const r = await revisionOf(service);

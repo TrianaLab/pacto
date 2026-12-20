@@ -688,7 +688,7 @@ export const raiseConfirm = (id: string, propose = api.deliveryPropose): Done =>
 // decision asked by an agent, an expired sign-in) shows in the toast.
 // A decision the acting dialog can plan: an inbox row, or the operation a decision page reads.
 // gates: the gates on the step it moves along, as its decision page read them (stepGatesOf)
-type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[]; left?: number };
+type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<Pick<Held, 'toVersion' | 'to' | 'from' | 'question' | 'reason' | 'consumers' | 'owners' | 'type'>> & { gates?: Gate[]; left?: number };
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
@@ -798,8 +798,12 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const p = parse(id);
   if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
   const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
-  const sp = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
-  if (!sp || !p) return sp;
+  const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
+  if (!planned || !p) return planned;
+  // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
+  const { effectsOf } = await import('./databox.ts');
+  const fx = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type) ? await effectsOf(h.service ?? '', h.to, h.from) : [];
+  const sp = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
   const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;

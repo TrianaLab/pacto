@@ -220,6 +220,15 @@ describe('the Delivery data layer', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('cold test 13 C7: What will happen lists the infrastructure a promotion creates where it lands', async () => {
+    setHeld([{ ...INBOX.held![0], type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:new', from: 'sha256:old' }] as never);
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (_k: string, key: string) => ({ entity: { kind: 'revision' }, revision: { configurations: { items: key.endsWith('sha256:new') ? [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1' }] : [] } } }) as never);
+    const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
+    expect(sp!.plan.slice(0, 2)).toEqual(['payments-service 1.5.0 moves into prod', 'Creates postgresql in prod']);
+    setHeld(INBOX.held!);
+  });
+
   it('plans a decision from the inbox and sends it at once, held on the server for the undo window', async () => {
     vi.useFakeTimers();
     try {
