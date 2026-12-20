@@ -60,7 +60,7 @@ describe('ChangeFlow', () => {
     const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing', remove: removed }, { text: 'Summary: payments' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect([...d.querySelectorAll('.cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Summary: payments']);
-    expect(q('[data-cf-impact]')!.textContent).toBe('It also affects checkout and ledger.');
+    expect(q('[data-cf-impact]')!.textContent).toBe('It also affects checkout (reads it) and ledger (reads it).');
     expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed.');
     expect(q('[data-cf-signs]')!.textContent, 'the fresh sign-in is said before Publish (r4 M5)').toBe('Publish asks you to sign in again: that sign-in signs the change.');
     expect(q('[data-cf-publish]')!.textContent).toBe('Publish 2 changes');
