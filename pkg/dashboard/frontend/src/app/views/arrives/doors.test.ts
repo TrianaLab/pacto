@@ -9,6 +9,7 @@ import { PAL_ACTIONS } from '../../palette.ts';
 import { route } from '../../router.ts';
 import ViewBuild from './ViewBuild.svelte';
 import CreateMenu from './CreateMenu.svelte';
+import BuildCatalog from './BuildCatalog.svelte';
 import BuildLevel from '../../kit/BuildLevel.svelte';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -44,6 +45,34 @@ it('lands every Build word of the palette on a door or a goal start, never a sec
   // the palette keeps the old words: each goal's label or its kind still finds an entry
   for (const w of ['offer', 'golden path', 'environment', 'ladder', 'gate', 'agent', 'data source', 'interface', 'adapter', 'producer', 'catalog', 'combine', 'bundle'])
     expect(PAL_ACTIONS.some((a) => `${a.t} ${a.s ?? ''}`.toLowerCase().includes(w)), w).toBe(true);
+});
+
+// cold test B3: combining blocks is found from Build, the catalog door and the palette, all on one flow
+it('lands every way to combine blocks on Offer to teams at From blocks you combined', async () => {
+  const H = '#/build/new?goal=offer&step=1&tab=combined';
+  expect(BUILD_GOALS.combine).toEqual(['catalog', H]);
+  const { paletteGroups } = await import('../../palette.ts');
+  // each word finds it; the ones that name nothing else lead with it (group also finds Home grouped by team)
+  for (const q of ['combine', 'group', 'bundle', 'stack']) expect(paletteGroups(q, PAL_ACTIONS, [], () => []).groups[0]?.list.map((x) => x.h), q).toContain(H);
+  for (const q of ['combine', 'bundle', 'stack']) expect(paletteGroups(q, PAL_ACTIONS, [], () => []).groups[0]?.list[0]?.h, q).toBe(H);
+  location.hash = '#/build';
+  const r = route('#/build');
+  if (r.kind !== 'area') throw new Error('no area');
+  app = mount(ViewBuild, { target: document.body, props: { route: r.route, cat: { offerings: [], offTotal: 0, gpTotal: 0 } as never } });
+  flushSync(); await tick();
+  const q = [...document.querySelectorAll<HTMLAnchorElement>('[data-bk-qs="catalog"] a')].find((a) => a.textContent === 'Combine blocks into one offering');
+  expect(q?.getAttribute('href')).toBe(H);
+  expect(q?.parentElement?.querySelector('[data-bk-qs-ex]')?.textContent).toBe('a monitoring stack: database, bucket, routes and login in one');
+  expect(document.body.textContent).not.toMatch(/\b(composite|part|slot)s?\b/i);
+  unmount(app); document.body.innerHTML = '';
+  // the catalog door names it beside Offer to teams and Save as a golden path
+  const c = route('#/build/catalog');
+  if (c.kind !== 'area') throw new Error('no area');
+  app = mount(BuildCatalog, { target: document.body, props: { route: c.route, cat: { offerings: [], golden: [], offTotal: 0, gpTotal: 0 } as never } });
+  flushSync(); await tick();
+  expect([...document.querySelectorAll('.btn')].map((x) => x.textContent)).toEqual(expect.arrayContaining(['Offer to teams', 'Combine blocks into one offering', 'Save as a golden path']));
+  expect(document.querySelector('[data-bk-combine]')?.getAttribute('href')).toBe(H);
+  expect(document.querySelector('[data-bk-combine-says]')?.textContent).toBe('Combine blocks into one offering, for example a monitoring stack: database, bucket, routes and login in one.');
 });
 
 it('lands the old Build pages on the catalog door with their state kept', () => {

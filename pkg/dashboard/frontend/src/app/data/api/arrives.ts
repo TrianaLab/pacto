@@ -34,6 +34,7 @@ export type Adopt = components['schemas']['AdoptionPage'] | null;
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
+  ['combine', 'Combine blocks into one offering', 'a monitoring stack: database, bucket, routes and login in one', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],

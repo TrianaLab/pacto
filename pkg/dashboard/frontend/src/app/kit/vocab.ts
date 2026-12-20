@@ -76,11 +76,14 @@ export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
+// Combining blocks into one offering (maintainer, 2026-12-17): one flow, Offer to teams at From blocks you combined; every
+// place a person looks for it (Build, the catalog door, the palette) says it in these words and lands there
+export const COMBINE = { t: 'Combine blocks into one offering', ex: 'a monitoring stack: database, bucket, routes and login in one', h: '#/build/new?goal=offer&step=1&tab=combined' } as const;
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   service: ['service', '#/build/service'],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path'],
   source: ['platform', '#/sources/connect?step=1'], agent: ['platform', '#/build/new?goal=agent&step=1'],
-  offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
+  offer: ['catalog', '#/build/new?goal=offer&step=1'], combine: ['catalog', COMBINE.h], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
   interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
   producer: ['catalog', '#/build/catalog?import=producer'], catalog: ['catalog', '#/build/catalog?import=catalog'],
 };

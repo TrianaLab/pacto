@@ -13,9 +13,9 @@
   import MapReview from './MapReview.svelte';
   import CanonEdit from './CanonEdit.svelte';
   import { plural } from '../../kit/kit.ts';
-  import { doorOf } from '../../kit/vocab.ts';
+  import { doorOf, COMBINE } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, readBundles, type Bundle, type PlatformMap } from '../../data/api/arrives.ts';
-  import type { Catalog } from '../../data/api/offerings.ts';
+  import { offeringRowsOf, goldenRowsOf, rowsWhenSeen, type Catalog } from '../../data/api/offerings.ts';
   import type { Iface } from '../../data/api/canonical.ts';
   import type { Route } from '../../router.ts';
 
@@ -41,21 +41,25 @@
   $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else el?.focus(); }); } });
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
+  // what each card's block needs and serves (a golden path: what it needs and its stacks), read when it scrolls into view
+  let rows = $state<Record<string, string[] | null>>({});
+  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsWhenSeen(el, read, (r) => (rows[k] = r));
   let map = $state<PlatformMap>(null);
   void readMap().then((m) => (map = m));
 </script>
 
 <Crumb parts={[['Build', '#/build'], [door.t]]} level={2} />
-<PageHeader title={door.t}>{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</a><a class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</a>{/snippet}</PageHeader>
+<PageHeader title={door.t}>{#snippet actions()}<a class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</a><a class="btn" data-bk-combine="1" href={COMBINE.h} title={COMBINE.ex}>{COMBINE.t}</a><a class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</a>{/snippet}</PageHeader>
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
+<p class="more" data-bk-combine-says>{COMBINE.t}, for example {COMBINE.ex}.</p>
 {#if !cat}<div class="empty"><b>Pacto could not read the catalog</b>Its offerings and golden paths are unknown, not none.</div>
 {:else}
   <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offered.length}</span></h2>
-    <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span class="more">Used by {plural(o.consumers, 'service')}</span></li>{:else}<li class="more">No offering yet: Offer to teams starts one.</li>{/each}</ul>
+    <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n} use:rowsOn={['off:' + o.key, () => offeringRowsOf(o)]}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span class="more">Used by {plural(o.consumers, 'service')}</span>{#each rows['off:' + o.key] ?? [] as r (r)}<span class="more" data-block-row>{r}</span>{/each}</li>{:else}<li class="more">No offering yet: Offer to teams starts one.</li>{/each}</ul>
     {#if cat.offTotal > offered.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}</section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more">{golden.length}</span></h2><p class="more">A golden path is a ready service, with the offerings it needs, that new services start from.</p>
-    <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundles[g.key]}<li class="card bk-gp" data-bk-gp={g.n}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
-      <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li class="more">No golden path yet: Save as a golden path starts one.</li>{/each}</ul></section>
+    <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundles[g.key]}<li class="card bk-gp" data-bk-gp={g.n} use:rowsOn={['gp:' + g.key, () => goldenRowsOf(g.key)]}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
+      <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}{#each rows['gp:' + g.key] ?? [] as r (r)}<span class="more" data-block-row>{r}</span>{/each}</li>{:else}<li class="more">No golden path yet: Save as a golden path starts one.</li>{/each}</ul></section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
     <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{o.summary || o.src || 'found running'}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)} data-bk-accept={o.n}>Offer it</a></span></li>{/each}{#each foundGp as g (g.key)}<li class="inf" data-bk-gp-found={g.n}><span class="t1"><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}>{g.n}</a></span><span class="s more">a template found in {g.pub || 'a catalog'}</span>{#if g.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref('golden-path', g.n)}>Save it as a golden path</a></span>{/if}</li>{/each}{#if !found.length && !foundGp.length}<li class="more">Pacto found nothing running that nobody offers.</li>{/if}</ul>
     <details class="md"><summary>Starter catalog <span class="more">{starters.length}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}<li class="more">Every starter is offered already.</li>{/each}</ul></details></section>

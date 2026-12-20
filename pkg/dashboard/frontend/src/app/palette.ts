@@ -1,6 +1,6 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
 import type { PaletteItem } from './ui.svelte.ts';
-import { BUILD_GOALS as G, doorOf } from './kit/vocab.ts';
+import { BUILD_GOALS as G, COMBINE, doorOf } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
@@ -13,7 +13,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
   A('Go to Build', '#/build', 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
-  A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
+  A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates add from a reference'),
+  A(COMBINE.t, G.combine[1], `combine group bundle stack blocks ${COMBINE.ex}`),
   A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates data sources agent permissions'),
   A('Create an environment', G.environment[1], 'new environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
   A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', '#/sources/add-cluster', 'join member cluster fleet'),
