@@ -188,7 +188,8 @@ export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[], c?: Can
 // service that accepts it, or the canvas offers them: options), a service claims an offering, a service routes one of its
 // ports through a gateway service, and a service calls another (that pair alone reads in the order drawn: caller first).
 // Answers the edge, or why the two do not connect, in plain words.
-export type Refused = { why: string; options?: string[] };
+// fix: the block whose own panel holds the way forward (its interfaces, say), which the builder offers to select
+export type Refused = { why: string; options?: string[]; fix?: string };
 export function connect(c: Canvas, from: string, to: string, pairs: readonly AttachPair[], port = ''): CEdge | Refused {
   let a = node(c, from), b = to === 'env' ? null : node(c, to) ?? null;
   if (!a || (!b && to !== 'env') || from === to) return { why: 'Pick two different blocks.' };
@@ -220,7 +221,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
   else if (b.kind === 'offering') { if (ownerOf(c, to) && ownerOf(c, to) !== from) return { why: `${b.name} is claimed by ${node(c, ownerOf(c, to)!)?.name}.` }; kind = 'claim'; }
   else if (b.gateway && a.gateway) return { why: `${a.name} and ${b.name} are both gateways: route a service through one of them.` };
   else if (b.gateway) {
-    if (!a.ports?.length) return { why: `${a.name} declares no HTTP or gRPC interface, so ${b.name} has nothing to route. Add one to its pacto.yaml (interfaces, with a port), publish it, then connect it again.` };
+    if (!a.ports?.length) return { why: `${a.name} declares no HTTP or gRPC interface, so ${b.name} has nothing to route. Add one to its pacto.yaml (interfaces, with a port), publish it, then connect it again.`, fix: a.id };
     port ||= (a.ports.find((p) => p.port > 0) ?? a.ports[0]).name;
     const p = a.ports.find((x) => x.name === port);
     // a gateway sends traffic to a port: an interface that names none cannot be routed until it does
