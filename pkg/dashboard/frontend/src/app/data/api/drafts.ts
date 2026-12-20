@@ -84,7 +84,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
     ...Object.keys(p.files ?? {}).filter((f) => p.baseFiles && f in p.baseFiles).flatMap((f) => beforeAfter(p.baseFiles![f], p.files![f]))];
   const deltas = all.filter((x, i) => all.findIndex((y) => y.key === x.key) === i); // a field both name is said once
   return {
-    title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'} (${id})`, deltas,
+    title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'}`, deltas,
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
       ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
     impact: p.grade ? `graded ${p.grade} against what is published` : '',

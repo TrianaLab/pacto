@@ -19,6 +19,8 @@ it('lists the drafts of its object with Review and publish and Withdraw, and Bui
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }), mount(PendingDrafts, { target: b, props: { build: true } }));
   await settle();
   expect([...a.querySelectorAll('[data-act]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d1', 'draft-withdraw:d1']);
+  // cold test 13 C26: the title names the draft; its id never shows
+  expect(a.querySelector('[data-draft="d1"] .s')!.textContent).not.toContain('d1');
   expect([...b.querySelectorAll('[data-act^="draft-publish:"]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d3']);
   // the Needs-you row opens the page that lists it
   expect(draftNeeds(list as never).map((n) => n.href)).toEqual(['#/services/pay', '#/build/golden-paths/http', '#/build']);

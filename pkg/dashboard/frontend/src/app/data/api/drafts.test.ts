@@ -55,7 +55,7 @@ describe('agent drafts in Needs you', () => {
     publish.mockResolvedValue({ id: 'draft-3', state: 'published', ref: 'oci://r/legacy-billing:0.1.0' });
     draftNeeds(list());
     const sp = await actions.plan('draft-publish:draft-3');
-    expect(sp?.title).toBe("Approve and publish: service legacy-billing, an agent's draft, planned by claude@acme (draft-3)");
+    expect(sp?.title).toBe("Approve and publish: service legacy-billing, an agent's draft, planned by claude@acme");
     expect(sp?.plan).toContain('checkout: reads it');
     expect(sp?.facts).toContainEqual(['Intent digest', 'sha256:b']);
     expect(await actions.confirm('draft-publish:draft-3')).toEqual({ receipt: 'r/legacy-billing:0.1.0' });
