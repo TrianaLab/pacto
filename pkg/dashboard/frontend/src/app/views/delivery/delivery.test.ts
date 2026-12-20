@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
@@ -128,8 +128,23 @@ describe('the Delivery data layer', () => {
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Ask for advice only in dev' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'autonomous')])).toEqual({ reach: 0, step: null });
     // with the autonomy read, the next step is the level it proposes for that Stage, and none when it proposes none
-    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', 'auto-nonbreaking']]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Ask to promote into dev automatically' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', { level: 'auto-nonbreaking', stops: [] }]]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Ask to promote into dev automatically' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map())).toEqual({ reach: -1, step: null });
+    // a proposal's blockers come before any step: while one stands there is nothing to ask for
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', { level: 'advise', stops: ['s has no contract'] }]]))).toEqual({ reach: -1, step: null, stops: ['s has no contract'] });
+  });
+
+  it('reads every Stage\'s autonomy in pages within the read\'s cap of 200, and carries each proposal\'s blockers to the chip', async () => {
+    const st = (i: number) => ({ namespace: 'n', stage: `s${i}`, proposal: i === 0 ? { blockers: [{ kind: 'missing-contract', subject: 'billing' }] } : undefined });
+    const spy = vi.spyOn(api, 'deliveryAutonomy').mockImplementation(async (q = {}) => {
+      expect(q.limit).toBe(200);
+      const at = q.offset ?? 0;
+      return { stages: Array.from({ length: at ? 50 : 200 }, (_, i) => st(at + i)), page: { total: 250, offset: at, limit: 200, nextOffset: at ? undefined : 200 } } as never;
+    });
+    const a = await readAutonomy({});
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(a.stages).toHaveLength(250);
+    spy.mockRestore();
   });
 
   it('counts the map answer from the in-flight read when it is read, and from the changes on the map when it is not', () => {

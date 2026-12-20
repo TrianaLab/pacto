@@ -50,6 +50,8 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
+  // what keeps that next Stage from the next level, said before any step is offered (the autonomy read's blockers)
+  stops?: string[];
   // the drill that explains a hold a finding causes (a gate that reads one), opened by Why?
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
@@ -206,19 +208,23 @@ const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
 // person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
 // The next step up is the level the autonomy read proposes for that Stage; with the autonomy read given and no proposal there is
-// no step to ask for (never a guessed level). Without it, the next level up is offered.
-export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, string>): { reach: number; step: Tok['step'] } {
+// no step to ask for (never a guessed level). Without it, the next level up is offered. A proposal's blockers come first:
+// while one stands there is no step to ask for, and stops says each.
+export type Proposal = { level: string; stops: string[] };
+export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Map<string, Proposal>): { reach: number; step: Tok['step']; stops?: string[] } {
   const at = (e: string) => rows.filter((r) => r.service === svc && r.environment === e);
   let reach = -1;
   while (reach + 1 < path.length) { const rs = at(path[reach + 1]); if (!rs.length || !rs.every(onItsOwn)) break; reach++; }
   const next = path[reach + 1]; const r = next ? at(next)[0] : undefined;
   if (!r) return { reach, step: null };
-  const to = proposals ? proposals.get(`${r.namespace}/${r.stage}`) : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
+  const p = proposals?.get(`${r.namespace}/${r.stage}`);
+  if (p?.stops.length) return { reach, step: null, stops: p.stops };
+  const to = proposals ? p?.level : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
   if (!to) return { reach, step: null };
   return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Ask to promote into ${next} automatically` : `Ask for ${levelWords(to)} in ${next}` } };
 }
 
-export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return moving.filter((m) => idx.has(m.environment)).map((m) => {
     const lad = ladders.find((l) => l.id === m.ladder) ?? ladders.find((l) => l.path.includes(m.environment));
@@ -293,7 +299,7 @@ export function heldOf(errored: Held[]): NeedsYou[] {
   }));
 }
 // A held chip says why first and keeps its autonomy track and next step up, as a moving one does.
-export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return errored.flatMap((h): Tok[] => {
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
@@ -314,7 +320,7 @@ export function frozenOf(frozen: Row[]): NeedsYou[] {
 }
 // a frozen Stage's reason as the promoter states it ('frozen by alice while the batch window runs')
 const frozenWhy = (why?: string) => (!why ? 'frozen' : /^frozen\b/i.test(why) ? why : `frozen: ${why}`);
-export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return frozen.flatMap((r): Tok[] => {
     const k = idx.get(r.environment); if (k == null) return [];
@@ -329,7 +335,7 @@ export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows
 // reported): a held chip on the map that says why first, and that what it shows is Unknown, never counted as passed
 // ("paused: promoter not seen").
 const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${localTime(t)})`; };
-export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, string>): Tok[] {
+export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return rows.flatMap((r): Tok[] => {
     const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
@@ -345,7 +351,7 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
 // minimum, a version rule): the change waits there until its cause is fixed, so the map draws it held, with why, the impact
 // the plan read and the fix.
 export type Blocked = { row: Row; p: DeliveryProgress };
-export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, string>): Tok[] {
+export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return blocked.flatMap(({ row: r, p }): Tok[] => {
     const why = p.reasons?.find((x) => x.code === 'PlanRejected'); const k = idx.get(r.environment); if (!why || k == null) return [];
@@ -395,7 +401,7 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
   });
 }
 export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; all?: Row[] } = {}): DlvModel {
-  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
+  const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level || s.proposal?.blockers?.length).map((s) => [`${s.namespace}/${s.stage}`, { level: s.proposal!.level ?? '', stops: (s.proposal!.blockers ?? []).map((b) => b.message || `${b.subject}: ${b.kind.replaceAll('-', ' ')}`) }])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '');
   for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
@@ -447,6 +453,16 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
+// Every Stage's autonomy, paged within the read's cap (200 per page): each page's Stages joined onto the first answer, so a
+// fleet past one page still gets each Stage's proposal and blockers.
+export async function readAutonomy(sq: ReturnType<typeof scopeQuery>): Promise<DeliveryAutonomy> {
+  const first = await api.deliveryAutonomy({ ...sq, limit: AUTONOMY_PAGE });
+  const stages = [...(first.stages ?? [])];
+  for (let at = first.page?.nextOffset; at != null;) { const p = await api.deliveryAutonomy({ ...sq, limit: AUTONOMY_PAGE, offset: at }); stages.push(...(p.stages ?? [])); at = p.page?.nextOffset; }
+  return { ...first, stages };
+}
+const AUTONOMY_PAGE = 200;
+
 // The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
 // Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
 // every other page reads every Stage.
@@ -454,7 +470,7 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
   // plans each one)
