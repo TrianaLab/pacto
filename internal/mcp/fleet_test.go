@@ -1098,3 +1098,20 @@ func TestFleetGetBackups(t *testing.T) {
 		t.Fatal("backups without a service")
 	}
 }
+
+// TestWithCheckout (cold test r13 M19): a service a local read found in a
+// folder is marked local with the name pacto_block_plan takes; a published
+// one is answered as it is.
+func TestWithCheckout(t *testing.T) {
+	v := &fleet.ServiceView{Revisions: []*fleet.ContractRevision{{RequestedRef: "oci://r/pay:1.0.0"}, {RequestedRef: "file://payments-webhooks"}, {RequestedRef: "file:///abs/x"}}}
+	l, ok := withCheckout(v).(localService)
+	if !ok || l.Checkout != "./payments-webhooks" || l.PlanAs != "service/./payments-webhooks" || !strings.Contains(l.Local, "not a registry") {
+		t.Fatalf("%+v", l)
+	}
+	if v := (&fleet.ServiceView{Revisions: []*fleet.ContractRevision{{RequestedRef: "file://./a"}}}); withCheckout(v).(localService).Checkout != "./a" {
+		t.Fatal("a ./ folder")
+	}
+	if pub := (&fleet.ServiceView{}); withCheckout(pub) != any(pub) {
+		t.Fatal("a published service marked local")
+	}
+}
