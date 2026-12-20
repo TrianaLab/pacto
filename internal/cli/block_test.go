@@ -1121,3 +1121,17 @@ func TestBlockTestLiveAttach(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestAcceptWayNeverEmpty (cold test r14): a draft names how a person
+// accepts it, a command, a page or the page by name, never an empty command.
+func TestAcceptWayNeverEmpty(t *testing.T) {
+	for want, p := range map[string]app.DeclarePlan{
+		"with pacto x":        {AcceptCLI: "pacto x"},
+		"on https://d/create": {AcceptURL: "https://d/create"},
+		"in the dashboard's Create service, where it is reviewed and signed": {},
+	} {
+		if got := acceptWay(p); got != want {
+			t.Errorf("%+v: %q", p, got)
+		}
+	}
+}
