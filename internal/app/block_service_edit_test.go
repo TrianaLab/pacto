@@ -635,3 +635,20 @@ func TestRevisionEditResolvesOfferingNames(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestEditBeforeItExists (cold test r13 C31): edit fields beside a new
+// service's start are refused with the way forward (pacto init, then the
+// checkout, or publish first); beside an accept, with the accept to drop.
+func TestEditBeforeItExists(t *testing.T) {
+	pl := servicePlanner{NewService(nil, nil)}
+	set := &block.Edit{Set: map[string]any{"summary": "x"}}
+	_, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Start: &block.Start{Scratch: &block.Scratch{}}, Edit: set})
+	r, _ := refusal.As(err)
+	if r == nil || r.CLI != "pacto init pay, then pacto block plan service/./pay --set ..." || !strings.Contains(r.MCP, `pacto_create {"name":"pay"}`) || !strings.Contains(r.Message, "publish the new service first") {
+		t.Fatalf("%+v", r)
+	}
+	accept := &block.Edit{Set: map[string]any{"summary": "x"}, Accept: []block.AcceptRange{{}}}
+	if _, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Edit: accept}); err == nil || !strings.Contains(err.Error(), "drop accept") {
+		t.Fatal(err)
+	}
+}

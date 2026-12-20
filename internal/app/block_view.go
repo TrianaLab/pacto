@@ -84,9 +84,20 @@ func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 		Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
-		if seen.DeclarePlan != nil {
-			v.PullRequest = seen.DeclarePlan.PullRequest
+		// An engine plan refused before it planned a version is no plan:
+		// it is left out, never printed as empty fields (cold test r12).
+		if dp := v.Declare; dp != nil && dp.Version == "" && dp.IntentDigest == "" {
+			v.Declare = nil
 		}
+		if ap := v.Accept; ap != nil && ap.Version == "" && ap.IntentDigest == "" {
+			v.Accept = nil
+		}
+		if v.Declare != nil {
+			v.PullRequest = v.Declare.PullRequest
+		}
+	}
+	if len(p.Refusals) > 0 {
+		v.IntentDigest, v.Next = "", nil // a refused plan names nothing to publish (cold test r13 B2)
 	}
 	for name, data := range p.Files {
 		if v.Files == nil {

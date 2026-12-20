@@ -283,39 +283,30 @@ func (k *Kernel) seal(ctx context.Context, spec KindSpec, p *Plan) error {
 	return nil
 }
 
-// swap is the compare half of publishing p: the head and the facts read
-// again must be the ones p was planned from, else PlanStale. It answers the
-// plan with the planner's own intent digest, which the planner checks. A
-// plan that does not carry the planner's intent (read back from its digest
-// or a file) is planned again to learn it, unless nothing was folded in.
-func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (Plan, error) {
-	base, r := k.head(ctx, p.Change)
-	if r != nil {
-		return p, r
-	}
-	facts, r := k.factsOf(ctx, spec, p)
-	if r != nil {
-		return p, r
-	}
-	raw := p.plannerIntent
-	if raw == "" && base == "" && facts == "" {
-		return p, nil
-	}
-	if raw == "" {
-		fresh, err := pl.Plan(ctx, p.Change)
-		if err != nil {
-			return p, err
-		}
-		raw = fresh.IntentDigest
-	}
+// swap is the compare half of publishing p: fresh, the change planned
+// again, must have read the head and the facts p was planned from, else
+// PlanStale. It answers p with the planner's own intent digest, which the
+// planner checks. A plan that does not carry the planner's intent (read
+// back from its digest or a file) is compared by its digest alone, and
+// one whose fresh plan folded nothing in goes to its planner as it is.
+func swap(p, fresh Plan) (Plan, error) {
 	carried := p.plannerIntent != ""
 	switch {
-	case carried && p.BaseDigest != base:
+	case !carried && fresh.BaseDigest == "" && fresh.FactsDigest == "":
+		return p, nil // nothing was folded in: the planner checks its own digest
+	case carried && p.BaseDigest != fresh.BaseDigest:
 		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name),
-			cmp.Or(p.BaseDigest, "none"), cmp.Or(base, "none")))
-	case carried && p.FactsDigest != facts:
+			cmp.Or(p.BaseDigest, "none"), cmp.Or(fresh.BaseDigest, "none")))
+	case carried && p.FactsDigest != fresh.FactsDigest:
 		return p, stale("the facts the plan was decided from (what uses the block, the installation facts) moved since the plan")
-	case folded(raw, base, facts) != p.IntentDigest:
+	}
+	// A carried plan is judged by its own planner intent, which its planner
+	// checks against what it writes; any other by the fresh plan's.
+	raw := cmp.Or(fresh.plannerIntent, fresh.IntentDigest)
+	if carried {
+		raw = p.plannerIntent
+	}
+	if folded(raw, fresh.BaseDigest, fresh.FactsDigest) != p.IntentDigest {
 		return p, stale("the block, its head or the facts it was decided from moved since the plan you passed")
 	}
 	p.IntentDigest = raw

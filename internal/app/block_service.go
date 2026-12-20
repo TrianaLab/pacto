@@ -28,6 +28,22 @@ import (
 // with no start or a revision start) through pacto_edit's engine.
 type servicePlanner struct{ s *Service }
 
+// editBeforeItExists refuses c, an edit that sets fields beside a start or
+// an accept: edit fields change a service that exists (cold test r13 C31).
+// A new service gets them on its folder, written by pacto init and planned
+// as service/./<dir>, or once its first version is published.
+func editBeforeItExists(c block.Change) *refusal.Refusal {
+	if c.Start == nil || accepts(c) {
+		return refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
+			"drop accept, or pin the revision edited with start {revision: {digest}}")
+	}
+	name := cmp.Or(c.Name, "<name>")
+	return refusal.New(refusal.ArgumentInvalid, "edit", "a new service takes edit fields once it exists, never beside start: "+
+		"write its folder with pacto init "+name+" and plan the edit on it as service/./"+name+", or publish the new service first (the same plan without edit) and plan the edit as service/"+name).
+		WithCLI("pacto init " + name + ", then pacto block plan service/./" + name + " --set ...").
+		WithMCP(`pacto_create {"name":"` + name + `"}, then pacto_block_plan {"kind":"service","name":"./` + name + `","edit":{...}}`)
+}
+
 // Plan plans c through the engine its start or edit names.
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	w := BlockCallerOf(ctx).Bundle
@@ -37,8 +53,7 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	case w != nil && c.Start == nil && c.Edit == nil:
 		return planBundle(ctx, pl.s, *w)
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
-			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
+		return block.Plan{}, editBeforeItExists(c)
 	case editsRevision(c):
 		return planRevisionEdit(ctx, pl.s, c)
 	case accepts(c):
