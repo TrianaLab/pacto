@@ -189,6 +189,16 @@ macros:
           cluster: member
           expect: {json: [{path: '{.status.replicas}', matches: '^0?$'}]}
           because: the member operator stops
+    # status.replicas leaves out a pod still terminating, which keeps
+    # publishing in its grace period: a snapshot it pushes after the next
+    # operator's would hold the old key. Stopped means no controller pod is left.
+    - wait:
+        timeout: 120s
+        check:
+          run: [kubectl, -n, "${NS}", get, pods, -l, "control-plane=controller-manager,app.kubernetes.io/name=pacto-operator", -o, json]
+          cluster: member
+          expect: {json: [{path: '{.items[*].metadata.name}', empty: true}]}
+          because: no member operator pod is left to publish
   start-member:
     - run: [kubectl, -n, "${NS}", scale, deploy/pacto-operator, --replicas=1]
       cluster: member
