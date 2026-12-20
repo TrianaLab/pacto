@@ -9,7 +9,7 @@
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import MapReview from './MapReview.svelte';
   import { plural } from '../../kit/kit.ts';
-  import { BUILD_DOORS } from '../../kit/vocab.ts';
+  import { BUILD_DOORS, BUILD_LEVELS } from '../../kit/vocab.ts';
   import type { PlatformMap } from '../../data/api/arrives.ts';
   import { serviceNames, serviceWords } from '../../data/api/entity.ts';
   import { actor } from '../../../lib/session.svelte.ts';
@@ -46,7 +46,7 @@
 <p class="purpose">Each door opens one builder. Edits stay drafts until you publish.</p>
 <PendingDrafts build />
 <ul class="bk-jobs" aria-label="What do you want to build?">
-  {#each BUILD_DOORS as d (d.id)}<li><a class="card bk-job" href={d.h} data-bk-door={d.id}><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span><span class="more" data-bk-lv={d.id}>{d.lv}</span><span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span><span class="btn sm bk-go" aria-hidden="true" data-bk-go={d.id}>Open</span></a></li>{/each}
+  {#each BUILD_DOORS as d (d.id)}<li><a class="card bk-job" href={d.h} data-bk-door={d.id}><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch], i (n)}<li><b>Level {d.lv[0] + i}, {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span><span class="btn sm bk-go" aria-hidden="true" data-bk-go={d.id}>Open</span></a></li>{/each}
   {#if !published && !hidden}<li class="card bk-start" aria-labelledby="bk-st-h"><h2 class="h4" id="bk-st-h">Getting started <button type="button" class="linkb more" data-bk-hide="1" onclick={hide}>hide</button></h2>
     <ol class="bk-steps">{#each steps as [t, ok, h] (t)}<li data-bk-step={t} data-done={ok ? '1' : undefined}><span class="g {ok ? 'g-ok' : 'g-wait'}" aria-hidden="true">{ok ? '✓' : ok === null ? '?' : '○'}</span> <a href={h}>{t}</a>{#if ok === null}<span class="more"> unknown</span>{/if}</li>{/each}</ol><p class="more">Shown until the first publish.</p></li>{/if}
 </ul>

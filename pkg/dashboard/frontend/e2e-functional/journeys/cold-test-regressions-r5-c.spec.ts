@@ -68,7 +68,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     const d = await review(page);
-    await expect(d.locator('[data-cf-who]')).toContainText(/edge-gateway belongs to team .+, who do not need to sign: routes are owned by the service that calls the gateway\./);
+    await expect(d.locator('[data-cf-who]')).toContainText(/edge-gateway belongs to team .+, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team .+ keeps the shared gateway running/);
   });
 
   test('[UC-SERVICE-BUILD] edge: r4 B3: a route with its required fields empty cannot be published and says which', async ({ page }) => {
@@ -128,6 +128,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'backup');
     await expect(view(page).locator('[data-cb-attaches]')).toContainText(/(bucket or postgresql|postgresql or bucket)\./);
+    // cold test 13 C1: nothing on the drawing takes it, so its one action finds what it goes on
+    await expect(view(page).locator('[data-cb-attaches] [data-cb-findfor]')).toBeVisible();
+    await expect(view(page).locator('[data-cb-attaches] [data-cb-attachpick]')).toHaveCount(0);
     await view(page).locator('[data-cb-remove]').click();
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();

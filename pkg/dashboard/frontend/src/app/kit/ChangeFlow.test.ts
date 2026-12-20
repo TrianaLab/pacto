@@ -86,7 +86,7 @@ describe('ChangeFlow', () => {
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true } as never);
     const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-publish]')!.textContent).toBe('Publish');
+    expect(q('[data-cf-publish]')!.textContent).toBe('Publish 1 change');
     q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
     expect(q('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Needs a second signature');
     expect(d.textContent).not.toMatch(/Published/);
@@ -214,7 +214,7 @@ describe('ChangeFlow', () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const { q } = put({ sentences: [{ text: 'x' }], gateways: [{ name: 'edge-gateway', owner: 'team-bookings' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed. edge-gateway belongs to team bookings, who do not need to sign: routes are owned by the service that calls the gateway.');
+    expect(q('[data-cf-who]')!.textContent).toBe('You. No second person needed. edge-gateway belongs to team bookings, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team bookings keeps the shared gateway running for every service that routes through it.');
   });
 
   it('r4 B1: the result names the next step and links to it', async () => {

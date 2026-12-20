@@ -69,6 +69,9 @@ export function uniqName(c: Canvas, base: string): string {
 let seq = 0;
 const id = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
+// cold test 13 M2, the one title rule: a name with what it is, the kind dropped where it equals the name ("backup", never
+// "backup backup"); wrap: the kind in brackets, for a sentence
+export const titled = (name: string, kind = '', wrap = false) => (kind && kind !== name ? (wrap ? `${name} (${kind})` : `${name} ${kind}`) : name);
 export const node = (c: Canvas, nid: string) => c.nodes.find((n) => n.id === nid);
 export function addNode(c: Canvas, n: Omit<CNode, 'id'>): CNode {
   const x = { ...n, id: id('n') } as CNode;
@@ -151,9 +154,29 @@ export function rankedTargets(c: Canvas, offering: string, pairs: readonly Attac
 export function unconnectedOf(c: Canvas, pairs: readonly AttachPair[]): CNode[] {
   return c.nodes.filter((n) => n.kind === 'offering' && !n.pub && !n.tmpl && (attachable(n.offering, pairs) ? !c.edges.some((e) => e.kind === 'attach' && e.from === n.id) : !ownerOf(c, n.id)));
 }
-export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[]) => attachable(n.offering, pairs)
-  ? `${n.name} goes on nothing yet: select it and choose Attach to, then pick one of ${attachesTo(n.offering, pairs)}.`
-  : `No service uses ${n.name} yet: select it and choose Use it, or remove it.`;
+// cold test 13 C1, the one loose-block record: what a draft block connected to nothing needs, derived from the draft alone
+// (never from the moment it was placed), so Your changes, its panel, the status line and publishing say the same after a
+// reload. attach: it is an attachable; targets: the blocks on the drawing it may go on, as the Attach to picker ranks
+// them, or the service that would use it; text: the one sentence every surface shows.
+export type Loose = { node: CNode; attach: boolean; targets: string[]; text: string };
+export function looseOf(c: Canvas, pairs: readonly AttachPair[], offs: readonly Off[] = []): Loose[] {
+  const svc = c.nodes.find((n) => n.kind === 'service' && n.name === c.scope)?.id ?? '';
+  const nm = (id: string) => (id === 'env' ? `the ${c.env} environment` : node(c, id)?.name ?? id);
+  return unconnectedOf(c, pairs).map((n) => {
+    const attach = attachable(n.offering, pairs);
+    const targets = attach ? rankedTargets(c, n.offering ?? '', pairs, offs, '', n.id, svc) : svc ? [svc] : [];
+    // what else it may go on that the drawing lacks, so a block on the drawing never hides the catalog's other targets
+    const absent = [...new Set(pairs.filter((p) => p.attachable === n.offering && !['service', 'environment'].includes(p.target) && !targets.some((t) => node(c, t)?.offering === p.target)).map((p) => p.target))];
+    const text = attach
+      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}${absent.length ? `, or put it on a new ${andOr(absent)}` : ''}.` : `${n.name} goes on nothing yet, and nothing on the drawing takes it: first add ${attachesTo(n.offering, pairs)}.`
+      : `No service uses ${n.name} yet: ${svc ? `use it in ${c.scope}` : 'connect a service to it'}, or remove it.`;
+    return { node: n, attach, targets, text };
+  });
+}
+export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[], c?: Canvas, offs: readonly Off[] = []) =>
+  (c && looseOf(c, pairs, offs).find((l) => l.node.id === n.id)?.text) || (attachable(n.offering, pairs)
+    ? `${n.name} goes on nothing yet: it goes on ${attachesTo(n.offering, pairs)}.`
+    : `No service uses ${n.name} yet.`);
 
 // connect two blocks, in either order: the kinds of the two ends say who consumes and who provides, never the drag
 // direction. An attachable lands on what accepts it (a backup dropped on a service lands on the one data store of that
@@ -381,14 +404,18 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
 
 // What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
 // and the claim it brings with it are one item, and a claim names the environments it reaches.
-export type ChangeItem = { text: string };
+// node: the block or connection it is about, which a click on the item selects (cold test 13 C1); act: a loose block's one
+// action, Attach to for an attachable (Find, with the words to search, when nothing on the drawing takes it), Use it for
+// another offering
+export type ChangeItem = { text: string; node?: string; act?: 'attach' | 'find' | 'use'; find?: string };
 // was: the values each published block (by name) was published with: an edited one says each field from that value to its
 // new one, the same diff the YAML shows (cold test 5 C9)
-export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}): ChangeItem[] {
+// pairs: the kernel's attach pairs; given, a loose block says the loose-block record's sentence and carries its action
+export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}, pairs?: readonly AttachPair[], offs: readonly Off[] = []): ChangeItem[] {
   const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
   const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
-  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}${n.domain ? `, in the domain ${n.domain}` : ''}` }));
-  for (const n of c.nodes.filter((x) => x.kind === 'service')) out.push(...ownItems(n));
+  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ node: n.id, text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}${n.domain ? `, in the domain ${n.domain}` : ''}` }));
+  for (const n of c.nodes.filter((x) => x.kind === 'service')) out.push(...ownItems(n).map((x) => ({ ...x, node: n.id })));
   const where = envs.length ? ` in ${andList([...envs])}` : '';
   const draft = c.edges.filter((x) => !x.pub);
   const said = (e: CEdge) => {
@@ -410,16 +437,17 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
     const e = draft.find((x) => x.kind === 'claim' && x.to === n.id);
     if (e) adds.add(e);
     const tail = e ? said(e).replace(`${nm(e.from)} uses ${nm(e.to)}`, '') : '';
-    out.push({ text: `Add ${what(n)}${e ? ` for ${nm(e.from)}${tail}` : ''}` });
+    out.push({ node: n.id, text: `Add ${what(n)}${e ? ` for ${nm(e.from)}${tail}` : ''}` });
   }
   for (const e of draft) {
     // the claim an attachment brings is said with it, and the claim of a new block with its Add
     if (adds.has(e) || (e.kind === 'claim' && attachable0(c, e.to))) continue;
-    out.push({ text: said(e) });
+    out.push({ node: e.kind === 'attach' ? e.from : e.id, text: said(e) });
   }
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ node: n.id, text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
   for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
+  if (pairs) for (const l of looseOf(c, pairs, offs)) out.push({ node: l.node.id, act: !l.attach ? 'use' : l.targets.length ? 'attach' : 'find', ...(l.attach && !l.targets.length ? { find: attachesTo(l.node.offering, pairs) } : {}), text: l.text });
+  else for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ node: n.id, text: `${n.name} waits for a service to use it` });
   return out;
 }
 // The name the promoter gives a claim of a service's configuration in an environment (delivery.ResourceName, mirrored
@@ -439,6 +467,17 @@ export async function resourceName(domain: string, service: string, configuratio
 // its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
 export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
 export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
+// cold test 13 C3: the Secret the workload snippet mounts, one value for every environment the service runs in. Its name
+// differs between environments only by the environment's own segment, so the snippet writes that segment as
+// $(ENVIRONMENT) and says so; a name cut to a DNS label (hashed with its environment) lists each environment's instead.
+export async function tlsSecretAll(x: Pick<Tls, 'app' | 'cert'>, envs: readonly string[], domain = ''): Promise<{ value: string; note: string }> {
+  const names = await Promise.all(envs.map((e) => tlsSecret(x, e, domain)));
+  if (names.length < 2) return { value: names[0] ?? '', note: '' };
+  const tpl = (e: string, n: string) => n.replace(`-${e}-`, '-$(ENVIRONMENT)-');
+  const one = tpl(envs[0], names[0]);
+  if (one !== names[0] && names.every((n, i) => tpl(envs[i], n) === one)) return { value: one, note: `$(ENVIRONMENT) is the environment it runs in (${andList([...envs])}): each has its own Secret, and this snippet applies to every one` };
+  return { value: names[0], note: `each environment has its own Secret: ${envs.map((e, i) => `${names[i]} in ${e}`).join(', ')}` };
+}
 export function tlsOf(c: Canvas, target: string): Tls[] {
   const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
   if (!t || !app) return [];
@@ -455,10 +494,10 @@ export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string
   return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
-export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
+export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string, note = ''): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
   return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
-    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', ...(note ? [`      # ${note}`] : []), `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
 // Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
 export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
@@ -514,9 +553,9 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
   });
 }
 export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
-  const loose = pairs ? unconnectedOf(c, pairs) : [];
+  const loose = pairs ? looseOf(c, pairs, offs) : [];
   // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
-  if (loose.length) return { code: 'ParameterRequired', message: unconnectedWords(loose[0], pairs!) };
+  if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
@@ -905,6 +944,9 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first
 // allowed domain (a wildcard's base); '' when no allowed domain is known, so nothing is guessed
+// cold test 13 C4, the one DNS sentence for a certificate's host, read where the host is suggested and where the connection
+// shows it: Pacto creates no record, so TLS to it fails until someone adds one, and who does
+export const dnsWords = (host: string, target: string) => `Pacto creates no DNS record for ${host}: until your platform team adds one that points it at ${target}, the app cannot reach ${target} by that name and TLS fails. Ask them before you deliver.`;
 export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[]): string {
   const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
   if (own) return own;

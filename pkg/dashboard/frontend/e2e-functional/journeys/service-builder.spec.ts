@@ -138,15 +138,58 @@ test.describe('UC-SERVICE-BUILD', () => {
     // Not now leaves it unattached: the panel and the review say the same one instruction
     await picker.locator('[data-cb-pickcancel]').click();
     await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet');
-    await named(page, 'certificate').click();
-    await expect(view(page).locator('[data-cb-attaches]')).toContainText('goes on nothing yet');
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
+    // cold test 13 C1: whether it is attached is read from the draft, never from the moment it was placed: leave and come
+    // back (a reload of the draft) and Your changes still lists it once, with its one Attach to
+    const back = await page.evaluate(() => location.hash);
+    await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
+    await page.evaluate((h) => { location.hash = h; }, back); await ready(page);
+    const row = view(page).locator('[data-cb-changes] li', { hasText: 'certificate goes on nothing yet' });
+    await expect(row).toHaveCount(1, { timeout: 20_000 });
+    await expect(row.locator('[data-cb-attachpick]'), 'one Attach to on its row').toHaveCount(1);
+    await expect(view(page).locator('.cb-side').getByText('goes on nothing yet'), 'said once in Your changes').toHaveCount(1);
+    // a click on the item selects the block: its panel says the same sentence and carries the same one action
+    await row.locator('[data-cb-item]').click();
+    await expect(view(page).locator('[data-cb-attaches]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
+    await expect(view(page).locator('[data-cb-attachpick]')).toHaveCount(1);
+    // cold test 13 C4: the target first; its host and issuer are not asked for until it goes on something
+    await expect(view(page).locator('[data-cb-missing]')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-settingslater]')).toBeVisible();
     // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
     await view(page).locator('[data-cb-attachpick]').click();
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
+    // the rename the attach makes is said, never silent
+    await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
+    // attached, its host is suggested with the plain DNS warning: Pacto creates no record, the platform team adds it
+    await named(page, 'postgresql-certificate').click();
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('Pacto creates no DNS record');
+    await expect(view(page).locator('[data-cb-missing]')).toContainText(/host/);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: cold test 13 M1 each block placed lands inside the stage with its label, even past the zoom floor', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, BUILD); await ready(page);
+    const inside = async (prefix: string) => {
+      const st = (await room(page).locator('.cb-stage').boundingBox())!;
+      for (const part of ['use', '.pl rect']) {
+        const b = (await named(page, prefix).locator(part).first().boundingBox())!;
+        expect(b.x >= st.x - 1 && b.y >= st.y - 1 && b.x + b.width <= st.x + st.width + 1 && b.y + b.height <= st.y + st.height + 1, `${prefix}'s ${part} inside the stage`).toBe(true);
+      }
+    };
+    let placed = 0;
+    for (const o of ['postgresql', 'redis', 'bucket', 'mysql', 'kafka', 'rabbitmq']) {
+      await view(page).locator('[data-cb-pq]').fill(o);
+      const card = view(page).locator(`[data-cb-pal="off:${o}"]`);
+      if (!(await card.count())) continue;
+      await card.click(); await view(page).locator('[data-cb-pq]').fill('');
+      await expect(named(page, o)).toBeVisible();
+      await expect(async () => inside(o)).toPass({ timeout: 5_000 });
+      if (++placed === 4) break;
+    }
+    expect(placed, 'the catalog offers blocks to place').toBeGreaterThan(1);
   });
 
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
@@ -203,7 +246,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-follow-off="http-route"]').click({ timeout: 30_000 });
     const r = view(page).locator('[data-rq-route]');
     await expect(r, 'the words of the review').toContainText(/http-route answers at https:\/\/webhooks\.apps\.example\.io\/ (in test and \S+ in prod )?through edge-gateway\./, { timeout: 20_000 }); // ponytail: the request page reads each environment's host only from the revision the environments run, not one published and not delivered yet
-    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: routes are owned by the service that calls the gateway|has no owner Pacto can read; nobody needs to sign the route)/);
+    await expect(r).toContainText(/edge-gateway (belongs to .+, who do not need to sign: a route is owned by the service the gateway sends traffic to|has no owner Pacto can read; nobody needs to sign the route)/);
   });
 
   test('[UC-SERVICE-BUILD] edge: M12 the service drawing\'s labels stay readable on screen', async ({ page }) => {
@@ -556,7 +599,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('.cf-sents'), 'every environment it runs in').toContainText(/ in [a-z-]+ and [a-z-]+/);
     await expect(d.locator('[data-cf-version]'), 'C2: the new version, explained in one line').toContainText(/\d+\.\d+\.\d+ follows \d+\.\d+\.\d+|gets its first version/, { timeout: 20_000 });
-    await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish postgresql for ${SVC}`);
+    // cold test 13 C15 and M3: one publish label, naming the version the publish makes
+    await expect(d.locator('[data-cf-publish]')).toHaveText(new RegExp(`^Publish ${SVC} \\d+\\.\\d+\\.\\d+$`));
     // C10: one name for adding a resource: More has no second Request a resource
     await open(page, `#/services/${SVC}`);
     await page.locator('main .view.on .ph-more > button').click();

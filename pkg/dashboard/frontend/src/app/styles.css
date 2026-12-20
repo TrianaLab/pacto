@@ -1818,6 +1818,7 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .bk-job { display: flex; flex-direction: column; gap: var(--sp-1); block-size: 100%; text-decoration: none; color: inherit; }
 .bk-job:hover, .bk-job:focus-visible { border-color: var(--c-accent); }
 .bk-job .tag { align-self: flex-start; }
+.bk-job .bk-lvs { margin: 0; padding-inline-start: var(--sp-3); } .bk-job .bk-lvs b { font-weight: var(--weight-semibold); } /* cold test 13 C22: one plain line per level the door opens */
 .bk-job .bk-go { align-self: flex-start; margin-block-start: var(--sp-2); }
 .bk-offs { list-style: none; margin: 0; padding: 0; } .bk-off { display: flex; flex-direction: column; gap: var(--sp-1); }
 .bk-n { margin-block-start: var(--sp-2); font-weight: var(--weight-semibold); }
@@ -1972,6 +1973,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-follow { margin: 0; font-size: var(--text-sm); }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }
 .cb-side .btn { white-space: normal; text-align: start; block-size: auto; } /* cold test 4 M4: a control grows with its text */
+.cb-side .linkb { text-align: start; } /* cold test 13 M2: a link that wraps (a connection, an item of Your changes) reads from the start, never centred */
 .cb-connw { display: block; } /* cold test 5 M16: every connection row reads the same: what it is, then what selecting it shows */
 /* a page's own actions at the top of the rail beside its model (TodoRail acts) */
 .mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }

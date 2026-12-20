@@ -57,7 +57,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await expect(d.locator('pre.code').filter({ visible: true }), 'the YAML stays folded').toHaveCount(0);
     const pub = d.locator('[data-cf-publish]');
     await expect(pub).toBeEnabled({ timeout: 15_000 });
-    await expect(pub, 'the button names the offering').toHaveText(`Publish ${OFFER} for ${NO_PG}`);
+    await expect(pub, 'cold test 13 M3: the button names the version the publish makes').toHaveText(new RegExp(`^Publish ${NO_PG} \\d+\\.\\d+\\.\\d+$`));
     await c.click(pub); await signInAgain(page);
     await expect(view(page).locator('[data-cb-bar]'), 'the service and its version are named, once').toContainText(new RegExp(`${NO_PG} \\d+\\.\\d+\\.\\d+ (is )?published`), { timeout: 30_000 });
     await c.click(view(page).locator(`[data-cb-follow-off="${OFFER}"]`));

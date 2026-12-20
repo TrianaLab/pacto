@@ -200,7 +200,9 @@ export type IsoEdit = {
 // keep: every model's name plate is drawn, never hidden for want of room (an edit mode drawing, cold test 5 C15): a plate
 // that would touch another moves to the nearest free spot above or beside its model, else draws where it is; gen: the
 // count of edits to what the drawing models, so the stage frames it again after each (cold test 5 C15)
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number };
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number;
+  // focus: the model a person just placed or selected (its key): a scene too large to frame whole at the edit floor keeps it in view (cold test 13 M1)
+  focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
@@ -307,7 +309,9 @@ export function scene(sc: Scene, ls = 1): Layout {
       const prefer = e.prefer || [0.5, 0.38, 0.62, 0.28, 0.72, 0.18, 0.82, 0.1, 0.9];
       const seg: number[] = []; let tot = 0; for (let k = 1; k < pp.length; k++) { const l = Math.hypot(pp[k][0] - pp[k - 1][0], pp[k][1] - pp[k - 1][1]); seg.push(l); tot += l; }
       const at = (f: number) => { let r = f * tot, k = 0; while (k < seg.length - 1 && r > seg[k]) { r -= seg[k]; k++; } const t = seg[k] ? r / seg[k] : 0; const a = pp[k], b = pp[k + 1]; return P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); };
-      let best: [number, number, Q] | null = null; for (const f of prefer) { const [mx, my] = at(f); const q = rectQ(mx - (w * ls) / 2, my - 8.5 * ls, w * ls, 17 * ls); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } }
+      // cold test 13 M1 (round 12 edge routing around labels): no free spot on the conduit itself, the label stands just above
+      // or below it, never under a plate
+      let best: [number, number, Q] | null = null; for (const dy of [0, -19, 19]) { for (const f of prefer) { const [mx, y0] = at(f), my = y0 + dy * ls; const q = rectQ(mx - (w * ls) / 2, my - 8.5 * ls, w * ls, 17 * ls); if (!occ.hit(grow(q, 2))) { best = [mx, my, q]; break; } } if (best) break; }
       const [mx, my] = best || at(0.5); if (best && !e.hover) { occ.add(best[2]); vbq.push(best[2]); }
       lb = { hide: !best || !!e.hover, x: f1(mx - w / 2), y: f1(my - 8.5), w: f1(w), tx: f1(mx), ty: f1(my + 4), text: e.label, ...(ls !== 1 ? { tf: `matrix(${+ls.toFixed(3)},0,0,${+ls.toFixed(3)},${f1(mx * (1 - ls))},${f1(my * (1 - ls))})` } : {}) }; }
     return { ...(e.key ? { key: e.key, aria: e.aria } : {}), cls: e.cls, ids: e.ids || '', d, marker: e.cls.split(' ')[0], wd: e.wd, mv: e.move && !reduced() ? e.move : undefined, lb };

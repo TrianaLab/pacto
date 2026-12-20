@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, tlsOf, tlsVars, tlsSnippet, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -496,9 +496,12 @@ describe('the canvas model (#452 Lane M)', () => {
     c.nodes = c.nodes.filter((n) => n.id !== other.id && n.id !== theirs.id); c.edges = c.edges.filter((e) => e.from !== other.id);
     // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
     expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
-    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'ParameterRequired', message: 'No service uses edge yet: select it and choose Use it, or remove it.' });
+    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'ParameterRequired', message: 'No service uses edge yet: connect a service to it, or remove it.' });
+    c.scope = 'shop';
+    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('No service uses edge yet: use it in shop, or remove it.');
     edge(connect(c, shop.id, gw.id, PAIRS));
-    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: select it and choose Attach to, then pick one of gateway, postgresql or service.');
+    // cold test 13 C1: the instruction names the true targets on the drawing, as the Attach to picker ranks them
+    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: attach it to orders-db, edge or shop.');
     edge(connect(c, cert.id, db.id, PAIRS));
     expect(unconnectedOf(c, PAIRS)).toEqual([]);
     // published blocks and what a golden path brings never count
@@ -508,6 +511,47 @@ describe('the canvas model (#452 Lane M)', () => {
     // Find searches every target the instruction names
     const p = paletteOf(OFFS, []);
     expect(p.filter((x) => paletteMatch(x, 'gateway, postgresql or service')).map((x) => x.label).sort()).toEqual(['gateway', 'postgresql']);
+  });
+
+  it('cold test 13 C1: whether a block is attached is read from the draft, and every surface says it with one record', () => {
+    const c = empty();
+    c.scope = 'shop';
+    const shop = svc(c, 'shop'), db = offering(c, 'postgresql', 'postgresql');
+    edge(connect(c, shop.id, db.id, PAIRS));
+    const bk = offering(c, 'backup', 'backup');
+    // with no database on the drawing yet, the environment is offered and the catalog's other target is named too
+    const lone: Canvas = { env: 'dev', scope: 'shop', nodes: [{ id: 's', kind: 'service', name: 'shop' }, { id: 'b', kind: 'offering', name: 'backup', offering: 'backup' }], edges: [] };
+    expect(looseOf(lone, PAIRS, OFFS)[0].text).toBe('backup goes on nothing yet: attach it to the dev environment, or put it on a new postgresql.');
+    // nothing on the drawing takes it: the one action finds what it goes on, and the sentence says to add one first
+    const noEnv = PAIRS.filter((p) => p.target !== 'environment');
+    expect(looseOf(lone, noEnv, OFFS)[0].text).toBe('backup goes on nothing yet, and nothing on the drawing takes it: first add postgresql.');
+    expect(changeItemsOf(lone, [], {}, noEnv, OFFS).find((x) => x.act)).toEqual({ node: 'b', act: 'find', find: 'postgresql', text: 'backup goes on nothing yet, and nothing on the drawing takes it: first add postgresql.' });
+    // a reload is a draft read back: the loose block and its one action come from the draft alone
+    const back = JSON.parse(JSON.stringify(c)) as Canvas;
+    const loose = looseOf(back, PAIRS, OFFS);
+    expect(loose.map((l) => [l.node.name, l.attach, l.targets])).toEqual([['backup', true, [db.id, 'env']]]);
+    expect(loose[0].text).toBe('backup goes on nothing yet: attach it to postgresql or the dev environment.');
+    // Your changes lists it once, with its Attach to action, never as waiting for a service; the item selects the block
+    const it = changeItemsOf(back, [], {}, PAIRS, OFFS);
+    expect(it.filter((x) => x.act)).toEqual([{ node: bk.id, act: 'attach', text: loose[0].text }]);
+    expect(it.some((x) => /waits for a service/.test(x.text))).toBe(false);
+    // the panel's sentence and the publish refusal are the same words
+    expect(unconnectedWords(bk, PAIRS, back, OFFS)).toBe(loose[0].text);
+    expect(blockedOf(back, OFFS, PAIRS)?.message).toBe(loose[0].text);
+    // every other item names what a click selects: the block it adds, or the connection it draws
+    expect(it.filter((x) => !x.act).every((x) => x.node && (node(back, x.node) || back.edges.some((e) => e.id === x.node)))).toBe(true);
+    // attached, nothing is loose anymore and the item says what it goes on
+    edge(connect(c, bk.id, db.id, PAIRS));
+    expect(looseOf(c, PAIRS, OFFS)).toEqual([]);
+    expect(changeItemsOf(c, [], {}, PAIRS, OFFS).find((x) => x.node === bk.id)?.act).toBeUndefined();
+  });
+
+  it('cold test 13 M2: one title rule drops the kind where it equals the name', () => {
+    expect(titled('backup', 'backup')).toBe('backup');
+    expect(titled('postgresql', 'postgresql', true)).toBe('postgresql');
+    expect(titled('orders-db', 'postgresql', true)).toBe('orders-db (postgresql)');
+    expect(titled('postgresql-certificate', 'certificate')).toBe('postgresql-certificate certificate');
+    expect(titled('x')).toBe('x');
   });
 
   it('B5: the Add list search matches categories and synonyms, never only names', () => {
@@ -632,7 +676,7 @@ describe('the canvas model (#452 Lane M)', () => {
   it('C8: says where a route answers, the gateway it goes through and whether its owner must accept it', () => {
     const v = { host: 'webhooks.apps.example.io', path: '/in', gateway: 'edge-gateway' };
     expect(routeWords('web', v, { owner: 'platform', envs: ['prod'] }, { name: 'pay', envs: ['prod'] }))
-      .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: routes are owned by the service that calls the gateway.');
+      .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team platform keeps the shared gateway running for every service that routes through it.');
     expect(routeApartCheck('r', { name: 'edge', owner: 'team-b', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'RouteServesNoEnvironment', block: true, fix: 'Ask team-b to run edge in test and prod, or pick a gateway that runs there.', href: '#/services/edge' });
     expect(routeApartCheck('r', { name: 'edge', owner: '', envs: ['prod'] }, { name: 'pay', envs: ['test', 'prod'] }), 'a shared environment').toBeNull();
     expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'], owner: 'team-bookings' }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run edge in test and prod.');
@@ -762,6 +806,13 @@ describe('seedRevision', () => {
     const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
     expect(snip).toContain('secretName: svc-certificate-test-tls');
     expect(snip).toContain('mountPath: /etc/tls/certificate');
+    // cold test 13 C3: the snippet names one Secret value for every environment, never the test one alone
+    const all = await tlsSecretAll(t, ['test', 'prod']);
+    expect(all.value).toBe('svc-certificate-$(ENVIRONMENT)-tls');
+    expect(all.note).toBe('$(ENVIRONMENT) is the environment it runs in (test and prod): each has its own Secret, and this snippet applies to every one');
+    expect(tlsSnippet(t, vars, all.value, all.note)).toContain('secretName: svc-certificate-$(ENVIRONMENT)-tls');
+    expect(tlsSnippet(t, vars, all.value, all.note)).not.toMatch(/secretName: .*-(test|prod)-/);
+    expect((await tlsSecretAll(t, ['test'])).value).toBe('svc-certificate-test-tls');
     expect(snip, 'the Review step names a variable the snippet sets').toContain(workloadSteps(c)[0].match(/sets (\S+),/)![1]);
     c.nodes[2].values = {};
     expect(workloadSteps(c)).toEqual([]);

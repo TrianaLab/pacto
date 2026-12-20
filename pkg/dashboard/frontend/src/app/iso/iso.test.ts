@@ -582,3 +582,19 @@ describe('cold test 12 m2: a page names its own mark', () => {
     expect(scene(sc('')).nodes[0].plate?.g).toBe('');
   });
 });
+
+// cold test 13 M1 (round 12 edge routing around labels): a connection label never sits under a model's name plate; with no
+// free spot on its conduit it stands just above or below it
+describe('connection labels clear the name plates (cold test 13 M1)', () => {
+  const box = (tf: string, w: number, h: number) => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(tf)!; return [+m[1], +m[2], +m[1] + w, +m[2] + h]; };
+  const meets = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  it('places every label clear of every shown plate, the builder\'s hover labels included', () => {
+    for (const gap of [1.2, 1.6, 2, 2.4]) for (const [dx, dy] of [[1, 1], [1, 0], [0, 1], [1, -1]]) for (const o of [0.2, 0.4, 0.6, 0.8, 1]) {
+      const L = scene({ label: 't', plats: [], keep: true, edges: [{ a: [0, 0], b: [gap * dx, gap * dy], label: 'is attached to', cls: 'calls', key: 'e', hover: true }],
+        nodes: [{ kind: 'database', name: 'postgresql', kl: 'not published', x: 0, y: 0, state: 'ok' }, { kind: 'certificate', name: 'postgresql-certificate', kl: 'certificate · not published', x: gap * dx, y: gap * dy, state: 'ok' }, { kind: 'service', name: 'payments-webhooks', kl: 'service', x: (gap * dx) / 2 + o, y: (gap * dy) / 2 + o, state: 'ok' }] });
+      const plates = L.nodes.filter((n) => n.plate && !n.plate.cls.includes('hide')).map((n) => box(n.plate!.tf, n.plate!.w, n.plate!.ph));
+      const lb = L.edges[0].lb!;
+      expect(plates.some((p) => meets(p, [lb.x, lb.y, lb.x + lb.w, lb.y + 17])), `gap ${gap} ${dx},${dy} ${o}: the label clears the plates`).toBe(false);
+    }
+  });
+});
