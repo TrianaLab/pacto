@@ -16,6 +16,7 @@
   import { resultOf, verbOf, whoPublishes } from '../data/changeFlow.ts';
   import { actor } from '../../lib/session.svelte.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
+  import { attention } from '../data/attention.svelte.ts';
   type Flow = ReturnType<typeof createBlockFlow>;
   export type Sentence = { text: string; remove?: () => void };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
@@ -52,6 +53,9 @@
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
   // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
   const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
+  // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so
+  // before Publish, and To decide keeps it listed as replaced, with no Approve (attention.svelte.ts)
+  const replaces = $derived(kind === 'service' && !commit ? (attention()?.decide ?? []).filter((x) => x.svc === name && x.ver && !x.newer && x.acts.some(([a]) => /^(approve|accept):/.test(a))) : []);
   const person = $derived({ agent: actor().agent, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
@@ -79,7 +83,7 @@
   <ol class="rows cf-sents" aria-label="The change">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
   {#if version}<p class="more" data-cf-version>{version}</p>{/if}{#each notes as x (x)}<p class="more" data-cf-note>{x}</p>{/each}
-  <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `It also affects ${andList(reached)}.` : callers.length ? `${andList(callers)} ${callers.length === 1 ? `calls ${name}; it needs no change` : `call ${name}; none of them needs a change`}.` : 'No other service is affected.'}{grade ? ` ${grade === 'NON_BREAKING' ? 'Nothing that is published breaks.' : grade === 'BREAKING' ? 'It breaks what is published: the services that use it need a change too.' : 'It may break what is published.'}` : ''}{/if}</p>
+  <p data-cf-impact>{#if flow.busy && !plans.length}Pacto is planning it…{:else}{reached.length ? `It also affects ${andList(reached)}.` : callers.length ? `${andList(callers)} ${callers.length === 1 ? `calls ${name}; it needs no change` : `call ${name}; none of them needs a change`}.` : 'No other service is affected.'}{grade ? ` ${grade === 'NON_BREAKING' ? 'Nothing that is published breaks.' : grade === 'BREAKING' ? 'It breaks what is published: the services that use it need a change too.' : 'It may break what is published.'}` : ''}{/if}{#if replaces.length && plans.length} <span data-cf-replaces>Publishing replaces the decision waiting on {andList(replaces.map((x) => `${x.ver} to ${x.env}`))}: it stays listed as replaced, with no Approve.</span>{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.some((r) => r.code !== 'Reading') ? 'alert' : undefined}>{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}{#if r.code === 'Reading'}<li data-tri="Checking" data-cf-checking aria-busy="true"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">Checking… {r.message}</span></li>{:else}<li data-tri="Problem"><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {r.message}</span></li>{/if}{/each}{:else if plans.length}<li data-tri={TRI[ready.state]} data-cf-verdict={ready.state}><span class="g g-{GLYPH[ready.state][0]}" aria-hidden="true">{GLYPH[ready.state][1]}</span> <span class="t1">{ready.text}</span></li>{/if}{#each ready.findings as w (w.text)}<li data-tri={w.block ? 'Problem' : 'Warning'} data-cf-check={w.code}><span class="t1"><span class="g {w.block ? 'g-err' : 'g-warn'}" aria-hidden="true">{w.block ? '✕' : '▲'}</span> {w.block ? 'Problem: ' : ''}{w.text}{#if w.fix}{' '}<b>Fix:</b> {#if w.href}<a href={w.href} data-cf-fix={w.code}>{w.fix}</a>{:else}{w.fix}{/if}{/if}</span></li>{/each}</ul>
   {#if !commit}<h4 class="h4">Next step</h4><ul class="rows" aria-label="Next step">{#each nextSteps as x (x.text)}<li data-cf-nextstep={x.code}><span class="t1"><span class="g g-wait" aria-hidden="true">→</span> {x.text}{#if x.href && x.act}{' '}<a href={x.href}>{x.act}</a>{/if}</span></li>{/each}</ul>{/if}
