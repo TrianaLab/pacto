@@ -81,10 +81,10 @@ describe('an attachable takes the values its target recommends (r5 C5, M1)', () 
 
 describe('the next step after publishing (r5 C2)', () => {
   it('says only what is true for the blocks in the change', () => {
-    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, deliver 1.9.0 to test and prod; then pw uses postgresql, backups start, a restore can return to one of its backups; returning to any moment also needs a backup bucket.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, deliver 1.9.0 to test and prod; then pw uses postgresql, backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, deliver 1.9.0 to test; then pw uses cache.');
     // cold test 11 C20: a service with no environment runs nowhere until someone chooses where
-    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; returning to any moment also needs a backup bucket.');
+    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; point-in-time restore needs a backup bucket.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: true, bucket: true }), 'cold test 13 C14: with a bucket, any moment').toBe('After publishing, deliver 1.9.0 to test; then backups start, a restore can return to one of its backups or to any moment since the bucket was set.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false, bucket: true })).toBe('After publishing, deliver 1.9.0 to test; then a restore can return to any moment from then on.');
     expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('After publishing, deliver 1.9.0 to test.');

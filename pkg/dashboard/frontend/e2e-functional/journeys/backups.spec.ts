@@ -66,7 +66,7 @@ test.describe('UC-BACKUP', () => {
     await expect(d.locator('[data-pit-check]'), 'refused as it is typed, before anything is pressed').toContainText('The earliest moment it can return to is');
     await at.fill(max!);
     await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
-    await expect(page.locator('#toast')).toContainText(/Restore of subscriptions/, { timeout: 20_000 });
+    await expect(page.locator('#toast')).toContainText(/Restore of database/, { timeout: 20_000 });
     const asked = view(page).locator('[data-db-asked] li').first();
     await expect(asked, 'the request is listed on its page').toContainText('Restore asked for', { timeout: 30_000 });
     const said = (await asked.textContent())!.trim();
@@ -101,7 +101,7 @@ test.describe('UC-BACKUP', () => {
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`); clicks++;
     await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click(); clicks++;
-    await expect(page.locator('#toast'), 'it is proposed, and a person approves it').toContainText(/Restore of subscriptions/, { timeout: 20_000 });
+    await expect(page.locator('#toast'), 'it is proposed, and a person approves it').toContainText(/Restore of database/, { timeout: 20_000 });
     expect(clicks, 'restored to an earlier point in at most 5 clicks from Home').toBeLessThanOrEqual(5);
     // the Backups section is reachable at the top of the page after the dialog closes
     await page.evaluate(() => window.scrollTo(0, 0));

@@ -244,6 +244,24 @@ describe('the Delivery data layer', () => {
     setHeld(INBOX.held!);
   });
 
+  it('cold test 14 C5: a database that keeps no backup where the version lands warns in the approve dialog with the Data section\'s sentence', async () => {
+    const { forget } = await import('../../data/core.ts'); forget();
+    setHeld([{ ...INBOX.held![0], type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:new2', from: 'sha256:old2' }] as never);
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q?: { kinds?: readonly string[] | null }) => (q?.kinds?.[0] === 'service' ? { entities: [{ label: 'payments-service', key: 'svc-ps' }] } : { entities: [{ label: 'postgresql', key: 'off-pg', family: 'relational' }] }) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'rev-ps' } } } : k === 'offering' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [{ consumer: { label: 'payments-service' }, provisioning: [{ entry: 'postgresql', environment: 'prod', phase: 'Ready' }] }] } } } : { entity: { kind: 'revision' }, revision: { configurations: { items: [{ name: 'postgresql', ref: 'oci://r/postgresql:17@sha256:1' }] } } }) as never);
+    vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'payments-service', environment: 'prod' }] } as never);
+    vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: null, restore: ['snapshot'], runs: [], environment: 'prod' } as never);
+    const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
+    const { storesOf, backupFindings, dataSummary } = await import('../../data/api/databox.ts');
+    const stores = await storesOf('payments-service');
+    expect(stores![0], 'Ready with no backup warns, never the hollow pending circle').toMatchObject({ tone: 'warn', noBackupIn: ['prod'] });
+    expect(dataSummary(stores)!.tone, 'the header reads the same tone').toBe('warn');
+    // the dialog, the Data section row and the header read one record and say one sentence
+    expect(sp!.warns).toEqual([{ text: backupFindings('payments-service', stores, 'prod')[0].text, href: '#/services/payments-service?edit=1&env=prod&focus=postgresql' }]);
+    expect(sp!.warns![0].text).toBe('postgresql keeps no backup in prod: if its data is lost there, nothing can bring it back. Add a backup before it runs there.');
+    setHeld(INBOX.held!); forget();
+  });
+
   it('plans a decision from the inbox and sends it at once, held on the server for the undo window', async () => {
     vi.useFakeTimers();
     try {

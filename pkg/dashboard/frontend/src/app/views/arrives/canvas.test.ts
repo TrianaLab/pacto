@@ -582,7 +582,7 @@ describe('the canvas model (#452 Lane M)', () => {
       { k: 'note', kind: 'any' },
     ] as never });
     // C7 (cold test 3): the database's own retention is said once as what it is, the write-ahead log, and what a backup adds
-    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, a return to any moment only once a backup bucket is set');
+    expect(youGet(pg)).toBe('class small, storage 10 GiB, version 16, point-in-time restore needs a backup bucket');
     // cold test 11 B3: the log is promised only with the bucket it is archived in
     expect(youGet(pg, { backupBucket: 'archive' })).toBe('class small, storage 10 GiB, version 16, its changes recorded in archive for 7 days, so it can return to any moment up to 7 days back (a backup block adds scheduled copies kept elsewhere)');
     // a backup's schedule in words first, never raw cron, and its method by the label its schema gives (cold test 11 C16)
@@ -1003,5 +1003,16 @@ describe('nameRank (builder round 10 C15)', () => {
     expect(['edge-gateway', 'gateway', 'gateway-api', 'http-route'].sort((a, b) => nameRank(a, 'gateway') - nameRank(b, 'gateway'))).toEqual(['gateway', 'gateway-api', 'edge-gateway', 'http-route']);
     expect(nameRank('edge-gateway', '  Edge-Gateway ')).toBe(0);
     expect(nameRank('x', '')).toBe(3);
+  });
+});
+
+describe('cold test 14 C6: a field that names another block reads what is attached to it', () => {
+  it('shows the attached block as its one choice and says so, and leaves a field with nothing attached as it was', async () => {
+    const { withAttached } = await import('./canvas.ts');
+    const sch = () => ({ type: 'object', properties: { backup: { type: 'string', description: 'raw' }, backupBucket: { type: 'string' } } }) as never;
+    const tune = [{ k: 'backup', p: { dependency: 'backup' } }, { k: 'backupBucket', p: { dependency: 'bucket' } }] as never;
+    const out = withAttached(sch(), tune, (dep) => (dep === 'backup' ? 'postgresql-backup' : '')) as { properties: Record<string, { enum?: string[]; default?: string; description?: string }> };
+    expect(out.properties.backup).toMatchObject({ enum: ['postgresql-backup'], default: 'postgresql-backup', description: 'Set by postgresql-backup, which is attached to it. To change it, attach another backup or remove postgresql-backup.' });
+    expect(out.properties.backupBucket).toEqual({ type: 'string' });
   });
 });

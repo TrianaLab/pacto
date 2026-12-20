@@ -6,9 +6,10 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
-// TestNotDeliveredNamesTheVersionTheBoxFirstArrivedIn (cold test 13 C5):
-// with 1.0.0 running, 1.1.0 adding db and 1.2.0 keeping it, the box arrived
-// in 1.1.0, never in the newest publish; an unreadable revision is skipped.
+// TestNotDeliveredNamesTheVersionTheBoxFirstArrivedIn (cold test 13 C5, 14
+// C9): with 1.0.0 running, 1.1.0 adding db and 1.2.0 keeping it, the box was
+// added in 1.1.0 and arrives with 1.2.0, which replaced it; an unreadable
+// revision is skipped.
 func TestNotDeliveredNamesTheVersionTheBoxFirstArrivedIn(t *testing.T) {
 	rev := func(v string, cfgs ...string) *ContractRevision {
 		c := &contract.Contract{}
@@ -24,7 +25,7 @@ func TestNotDeliveredNamesTheVersionTheBoxFirstArrivedIn(t *testing.T) {
 	}
 	s := &ServiceRecord{Revisions: []RevisionKey{r2.Key, "lost", r0.Key, r1.Key}, Targets: []TargetKey{"t"}}
 	q := &Query{snap: snap}
-	if got := q.notDelivered(s, r2, "test", "db"); got == nil || got.Version != "1.1.0" || got.Running != "1.0.0" {
+	if got := q.notDelivered(s, r2, "test", "db"); got == nil || got.Version != "1.2.0" || got.Added != "1.1.0" || got.Running != "1.0.0" {
 		t.Fatalf("got %+v", got)
 	}
 }

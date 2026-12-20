@@ -78,10 +78,12 @@ type PendingOperation struct {
 	Finished  string `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
 }
 
-// BackupsNotDelivered names the version that adds a data box and the one
-// that runs instead in the environment.
+// BackupsNotDelivered names the version that brings a data box to the
+// environment, the one it was added in when that is older and the one that
+// runs instead in the environment.
 type BackupsNotDelivered struct {
-	Version string `json:"version" doc:"The oldest version newer than what runs that has the data box: the version it first arrived in"`
+	Version string `json:"version" doc:"The newest version that has the data box: the version a delivery brings it with. A version a newer publish replaced never arrives"`
+	Added   string `json:"added,omitempty" doc:"The oldest version newer than what runs that has the data box, when it is older than version: the version it was added in"`
 	Running string `json:"running" doc:"The version running in the environment, which does not have it"`
 }
 
@@ -215,15 +217,21 @@ func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box s
 	if run == nil || has(run) {
 		return nil
 	}
-	// the version the box first arrived in (cold test 13 C5): the oldest
-	// revision newer than what runs that has it, never a later publish
+	// cold test 14 C9: it arrives with the newest version, since a newer
+	// publish replaces an older one that waits; the version it was added
+	// in (cold test 13 C5), the oldest revision newer than what runs that
+	// has it, is named apart when it is older
 	first := rev.Version
 	for _, k := range s.Revisions {
 		if r := q.snap.Revisions[k]; r != nil && has(r) && semver.Compare(r.Version, run.Version) > 0 && semver.Compare(r.Version, first) < 0 {
 			first = r.Version
 		}
 	}
-	return &BackupsNotDelivered{Version: first, Running: run.Version}
+	nd := &BackupsNotDelivered{Version: rev.Version, Running: run.Version}
+	if first != rev.Version {
+		nd.Added = first
+	}
+	return nd
 }
 
 // backupPolicy is the policy attached to configuration box of rev: the
@@ -370,9 +378,9 @@ func Recovery(runs []BackupRun, logs []ContinuousLog, restore []string, now time
 func (r *BackupRange) Refusal(at time.Time) string {
 	switch {
 	case r == nil:
-		return "there is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket"
+		return "there is nothing to restore from: no backup yet, and point-in-time restore needs a backup bucket"
 	case !r.Continuous:
-		return "it returns only to one of its backups: returning to a moment needs a backup bucket"
+		return "it returns only to one of its backups: point-in-time restore needs a backup bucket"
 	}
 	from, _ := time.Parse(time.RFC3339, r.From)
 	to, _ := time.Parse(time.RFC3339, r.To)

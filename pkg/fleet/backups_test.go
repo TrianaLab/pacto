@@ -145,6 +145,12 @@ func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 	if v.Policy == nil || v.Environment != "staging" || !reflect.DeepEqual(v.NotDelivered, want) || len(v.Runs) != 0 || v.Range != nil {
 		t.Fatalf("got %+v (not delivered %+v)", v, v.NotDelivered)
 	}
+	// cold test 14 C9: a newer publish that also has the box replaces the older one that waits: it arrives with the
+	// newest, and the version it was added in is named apart
+	v, err = fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackupsUndeliveredTwice(t))).Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
+	if want := (&fleet.BackupsNotDelivered{Version: "1.2.0", Added: "1.1.0", Running: "1.0.0"}); err != nil || !reflect.DeepEqual(v.NotDelivered, want) {
+		t.Fatalf("got %+v, %v; want %+v", v.NotDelivered, err, want)
+	}
 	// two targets in staging that run different revisions: Pacto cannot tell what runs, so it reads the runs
 	col := testutil.CanonicalBackupsUndelivered(t)
 	for _, tg := range col.Targets {
@@ -197,8 +203,8 @@ func TestRecoveryRefusesMomentsOutsideTheRecord(t *testing.T) {
 		"before created": {created, "2026-12-08T12:00:00Z", "the earliest moment it can return to is 2026-12-14T11:00:00Z: it recorded no changes before then"},
 		"after now":      {created, "2026-12-14T12:30:00Z", "the latest moment it can return to is 2026-12-14T12:00:00Z"},
 		"retention":      {kept, "2026-12-11T12:00:00Z", "the earliest moment it can return to is 2026-12-12T12:00:00Z: it keeps changes for 2 days"},
-		"no log":         {snaps, "2026-12-13T02:00:00Z", "it returns only to one of its backups: returning to a moment needs a backup bucket"},
-		"nothing":        {nil, "2026-12-13T02:00:00Z", "there is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket"},
+		"no log":         {snaps, "2026-12-13T02:00:00Z", "it returns only to one of its backups: point-in-time restore needs a backup bucket"},
+		"nothing":        {nil, "2026-12-13T02:00:00Z", "there is nothing to restore from: no backup yet, and point-in-time restore needs a backup bucket"},
 	} {
 		if got := tc.r.Refusal(at(tc.at)); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)

@@ -69,6 +69,9 @@ export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/
 // wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
 // run: a change on its way (approved, moving or verifying), never the unknown '?' (cold test 11 m4)
 export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○', run: '↻' };
+// cold test 14 C5: the one status-to-icon map of a status tone (ok, warn, err, wait): Ready is green, a missing backup warns
+// and only what is still on its way is hollow. Every row, header and dialog that draws a tone glyph reads this.
+export const toneGlyph = (t: string) => G[t === 'wait' ? 'pending' : t] ?? G.unknown;
 // Reference reads "Not judged"; the list state of a service reads that way everywhere.
 export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
