@@ -96,9 +96,12 @@
   const pinned = $derived(m.claims.filter((c) => c.digest));
   // M11 (cold test 3): Data lists each database, cache or bucket with its backup; Uses lists everything else, once
   let data = $state<Set<string>>(new Set());
-  let stores = $state<Store[] | null>(null);
-  $effect(() => { const n = m.name; stores = null; void storesOf(n).then((r) => { if (n === m.name) { data = dataOfferings(r ?? []); stores = r; } }); });
-  const dataSaid = $derived(dataSummary(stores));
+  // null: still reading; 'unread': Pacto could not read what it stores
+  let stores = $state<Store[] | 'unread' | null>(null);
+  $effect(() => { const n = m.name; stores = null; void storesOf(n).then((r) => { if (n === m.name) { data = dataOfferings(r ?? []); stores = r ?? 'unread'; } }); });
+  // cold test 13 C5: its environments in ladder order, the order the header and the Data section list them in
+  const order = $derived(ladderRows(m)?.rows.map((r) => r.env) ?? []);
+  const dataSaid = $derived(dataSummary(Array.isArray(stores) ? stores : null, order));
   const uses = $derived.by<Use[]>(() => {
     const prov = new Set(m.claims.map((c) => c.provider));
     // a finding about the dependency (it names it as its provider) decides its mark whatever its range reads, with the
@@ -160,6 +163,9 @@
   let gwOf = $state<Record<string, GatewayFacts>>({});
   const readGw = (g: string) => { if (!gwOf[g]) void gatewayFacts(g).then((f) => { if (f) gwOf[g] = f; }); };
   $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); void routesOf(n).then((r) => { if (n !== m.name) return; via = r ?? []; via.forEach((x) => readGw(x.gateway)); }); }); });
+  // cold test 13 C12: its public addresses near the top, one per environment in ladder order, a link only where the
+  // published version runs (nothing answers there before), else the version it waits for
+  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), live: r.vers.includes(m.version) }))).filter((a) => a.host));
   const callers = $derived(callersOf(m));
   const throughHref = $derived(withQ('#/build/service', { through: m.name }));
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
@@ -182,13 +188,14 @@
 <Strip4 name={m.name} status={m.status} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
 <SvcLadder {m} title="Where it runs" />
-<!-- cold test 12 C12: a service that keeps data shows its data and backups near the top, beside where it runs -->
-{#if stores?.length}<DataStores svc={m.name} add={mayEdit} given={stores} />{/if}
+<!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
+     however the reads land, so it never moves between loads -->
+<DataStores svc={m.name} add={mayEdit} given={stores} {order} />
+{#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> answers once {m.name} {m.version} reaches {a.env}{/if}</span></li>{/each}</ul></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <TodoRail probs={m.problems} of={{ name: m.name, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{uses.length}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a database, a cache, a certificate or a route to {m.name} in its builder">Add resource</a>{/if}</h2>{#if uses.length}<ul class="rows">{#each uses as u (u.href)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
-  {#if !stores?.length}<DataStores svc={m.name} add={mayEdit} />{/if}
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{callers.length}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, runs, evidence and limits">

@@ -254,7 +254,9 @@ const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // reports it (Ready, Creating, Problem), '' when no report names it (r4 C12); kind: what it is in words, from its
 // offering's family (the postgresql database, the cache bucket), the one word every label of it uses (cold test 12 C9);
 // envs: where it stands in each environment it runs in (cold test 12 C7), one status per environment
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone'] }[] };
+// arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
+// done yet in any environment (cold test 13 M4)
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string }[]; asked?: number };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -280,9 +282,15 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     const b = per.find((x) => x?.policy) ?? per[0] ?? null;
     const bs = backupStatus(per.map((x, i) => [envs[i] ?? '', x] as const));
     const toneOf = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' ? 'err' : s.status ? s.tone : lw === 'Ready' ? 'ok' : 'wait');
-    const byEnv = envs.map((e, i) => { const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]); return { env: e, status: [lw, s.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(lw, s) }; });
+    const byEnv = envs.map((e, i) => {
+      const nd = per[i]?.notDelivered;
+      if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version };
+      const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]);
+      return { env: e, status: [lw, s.status].filter(Boolean).join(', ') || 'no report yet', tone: toneOf(lw, s) };
+    });
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
-      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(live, bs), envs: byEnv };
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(live, bs), envs: byEnv,
+      asked: per.flatMap((x) => x?.pending ?? []).filter((x) => x.type !== 'backup').length };
   }));
 }
 // The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
@@ -295,11 +303,23 @@ export function backupStatus(per: readonly (readonly [string, Backups | null])[]
 }
 // The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
 // each store with where it stands and its backup, worst tone first; null while unread or with no store.
-export function dataSummary(stores: readonly Store[] | null): { text: string; tone: Store['tone'] } | null {
+// order: the service's environments in ladder order (its Where it runs), so every list reads test before prod
+export function dataSummary(stores: readonly Store[] | null, order: readonly string[] = []): { text: string; tone: Store['tone'] } | null {
   if (!stores?.length) return null;
   const rank = { err: 0, wait: 1, ok: 2 } as const, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
-  const shown = worst.slice(0, 3).map((s) => `${s.name} ${s.status}`), more = stores.length - shown.length;
+  const shown = worst.slice(0, 3).map((s) => `${s.name}: ${statusLine(s, order)}`), more = stores.length - shown.length;
   return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
+}
+// Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the
+// version it first arrives in where that version does not run yet ("Ready in test, not in prod yet (it arrives with
+// 1.9.0)"). The header and the Data section both say it this way, so they never disagree.
+export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly string[] = []): string {
+  const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; };
+  const es = [...(s.envs ?? [])].sort((a, b) => at(a.env) - at(b.env));
+  if (!es.length) return s.status;
+  const nd = es.find((e) => e.arrives);
+  const words = es.map((e) => (e.arrives ? `not in ${e.env} yet` : e.status === 'no report yet' ? `no report yet from ${e.env}` : `${e.status} in ${e.env}`));
+  return `${words.join(', ')}${nd ? ` (it arrives with ${nd.arrives})` : ''}`;
 }
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
@@ -314,7 +334,7 @@ export function liveWord(phases: readonly string[]): string {
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
   const r = b.runs?.[0];
-  if (b.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
+  if (b.notDelivered) return { status: `not in ${b.environment} yet (it arrives with ${b.notDelivered.version})`, tone: 'wait' };
   // the recovery record speaks first (cold test 11 B3): a box with its own write-ahead log is never "no backup"
   // cold test 12 C7: "no backup" only for a box whose offering says it keeps backups (x-pacto-restore); a cache that keeps
   // none says nothing about backups

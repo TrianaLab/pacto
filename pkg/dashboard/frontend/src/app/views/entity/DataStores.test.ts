@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
-vi.mock('../../data/api/databox.ts', () => ({
+vi.mock('../../data/api/databox.ts', async (orig) => ({
+  ...(await orig<typeof import('../../data/api/databox.ts')>()),
   boxHref: (s: string, n: string) => `#/services/${s}/data/${n}`,
   storesOf: async () => [{ name: 'postgresql', offering: 'postgresql', status: 'no backup', tone: 'wait', backed: false }],
 }));
@@ -21,12 +22,18 @@ describe('DataStores', () => {
     expect(links).toEqual([['postgresql', '#/services/pw/data/postgresql'], ['the postgresql offering', '#/offerings/postgresql']]);
     expect(t.querySelector('[data-svc-data-add]')!.className).toBe('linkb'); // one style with Uses' Add resource, a link: actions live in the rail
   });
-  it('cold test 12 C7: one status per environment, each with its own mark, a Ready one checked', () => {
+  it('cold test 13 C5: one line per store in ladder order, said as the header says it, with the version it arrives in and the restores asked for', async () => {
+    const { dataSummary, statusLine } = await import('../../data/api/databox.ts');
+    const store = { name: 'postgresql', offering: 'postgresql', status: 'Ready', tone: 'ok' as const, backed: true, asked: 1,
+      envs: [{ env: 'prod', status: '', tone: 'wait' as const, arrives: '1.9.0' }, { env: 'test', status: 'Ready, backed up 2026-12-14 13:02', tone: 'ok' as const }] };
     const t = document.createElement('div'); document.body.append(t);
-    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: [{ name: 'postgresql', offering: 'postgresql', status: 'Ready', tone: 'ok', backed: true,
-      envs: [{ env: 'test', status: 'Ready · backed up 2026-12-14 13:02', tone: 'ok' }, { env: 'prod', status: 'Creating', tone: 'wait' }] }] } }));
+    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: [store], order: ['test', 'prod'] } }));
     flushSync();
-    const rows = [...t.querySelectorAll('[data-svc-box-env]')].map((e) => [e.getAttribute('data-svc-box-env'), e.textContent!.trim()]);
-    expect(rows).toEqual([['test', '✓ test: Ready · backed up 2026-12-14 13:02'], ['prod', '○ prod: Creating']]);
+    const line = 'Ready, backed up 2026-12-14 13:02 in test, not in prod yet (it arrives with 1.9.0)';
+    expect(statusLine(store, ['test', 'prod'])).toBe(line);
+    expect(t.querySelector('[data-svc-box-status]')!.textContent!.trim()).toBe(`✓ ${line}`);
+    // the header reads the same formatter: the two surfaces agree
+    expect(dataSummary([store], ['test', 'prod'])!.text).toBe(`postgresql: ${line}`);
+    expect(t.querySelector('[data-svc-box-asked]')!.textContent, 'cold test 13 M4: a restore asked for shows on the service too').toBe('1 restore asked for, not done yet');
   });
 });
