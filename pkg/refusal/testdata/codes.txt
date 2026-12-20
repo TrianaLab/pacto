@@ -326,3 +326,6 @@ PlannedOnCheckout
 DATA_KEPT
 CERTIFICATE_NEVER_SERVED
 STATE_STILL_STATELESS
+HostNeedsDnsRecord
+GatewayNotRunning
+NoBackup

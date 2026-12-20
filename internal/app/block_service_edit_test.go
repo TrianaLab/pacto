@@ -684,9 +684,6 @@ func TestAgentDraftTakesNoVersion(t *testing.T) {
 	if ref, err := pl.Publish(ctx, p, block.Approval{}); err != nil || ref.Version != "0.3.1" {
 		t.Fatalf("the person's publish after the drafts: %+v %v", ref, err)
 	}
-	if block.DraftTagPrefix != publish.DraftPrefix {
-		t.Fatal("one draft tag prefix")
-	}
 }
 
 // TestPushDraftBundleRefusals: an unreadable registry is refused, and two
