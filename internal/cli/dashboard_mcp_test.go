@@ -622,8 +622,7 @@ func TestDashboardMCPKeepsMemberRoute(t *testing.T) {
 // with a person's token and with the NOTES fleet-only token alike.
 func TestDashboardMCPServesSubscriptions(t *testing.T) {
 	_, h := newDashMCP(t)
-	ts := httptest.NewServer(h)
-	defer ts.Close()
+	ts := testutil.NewServer(t, h)
 	for _, token := range []string{"person", "viewer"} {
 		s, _ := connectAs(t, ts.URL+"/mcp", token, "2025-11-25")
 		r := s.InitializeResult().Capabilities.Resources

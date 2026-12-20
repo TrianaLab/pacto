@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"log"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v5/pkg/publish"
@@ -73,8 +73,7 @@ func TestExportHelmPush(t *testing.T) {
 	statsOff(t)
 	fakeKubeAPI(t, exportPacto, nil)
 	t.Chdir(t.TempDir())
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	key := filepath.Join(t.TempDir(), "export.key")
@@ -133,8 +132,7 @@ func TestExportHelmPushKeyless(t *testing.T) {
 	fakeKubeAPI(t, exportPacto, nil)
 	t.Chdir(t.TempDir())
 	e := newKeylessEnv(t, "", "alice@acme.example")
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	out, stderr, err := runRoot(t, e.d, nil, "export", "helm", "--version", "1.2.3", "--push", "oci://"+host+"/acme/charts")
 	expect(t, err == nil && e.logins == 1 && strings.Contains(stderr, "To sign an export on the installation chart"), "push: %v\n%s", err, stderr)

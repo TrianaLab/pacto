@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
+
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
@@ -73,7 +75,7 @@ func TestMemberDeleteReadsTheHub(t *testing.T) {
 // target cluster, or no such context, reads none, and a group version the
 // cluster does not serve says so.
 func TestPlacementReadsTheTargetClusterOpenAPI(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/openapi/v3":
 			_, _ = w.Write([]byte(`{"paths": {"api/v1": {"serverRelativeURL": "/openapi/v3/api/v1?hash=1"}}}`))
@@ -83,7 +85,6 @@ func TestPlacementReadsTheTargetClusterOpenAPI(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer srv.Close()
 	kc := "apiVersion: v1\nkind: Config\ncurrent-context: team-a\ncontexts:\n- context:\n    cluster: team-a\n  name: team-a\n" +
 		"clusters:\n- cluster:\n    server: " + srv.URL + "\n  name: team-a\n"
 	path := filepath.Join(t.TempDir(), "kubeconfig")

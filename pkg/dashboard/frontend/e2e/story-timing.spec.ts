@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
 import { machineFactor, walkDemo } from './page';
 
 // The demo story's timing budget (#640, P10): from opening the demo to the first frame a
@@ -24,6 +24,10 @@ const PAST_DOWNLOAD_MS = FRAME1_MS;
 
 // The budgets are the reference machine's: machineFactor (page.ts) widens the boot budgets by how many times slower
 // than the reference machine this one runs, and the download is the throttled network's, never scaled.
+// Each figure is the median of RUNS cold walks: one walk is one sample of a shared CI runner, where a single boot once
+// took twice its usual time (engine-ready 4.39 s after the wasm against 2.40 s in the runs either side, CI 2026-12-18)
+// and failed a budget every other walk holds.
+const RUNS = 3;
 
 interface Marks { dcl: number; open: number; engine: number; frame1: number }
 
@@ -97,29 +101,51 @@ async function throttle(page: Page) {
   await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
 }
 
-test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download', async ({ page }, info) => {
+/** The middle of xs. */
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+
+/** RUNS cold walks to frame 1, each in a new context (an empty cache; the test runner gives it the project's options),
+ * and the median of each figure. pastDownload is Start to frame 1 less what was left of the download when Start was
+ * pressed. The machine factor is measured on the last walk's page, where the reference measured it. */
+async function medianWalk(browser: Browser, engine: 'desktop' | 'webkit', throttled: boolean) {
+  const runs: (ReturnType<typeof report> & { pastDownload: number; bytes: number })[] = [];
+  let k = 1;
+  for (let i = 0; i < RUNS; i++) {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    if (throttled) await throttle(page);
+    const { m, clicked, wasm } = await walkToFrame1(page);
+    const r = report(`${engine} run ${i + 1}`, m, clicked, wasm);
+    runs.push({ ...r, pastDownload: r.startToFrame1 - Math.max(0, Math.round(wasm.end - clicked)), bytes: wasm.bytes });
+    if (i === RUNS - 1) k = await machineFactor(page, engine);
+    await ctx.close();
+  }
+  const mid = (f: (r: (typeof runs)[number]) => number) => median(runs.map(f));
+  const r = { openAfterDcl: mid((r) => r.openAfterDcl), frame1AfterWasm: mid((r) => r.frame1AfterWasm), pastDownload: mid((r) => r.pastDownload) };
+  console.log(`${engine} story timing, median of ${RUNS} (ms): ${JSON.stringify(r)}`);
+  return { runs, r, k };
+}
+
+test('desktop at 10 Mbit/s: the opening at once, frame 1 soon after the download', async ({ browser }, info) => {
   test.skip(info.project.name !== 'desktop', 'the WebKit run is below');
-  test.setTimeout(240_000);
-  await throttle(page);
-  const { m, clicked, wasm } = await walkToFrame1(page);
-  const r = report('desktop', m, clicked, wasm);
-  expect(r.download, 'app.wasm came over the 10 Mbit/s network, so its compile overlaps the download as on the reference').toBeGreaterThanOrEqual(0.9 * wasm.bytes * 8 / 10e3);
-  const k = await machineFactor(page, 'desktop');
+  test.setTimeout(RUNS * 240_000);
+  const { runs, r, k } = await medianWalk(browser, 'desktop', true);
+  for (const run of runs) {
+    expect(run.download, 'app.wasm came over the 10 Mbit/s network, so its compile overlaps the download as on the reference').toBeGreaterThanOrEqual(0.9 * run.bytes * 8 / 10e3);
+  }
   expect(r.openAfterDcl, 'the opening is interactive after DOMContentLoaded').toBeLessThanOrEqual(OPEN_MS * k);
   expect(r.frame1AfterWasm, 'frame 1 is interactive after the engine lands').toBeLessThanOrEqual(FRAME1_MS.desktop * k);
   // Start is pressed at once, so the wait is the rest of the download plus the boot.
-  expect(r.startToFrame1, 'Start to frame 1').toBeLessThanOrEqual(Math.max(0, wasm.end - clicked) + PAST_DOWNLOAD_MS.desktop * k);
+  expect(r.pastDownload, 'Start to frame 1, past the rest of the download').toBeLessThanOrEqual(PAST_DOWNLOAD_MS.desktop * k);
 });
 
-test('iPhone WebKit: frame 1 soon after the download', async ({ page }, info) => {
+test('iPhone WebKit: frame 1 soon after the download', async ({ browser }, info) => {
   test.skip(info.project.name !== 'webkit', 'the desktop run is above');
-  test.setTimeout(240_000);
-  const { m, clicked, wasm } = await walkToFrame1(page);
-  const r = report('webkit', m, clicked, wasm);
-  const k = await machineFactor(page, 'webkit');
+  test.setTimeout(RUNS * 240_000);
+  const { r, k } = await medianWalk(browser, 'webkit', false);
   expect(r.openAfterDcl, 'the opening is interactive after DOMContentLoaded').toBeLessThanOrEqual(OPEN_MS * k);
   expect(r.frame1AfterWasm, 'frame 1 is interactive after the engine lands').toBeLessThanOrEqual(FRAME1_MS.webkit * k);
-  expect(r.startToFrame1, 'Start to frame 1').toBeLessThanOrEqual(Math.max(0, wasm.end - clicked) + PAST_DOWNLOAD_MS.webkit * k);
+  expect(r.pastDownload, 'Start to frame 1, past the rest of the download').toBeLessThanOrEqual(PAST_DOWNLOAD_MS.webkit * k);
 });
 
 // The story's motion guides the reader (#600 M15t), on a desktop and a laptop window in both themes. On each frame and

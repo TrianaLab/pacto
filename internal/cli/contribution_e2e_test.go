@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -44,8 +43,7 @@ const (
 func newContributionE2E(t *testing.T) *contributionE2E {
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
 	e := &contributionE2E{host: strings.TrimPrefix(srv.URL, "http://"), keys: t.TempDir()}
 	t.Setenv("PACTO_INSECURE_REGISTRIES", e.host)
 	e.store = oci.NewClient(authn.NewMultiKeychain(), oci.WithInsecureRegistries(e.host))

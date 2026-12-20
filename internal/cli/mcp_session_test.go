@@ -23,6 +23,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -109,8 +110,7 @@ func newSessionWorld(t *testing.T, fleetOnly bool, refresh time.Duration) *sessi
 		}, Live: true, Refresh: refresh, Opts: pactomcp.FleetOptions{View: viewerFleetView(viewer)}}}}
 	w.serve = mcpServe{auth: w.auth, issuer: "https://idp", resource: "https://mcp.example/mcp"}
 	expect(t, rm.serve(&w.serve) == nil, "serve")
-	ts := httptest.NewServer(mcpHandler(w.serve))
-	t.Cleanup(ts.Close)
+	ts := testutil.NewServer(t, mcpHandler(w.serve))
 	w.url = ts.URL + "/mcp"
 	return w
 }

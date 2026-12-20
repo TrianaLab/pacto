@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -35,8 +35,7 @@ func newCIEnv(t *testing.T) *ciEnv {
 	statsOff(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("PACTO_NO_UPDATE_CHECK", "1")
-	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	host := strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	return &ciEnv{root: t.TempDir(), host: host}
@@ -400,8 +399,7 @@ func TestCIIgnoresConfigFileCatalog(t *testing.T) {
 	e := newCIEnv(t)
 	e.additive(t, "reports")
 	var hits atomic.Int64
-	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); w.WriteHeader(http.StatusNotFound) }))
-	t.Cleanup(evil.Close)
+	evil := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); w.WriteHeader(http.StatusNotFound) }))
 	ref := "oci://" + strings.TrimPrefix(evil.URL, "http://") + "/evil/catalog@sha256:" + strings.Repeat("0", 64)
 	writeFiles(t, e.root, map[string]string{"pacto.json": `{"external-catalog": "` + ref + `"}`})
 	t.Chdir(e.root)
@@ -428,8 +426,7 @@ func TestCIStatsRegistryIgnoredInPlanMode(t *testing.T) {
 	e := newCIEnv(t)
 	e.additive(t, "reports")
 	var n atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { n.Add(1) }))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { n.Add(1) }))
 	t.Setenv("PACTO_STATS_REGISTRY", strings.TrimPrefix(srv.URL, "http://")+"/acme/pacto-stats")
 	_, stderr, _ := e.run(t)
 	if !strings.Contains(stderr, "pacto: note: plan mode, run record not published (PACTO_STATS_REGISTRY ignored)\n") || n.Load() != 0 {
@@ -468,8 +465,7 @@ func TestCIRedactsSourceURLs(t *testing.T) {
 	e := newCIEnv(t)
 	e.additive(t, "reports")
 	var n atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { n.Add(1) }))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { n.Add(1) }))
 	url := "http://u:tok@" + strings.TrimPrefix(srv.URL, "http://") + "/?token=s"
 	for _, args := range [][]string{{"--evidence-url", url}, {"--evidence-url", url, "--output-format", "json"}} {
 		stdout, stderr, err := e.run(t, args...)

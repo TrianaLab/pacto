@@ -1469,9 +1469,14 @@
         ]
       },
       {
-        "name": "environment-offerings-lifecycle",
+        "name": "environment-offerings-retire",
         "scenarios": [
-          "environment-offerings-retire",
+          "environment-offerings-retire"
+        ]
+      },
+      {
+        "name": "environment-offerings-ci",
+        "scenarios": [
           "environment-offerings-ci"
         ]
       },
@@ -1644,7 +1649,12 @@
         "name": "argocd",
         "scenarios": [
           "gitops-argocd",
-          "gitops-argocd-sync",
+          "gitops-argocd-sync"
+        ]
+      },
+      {
+        "name": "argocd-workloads",
+        "scenarios": [
           "linked-workloads",
           "opencost"
         ]

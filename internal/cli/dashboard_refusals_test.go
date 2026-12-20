@@ -49,8 +49,7 @@ func signedRefusal(t *testing.T, key ed25519.PrivateKey, service, version, at st
 func refusalsFixture(t *testing.T) (*httptest.Server, *remote.Repository, *dashboardIdentity, func(*rest.Config) (dynamic.Interface, error)) {
 	t.Helper()
 	ctx := context.Background()
-	srv := httptest.NewServer(testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
-	t.Cleanup(srv.Close)
+	srv := testutil.NewServer(t, testutil.NewReferrersRegistry(testutil.ReferrersOptions{}))
 	path := strings.TrimPrefix(srv.URL, "http://") + "/pactos/payments"
 	repo, _ := ocireferrer.Open(path, ocireferrer.Options{})
 	_, key, _ := ed25519.GenerateKey(rand.Reader)

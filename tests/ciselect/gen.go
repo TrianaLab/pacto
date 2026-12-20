@@ -44,7 +44,11 @@ var fullPaths = []string{
 // agent-infra (over 40 minutes) runs apart from its refusals.
 var kindGroups = []group{
 	{"environment-offerings", []string{"environment-offerings-create", "environment-offerings-refusals"}},
-	{"environment-offerings-lifecycle", []string{"environment-offerings-retire", "environment-offerings-ci"}},
+	// environment-offerings-retire (about 32 minutes, most of it waiting out
+	// its environment's expiry) and environment-offerings-ci (about 23) on one
+	// runner made a 67-minute job, every run's long pole: each runs alone.
+	{"environment-offerings-retire", []string{"environment-offerings-retire"}},
+	{"environment-offerings-ci", []string{"environment-offerings-ci"}},
 	{"idp", []string{"idp"}},
 	// idp-share-blocks installs profile platform again where idp's install
 	// was reset to fresh: Crossplane's core init then stayed denied by the
@@ -93,7 +97,10 @@ var kindGroups = []group{
 	{"producers", []string{"producer-install", "producer-member"}},
 	{"day-one", []string{"day-one", "day-one-agent"}},
 	{"adoption", []string{"adoption-argocd", "adoption-flux"}},
-	{"argocd", []string{"gitops-argocd", "gitops-argocd-sync", "linked-workloads", "opencost"}},
+	// gitops-argocd-sync alone takes about 20 minutes: the four on one
+	// runner made a 38-minute job.
+	{"argocd", []string{"gitops-argocd", "gitops-argocd-sync"}},
+	{"argocd-workloads", []string{"linked-workloads", "opencost"}},
 	{"flux", []string{"gitops-flux", "managed-resources"}},
 	{"kargo", []string{"delivery-argocd", "gitops-kargo"}},
 	// delivery-lifecycle creates and deletes Kargo's CRDs, which gitops-kargo
