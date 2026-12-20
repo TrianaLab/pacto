@@ -1475,3 +1475,28 @@ func TestQueryBundleRepos(t *testing.T) {
 		t.Fatalf("BundleRepos = %v", got)
 	}
 }
+
+// TestGetServicePublishedOutranksLocal (cold test r14 C19): a checkout's
+// bare key never hides the one published service of the same name, and a
+// checkout alone still answers.
+func TestGetServicePublishedOutranksLocal(t *testing.T) {
+	snap := &FleetSnapshot{
+		Services: map[ServiceKey]*ServiceRecord{
+			"pw":         {Key: "pw", Name: "pw", Revisions: []RevisionKey{"pw@local"}},
+			"reg%2Fo/pw": {Key: "reg%2Fo/pw", Name: "pw", Revisions: []RevisionKey{"pw@oci"}},
+			"only":       {Key: "only", Name: "only", Revisions: []RevisionKey{"only@local"}},
+		},
+		Revisions: map[RevisionKey]*ContractRevision{
+			"pw@local":   {Key: "pw@local", RequestedRef: "file://services/pw"},
+			"pw@oci":     {Key: "pw@oci", RequestedRef: "oci://reg/o/pw:1.0.0"},
+			"only@local": {Key: "only@local", RequestedRef: "file://only"},
+		},
+	}
+	q := NewQuery(snap)
+	if s, err := q.resolveService("pw"); err != nil || s.Key != "reg%2Fo/pw" {
+		t.Errorf("pw = %v, %v; want the published one", s, err)
+	}
+	if s, err := q.resolveService("only"); err != nil || s.Key != "only" {
+		t.Errorf("only = %v, %v; want the checkout", s, err)
+	}
+}

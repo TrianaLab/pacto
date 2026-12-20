@@ -433,6 +433,9 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 		}
 		next := a.Offset + res.Count
 		r, err := jsonResult(withNextCursor(res, pg, next, next < res.Total))
+		if err == nil && res.Total == 0 && q.ReadsOnlyFolders() {
+			r = withKey(r, "next", noRegistryNext)
+		}
 		return r, nil, err
 	}
 }
@@ -530,6 +533,9 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 			// declared map can carry expresses, so the handler still checks it.
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide 'service', 'target' or 'offering'")
 		}
+		if nf := new(fleet.NotFoundError); errors.As(err, &nf) && q.ReadsOnlyFolders() {
+			return nil, nil, refusal.New(refusal.NotFound, nf.Kind, nf.Error()+": "+noRegistryNext).WithCLI(RestartCommand("<registry>")).WithMCP("")
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -537,6 +543,12 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 		return r, nil, err
 	}
 }
+
+// noRegistryNext is the next step of a fleet answer that found nothing on a
+// server that reads only folders (cold test r14 C19): a service published
+// to a registry is not in this fleet until the server reads that registry.
+var noRegistryNext = "this server reads only local folders, so a service published to a registry is not in its fleet: " +
+	askRestart + RestartCommand("<registry>") + " (pacto_capabilities answers restartAs with the registry filled in when it knows it)"
 
 // localService is a service view read from a checkout: the folder and how
 // pacto_block_plan names it, since no registry holds it by name (cold test
@@ -1116,6 +1128,9 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
 		if err == nil && slices.Contains(f.Kinds, fleet.KindRepository) {
 			r = withKey(r, "summary", repositorySummary(res))
+		}
+		if err == nil && res.Total == 0 && q.ReadsOnlyFolders() {
+			r = withKey(r, "next", noRegistryNext)
 		}
 		return r, nil, err
 	}

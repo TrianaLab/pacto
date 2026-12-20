@@ -600,13 +600,21 @@ var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "mir
 // (cold test 6, B5): a registry or a fleet source means the agent's flow reads
 // it, so a server given one never answers that pacto_fleet_get is not served.
 // The catalog (--root) and the publish server keep their own tool sets.
+// The registry also feeds the fleet (cold test r14 C19): with no --index,
+// the fleet reads <registry>/pacto-index, the organization index every
+// pacto push there writes, so pacto_fleet_get finds what the registry
+// publishes.
 func impliedFleet(cmd *cobra.Command, publishMode bool) {
 	f := cmd.Flags()
-	if publishMode || f.Changed("root") || f.Changed("fleet") {
+	if publishMode || f.Changed("root") {
 		return
 	}
-	if r, _ := f.GetString("registry"); r != "" || slices.ContainsFunc(fleetSourceFlags, f.Changed) {
+	r, _ := f.GetString("registry")
+	if !f.Changed("fleet") && (r != "" || slices.ContainsFunc(fleetSourceFlags, f.Changed)) {
 		_ = f.Set("fleet", "true") // a bool flag always takes "true"
+	}
+	if on, _ := f.GetBool("fleet"); on && r != "" && !f.Changed("index") {
+		_ = f.Set("index", pactomcp.IndexOf(r)) // a bad registry fails where the block tools read it
 	}
 }
 
