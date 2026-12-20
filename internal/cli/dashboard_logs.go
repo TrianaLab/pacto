@@ -32,7 +32,7 @@ func podLogReader(cfg *rest.Config) func(ctx context.Context, ns, pod string, ta
 		if err != nil {
 			return "", err
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		b, err := io.ReadAll(io.LimitReader(res.Body, maxLogBytes))
 		if err != nil {
 			return "", err
