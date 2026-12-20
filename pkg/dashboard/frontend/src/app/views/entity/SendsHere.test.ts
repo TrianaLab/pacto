@@ -13,8 +13,9 @@ const show = (props: Record<string, unknown>) => { const t = document.body.appen
 
 it('says who sends here, where each runs and its tenant, eight at a time with "+N more"', async () => {
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
+  vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => ({ entities: q?.name === 'cart' ? [{ key: 'cart', label: 'cart', businessDomain: 'payments' }] : [] }) as never);
   const long = 'a-service-name-that-goes-on-and-on-past-any-column-width';
-  const sends = [{ service: 'payments/cart', via: 'observability.backend', cluster: 'B', tenant: 'payments.cart', admitted: true },
+  const sends = [{ service: 'cart', via: 'observability.backend', cluster: 'B', tenant: 'payments.cart', admitted: true },
     ...Array.from({ length: 2000 }, (_, i) => ({ service: `team-${i}/${long}-${i}`, via: 'observability.backend', admitted: true }))];
   const el = show({ svc: 'obs-platform', sends });
   await settle();

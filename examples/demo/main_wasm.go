@@ -190,7 +190,9 @@ func main() {
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
-	opts.Drafts = newDemoDrafts(writer)
+	drafts := newDemoDrafts(writer)
+	drafts.seedAccess(writer, byRef) // refunds asks obs-platform for access (source_obs_stacks.go)
+	opts.Drafts = drafts
 	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
 	opts.BlockRegistry = demoDeclareRegistry
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo

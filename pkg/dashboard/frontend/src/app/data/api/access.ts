@@ -17,6 +17,17 @@ export type AccessNext = { draft?: string; set?: string };
 // A service key as a person reads it: <domain>/<name>, or the name alone in the default domain
 export const keyLabel = (key: string) => key.split('/').map(decodeURIComponent).join('/');
 const nameOfKey = (key: string) => decodeURIComponent(key.split('/').pop() ?? key);
+// Each service key as an allow entry names it, <business domain>/<name>, for the keys Pacto reads a business domain of;
+// any other keeps keyLabel. ponytail: one lookup per key, so a page asks only for the rows it draws.
+export async function domainLabels(keys: readonly string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  await Promise.all(keys.map(async (k) => {
+    const n = nameOfKey(k), l = await cached(`svc-key:${n}`, () => api.fleetEntities({ kinds: ['service'], name: n, limit: 5 })).catch(() => null);
+    const bd = l?.entities?.find((e) => e.key === k)?.businessDomain;
+    if (bd) out[k] = `${bd}/${n}`;
+  }));
+  return out;
+}
 
 // The services that serve name, sorted; null when the catalog could not be read.
 // ponytail: one block get per declared offering of the catalog, cached per reference; a server query of who serves a

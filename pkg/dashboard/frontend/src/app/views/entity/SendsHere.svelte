@@ -6,7 +6,7 @@
   import { live } from '../../../lib/live.svelte.ts';
   import { cached } from '../../data/core.ts';
   import { readDrafts } from '../../data/api/drafts.ts';
-  import { keyLabel, accessAsks, type Ask } from '../../data/api/access.ts';
+  import { keyLabel, accessAsks, domainLabels, type Ask } from '../../data/api/access.ts';
   import type { SendsHere } from '../../data/api/entity.ts';
   import { detailHref } from '../../kit/kit.ts';
   import PagedList from '../../kit/PagedList.svelte';
@@ -18,10 +18,14 @@
   $effect(() => { void live.tick; const n = svc, ss = sends; let on = true; asks = [];
     void cached('drafts:pending', readDrafts).then((l) => accessAsks(n, ss, l?.drafts ?? [])).then((a) => { if (on) asks = a; }, () => {}); return () => { on = false; }; });
   const nameOf = (key: string) => decodeURIComponent(key.split('/').pop() ?? key);
+  // each service drawn as an allow entry names it (<business domain>/<name>): the first eight, read once
+  let named = $state<Record<string, string>>({});
+  $effect(() => { const ks = sends.slice(0, SHOWN).map((s) => s.service); let on = true; void domainLabels(ks).then((l) => { if (on) named = l; }, () => {}); return () => { on = false; }; });
+  const label = (key: string) => named[key] ?? keyLabel(key);
 </script>
 
 {#if sends.length || asks.length}<section class="sec sends-here" aria-labelledby={sends.length ? 's-sends-h' : 's-asks-h'} data-sends-here={sends.length}>
-  {#snippet one(s: SendsHere)}<li data-sends={keyLabel(s.service)}><a class="t1" href={detailHref('svc', nameOf(s.service))}><bdi>{keyLabel(s.service)}</bdi></a>{#if where(s)}<span class="s">{` (${where(s)})`}</span>{/if}</li>{/snippet}
+  {#snippet one(s: SendsHere)}<li data-sends={label(s.service)}><a class="t1" href={detailHref('svc', nameOf(s.service))}><bdi>{label(s.service)}</bdi></a>{#if where(s)}<span class="s">{` (${where(s)})`}</span>{/if}</li>{/snippet}
   {#if sends.length}<h2 class="h4" id="s-sends-h">Sends here <span class="more">{sends.length.toLocaleString('en-US')}</span></h2>
     {#if all}<PagedList items={sends} key="sends" label="services that send to {svc}" cls="rows sends-list">{#snippet row(s)}{@render one(s)}{/snippet}</PagedList>
     {:else}<ul class="rows sends-list">{#each sends.slice(0, SHOWN) as s (s.service + s.via)}{@render one(s)}{/each}</ul>

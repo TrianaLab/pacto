@@ -145,3 +145,24 @@ test('I: delivery stays out of reach without its install and a sign-in', async (
   await expect(view(page).locator('[role=alert], .empty').first()).toBeVisible({ timeout: T });
   await expect(view(page).getByRole('button', { name: /^(Approve|Reject|Promote)/ })).toHaveCount(0);
 });
+
+// J — #452 composable blocks: a stack is one box saying how many parts it holds, and one more hop unfolds them.
+test('J: a stack folds its parts under one box and one more hop unfolds them', async ({ page }) => {
+  test.skip(!fixture.stackName, 'the fixture publishes no composed stack');
+  await open(page, entityUrl('services', fixture.stackName!));
+  await expect(title(page)).toHaveText(fixture.stackName!);
+  const st = view(page).locator('#mapwrap.fleet-view .iso-stage');
+  await expect(st.locator('svg.iso-svg')).toContainText(/\d+ parts, (all Ready|[\d,]+ not Ready)/, { timeout: T });
+  await st.locator('[data-iso-far]').click();
+  await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(st.locator('svg.iso-svg')).toContainText(/Parts( of |$)/);
+});
+
+// K — #452 composable blocks: the stack names who sends to it, as the backend's sendsHere answers it.
+test('K: a stack lists the collector that sends to it under Sends here', async ({ page }) => {
+  test.skip(!fixture.stackName || !fixture.collectorName, 'the fixture publishes no stack with a collector');
+  await open(page, entityUrl('services', fixture.stackName!));
+  const sends = view(page).locator('[data-sends-here]');
+  await expect(sends.locator('#s-sends-h')).toContainText('Sends here', { timeout: T });
+  await expect(sends.locator(`[data-sends$="/${fixture.collectorName}"], [data-sends="${fixture.collectorName}"]`)).toBeVisible();
+});
