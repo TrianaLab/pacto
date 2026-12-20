@@ -340,7 +340,7 @@ describe('the neighbourhood scales', () => {
     expect(readFileSync('src/app/iso/scenes.ts', 'utf8')).not.toMatch(/lgtm|'gateway'|observability-stack/);
   });
   it('empty slot draws a dashed socket', () => {
-    const sc = neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket' }] }) }), { far: true });
+    const sc = neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) }), { far: true });
     const sock = sc.nodes.find((n) => n.name === 'needs a bucket')!;
     // drawn as unknown (dashed, faded), in the page's own words: nothing fills it yet
     expect(sock).toMatchObject({ state: 'unknown', stw: 'Empty: nothing fills it yet', glyph: '○', href: null });
@@ -349,7 +349,22 @@ describe('the neighbourhood scales', () => {
     expect(h.state).toBe('attention');
     expect(holds(sc)).toEqual([]);
     // folded, no socket is drawn and the head says it needs attention
-    expect(neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket' }] }) })).nodes.some((n) => n.name === 'needs a bucket')).toBe(false);
+    expect(neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) })).nodes.some((n) => n.name === 'needs a bucket')).toBe(false);
+  });
+  it('sheet lists only providers of the slot offering', () => {
+    const sc = neighbourhood(svc({ name: 'obs-platform', stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: ['telemetry', 'archive'] }] }) }), { far: true });
+    const sock = sc.nodes.find((n) => n.name === 'needs a bucket')!;
+    expect(sock.act).toBe('Select to fill it');
+    const sheet = sc.more![sock.more!];
+    expect(sheet.title).toBe("Fill obs's storage: it needs a bucket");
+    // Create new first, then exactly the bucket configurations the data names: no part of another offering is offered
+    expect(sheet.items.map((x) => x.name)).toEqual(['Create new', 'Use telemetry', 'Use archive']);
+    expect(sheet.items[0].href).toBe('#/services/obs-platform?edit=1&add=bucket');
+    expect(sheet.items[1].href).toBe('#/services/obs-platform?edit=1&focus=obs&field=storage');
+    expect(sheet.items.some((x) => /db|store|route/.test(x.name))).toBe(false);
+    // nothing else of that offering: Create new alone
+    const none = neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) }), { far: true });
+    expect(none.more![none.nodes.find((n) => n.name === 'needs a bucket')!.more!].items.map((x) => x.name)).toEqual(['Create new']);
   });
   it('shared part draws edges to both heads', () => {
     const st = stack({ heads: [{ ...cfg('obs', 'Telemetry store'), parts: [cfg('db')] }, { ...cfg('search', 'Search index'), parts: [] }], shared: [{ ...cfg('backups'), heads: ['obs', 'search'] }] });

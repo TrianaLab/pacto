@@ -286,9 +286,19 @@ export type ServiceModel = {
 // ref names) and its provisioning phase, the worst any environment reports ('Unknown' when none does, never Ready)
 export type StackCfg = { name: string; title: string; offering: string; phase: string };
 // heads: each head with its parts; shared: each part two or more heads need, which folds under none of them; empty: each
-// required need a configuration leaves unset, with the offering it needs
-export type Stack = { heads: (StackCfg & { parts: StackCfg[] })[]; shared: (StackCfg & { heads: string[] })[]; empty: { configuration: string; path: string; offering: string }[] };
+// required need a configuration leaves unset, with the offering it needs and the service's other configurations of that
+// offering, which could fill it (the sheet's Use <existing>)
+export type Stack = { heads: (StackCfg & { parts: StackCfg[] })[]; shared: (StackCfg & { heads: string[] })[]; empty: { configuration: string; path: string; offering: string; existing: string[] }[] };
 export type SendsHere = components['schemas']['Fleet.UseConsumer'];
+// The contract text of service name's published (else current) revision, as the fleet read it; '' when Pacto could not
+// read it. What Ask for access edits when the registry lists no block of the service (the browser demo).
+export async function contractOf(name: string): Promise<string> {
+  const l = await cached(`svc-key:${name}`, () => api.fleetEntities({ kinds: ['service'], name, limit: 5 })).catch(() => null);
+  const key = l?.entities?.find((e) => e.label === name)?.key;
+  const d = key ? await detail('service', key).catch(() => null) : null;
+  const rev = d && isServiceDetail(d) ? pageRevision(d.service)?.key : undefined;
+  return rev ? (await ask('fleetRevisionDocument', rev, 'pacto.yaml').catch(() => null))?.document?.content ?? '' : '';
+}
 // The title of each configuration of a service, by name: the offering's schema title, else the offering its ref names;
 // {} when Pacto could not read the service. What a provision's changes are grouped under (provisionGroups).
 export async function configTitles(name: string): Promise<Record<string, string>> {
@@ -327,7 +337,8 @@ export function stackOf(s: Pick<ServiceEntityDetail['service'], 'parts' | 'confi
   const head = P.head ?? {}, shared = P.shared ?? {};
   const heads = [...new Set([...Object.values(head), ...Object.values(shared).flatMap((h) => h ?? [])])].sort();
   return { heads: heads.map((h) => ({ ...cfg(h), parts: Object.keys(head).filter((p) => head[p] === h).sort().map(cfg) })),
-    shared: Object.keys(shared).sort().map((p) => ({ ...cfg(p), heads: shared[p] ?? [] })), empty: P.empty ?? [] };
+    shared: Object.keys(shared).sort().map((p) => ({ ...cfg(p), heads: shared[p] ?? [] })),
+    empty: (P.empty ?? []).map((e) => ({ ...e, existing: [...cfgs.values()].filter((c) => c.name !== e.configuration && c.ref && offeringOfRef(c.ref) === e.offering).map((c) => c.name).sort() })) };
 }
 export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string; sbomRef: string;
   // the open vulnerabilities, most severe first (at most 20): the package each is in and the version that fixes it

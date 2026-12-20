@@ -46,13 +46,14 @@ it('folds a service from the fleet answer: each head with its parts, titles and 
   const P = (entry: string, phase: string) => ({ entry, phase, provenance: 'observed', verified: true });
   const st = stackOf({
     parts: { head: { db: 'lgtm', store: 'lgtm' }, shared: { backups: ['lgtm', 'search'] }, empty: [{ configuration: 'lgtm', path: 'storage', offering: 'bucket' }] },
-    configurations: { items: [{ name: 'lgtm', ref: 'oci://r/catalog/offerings/lgtm:1.0.0@sha256:a', content: { title: 'Telemetry store', properties: [], total: 0, truncated: false }, required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }, { name: 'db', ref: 'oci://r/catalog/offerings/postgresql:17@sha256:b', required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }] },
+    configurations: { items: [{ name: 'lgtm', ref: 'oci://r/catalog/offerings/lgtm:1.0.0@sha256:a', content: { title: 'Telemetry store', properties: [], total: 0, truncated: false }, required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }, { name: 'db', ref: 'oci://r/catalog/offerings/postgresql:17@sha256:b', required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }, { name: 'telemetry', ref: 'oci://r/catalog/offerings/bucket:1.0.0@sha256:c', required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }] },
     consumedOfferings: { items: [{ offering: 'postgresql', provisioning: [P('db', 'Ready'), P('db', 'Provisioning'), P('lgtm', 'Ready')] }] },
   } as never)!;
   expect(st.heads.map((h) => [h.name, h.title, h.phase, h.parts.map((x) => `${x.name}:${x.title}:${x.phase}`)])).toEqual([
     ['lgtm', 'Telemetry store', 'Ready', ['db:postgresql:Provisioning', 'store:store:Unknown']], ['search', 'search', 'Unknown', []]]);
   expect(st.shared).toEqual([{ name: 'backups', title: 'backups', offering: '', phase: 'Unknown', heads: ['lgtm', 'search'] }]);
-  expect(st.empty).toEqual([{ configuration: 'lgtm', path: 'storage', offering: 'bucket' }]);
+  // the service's other configurations of the slot's offering are what Use <existing> offers; a postgresql never fills a bucket
+  expect(st.empty).toEqual([{ configuration: 'lgtm', path: 'storage', offering: 'bucket', existing: ['telemetry'] }]);
   expect(stackOf({ parts: {}, configurations: { items: [] } } as never)).toBeNull();
 });
 

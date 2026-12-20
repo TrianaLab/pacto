@@ -225,10 +225,20 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     if (unfold) {
       // each head's parts, then each empty need as a dashed socket, on one platform behind the row; past 12, an aggregate
       type U = { n: INode; from: INode | undefined; label: string };
+      // a socket opens one sheet: Create new (the builder adds the slot's offering) or Use <existing>, each of the service's
+      // other configurations of that offering (the builder opens the need's field on the configuration that needs it)
+      const fillSheet = (e: (typeof S.empty)[number]) => {
+        const key = `fill:${e.configuration}/${e.path}`, svc = enc(m.name);
+        more[key] = { title: `Fill ${e.configuration}'s ${e.path}: it needs a ${e.offering}`, items: [
+          { name: 'Create new', href: withQ(`#/services/${svc}`, { edit: '1', add: e.offering }), sub: `a new ${e.offering} for ${e.configuration}`, state: 'unknown' },
+          ...e.existing.map((x) => ({ name: `Use ${x}`, href: withQ(`#/services/${svc}`, { edit: '1', focus: e.configuration, field: e.path }), sub: `${x} is a ${e.offering} of ${m.name}`, state: 'ok' as St })),
+        ] };
+        return key;
+      };
       const at = new Map<string, INode>([...headAt, ...(S!.shared.map((x, i) => [x.name, shared[i]] as [string, INode]))]);
       const items: (() => U)[] = [
         ...S!.heads.flatMap((h) => h.parts.map((x) => () => { const n = add({ kind: kindOfOffering(x.offering), name: x.name, state: phSt(x.phase), sub: `${x.title} · part of ${h.title} · ${x.phase}`, href: x.offering ? detailHref('off', x.offering) : null, kl: x.title }); at.set(x.name, n); return { n, from: headAt.get(h.name), label: 'needs' }; })),
-        ...S!.empty.map((e) => () => ({ n: add({ kind: kindOfOffering(e.offering), name: `needs a ${e.offering}`, state: 'unknown' as St, stw: 'Empty: nothing fills it yet', glyph: '○', sub: `${e.configuration} needs a ${e.offering} at ${e.path}; nothing fills it yet`, href: null, kl: 'empty need' }), from: at.get(e.configuration) ?? headAt.get(S!.heads.find((h) => h.parts.some((x) => x.name === e.configuration))?.name ?? ''), label: 'needs' })),
+        ...S!.empty.map((e) => () => ({ n: add({ kind: kindOfOffering(e.offering), name: `needs a ${e.offering}`, state: 'unknown' as St, stw: 'Empty: nothing fills it yet', glyph: '○', sub: `${e.configuration} needs a ${e.offering} at ${e.path}; nothing fills it yet`, act: 'Select to fill it', href: null, more: fillSheet(e), kl: 'empty need' }), from: at.get(e.configuration) ?? headAt.get(S!.heads.find((h) => h.parts.some((x) => x.name === e.configuration))?.name ?? ''), label: 'needs' })),
       ];
       const MAXP = 12, shown = items.length > MAXP ? items.slice(0, MAXP - 1) : items, rest = items.length - shown.length;
       const us = shown.map((f) => f());
