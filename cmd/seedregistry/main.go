@@ -9,7 +9,8 @@
 // placeholders, so a plan works and an install does not), pushes it under
 // <addr>/upstream signed by a vendor key, then runs pacto block starter
 // into <addr>/<org> signed by an installation key, the same import an
-// installation runs. It prints the environment and the commands that use
+// installation runs, and publishes the services the help's worked example
+// names (payments-webhooks and the shared gateway edge-gateway). It prints the environment and the commands that use
 // the registry, then serves until it is stopped. The registry forgets
 // everything when it stops; run it again to seed a fresh one.
 package main
@@ -48,10 +49,12 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -115,11 +118,14 @@ type seeded struct {
 
 // usage is the environment and the commands that use the seeded registry.
 func (s seeded) usage() string {
-	return fmt.Sprintf(`The starter catalog is imported into %[2]s.
+	return fmt.Sprintf(`The starter catalog is imported into %[2]s, beside the services
+payments-webhooks (team payments) and edge-gateway (team bookings), the
+shared gateway that pacto block plan --help's worked example routes through.
 
 Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
+  pacto block list --registry %[2]s --kind service
   pacto mcp --registry %[2]s --delivery-trust %[5]s
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
@@ -177,10 +183,107 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 		err = pacto(ctx, &out, "block", "starter", "--registry", s.registry, "--sign-key", s.installKey,
 			"--catalog", pack, "--trust-key", s.vendorPub, "--no-cluster")
 	}
+	if err == nil {
+		err = pushServices(ctx, s.registry, s.installKey, keys)
+	}
 	if err != nil {
 		return seeded{}, fmt.Errorf("seeding the starter catalog: %w\n%s", err, out.String())
 	}
 	return s, nil
+}
+
+// Services are the services the help's worked example and the cold tests
+// name (cold test r13 B5): payments-webhooks, the service the example
+// edits, and edge-gateway, the shared gateway its route goes through.
+const (
+	ExampleService = "payments-webhooks"
+	ExampleGateway = "edge-gateway"
+)
+
+// exampleServiceYAML is payments-webhooks as published: one http
+// interface with a port, the one a route sends to.
+const exampleServiceYAML = `pactoVersion: "2.6"
+service:
+  name: payments-webhooks
+  version: 1.0.0
+  summary: Receives the payment provider's webhooks
+  owner:
+    team: payments
+interfaces:
+  - name: api
+    type: openapi
+    ref: interfaces/openapi.yaml
+    port: 8080
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+`
+
+// exampleOpenAPI is payments-webhooks' interface.
+const exampleOpenAPI = `openapi: 3.0.3
+info: {title: payments-webhooks, version: 1.0.0}
+paths:
+  /webhooks:
+    post:
+      responses:
+        "204": {description: accepted}
+`
+
+// pushServices publishes, under registry with pacto push signed by the
+// installation key (which writes each one's organization index entry),
+// payments-webhooks and edge-gateway, the shared-gateway golden path's
+// service owned by team bookings, at 1.0.0: the services the help's worked
+// example plans against. Their folders are written under dir.
+func pushServices(ctx context.Context, registry, installKey, dir string) error {
+	var list bytes.Buffer
+	if err := pacto(ctx, &list, "block", "list", "--registry", registry, "--kind", "golden-path"); err != nil {
+		return err
+	}
+	var gpRef string
+	for _, line := range strings.Split(list.String(), "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[1] == block.GatewayGoldenPath {
+			gpRef = f[2]
+		}
+	}
+	if gpRef == "" {
+		return fmt.Errorf("no %s golden path under %s", block.GatewayGoldenPath, registry)
+	}
+	c := oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
+	gp, err := c.Pull(ctx, gpRef)
+	var gw []byte
+	if err == nil {
+		gw, err = gp.Raw()
+	}
+	for _, set := range []struct {
+		path []string
+		v    any
+	}{{[]string{"service", "name"}, ExampleGateway}, {[]string{"service", "version"}, "1.0.0"}, {[]string{"service", "owner", "team"}, "bookings"},
+		{[]string{"service", "summary"}, "The shared gateway the routes of every team attach to"}, {[]string{"service", "template"}, nil}} {
+		if err == nil {
+			gw, err = producer.SetYAML(gw, set.path, set.v)
+		}
+	}
+	for name, files := range map[string]map[string][]byte{
+		ExampleService: {"pacto.yaml": []byte(exampleServiceYAML), "interfaces/openapi.yaml": []byte(exampleOpenAPI)},
+		ExampleGateway: {"pacto.yaml": gw},
+	} {
+		at := filepath.Join(dir, "services", name)
+		for rel, data := range files {
+			err = errors.Join(err, os.MkdirAll(filepath.Dir(filepath.Join(at, rel)), 0o700), os.WriteFile(filepath.Join(at, rel), data, 0o600))
+		}
+		var out bytes.Buffer
+		if err == nil {
+			err = pacto(ctx, &out, "push", "oci://"+registry+"/"+name, "-p", at, "--sign-key", installKey, "--force")
+		}
+		if err != nil {
+			return fmt.Errorf("publishing %s: %w\n%s", name, err, out.String())
+		}
+	}
+	return nil
 }
 
 // pacto runs one pacto command in process, wired as cmd/pacto wires it.
