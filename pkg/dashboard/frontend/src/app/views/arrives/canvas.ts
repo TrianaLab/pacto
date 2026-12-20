@@ -165,8 +165,10 @@ export function looseOf(c: Canvas, pairs: readonly AttachPair[], offs: readonly 
   return unconnectedOf(c, pairs).map((n) => {
     const attach = attachable(n.offering, pairs);
     const targets = attach ? rankedTargets(c, n.offering ?? '', pairs, offs, '', n.id, svc) : svc ? [svc] : [];
+    // what else it may go on that the drawing lacks, so a block on the drawing never hides the catalog's other targets
+    const absent = [...new Set(pairs.filter((p) => p.attachable === n.offering && !['service', 'environment'].includes(p.target) && !targets.some((t) => node(c, t)?.offering === p.target)).map((p) => p.target))];
     const text = attach
-      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}.` : `${n.name} goes on nothing yet: it goes on ${attachesTo(n.offering, pairs)}, and none is on the drawing yet.`
+      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}${absent.length ? `, or put it on a new ${andOr(absent)}` : ''}.` : `${n.name} goes on nothing yet: it goes on ${attachesTo(n.offering, pairs)}, and none is on the drawing yet.`
       : `No service uses ${n.name} yet: ${svc ? `use it in ${c.scope}` : 'connect a service to it'}, or remove it.`;
     return { node: n, attach, targets, text };
   });
