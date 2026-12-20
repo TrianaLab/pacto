@@ -230,3 +230,15 @@ func TestWithDefaults(t *testing.T) {
 		t.Fatal("a value that is no object changed")
 	}
 }
+
+// TestParametersService: a use carries the name the service its value names
+// must serve, so a form can offer the services that serve it.
+func TestParametersService(t *testing.T) {
+	ps := Parameters(map[string]any{"type": "object", "properties": map[string]any{
+		"backend": map[string]any{"type": "string", ServiceKeyword: "otlp"},
+		"plain":   map[string]any{"type": "string"},
+	}})
+	if ps[0].Service != "otlp" || ps[1].Service != "" {
+		t.Errorf("parameters = %+v", ps)
+	}
+}

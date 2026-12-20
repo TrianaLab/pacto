@@ -87,6 +87,7 @@ type OfferingParameter struct {
 	Format           string            `json:"format,omitempty" doc:"The field's schema format, such as duration or hostname"`
 	Dependency       string            `json:"dependency,omitempty" doc:"The offering another configuration of the same service must provide: the field's value is that configuration's name"`
 	Labels           map[string]string `json:"labels,omitempty" doc:"The words a person reads for each allowed value (x-pacto-labels)"`
+	Service          string            `json:"service,omitempty" doc:"The name another service must serve: the field's value names that service, such as a collector's backend naming a stack that serves otlp"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
 	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models,storage-locations" doc:"The installation list the field's value must be in"`
@@ -450,7 +451,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
 		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
-		Description: sp.Description, Example: sp.Example, Format: sp.Format, Dependency: sp.Dependency, Labels: sp.Labels,
+		Description: sp.Description, Example: sp.Example, Format: sp.Format, Dependency: sp.Dependency, Labels: sp.Labels, Service: sp.Service,
 	}
 }
 

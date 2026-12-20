@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 const csmDomain = "ghcr.io/acme"
@@ -481,5 +482,13 @@ func TestOfferingAcceptanceMatchesList(t *testing.T) {
 	}
 	if _, _, reason, why, fix := OfferingAcceptance(&ContractRevision{}); reason != ConsumableExcludedAcceptanceUnknown || why != noSignatureCheck || fix != fixSignatureSource {
 		t.Errorf("unchecked = %q %q %q", reason, why, fix)
+	}
+}
+
+// TestOfferingParameterCarriesTheServedName: a use's field says which name
+// the service its value names must serve, so a form offers those services.
+func TestOfferingParameterCarriesTheServedName(t *testing.T) {
+	if p := offeringParameter("provisioning", schemax.Parameter{Path: "backend", Service: "otlp"}); p.Service != "otlp" || p.Path != "backend" {
+		t.Fatalf("%+v", p)
 	}
 }

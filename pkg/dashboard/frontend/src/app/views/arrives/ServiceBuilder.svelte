@@ -22,6 +22,8 @@
   import Crumb from '../../kit/Crumb.svelte';
   import { COMBINE, doorOf } from '../../kit/vocab.ts';
   import ConnectionEnv from './ConnectionEnv.svelte';
+  import AskAccess from '../../kit/AskAccess.svelte';
+  import type { AccessNext } from '../../data/api/access.ts';
   import IsoStage from '../../iso/IsoStage.svelte';
   import IsoMini from '../../iso/IsoMini.svelte';
   import type { Scene, INode, IEdge, IsoEdit, St } from '../../iso/geo.ts';
@@ -374,7 +376,7 @@
   const probe = createBlockFlow(changes, { named: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const queuePlan = () => { clearTimeout(timer); timer = setTimeout(() => { if (sentences.length) void probe.preview(); else probe.reset(); }, 400); };
-  const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => n.kind === 'service' || r.message.includes(n.name));
+  const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => n.kind === 'service' || r.message.includes(n.name) || !!r.path?.startsWith(`configurations.${n.name}.`));
 
   const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
   const kindOf = (n: CNode) => (n.kind === 'service' ? (n.gateway ? 'gateway service' : n.start?.k === 'external' ? 'external system' : 'service') : n.offering ?? '');
@@ -1191,7 +1193,7 @@
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
         {/if}
-        {#each refusedOf(selN) as r (r.code + r.message)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
+        {#each refusedOf(selN) as r (r.code + r.message)}{@const nx = (r as { next?: AccessNext }).next}{#if r.code === 'UseNotAllowed' && nx?.draft && nx.set}<AskAccess next={nx} />{:else}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/if}{/each}
       {:else if tab === 'produces' && renderOf(selN).length}
         <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}

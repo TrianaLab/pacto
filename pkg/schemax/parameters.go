@@ -32,6 +32,9 @@ type Parameter struct {
 	// must provide when the field's value names that configuration
 	// (DependencyKeyword).
 	Dependency string
+	// Service is the name another service must serve: the field's value
+	// names that service (ServiceKeyword).
+	Service string
 	// Deprecated is true when the schema marks the field deprecated: a form
 	// leaves it out, since the offering keeps it only for older values.
 	Deprecated bool
@@ -116,6 +119,9 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 	}
 	if dep, ok := Dependency(node); ok {
 		p.Dependency = dep
+	}
+	if serves, ok := Service(node); ok {
+		p.Service = serves
 	}
 	if sensitive {
 		return p

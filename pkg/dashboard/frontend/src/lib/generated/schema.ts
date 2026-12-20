@@ -9490,6 +9490,8 @@ export interface components {
             required?: boolean;
             /** @description The field is writeOnly, holds a writeOnly field or sits under a writeOnly object */
             sensitive?: boolean;
+            /** @description The name another service must serve: the field's value names that service, such as a collector's backend naming a stack that serves otlp */
+            service?: string;
             /**
              * @description contract: set once, the same in every environment; tunable: may change per environment within the bounds
              * @enum {string}

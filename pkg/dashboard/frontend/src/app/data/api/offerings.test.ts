@@ -248,3 +248,12 @@ describe('what a block needs and serves', () => {
     expect(templateRows(t as never)).toEqual(['Needs: a postgresql', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
   });
 });
+
+describe('a use field in a form', () => {
+  it('carries the name the service it names must serve, so the form offers those services', async () => {
+    const { inputSchemaOf } = await import('./offerings.ts');
+    const s = inputSchemaOf([{ k: 'backend', kind: 'any', p: { configuration: 'provisioning', path: 'backend', tier: 'contract', service: 'otlp' } as never }, { k: 'plain', kind: 'any' }]);
+    expect(s.properties!.backend['x-pacto-service']).toBe('otlp');
+    expect(s.properties!.plain['x-pacto-service']).toBeUndefined();
+  });
+});
