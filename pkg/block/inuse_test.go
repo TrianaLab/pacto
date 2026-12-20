@@ -220,6 +220,9 @@ func TestIntentDigestCoversBase(t *testing.T) {
 	if p.IntentDigest != folded("sha256:intent", "sha256:1", "") || p.plannerIntent != "sha256:intent" {
 		t.Fatalf("%+v", p)
 	}
+	if ReviewedIntent(Plan{IntentDigest: p.plannerIntent, BaseDigest: p.BaseDigest, FactsDigest: p.FactsDigest}) != p.IntentDigest {
+		t.Fatal("the reviewed intent is not the plan's")
+	}
 	other := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: "sha256:intent"}
 	if _, err := k.Publish(t.Context(), other, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "the plan you passed") {
 		t.Fatal(err)

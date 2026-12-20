@@ -193,6 +193,19 @@ func NamesCheckout(name string) bool {
 	return name == "." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || filepath.IsAbs(name)
 }
 
+// CheckPreviewable refuses, before anything is read for the preview (its
+// environment offering), the first reviewed plan a preview cannot run, by
+// the rule PreviewChanges refuses by: a checkout is refused with its reason
+// first, never after an unrelated lookup (cold test r13 B3).
+func CheckPreviewable(reviewed []Plan) error {
+	for i, p := range reviewed {
+		if err := previewable(p.Change, "changes["+strconv.Itoa(i)+"]"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Previewable says a preview runs change c, the rule PreviewChanges
 // refuses by: every surface that offers a preview asks it.
 func Previewable(c Change) bool { return previewable(c, "") == nil }

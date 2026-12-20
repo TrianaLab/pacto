@@ -161,6 +161,9 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 		}
 		reviewed[i] = pl
 	}
+	if err := block.CheckPreviewable(reviewed); err != nil {
+		return err
+	}
 	ctx, err := ctxFor(reviewed[0].Change)
 	if err != nil {
 		return err

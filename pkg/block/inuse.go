@@ -309,8 +309,15 @@ func swap(p, fresh Plan) (Plan, error) {
 	if folded(raw, fresh.BaseDigest, fresh.FactsDigest) != p.IntentDigest {
 		return p, stale("the block, its head or the facts it was decided from moved since the plan you passed")
 	}
-	p.IntentDigest = raw
+	p.IntentDigest, p.BaseDigest, p.FactsDigest = raw, fresh.BaseDigest, fresh.FactsDigest
 	return p, nil
+}
+
+// ReviewedIntent is the intent digest a person reviewed for p, a plan
+// Publish hands its planner (whose IntentDigest is the planner's own): what
+// a draft of p carries so a person publishes the same plan.
+func ReviewedIntent(p Plan) string {
+	return folded(p.IntentDigest, p.BaseDigest, p.FactsDigest)
 }
 
 // stale is PlanStale: why the plan moved, and to plan again.

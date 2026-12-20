@@ -75,7 +75,7 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	notes = append(notes, s.unreadListNotes(ctx, d)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
-			" at version " + d.version + ": publishing writes the change into the folder; nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
+			" at version " + d.version + ": a person's publish writes the change into the folder (an agent, a key or an ambient token writes a draft outside it); nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
 	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
@@ -274,8 +274,8 @@ func CheckoutDraftsDir() string {
 // and p as plan.json into a folder of its own under CheckoutDraftsDir: the
 // checkout is left as it was until a person publishes the plan.
 func writeCheckoutDraft(d revisionDraft, p block.Plan) (block.Ref, error) {
-	dir := filepath.Join(CheckoutDraftsDir(), cmp.Or(d.to.Contract.Service.Name, "service")+"-"+strings.TrimPrefix(p.IntentDigest, "sha256:")[:12])
-	plan, _ := json.MarshalIndent(BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest}, "", "  ") // plain data
+	dir := filepath.Join(CheckoutDraftsDir(), cmp.Or(d.to.Contract.Service.Name, "service")+"-"+strings.TrimPrefix(block.ReviewedIntent(p), "sha256:")[:12])
+	plan, _ := json.MarshalIndent(BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: block.ReviewedIntent(p)}, "", "  ") // plain data
 	files := maps.Clone(d.files)
 	err := os.RemoveAll(dir)
 	for rel, data := range files {
@@ -296,7 +296,11 @@ func CheckoutDraftOf(r block.Ref) (string, bool) {
 // CheckoutDraftNext is what follows the checkout draft in dir: a person
 // reviews it and publishes its plan, which writes the checkout it names.
 func CheckoutDraftNext(dir string) string {
-	return "a person reviews " + filepath.Join(dir, "bundle") + ", then runs pacto block publish --plan " + filepath.Join(dir, "plan.json") +
+	from := "the folder the plan was made in"
+	if wd, err := os.Getwd(); err == nil {
+		from = wd
+	}
+	return "a person reviews " + filepath.Join(dir, "bundle") + ", then, from " + from + ", runs pacto block publish --plan " + filepath.Join(dir, "plan.json") +
 		" with no --sign-key and no --draft, which writes the change into the checkout"
 }
 

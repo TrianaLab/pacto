@@ -334,6 +334,9 @@ func TestPreviewRefusesACheckout(t *testing.T) {
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "checkout") || r.CLI != "pacto publish "+name || Previewable(c) {
 			t.Fatalf("%s: %v", name, err)
 		}
+		if err := CheckPreviewable([]Plan{{Change: Change{Kind: KindService, Name: "ok", Edit: &Edit{Set: map[string]any{"summary": "x"}}}}, {Change: c}}); err == nil || !strings.Contains(err.Error(), "changes[1]") {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }
 
@@ -350,7 +353,7 @@ func TestPreviewShapesEveryStart(t *testing.T) {
 		{Kind: KindGoldenPath, Name: "d", Start: &Start{GoldenPath: gp}},
 	} {
 		cs, err := PreviewChanges([]Change{c}, "ab", map[string]any{"name": "preview-ab"})
-		if err != nil {
+		if err != nil || CheckPreviewable([]Plan{{Change: c}}) != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
 		spec := specOf(c.Kind)

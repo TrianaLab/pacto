@@ -303,3 +303,23 @@ func TestBlockPreviewOfferingFromRegistry(t *testing.T) {
 		t.Fatalf("%+v", pl.published)
 	}
 }
+
+// TestBlockPreviewRefusesACheckout (cold test r13 B3): a preview of a
+// checkout's plan is refused with the reason before anything is read or
+// written, and the reviewed plan stays as it was.
+func TestBlockPreviewRefusesACheckout(t *testing.T) {
+	pl := &previewPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	ch := block.Change{Kind: block.KindService, Name: "./payments-webhooks", Registry: "reg.io/acme", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "payments-webhooks", Change: ch, IntentDigest: "sha256:reviewed"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t)}, plans)
+	res := blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:reviewed", "on_behalf_of": "ana", "preview": map[string]any{}})
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "is a checkout") {
+		t.Fatalf("%+v %s", r, contentText(res))
+	}
+	if p, ok := plans.get("local", "sha256:reviewed"); !ok || p.Change.Edit.Set["add_environments"] != nil {
+		t.Fatalf("the reviewed plan moved: %+v", p)
+	}
+}

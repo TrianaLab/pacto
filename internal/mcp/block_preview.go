@@ -62,6 +62,9 @@ func (a blockPreviewArgs) offering(ctx context.Context, req *mcpsdk.CallToolRequ
 // as drafts under approval: each derived change is planned for the caller
 // and one that needs a person writes nothing.
 func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, ps []block.Plan, a blockPublishArgs, approval block.Approval) (*mcpsdk.CallToolResult, any, error) {
+	if err := block.CheckPreviewable(ps); err != nil {
+		return nil, nil, err
+	}
 	o, err := a.Preview.offering(ctx, req, b, ps[0].Change)
 	if err != nil {
 		return nil, nil, err
