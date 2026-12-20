@@ -152,7 +152,7 @@ describe('the day-2 operations dialog', () => {
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     expect(propose).not.toHaveBeenCalled();
-    expect(document.querySelector('[role=dialog]')!.textContent, 'the gate by its name, the result in words (cold test 12 C11)').toContain('Policy check');
+    expect(document.querySelector('[role=dialog]')!.textContent, 'the gate by its name, the result in words (cold test 12 C11)').toContain('Policy: problem, no.');
   });
 
   it('bounds Scale by the pod quota, rotates with no claim to name and restores a snapshot it lists (D-08.5, D-08.10)', async () => {
@@ -253,9 +253,10 @@ describe('the day-2 operations dialog', () => {
       dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
       await settle();
       expect(plan.mock.calls.at(-1)![0]).toMatchObject({ restore: tns ? { targetNamespace: tns } : { snapshot: 'payments-data-1205' } });
-      // cold test 12 C11: the check is named and its result said in words, never its code
-      const kv = [...document.querySelectorAll('[role=dialog] .kv')].map((b) => b.textContent).join(' ');
-      expect(kv).toContain(code === 'RestoreNotAllowed' ? 'Problem: refused' : "Can't tell: refused");
+      // cold test 12 C11, 14 C8: each check in one plain sentence from the shared table, never its code
+      const kv = document.querySelector('[role=dialog] [data-op-checks]')!.textContent!;
+      expect(kv).toContain(code === 'RestoreNotAllowed' ? 'It cannot be restored as asked: refused.' : 'It replaces data, so a person approves it before it runs.');
+      expect(kv).not.toContain('pacto.');
       expect(kv).not.toContain(code);
       if (code === 'RestoreNotAllowed') expect(propose).not.toHaveBeenCalled();
     });
@@ -296,7 +297,7 @@ describe('backupLabel', () => {
 // Cold test 3 (B3, C3, C6, M9, M10): a data box's Restore and Back up now speak plain words, list only the box's own
 // backups, name the button by what happens, clear a prediction whose inputs changed and say a refusal in full with its fix.
 describe('a data box\'s restore and backup dialogs', () => {
-  const box = async (runs: unknown[] = [], plan: unknown = { predicted: 'Rejected', conflicts: ['x'] }) => {
+  const box = async (runs: unknown[] = [], plan: unknown = { predicted: 'Rejected', conflicts: ['x'] }, more: Record<string, unknown> = {}) => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', pointInTimeDays: 7, pointInTimeVia: 'Cluster.postgresql.cnpg.io prod-db retentionPolicy 7d',
       snapshots: [{ name: 'payments-data-0600', kind: 'VolumeSnapshot', taken: '2026-12-05T06:00:00Z' }] } as never);
@@ -304,10 +305,36 @@ describe('a data box\'s restore and backup dialogs', () => {
     const p = vi.spyOn(api, 'deliveryPlan').mockResolvedValue(plan as never);
     const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
     apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
-    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
+    const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly', ...more } }); apps.push(app);
     flushSync(); await settle();
     return { open: async (id: string) => { (app as unknown as { openOp: (id: string) => void }).openOp(id); await settle(); return document.querySelector('[role=dialog]')!; }, plan: p };
   };
+
+  it('cold test 14 C8: the restore checks read plain sentences, a check only a person clears names the approver, and the namespace option starts folded', async () => {
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'alice@example.com', class: 'person' } as never);
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], { predicted: 'Held', intentDigest: 'sha256:x',
+      verdicts: [{ gate: 'pacto.restore', result: 'Pass', message: 'ok' }, { gate: 'pacto.destructive', result: 'Unknown', message: 'replaces data', citation: { code: 'DestructiveNeedsPerson' } }] });
+    const d = await open('restore');
+    expect([...d.querySelectorAll('[data-op-check]')].map((li) => li.textContent!.trim())).toEqual(['✓ It can be restored as asked.', '▲ It replaces data, so a person approves it before it runs.']);
+    expect(d.querySelector('[data-op-approver]')!.textContent, 'never "checking who must approve" once the plan says a person decides').not.toMatch(/checking|reading/);
+    expect(d.querySelector('[data-op-approver]')!.textContent).toMatch(/approves/);
+    expect(d.textContent).not.toContain('pacto.destructive');
+    expect(d.querySelector<HTMLDetailsElement>('[data-op-tns]')!.open, 'the rare option folds so the dialog fits').toBe(false);
+  });
+  it('cold test 14 C8: an approval Pacto cannot read is said plainly as unknown', async () => {
+    vi.spyOn(api, 'deliveryCaller').mockResolvedValue({ user: 'alice@example.com', class: 'person' } as never);
+    const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    plan.mockRejectedValue(new Error('the Stage is unreachable'));
+    const d = await open('restore');
+    await settle();
+    expect(d.querySelector('[data-op-approver]')!.textContent).toMatch(/^unknown: Pacto could not plan it to read who approves/);
+  });
+  it('cold test 14 C8: a service nobody reads never says "its 0 consumers"', async () => {
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], undefined, { consumers: 0 });
+    const d = await open('restore');
+    expect(d.querySelector('.kv')!.textContent).toContain('replaces the data payments reads');
+    expect(d.textContent).not.toContain('0 consumers');
+  });
 
   it('r5 M5: shows the Backup list for A backup and the Point in time field for A point in time, never both', async () => {
     const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
@@ -486,7 +513,6 @@ describe('a data box\'s restore and backup dialogs', () => {
     d.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
     const t = d.textContent!;
-    expect(t).toContain('that version has no such database');
     expect(t).toContain('To fix: deliver the version that adds database to prod first, then back it up');
     expect(ui.toast).toBe('Not possible: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up');
   });

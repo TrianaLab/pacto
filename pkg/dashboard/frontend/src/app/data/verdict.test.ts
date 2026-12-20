@@ -278,3 +278,13 @@ describe('cold test 11 C22: a change reads its own gate threshold', () => {
     expect(ruleForChange(r)).not.toContain('by Stage');
   });
 });
+
+describe('cold test 14 C8: operation checks in plain sentences', () => {
+  it('reads the shared table, and a gate it does not know in words with its message', async () => {
+    const { opCheckLine } = await import('./verdict.ts');
+    expect(opCheckLine({ gate: 'pacto.destructive', result: 'Unknown' })).toEqual({ text: 'It replaces data, so a person approves it before it runs.', tone: 'warn' });
+    expect(opCheckLine({ gate: 'pacto.restore', result: 'Pass' })).toEqual({ text: 'It can be restored as asked.', tone: 'ok' });
+    expect(opCheckLine({ gate: 'pacto.backup', result: 'Fail', message: 'not in 1.7.0', citation: { next: 'deliver 1.9.0 first' } })).toEqual({ text: 'It cannot be backed up as asked: not in 1.7.0. To fix: deliver 1.9.0 first.', tone: 'err' });
+    expect(opCheckLine({ gate: 'pacto.provisionTarget', result: 'Unknown', message: 'no report' }).text).toBe("Provision target: can't tell, no report.");
+  });
+});

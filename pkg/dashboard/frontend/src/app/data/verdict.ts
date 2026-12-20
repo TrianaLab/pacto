@@ -242,3 +242,21 @@ export function gatesSaid(cs: readonly Check[]): string {
   if (!parts.length) return `${n} ${n === 1 ? 'check passes' : 'checks pass'}`;
   return `${n} ${n === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass.length ? [`${pass.length} ${pass.length === 1 ? 'passes' : 'pass'}`] : [])].join(', ')}`;
 }
+
+// cold test 14 C8: the checks a day-2 operation's plan runs, in plain sentences: one table every operation dialog reads, so a
+// check code (pacto.destructive) never reaches a person. A check the table does not know reads its gate in words and Pacto's
+// own message. tone: the glyph tone it draws (kit toneGlyph).
+const OP_CHECK: Record<string, Partial<Record<'Pass' | 'Fail' | 'Unknown', string>>> = {
+  'pacto.restore': { Pass: 'It can be restored as asked.', Fail: 'It cannot be restored as asked' },
+  'pacto.backup': { Pass: 'It can be backed up as asked.', Fail: 'It cannot be backed up as asked' },
+  'pacto.destructive': { Unknown: 'It replaces data, so a person approves it before it runs.', Pass: 'It replaces no data.' },
+  'pacto.deleteData': { Unknown: 'It deletes data, so a person approves it before it runs.', Pass: 'It deletes only what the retire kept.', Fail: 'It cannot delete that data' },
+};
+export function opCheckLine(v: Pick<GateVerdict, 'gate' | 'result' | 'message'> & { citation?: Record<string, string> | null }): { text: string; tone: 'ok' | 'warn' | 'err' } {
+  const r = (v.result === 'Pass' || v.result === 'Fail' ? v.result : 'Unknown') as 'Pass' | 'Fail' | 'Unknown';
+  const tone = r === 'Pass' ? 'ok' : r === 'Fail' ? 'err' : 'warn';
+  const own = OP_CHECK[v.gate]?.[r];
+  const fix = r === 'Fail' && v.citation?.next ? ` To fix: ${v.citation.next.replace(/([^.])$/, '$1.')}` : '';
+  if (own) return { text: r === 'Fail' ? `${own}: ${v.message ?? ''}.${fix}`.replace(/: \.$/, '.').replace(/\.\./g, '.') : own, tone };
+  return { text: `${gateLabel(v.gate)}: ${checkTri(v.result).toLowerCase()}${v.message ? `, ${v.message}` : ''}.${fix}`, tone };
+}
