@@ -432,7 +432,7 @@
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
   let palOpen = $state(true), sideOpen = $state(true);
   // the palette's search and its one open category
-  let pq = $state(''), openG = $state(''), showMuted = $state(false);
+  let pq = $state(new URLSearchParams(location.hash.split('?')[1] ?? '').get('find') ?? '') /* Build's quick starts open the palette searched (?find=) */, openG = $state(''), showMuted = $state(false);
   let pqEl = $state<HTMLInputElement>(), sideEl = $state<HTMLElement>(), plEl = $state<HTMLElement>();
   // M5: a block's settings open at their top
   $effect(() => { void sel; if (sideEl) sideEl.scrollTop = 0; });
