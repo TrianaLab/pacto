@@ -165,6 +165,11 @@ type BlockDetail struct {
 	Install      *block.InstallDetail   `json:"install,omitempty" doc:"With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential"`
 	Consumers    *block.ConsumersDetail `json:"consumers,omitempty" doc:"With detail consumers: one page of who uses any revision of the block; one outside your view is counted, never named"`
 	History      *block.HistoryDetail   `json:"history,omitempty" doc:"With detail history: one page of the block's published versions with their digests, newest first"`
+	// Needs and Serves are, in the summary, the sibling configurations the
+	// block's schema needs and the names its interface serves: what a
+	// catalog card lists for any offering, starter or user-made.
+	Needs  []block.Need              `json:"needs,omitempty" doc:"In the summary: each sibling configuration the block's schema needs, by path and offering"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"In the summary: each name the block's interface serves, with protocol, port, the need that routes it and the path of its allow list"`
 }
 
 type blockGetOutput struct{ Body BlockDetail }
@@ -310,29 +315,31 @@ func (in BlockChangeInput) change() (block.Change, error) {
 
 // BlockPlan is what a change would publish, written nowhere.
 type BlockPlan struct {
-	Kind           string            `json:"kind"`
-	Name           string            `json:"name,omitempty"`
-	Declarations   string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
-	Files          map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
-	NeedsPerson    []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
-	NeedsPersonWhy string            `json:"needsPersonWhy,omitempty" doc:"The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes"`
-	Impact         []block.Affected  `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, those of an offering a brownfield adapter retires with the canonical offering they move to, or each use a refused delete or retire counts"`
-	Changed        []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
-	PersonKeys     []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
-	OwnedBy        string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them"`
-	GitOpsPath     string            `json:"gitOpsPath,omitempty" doc:"For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration"`
-	Level          *BlockLevelChange `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
-	IntentDigest   string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
-	SignTicket     string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
-	Render         []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
-	Refusals       []refusal.Refusal `json:"refusals,omitempty"`
-	Notes          []block.Note      `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
-	NotPublishable string            `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
-	Checks         []block.Note      `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
-	Grade          string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
-	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
-	BaseFiles      map[string]string `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
-	Joins          *BlockDraftView   `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
+	Kind           string              `json:"kind"`
+	Name           string              `json:"name,omitempty"`
+	Declarations   string              `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
+	Files          map[string]string   `json:"files,omitempty" doc:"The draft's other files, by path"`
+	NeedsPerson    []string            `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	NeedsPersonWhy string              `json:"needsPersonWhy,omitempty" doc:"The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes"`
+	Impact         []block.Affected    `json:"impact,omitempty" doc:"The consumers the change reaches, each with why: those a rebinding moves, those of an offering a brownfield adapter retires with the canonical offering they move to, or each use a refused delete or retire counts"`
+	Changed        []string            `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
+	PersonKeys     []string            `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
+	OwnedBy        string              `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them"`
+	GitOpsPath     string              `json:"gitOpsPath,omitempty" doc:"For settings with ownedBy: how that tool reads the chart keys the operator writes from the published declaration"`
+	Level          *BlockLevelChange   `json:"level,omitempty" doc:"For settings that change the profile: the write scale it moves along, what the new level adds and what stops"`
+	IntentDigest   string              `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
+	SignTicket     string              `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
+	Render         []map[string]any    `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
+	Refusals       []refusal.Refusal   `json:"refusals,omitempty"`
+	Notes          []block.Note        `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
+	NotPublishable string              `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
+	Checks         []block.Note        `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
+	Grade          string              `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
+	Base           string              `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan, and an ask's preview): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
+	BaseFiles      map[string]string   `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
+	Joins          *BlockDraftView     `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
+	Parts          map[string][]string `json:"parts,omitempty" doc:"For a service: each head configuration with the parts its needs name, sorted"`
+	Slots          []block.EmptySlot   `json:"slots,omitempty" doc:"For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it"`
 }
 
 // BlockLevelChange is a settings change of profile: from and to on the
@@ -580,7 +587,7 @@ func planChecks(p block.Plan) []block.Note {
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Grade: p.Grade()}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Grade: p.Grade(), Parts: p.Parts, Slots: p.Slots}
 	documentDetail(p.Detail, &out)
 	var why []string
 	for _, code := range p.NeedsPerson {
@@ -805,6 +812,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		out.Suite = b.Suite
 	case "":
 		out.Setup = idx.Providers
+		out.Needs, out.Serves = k.NeedsAndServes(ctx, b)
 	}
 	return &blockGetOutput{Body: out}, nil
 }

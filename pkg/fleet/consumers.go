@@ -33,6 +33,12 @@ func (q *Query) UseConsumers(name string) []UseConsumer {
 	if err != nil {
 		return nil
 	}
+	return q.useConsumersOf(s)
+}
+
+// useConsumersOf are the services whose newest revision uses s (see
+// [Query.UseConsumers]).
+func (q *Query) useConsumersOf(s *ServiceRecord) []UseConsumer {
 	provider := NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })
 	var out []UseConsumer
 	for _, rel := range q.snap.Relationships {
