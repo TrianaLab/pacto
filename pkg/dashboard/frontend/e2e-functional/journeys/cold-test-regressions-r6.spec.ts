@@ -28,7 +28,11 @@ test.describe('cold test round 6', () => {
   test('[UC-APPROVE] edge: the confirm step says what Pacto asks, writes its gates for this change and reads the score against the minimum', async ({ page }) => {
     await open(page, '#/delivery');
     const btn = page.locator('#todo-rail [data-act="approve:prod-eu/pay-agent-promote-21"]');
-    await expect(btn).toBeVisible({ timeout: 30_000 });
+    // To decide is ordered by who proposed and when (cold test 13 C8): this decision may sit past the first few
+    const more = page.locator('#todo-rail').getByRole('button', { name: /^Show \d+ more$/ });
+    await expect(btn.or(more).first()).toBeVisible({ timeout: 30_000 });
+    if (!(await btn.isVisible())) await more.click();
+    await expect(btn).toBeVisible();
     await btn.click();
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg).toContainText('Pacto asks');

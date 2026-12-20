@@ -990,7 +990,7 @@ test.describe('CRUD: waves', () => {
     await d.getByLabel('Wait between waves (optional)').fill('15m');
     await d.locator('[data-gr-save="g"]').click();
     const r = await review(page);
-    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout: waves and error budget check rollout/i);
+    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout \(waves and error budget\) check rollout/i);
     await noProblem(r);
     await discard(page);
   });
