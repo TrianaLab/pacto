@@ -42,7 +42,7 @@
   import { prereqsOf, inCluster } from '../../data/prereq.ts';
   import { edLoad, edSave, edGraph, edAvail, availIn, mapChanges, mapYaml, edDiff, readMap, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import { byEnvOrder } from '../../data/api/delivery.ts';
-  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, connect, changesOf, loadCanvas, saveCanvas, paletteOf, nameRank, svcGroupOrder, markPublished, gpRef, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, workloadSteps, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -520,8 +520,11 @@
       const cls = `${ok === false ? 'breaking' : EDGE_CLS[e.kind]}${e.pub ? '' : ' draft'}${sel === e.id ? ' sel' : ''}`;
       edges.push({ key: e.id, aria: edgeWords(e), cls, ids: `${i} ${j}`, path: routeOf(a, b, pts, routed), label: edgeLabel(e), hover: true });
     }
-    // each side stands on its platform, drawn from Tidy up's places: a drag never hides it
-    return { nodes, plats: scopePlats(c, me?.id ?? '', tidyAt), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
+    // each side stands on its surface, which spans where its boxes stand (canvas.ts scopePlats): while a held box is over
+    // another surface, its own keeps the place the box left and the other lights as where a drop moves it
+    const on = Object.fromEntries(laid); if (overSide && dragFrom) on[dragging] = dragFrom;
+    const lit2 = overSide || (moving?.to ?? '');
+    return { nodes, plats: scopePlats(c, me?.id ?? '', on).map((p) => (p.label === lit2 ? { ...p, drop: true } : p)), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
       // until a person changes something, every new scene (the service and its neighbours as they are read) is framed whole
       fresh: !edits, keep: true, gen: edits + tidied, focus: laid.has(sel) ? sel : undefined, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service on the right, or start a new one.' };
   };
@@ -623,12 +626,48 @@
     if (edAvail(x, r.id, availIn(md, map, cat ?? null, r), offering, true)) { md = x; edSave(x); }
   }
   // moving a model: whole cells, never onto another model; arrows nudge it a cell (Shift: three)
-  const others = (id: string) => [...laid.entries()].filter(([k]) => k !== id).map(([, p]) => p);
+  // the surface it keeps adapts around it (placeIn); a drop on another surface asks to move it there (askMove), and the box
+  // waits where it was until the person confirms
+  let dragFrom: Pt | null = null, overSide = $state('');
   function moveTo(id: string, x: number, y: number, done: boolean) {
-    dragging = done ? '' : id;
-    const p = done ? freeCell({ x, y }, others(id)) : { x, y };
-    pos = { ...pos, [id]: p }; if (done) savePos(who, env, $state.snapshot(pos));
+    if (!done && dragging !== id) dragFrom = laid.get(id) ?? null;
+    const at = Object.fromEntries(laid), p = { x, y }, to = can && me && id !== me.id ? surfaceAt(c, me.id, at, id, p) : '';
+    if (!done) { dragging = id; overSide = to; pos = { ...pos, [id]: p }; return; }
+    const was = dragFrom ?? laid.get(id); dragging = ''; overSide = ''; dragFrom = null;
+    if (to && was) { pos = { ...pos, [id]: was }; askMove(id, to); }
+    else pos = { ...pos, [id]: placeIn(c, me?.id ?? '', at, id, p) };
+    savePos(who, env, $state.snapshot(pos));
   }
+  // ── moving a box to another surface: by a drop on it or by Move to…, one confirm, one draft change Undo takes back ──
+  let moving = $state<{ id: string; to: string; words: string; opts: string[] } | null>(null);
+  let moveEl = $state<HTMLElement>();
+  $effect(() => { if (moving && moveEl) untrack(() => requestAnimationFrame(() => moveEl?.querySelector<HTMLElement>('button')?.focus())); });
+  const edgeSaid = (k: Canvas, e: CEdge) => `${node(k, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(k, e.to)?.name}`;
+  // the surfaces a box may move to: those the connection that puts it there allows
+  const movesOf = (id: string) => (me ? SURFACES.filter((l) => l !== surfaceOf(c, me!.id, id) && !moveToSurface($state.snapshot(c) as Canvas, me!.id, id, l, P)) : []);
+  function movePick(id: string) {
+    const n = node(c, id), opts = movesOf(id);
+    if (!opts.length) { say(`${n?.name} can stand on no other surface: what it is decides its side.`); return; }
+    moving = { id, to: '', words: '', opts };
+  }
+  function askMove(id: string, to: string) {
+    const n = node(c, id), t = $state.snapshot(c) as Canvas; if (!n || !me) return;
+    const r = moveToSurface(t, me.id, id, to, P);
+    if (r) { moving = null; say(`${n.name} stays on ${surfaceOf(c, me.id, id)}. ${r.why}`); return; }
+    const was = new Set(c.edges.map((e) => e.id)), now = new Set(t.edges.map((e) => e.id));
+    const add = t.edges.filter((e) => !was.has(e.id)).map((e) => edgeSaid(t, e)), drop = c.edges.filter((e) => !now.has(e.id)).map((e) => edgeSaid(c, e));
+    moving = { id, to, opts: [], words: [add.length ? `${andList(add)}.` : '', drop.length ? `No longer: ${andList(drop)}.` : ''].filter(Boolean).join(' ') };
+  }
+  function confirmMove() {
+    const m = moving; moving = null; if (!m || !me) return;
+    const n = node(c, m.id), from = surfaceOf(c, me.id, m.id);
+    edit(() => { moveToSurface(c, me!.id, m.id, m.to, P); });
+    // it takes its place on the surface it joined; Undo takes it back to its place on the one it left
+    const rest = { ...pos }; delete rest[m.id]; pos = rest; savePos(who, env, $state.snapshot(pos));
+    say(`Moved ${n?.name} from ${from} to ${m.to}. ${m.words} It stays a draft until you publish; Undo takes it back.`);
+    if (n?.kind === 'service') { whereAsked.delete(n.name); whereOf(n.name); }
+  }
+  function cancelMove() { const m = moving; moving = null; const n = m && node(c, m.id); if (n && me) say(`Not moved: ${n.name} stays on ${surfaceOf(c, me.id, n.id)}.`); }
   const nudge = (id: string, dx: number, dy: number) => { const p = laid.get(id); if (p) moveTo(id, p.x + dx, p.y + dy, true); };
   function tidy() { pos = {}; kept.clear(); tidied++; savePos(who, env, {}); say(`Tidied up: ${scope || 'the service'} in the middle, what calls it behind, what it uses in front.`); }
   // anyone moves models (view state); who may change the room also connects and drops
@@ -1087,6 +1126,8 @@
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={[...routeNotes, ...workloadSteps(c)]} {after} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
+        <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->
+        {#if moving}{@const mn = node(c, moving.id)}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="cb-picker" role="group" aria-labelledby="cb-move-h" data-cb-move={moving.to || 'pick'} bind:this={moveEl} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelMove(); } }}>{#if moving.to}<b id="cb-move-h">Move {mn?.name} to {moving.to}?</b><span data-cb-movewords>{moving.words} It changes where it stands in {scope}, as a draft until you publish.</span><button type="button" class="btn sm primary" data-cb-moveok onclick={confirmMove}>Move</button>{:else}<b id="cb-move-h">Move {mn?.name} to</b>{#each moving.opts as l (l)}<button type="button" class="btn sm" data-cb-moveopt={l} onclick={() => askMove(moving!.id, l)}>{l}</button>{/each}{/if}<button type="button" class="btn sm" data-cb-movecancel onclick={cancelMove}>Cancel</button></div>{/if}
         <!-- cold test 12 C1: the one Attach to picker, by pointer or keyboard; Esc or Not now leaves the block unattached -->
         {#if asking}{@const a = node(c, asking.from)}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each asking.ids as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : ''); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
@@ -1181,7 +1222,7 @@
         <p data-cb-live>{#if selN.tmpl}It comes with the golden path {selN.tmpl}: nothing runs until you publish.{:else if selN.pub}{liveOf(selN) ? `${selN.name}: ${liveOf(selN)} in ${env}` : `${selN.name} is published; nothing runs it in ${env} yet.`}{:else}A draft: nothing runs until you publish.{/if}</p>
       {/if}
       <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
-      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{/if}</p>
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{/if}</p>
     {:else}
       <h2 class="h4">Your changes <span class="more">{plural(sentences.length, 'change')}</span></h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}

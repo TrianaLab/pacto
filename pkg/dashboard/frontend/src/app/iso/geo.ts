@@ -187,7 +187,9 @@ export type INode = {
   more?: string;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
-export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[] };
+export type IPlat = { x: number; y: number; w: number; d: number; z?: number; h?: number; label: string; count?: number; big?: boolean; nameAlways?: boolean; cls?: string; href?: string | null; drill?: string; verb?: string; aria?: string; title?: string; state?: St; out?: boolean; flags?: Flag[];
+  // drop: the edit mode's surface a held box would move to, lit as the drop target
+  drop?: boolean };
 // hover: a label another conduit of the same side already says; it waits for hover, never claiming space
 // key and aria: an edge a person may pick (the canvas's connections), its id and its accessible name
 export type IEdge = { key?: string; aria?: string; path?: number[][]; a?: number[]; b?: number[]; z?: number; cls: string; label?: string; ids?: string; short?: number; from0?: boolean; prefer?: number[]; move?: number; wd?: number; lab?: unknown; hover?: boolean };
@@ -214,7 +216,7 @@ export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: str
   focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
-export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
+export type OPlat = { cls: string; drop?: boolean; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };
 export type OFlag = { cls: string; href?: string; aria?: string; x: number; y: number; w: number; h: number; tx: number; ty: number; text: string; stem: string };
 export type OEdge = { key?: string; aria?: string; cls: string; ids: string; d: string; marker: string; wd?: number; mv?: number; lb: { hide: boolean; x: number; y: number; w: number; tx: number; ty: number; text: string; tf?: string } | null };
 // text2: the second line of a long name (plateLines); ky: the baseline of the kind line under the name
@@ -290,7 +292,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const full = p.label + (p.count != null ? ` · ${fmt0(p.count)}` : ''); const want = !!p.label && (labels || !!p.nameAlways); let nm = want ? nameAt(p, full) : null; if (!nm && want && p.count != null) nm = nameAt(p, p.label); // a name that does not fit whole drops its count, then waits for hover (its title), never shortened
     const href = away(p.href);
     const cls = `iso-p${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
-    return { cls, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
+    return { cls, drop: p.drop, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces: box(p.x, p.y, z0 - (p.h ?? PH), p.w, p.d, p.h ?? PH), name: nm };
   });
   // 2b. flags on a platform (the "now" marker, a "+N clusters" chip): a pill above the platform, placed before any plate claims the space
   const FL = plats.flatMap((p) => (p.flags || []).map((f): OFlag => { const z = p.z || 0; const w = tw(f.text, 'flag') + 18, h = 20; let best: [number, number, Q] | null = null;
