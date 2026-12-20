@@ -37,13 +37,7 @@ func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err 
 	if err != nil {
 		return block.Plan{}, true, err
 	}
-	// a golden path's service lands in its owner team's one domain, as the
-	// golden path's create does (fleet.Query.OwnerDomain)
-	if s.GoldenPath != nil && c.Owner != "" {
-		if d := q.OwnerDomain(c.Owner); d != "" {
-			fields += ", domain: " + d
-		}
-	}
+	fields = goldenPathDomain(s, c.Owner, fields, q)
 	if err := block.CheckInterfaces("start.interfaces", ifaces); err != nil {
 		return block.Plan{}, true, err
 	}
@@ -65,6 +59,18 @@ func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err 
 	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, true, nil
 }
 
+// goldenPathDomain puts a golden path's service in its owner team's one
+// domain, as the golden path's create does (fleet.Query.OwnerDomain).
+func goldenPathDomain(s *block.Start, owner, fields string, q *fleet.Query) string {
+	if s.GoldenPath == nil || owner == "" {
+		return fields
+	}
+	if d := q.OwnerDomain(owner); d != "" {
+		return fields + ", domain: " + d
+	}
+	return fields
+}
+
 // ownerField adds the owner team to fields, or refuses one that is no team name.
 func ownerField(fields, owner string) (string, error) {
 	switch {
@@ -80,12 +86,8 @@ func ownerField(fields, owner string) (string, error) {
 // service fields it names, or why the tab cannot read it.
 func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineInterface, string, error) {
 	switch {
-	case s.Workload != nil && *s.Workload == "":
-		return nil, "", refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
-	case s.Workload != nil && !foundWorkload(q, *s.Workload):
-		return nil, "", refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo found no running "+*s.Workload+": adopt one of the workloads it found, as namespace/kind/name")
 	case s.Workload != nil:
-		return nil, fields, nil
+		return nil, fields, workloadStart(*s.Workload, q)
 	case s.Scratch != nil && s.Scratch.Dir != "":
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "the demo reads no repository folder; a live dashboard describes what "+s.Scratch.Dir+" holds")
 	case s.Scratch != nil && s.Scratch.Domain != "" && !contract.ValidSlug(s.Scratch.Domain):
@@ -105,6 +107,18 @@ func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineI
 	}
 	origin := fmt.Sprintf(", origin: {ref: %q, digest: %q}", rev.RequestedRef, rev.Digest)
 	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + origin, nil
+}
+
+// workloadStart is why a workload start cannot adopt w: none named, or one
+// the demo did not find; nil when it adopts it.
+func workloadStart(w string, q *fleet.Query) error {
+	switch {
+	case w == "":
+		return refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+	case !foundWorkload(q, w):
+		return refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo found no running "+w+": adopt one of the workloads it found, as namespace/kind/name")
+	}
+	return nil
 }
 
 // foundWorkload says q's fleet holds a running workload at w (namespace/kind/name):
