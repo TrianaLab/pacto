@@ -162,6 +162,7 @@ body.ov .graph { block-size: clamp(460px, calc(100dvh - 330px), 1100px); }
 .crumbs bdi { overflow-wrap: anywhere; }
 .ladder { display: inline-flex; align-self: flex-start; border: 1px solid var(--c-border); border-radius: var(--radius-pill); overflow: hidden; background: var(--c-surface); font-size: var(--text-xs); }
 .ladder button { border: 0; background: none; padding: 0 var(--sp-3); color: var(--c-text-3); cursor: pointer; min-height: 26px; }
+@media (max-width: 400px) { .ladder button { padding: 0 var(--sp-2); } } /* a phone's drawing keeps every level inside its card */
 .ladder button[aria-current="step"] { color: var(--c-accent); background: var(--c-accent-bg); box-shadow: var(--shadow-inset-0-2px-0-var-c-accent); } /* no weight change: the level switches after first paint and bold text would push its neighbours */
 #mini { position: absolute; inset-block-end: var(--sp-3); inset-inline-start: var(--sp-3); inline-size: 168px; block-size: 120px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); cursor: pointer; }
 #tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 320px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
