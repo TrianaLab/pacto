@@ -165,3 +165,14 @@ func TestStartInlineInterfaces(t *testing.T) {
 		t.Fatalf("%+v %v", c.Start, err)
 	}
 }
+
+// TestPublishSetDraftTag (cold test r14): a step written under a draft tag
+// is drafted, never published.
+func TestPublishSetDraftTag(t *testing.T) {
+	steps, err := PublishSet([]Plan{{Kind: KindService, Name: "orders"}}, 0, func(int, Plan) (Ref, error) {
+		return Ref{Repo: "reg.io/acme/orders", Version: DraftTagPrefix + "1", Digest: "sha256:d"}, nil
+	})
+	if err != nil || len(steps) != 1 || steps[0].Status != StepDrafted || steps[0].Ref != "oci://reg.io/acme/orders:draft-1@sha256:d" {
+		t.Fatalf("%+v %v", steps, err)
+	}
+}

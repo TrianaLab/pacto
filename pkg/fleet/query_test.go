@@ -1499,4 +1499,7 @@ func TestGetServicePublishedOutranksLocal(t *testing.T) {
 	if s, err := q.resolveService("only"); err != nil || s.Key != "only" {
 		t.Errorf("only = %v, %v; want the checkout", s, err)
 	}
+	if !NewQuery(&FleetSnapshot{Sources: []SourceState{{Kind: "local"}}}).ReadsOnlyFolders() || NewQuery(&FleetSnapshot{Sources: []SourceState{{Kind: "local"}, {Kind: "index"}}}).ReadsOnlyFolders() {
+		t.Error("ReadsOnlyFolders")
+	}
 }
