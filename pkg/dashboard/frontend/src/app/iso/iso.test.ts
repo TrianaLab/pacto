@@ -613,5 +613,7 @@ describe('cold test 14 M2: the edit camera after a draft change', () => {
     expect(scaleIn(1000, 600, b)).toBeGreaterThanOrEqual(EDIT_MIN);
     // too big for the floor: the floor, never smaller
     expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 3000, 2000], 1))).toBeCloseTo(EDIT_MIN);
+    // a scale below the floor that still shows the drawing whole is kept, never a missing camera
+    expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 600, 300], 0.5))).toBeCloseTo(0.5);
   });
 });

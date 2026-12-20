@@ -212,8 +212,10 @@ describe('ChangeFlow', () => {
 
   it('cold test 14 C2: with nothing to publish, the next step the server holds stands beside the button, so a reload keeps it', () => {
     const { q } = put({ sentences: [], after: { text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test' } });
-    expect(q('[data-cf-next-standing] [data-cf-next]')!.textContent).toBe('Next: Approve 1.9.0 into test');
+    expect(q('[data-cf-next-standing]')!.textContent).toBe('Add or change something first. Next: Approve 1.9.0 into test');
     expect(q('[data-cf-next-standing] a')!.getAttribute('href')).toBe('#/delivery/d/a');
+    // the disabled button still points at its reason
+    expect(q('[data-cf-review]')!.getAttribute('aria-describedby')).toBe('cf-why');
   });
 
   it('r5 C4: Who publishes says why the owner of a shared gateway does not sign', async () => {
