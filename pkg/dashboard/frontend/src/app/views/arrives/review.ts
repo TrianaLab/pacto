@@ -4,6 +4,7 @@
 import { andList } from '../../kit/kit.ts';
 import { restoreAllows } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
+import type { Prereq } from '../../data/prereq.ts';
 import type { Off } from '../../data/api/offerings.ts';
 import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
@@ -93,7 +94,8 @@ export function afterPublish(o: { ver: string; envs: readonly string[]; svc: str
   const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start' : '', restoreAllows({ backup: o.backup, bucket: !!o.bucket })].filter(Boolean).join(', ');
   // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
   if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
-  return `After publishing, deliver ${o.ver} to ${andList([...o.envs])}${then ? `; then ${then}` : ''}.`;
+  // the path to ship in order (cold test 14 C13): each environment's approval, one after the other
+  return `After publishing, approve ${o.ver} into ${o.envs.join(', then ')}${then ? `; then ${then}` : ''}.`;
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
 export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string }): Check[] {
@@ -109,3 +111,7 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
   const onBlock = (n: { id: string }) => c.edges.some((e) => e.kind === 'attach' && e.from === n.id);
   return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup, bucket }) }];
 }
+
+// ── prerequisites (cold test 14 B3): what a block needs that Pacto does not make, from the one rule the approve dialog and
+// the service page read too (data/prereq.ts); each stays a warning until the draft no longer needs it
+export const prereqChecks = (ps: readonly Prereq[]): Check[] => ps.map((p) => ({ code: p.code, text: p.text, fix: p.fix }));

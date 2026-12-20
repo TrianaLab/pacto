@@ -192,6 +192,15 @@ describe('the one attention count', () => {
     expect(nextOf(B, 'pay', '1.9.0')!.text).toBe('Next: a person approves 1.9.0 into test.');
   });
 
+  it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
+    const n = nextOf(A, 'new-svc', '0.1.0', [])!;
+    expect(n.act).toBe('Choose where new-svc runs');
+    expect(n.text).toContain('runs nowhere until you choose where');
+    expect(nextOf(A, 'new-svc', '', [])!.href, 'with no version too: a reload keeps it').toBe('#/build/path');
+    expect(nextOf(A, 'pay', '', ['test']), 'it runs somewhere and nothing waits').toBeNull();
+  });
+
   it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
     const readiness = { code: 'X', category: 'readiness', severity: 'error', service: 'chargebacks-service', summary: 'readiness 50 below 80', entity: { key: 'service:chargebacks-service', kind: 'service', label: 'chargebacks-service', owner: 'payments' } } as never;
     const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '' };

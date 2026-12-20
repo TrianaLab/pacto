@@ -679,14 +679,16 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, '#/services/edge-gateway');
     await expect(view(page).locator('[data-svc-gw]')).toHaveText('shared gateway', { timeout: 20_000 });
     await view(page).locator('[data-svc-through]').click();
-    await expect(page).toHaveURL(/#\/build\/service\?through=edge-gateway/);
-    // C8: the picker carries the gateway, and a typed name waits for an explicit pick
-    await expect(view(page).locator('[data-cb-throughh]')).toHaveText('Route a service through edge-gateway');
-    await view(page).locator('[data-cb-pick]').fill(SVC);
+    // cold test 14 C11: a dialog picks the service, never an empty builder of no service; a typed name waits for the pick
+    const dlg = view(page).locator('dialog[data-svc-route]');
+    await expect(dlg).toBeVisible();
+    await expect(dlg.locator('h2')).toHaveText('Route a service through edge-gateway');
+    await dlg.locator('[data-svc-route-pick]').fill(SVC);
     await page.waitForTimeout(800);
-    await expect(page, 'typing never picks').toHaveURL(/#\/build\/service\?through=edge-gateway/);
-    await page.keyboard.press('Escape');
-    await view(page).locator('[data-cb-pickgo]').click();
+    await expect(page, 'typing never picks').toHaveURL(/#\/services\/edge-gateway/);
+    await dlg.locator('[data-svc-routego]').click();
+    // the service's own builder opens with the route added
+    await expect(page).toHaveURL(new RegExp(`#/services/${SVC}\\?(.*&)?edit=1`), { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 30_000 });
     await view(page).locator('[data-cf-review]').click();
     await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });

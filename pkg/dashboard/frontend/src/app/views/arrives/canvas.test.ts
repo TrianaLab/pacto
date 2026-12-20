@@ -550,7 +550,9 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(titled('backup', 'backup')).toBe('backup');
     expect(titled('postgresql', 'postgresql', true)).toBe('postgresql');
     expect(titled('orders-db', 'postgresql', true)).toBe('orders-db (postgresql)');
-    expect(titled('postgresql-certificate', 'certificate')).toBe('postgresql-certificate certificate');
+    // cold test 14 M1: the kind is never run into the name, and dropped when the name already says it
+    expect(titled('postgresql-certificate', 'certificate')).toBe('postgresql-certificate');
+    expect(titled('payments-new', 'service')).toBe('payments-new · service');
     expect(titled('x')).toBe('x');
   });
 
@@ -1014,5 +1016,15 @@ describe('cold test 14 C6: a field that names another block reads what is attach
     const out = withAttached(sch(), tune, (dep) => (dep === 'backup' ? 'postgresql-backup' : '')) as { properties: Record<string, { enum?: string[]; default?: string; description?: string }> };
     expect(out.properties.backup).toMatchObject({ enum: ['postgresql-backup'], default: 'postgresql-backup', description: 'Set by postgresql-backup, which is attached to it. To change it, attach another backup or remove postgresql-backup.' });
     expect(out.properties.backupBucket).toEqual({ type: 'string' });
+  });
+});
+
+describe('cold test 14 C2: the Attach question comes from the draft', () => {
+  it('asks for the first unattached block with a target, skips what was set aside, and is null when nothing is left', async () => {
+    const { standingPick } = await import('./canvas.ts');
+    const t = (id: string) => (id === 'crt' ? ['db', 'env'] : id === 'bk' ? ['db'] : []);
+    expect(standingPick(['x', 'crt', 'bk'], new Set(), t)).toEqual({ from: 'crt', ids: ['db', 'env'] });
+    expect(standingPick(['crt', 'bk'], new Set(['crt']), t)).toEqual({ from: 'bk', ids: ['db'] });
+    expect(standingPick(['crt'], new Set(['crt']), t)).toBeNull();
   });
 });

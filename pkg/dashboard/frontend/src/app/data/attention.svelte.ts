@@ -181,10 +181,13 @@ export function deliverWords(envs: readonly string[] | null): string {
   if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.';
   return `Publishing does not deliver it: it then waits for an approval into ${envs ? andList([...envs]) : 'each environment'}.`;
 }
-export function nextOf(A: Attention | null, svc: string, ver = ''): Next | null {
+// envs: where the service runs, when the caller knows it; none (a new service) makes choosing where the next step, the
+// same words Review says before the publish (deliverWords), never a delivery that cannot happen (cold test 14 C13)
+export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readonly string[]): Next | null {
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
   const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver))[0]; // a replaced decision is never next
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
+  if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. ${deliverWords(envs)}`, href: '#/build/path', act: `Choose where ${svc} runs` };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }

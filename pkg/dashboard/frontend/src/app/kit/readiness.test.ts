@@ -22,7 +22,7 @@ describe('readiness', () => {
     expect(readiness([], 1).state, 'a refusal is a problem').toBe('blocked');
   });
   it('r5 C2: a next step is listed apart and never lowers the verdict', () => {
-    const r = readiness([{ code: 'PROVISIONING_NONCONFORMANT', text: 'After publishing, deliver 1.9.0 to test and prod.', next: true }]);
+    const r = readiness([{ code: 'PROVISIONING_NONCONFORMANT', text: 'After publishing, approve 1.9.0 into test, then prod.', next: true }]);
     expect(r.state).toBe('ok');
     expect(r.findings).toEqual([]);
     expect(r.next.map((x) => x.code)).toEqual(['PROVISIONING_NONCONFORMANT']);

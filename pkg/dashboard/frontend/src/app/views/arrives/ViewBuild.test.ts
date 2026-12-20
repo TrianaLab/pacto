@@ -58,3 +58,16 @@ it('ends each door card on an Open button inside its link', async () => {
   expect(doors.length).toBeGreaterThan(0);
   expect(doors.every((d) => d.querySelector('.btn[data-bk-go]')?.textContent === 'Open')).toBe(true);
 });
+
+it('cold test 14 M16 and M14: says what a level is before any card names one, and each Open is read by assistive technology', async () => {
+  location.hash = '#/build';
+  const r = parse('#/build');
+  if (r.kind !== 'area') throw new Error('no area');
+  app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } });
+  flushSync();
+  const intro = document.querySelector('[data-bk-levels-intro]')!;
+  expect(intro.textContent).toContain('Building is choosing how deep to go, in 5 levels. Level 1 is a service');
+  expect(intro.compareDocumentPosition(document.querySelector('[data-bk-lv]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect([...document.querySelectorAll('[data-bk-go]')].every((b) => !b.closest('[aria-hidden="true"]'))).toBe(true);
+  expect(document.querySelector('[data-bk-door="platform"]')?.textContent).toContain('It sits apart from the levels');
+});

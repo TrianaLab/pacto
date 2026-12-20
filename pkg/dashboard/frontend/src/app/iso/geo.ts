@@ -32,6 +32,15 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
   const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
   return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
 };
+// cold test 14 M2, the edit camera after each draft change: the whole drawing inside the stage, centred. The scale stays
+// where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
+// the largest scale that shows it whole, up to 1.1x, never below EDIT_MIN (then centred where the drawing grew,
+// keepScale), so labels stay readable
+export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  const floor = !keep && f < EDIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
+  return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];
+}
 // resized: a stage that changes size keeps the scale s it was framed at; a scene the camera showed whole stays whole,
 // under the floor if the stage got too small for it (the stage changed, not the scene), and back to s when it grows
 export const resized = (w: number, h: number, cur: readonly number[], scene: readonly number[], s: number) =>

@@ -598,3 +598,22 @@ describe('connection labels clear the name plates (cold test 13 M1)', () => {
     }
   });
 });
+
+describe('cold test 14 M2: the edit camera after a draft change', () => {
+  it('keeps the scale while the drawing fits at it, shows it whole inside the stage, and never zooms below the floor', async () => {
+    const { editCamera } = await import('./geo.ts');
+    const inside = (cam: number[], v: number[]) => fits(cam, v);
+    // a publish re-lays the drawing out smaller: the scale stays, the drawing stays whole
+    const a = editCamera(1000, 600, [0, 0, 600, 300], 1);
+    expect(scaleIn(1000, 600, a)).toBeCloseTo(1);
+    expect(inside(a, [0, 0, 600, 300])).toBe(true);
+    // a drawing that outgrew the scale: the largest that shows it whole
+    const b = editCamera(1000, 600, [-200, 0, 1100, 500], 1);
+    expect(inside(b, [-200, 0, 1100, 500])).toBe(true);
+    expect(scaleIn(1000, 600, b)).toBeGreaterThanOrEqual(EDIT_MIN);
+    // too big for the floor: the floor, never smaller
+    expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 3000, 2000], 1))).toBeCloseTo(EDIT_MIN);
+    // a scale below the floor that still shows the drawing whole is kept, never a missing camera
+    expect(scaleIn(1000, 600, editCamera(1000, 600, [0, 0, 600, 300], 0.5))).toBeCloseTo(0.5);
+  });
+});

@@ -30,7 +30,7 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // checks: the release checks the action rests on (kit/Checklist), the same list the page it was opened from draws.
 // deltas: what the change sets, before and after (an agent's draft), drawn first.
 // go: the confirm button's word when the title is a question ('Withdraw this restore request?' confirms with Withdraw)
-export type ActionPlan = { title: string; go?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; warns?: { text: string; href: string }[] };
+export type ActionPlan = { title: string; go?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; warns?: { text: string; href: string }[]; prereqs?: { code: string; text: string; fix: string }[] };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 

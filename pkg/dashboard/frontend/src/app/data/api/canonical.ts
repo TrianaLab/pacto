@@ -37,6 +37,11 @@ export const CONF: Record<string, [string, string, string]> = {
   conformant: ['ok', '✓', 'conformant'], notConformant: ['err', '✗', 'not conformant'], unknown: ['unknown', '?', 'conformance unknown'],
 };
 export const confOf = (s?: string) => CONF[s ?? ''] ?? CONF.unknown;
+// cold test 14 M23: what an adapter writes by its kind's name (PostgreSQL), never its API group and version
+// ('catalog.pacto.trianalab.io/v1 PostgreSQL'), which stays in the row's title
+export const kindLabel = (target: string) => target.trim().split(/[\s/]+/).pop() ?? '';
+// cold test 14 M23: an offering's settings in words: what teams can change, and what its owner fixed
+export const settingsWords = (fixed: number, tune: number) => [tune ? `${tune} ${tune > 1 ? 'settings' : 'setting'} teams can change` : 'nothing teams can change', fixed ? `${fixed} fixed by its owner` : ''].filter(Boolean).join(', ');
 
 // The bindings of the offerings named, keep()-filtered, and the offerings whose detail did not answer.
 export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<{ bindings: CanonicalPage['bindings']; unread: string[] }> {
