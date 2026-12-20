@@ -39,7 +39,8 @@ export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) =
   try { written = write(); } catch (e) { written = Promise.reject(e); }
   // a write that sent nothing held (refused before its request, a static export) frees the hook for the next one
   const settle = () => { if (holding.next === mine) holding.next = null; idOf(null); };
-  written.then((r) => { settle(); o.done?.(r); }, (e: Error) => { settle(); if (!cancelled(e)) o.fail?.(e); });
+  // cold test 13 C10: once it is written every count reads again (the Home badge from the one to-do selector), never at the next poll
+  written.then((r) => { settle(); o.done?.(r); window.dispatchEvent(new Event('pacto:refresh')); }, (e: Error) => { settle(); if (!cancelled(e)) o.fail?.(e); });
   return { undo: async () => {
     const id = await hold;
     if (id && await cancelHold(id)) { o.undoHeld?.(); return; }

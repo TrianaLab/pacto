@@ -728,6 +728,9 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   if (R > 14 && occ.tryAdd([sx - sw / 2 - 3, sy - cs * 0.7, sx + sw / 2 + 3, sy + cs * 0.7])) halo(short, sx, sy, cs, cf, P.text2, al, 'center');
 }
 
+/** cold test 13 C10: a group caption says what its count counts ('payments · 30 services'); the external group's name says it. */
+export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : n === 1 ? ' service' : ' services'}`;
+
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette;
@@ -736,7 +739,7 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const tf = `600 ${MIN_FONT}px ${P.display}`, ef = `600 ${MIN_FONT}px ${P.sans}`;
   const err = gr.attention.errors, warn = gr.attention.warnings;
   const errTxt = err ? `${SEVERITY_GLYPH.error} ${compact(err)}` : '', warnTxt = warn ? `${SEVERITY_GLYPH.warning} ${compact(warn)}` : '';
-  const txt = `${gr.label} · ${formatCount(groupCount(gr, s.lens))}`;
+  const txt = captionText(gr, groupCount(gr, s.lens));
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
   // over its rim, else (the HUD or a neighbour holds that room) under it

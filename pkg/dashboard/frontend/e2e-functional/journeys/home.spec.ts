@@ -152,7 +152,7 @@ test.describe('UC-HOME unowned', () => {
     await open(page, '#/?show=all&lens=unowned');
     const fold = view(page).locator('#ov-needs');
     await fold.locator('> summary').click();
-    await expect(fold.locator('> summary')).toContainText(/\d+ services? in this view/);
+    await expect(fold.locator('> summary')).toContainText(/\d+ services? with a problem in this view/);
     await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
   });
   // cold test 12 C4: the List fold says whom its count is over

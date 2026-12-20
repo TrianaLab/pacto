@@ -44,8 +44,11 @@ describe('the one undo window', () => {
     expect(s.f.mock.calls[0][1]).toEqual({ keepalive: true });
     expect(holding.next, 'the hook is taken by the one write').toBeNull();
     expect(done).not.toHaveBeenCalled();
+    const refresh = vi.fn(); window.addEventListener('pacto:refresh', refresh);
     s.send('h1');
     await vi.waitFor(() => expect(done).toHaveBeenCalledWith({ metadata: { name: 'op-1' } }), { timeout: 3000 });
+    expect(refresh, 'cold test 13 C10: every count reads again once it is written').toHaveBeenCalledTimes(1);
+    window.removeEventListener('pacto:refresh', refresh);
   });
 
   it('Undo inside the window cancels it on the server: nothing is written and the page puts back what it showed', async () => {
