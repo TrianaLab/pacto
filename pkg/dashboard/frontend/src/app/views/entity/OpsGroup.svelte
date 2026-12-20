@@ -172,7 +172,7 @@
     resume: `Promotions into ${at || env} continue from where they waited.`,
     rollback: `${svc} goes back to the previous digest in ${at || env}; the record cites both digests.`,
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
-    restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? '' : cons, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && f.pitr && !pitLive ? new Date(f.pitr).toISOString() : '', pick: f.from === 'pitr' }),
+    restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? 'none' : cons, ns: stage?.namespace ?? '', tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && f.pitr && !pitLive ? new Date(f.pitr).toISOString() : '', pick: f.from === 'pitr' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
     'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];
@@ -257,7 +257,8 @@
       if (o[0] !== 'restore') return;
       boxRestore = b.restore ?? [];
       boxRange = b.range ?? null;
-      boxRuns = (b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => ({ name: r.name, kind: r.kind, taken: r.at, status: r.status }));
+      // one option per backup: a run reported twice (two reads of one namespace) is listed once (cold test 14 C8)
+      boxRuns = [...new Map((b.runs ?? []).filter((r) => r.status === 'succeeded').map((r) => [r.name, { name: r.name, kind: r.kind, taken: r.at, status: r.status }] as const)).values()];
       if (boxRuns.length && !boxRuns.some((r) => r.name === f.snap)) f.snap = boxRuns[0].name;
       f.from = restoreChoices(cfg, boxRuns, boxRange).from === 'pitr' ? 'pitr' : 'snapshot';
       if (f.from === 'pitr') pitLatest();

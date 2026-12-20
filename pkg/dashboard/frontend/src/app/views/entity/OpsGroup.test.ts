@@ -332,10 +332,16 @@ describe('a data box\'s restore and backup dialogs', () => {
   it('cold test 14 C8: a service nobody reads never says "its 0 consumers"', async () => {
     const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], undefined, { consumers: 0 });
     const d = await open('restore');
-    expect(d.querySelector('.kv')!.textContent).toContain('replaces the data payments reads');
+    expect(d.querySelector('.kv')!.textContent).toContain('so payments sees the data as it was then; it has no consumers');
     expect(d.textContent).not.toContain('0 consumers');
   });
 
+  it('cold test 14 C8: a backup reported twice is one option of the Backup list', async () => {
+    const run = { name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' };
+    const { open } = await box([run, run]);
+    const d = await open('restore');
+    expect([...d.querySelectorAll('select[data-opf=snap] option')].map((o) => o.getAttribute('value'))).toEqual(['db-0200']);
+  });
   it('r5 M5: shows the Backup list for A backup and the Point in time field for A point in time, never both', async () => {
     const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
     const d = await open('restore');

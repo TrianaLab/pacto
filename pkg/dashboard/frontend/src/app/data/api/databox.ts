@@ -216,7 +216,8 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: s
   const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the backup you pick';
   const box = o.box || 'the data';
   if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
-  const sees = o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
+  // cold test 14 C8: a service nobody reads says so, never "its 0 consumers" (consumers 'none')
+  const sees = o.consumers === 'none' ? `, so ${o.svc} sees the data as it was then; it has no consumers` : o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
   return `Restoring ${box} from ${from} replaces the data ${o.svc} reads in ${o.ns || 'its namespace'}${sees}. The current data is snapshotted before anything changes, so you can go back to it.`;
 }
 // What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as
