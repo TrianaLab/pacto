@@ -21,7 +21,7 @@
   // header's wins, else the first drawn; every other one draws nothing, so a page that adds its own beside the header's
   // never shows two (the Audit log did)
   const SLOT = '.ph, [role=dialog], [data-ask]';
-  const screenOf = (x: Element) => x.closest('[role=dialog]') ?? x.closest('main') ?? document.body;
+  const screenOf = (x: Element) => x.closest('[role=dialog]') ?? x.closest('main .view') ?? x.closest('main') ?? document.body; /* each view of main is its own screen: a kept one sits hidden beside the one on show */
   $effect(() => { const x = el; if (!x) return; drawn.add(x); untrack(() => seen.v++); return () => { drawn.delete(x); untrack(() => seen.v++); }; });
   const on = $derived.by(() => {
     void seen.v; if (!el?.closest(SLOT)) return false;
