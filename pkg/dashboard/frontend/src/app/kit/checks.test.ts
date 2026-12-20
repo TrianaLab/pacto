@@ -48,6 +48,15 @@ describe('the check count rule', () => {
     expect(stage.querySelector('[aria-current=location]')!.getAttribute('data-rung')).toBe('prod');
   });
 
+  // cold test 14 C9: a waiting line and the gate chip before it name the version that waits, from the Stage's record
+  it('names the version that waits on the waiting line and the gate chip', () => {
+    const waiting = { ...svc, dlv: { ...svc.dlv, rows: [svc.dlv.rows[0], { ...svc.dlv.rows[1], wait: '2.2.0' }] } };
+    const d = put(SvcLadder as unknown, { m: waiting });
+    expect(d.querySelector('[data-rung="prod"]')!.textContent).toContain('2.2.0 waits for a person to decide');
+    expect(d.querySelector('[data-gate-for]')!.textContent!.trim()).toBe('for 2.2.0');
+    expect(put(SvcLadder as unknown, { m: svc }).querySelector('[data-rung="prod"]')!.textContent).toContain('a change waits for a person to decide');
+  });
+
   it('the strip, its popover and Build\'s diamond count through the same rule', () => {
     // the Delivery strip's step chip and its fold (the popover) and Build's diamond draw checkCount's text, never a length
     const lm = readFileSync(join(__dirname, '../views/delivery/LmMap.svelte'), 'utf8');
