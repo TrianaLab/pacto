@@ -42,6 +42,15 @@ export function dropPreview(environment: string): void {
   write(read().filter((p) => p.environment !== environment));
 }
 
+// startedHere is each preview this browser started that listed (a fleet answer's temporary environments) does not hold
+// yet: the fleet lists one once a target runs it, a promoter step after Try answered, so Delivery lists it at once from
+// here instead. Each is read back first, so one ended or discarded elsewhere is never listed (a failed read keeps it out).
+export async function startedHere(listed: readonly string[], now = Date.now()): Promise<{ name: string; service: string; expires?: string }[]> {
+  const all = read().filter((p) => live(p, now) && !listed.includes(p.environment));
+  const back = await Promise.all(all.map((p) => api.blockPreviewState(p.environment).then((st) => (st ? { name: p.environment, service: p.service, expires: st.expires || p.expires } : null), () => null)));
+  return back.filter((x) => !!x);
+}
+
 // previewsOf is the running previews of service for its page's Where it runs, each read again from the fleet: one that
 // ended or was discarded elsewhere is dropped. A read that fails keeps it (unknown, never gone).
 // cold test 13 C19: phase is the one preview phase (previewPhase) every surface says, read with the service's newest

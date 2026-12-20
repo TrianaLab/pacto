@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const state = vi.fn(), discard = vi.fn();
 vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string) => discard(r, c) }, ApiError: class extends Error {} }));
-const { keepPreview, keptPreview, dropPreview, previewsOf, discardPreview, previewStatus, previewPhase } = await import('./previews.ts');
+const { keepPreview, keptPreview, dropPreview, previewsOf, startedHere, discardPreview, previewStatus, previewPhase } = await import('./previews.ts');
 
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
 const NOW = +new Date('2026-12-14T16:00:00Z');
@@ -22,6 +22,15 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     expect(keptPreview('orders', NOW)?.environment).toBe('preview-b');
     expect(keptPreview('orders', +new Date('2026-12-15T00:00:00Z')), 'past its end').toBeNull();
     expect(localStorage.getItem('pacto-previews'), 'and gone from the browser').toBeNull();
+  });
+
+  it('lists a preview this browser started before the fleet lists it, read back first, never one the fleet holds or that ended', async () => {
+    keepPreview(pv('payments', 'preview-a'));
+    keepPreview(pv('orders', 'preview-b'));
+    keepPreview(pv('billing', 'preview-c'));
+    state.mockImplementation(async (e: string) => (e === 'preview-c' ? null : { expires: '2026-12-14T19:00:00Z' }));
+    expect(await startedHere(['preview-b'], NOW)).toEqual([{ name: 'preview-a', service: 'payments', expires: '2026-12-14T19:00:00Z' }]);
+    expect(state).not.toHaveBeenCalledWith('preview-b');
   });
 
   it('keeps one preview per service in this browser, so a reload or a new tab reads the same id and end (r5 B3)', () => {

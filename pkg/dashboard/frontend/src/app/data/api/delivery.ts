@@ -5,6 +5,7 @@
 import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
+import { startedHere } from '../previews.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
@@ -470,7 +471,10 @@ const AUTONOMY_PAGE = 200;
 export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
   // Needs you is what waits for this person, whichever teams the map shows: the inbox is never scoped, so the page's count is
   // the sidebar's
-  const [env, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  const [read, inbox, inflight, autonomy, , clusters, decl, drafts] = await Promise.all([readEnvironments(sq), api.deliveryInbox({}).catch(() => null), api.deliveryInflight(sq).catch(() => null), readAutonomy(sq).catch(() => null), readCaller(), readClusters().catch(() => null), cached('dlv:settings', () => api.blockList({ kind: 'settings', pageSize: 1 })).then((l) => l.blocks?.[0]?.ref ?? '', () => ''), readDrafts()]);
+  // a preview this browser just started is listed at once, before the fleet snapshot lists it (startedHere)
+  const here = await startedHere((read.temporary ?? []).map((t) => t.name));
+  const env = here.length ? { ...read, temporary: [...(read.temporary ?? []), ...here] } : read;
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
   // plans each one)
