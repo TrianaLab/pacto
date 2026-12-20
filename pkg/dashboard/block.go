@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -542,6 +543,9 @@ func (s *Server) decodeSet(ctx context.Context, changes []BlockPublishInput, set
 	return subjects, plans, nil
 }
 
+// placeholder is a <name> left in a catalog next step.
+var placeholder = regexp.MustCompile(`<[a-z][a-z-]*>`)
+
 // planChecks is each check of plan p a person reads, once (cold test 12
 // C22): its notes, de-duplicated by code and path, then each code only a
 // person clears that no note explains, in the refusal catalog's words.
@@ -561,7 +565,11 @@ func planChecks(p block.Plan) []block.Note {
 		seen[string(code)] = true
 		n := block.Note{Code: code, Message: string(code)}
 		if e, ok := refusal.Lookup(code); ok {
-			n.Message, n.Next = e.Meaning, e.Next
+			// the catalog's next step names this change; one with a placeholder left says nothing a person can run
+			n.Message, n.Next = e.Meaning, strings.NewReplacer("<kind>", string(p.Kind), "<name>", p.Name).Replace(e.Next)
+			if placeholder.MatchString(n.Next) {
+				n.Next = ""
+			}
 		}
 		out = append(out, n)
 	}

@@ -414,5 +414,14 @@ func TestPlanChecksOncePerCheck(t *testing.T) {
 		Notes:       []block.Note{{Code: refusal.AdapterNotConformant, Path: "adapter", Message: "m"}, {Code: refusal.AdapterNotConformant, Path: "adapter", Message: "m"}, {Code: refusal.AdapterNotConformant, Path: "adapters.prod.ref", Message: "m2"}},
 		NeedsPerson: []refusal.Code{refusal.AdapterNotConformant, refusal.NotAllowed, refusal.NotAllowed, "NoSuchCode"},
 	})
-	expect(t, len(got) == 4 && got[1].Path == "adapters.prod.ref" && got[2].Message == e.Meaning && got[2].Next == e.Next && got[3].Message == "NoSuchCode", "checks = %+v", got)
+	expect(t, len(got) == 4 && got[1].Path == "adapters.prod.ref" && got[2].Message == e.Meaning && !strings.Contains(got[2].Next, "<") && got[3].Message == "NoSuchCode", "checks = %+v", got)
+	// a catalog next step names the change it is about; one with another placeholder left is dropped
+	var all []refusal.Code
+	for _, f := range []refusal.Family{refusal.FamilyWrite, refusal.FamilyPublish, refusal.FamilyApply, refusal.FamilyProvision, refusal.FamilyParameters, refusal.FamilyDelivery, refusal.FamilyMember, refusal.FamilySignIn, refusal.FamilyCall, refusal.FamilyInfo} {
+		all = append(all, refusal.CodesOf(f)...)
+	}
+	for _, code := range all {
+		c := planChecks(block.Plan{Kind: block.KindOffering, Name: "pg", NeedsPerson: []refusal.Code{code}})
+		expect(t, !placeholder.MatchString(c[0].Next), "%s next = %q", code, c[0].Next)
+	}
 }

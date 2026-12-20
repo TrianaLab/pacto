@@ -30,7 +30,10 @@ test.describe('UC-INTERFACES', () => {
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
     await dialog(page).locator('[data-bind-plan]').click();
-    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('Pacto found no problem with it');
+    // cold test 12 C22, 13 C24: what a person decides is one line per check, never "no problem" over a list of reasons
+    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText(/Pacto could not pass (this check|these \d+ checks) alone|Pacto found no problem with it/);
+    const rows = dialog(page).locator('[data-plan-check]');
+    expect(await rows.count(), 'each check once').toBe(new Set(await rows.evaluateAll((l) => l.map((e) => e.textContent))).size);
     await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
   });
   test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
