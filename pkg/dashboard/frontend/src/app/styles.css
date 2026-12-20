@@ -607,7 +607,8 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .dlr { display: grid; grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr) 7rem; gap: var(--sp-2); align-items: center; font-size: var(--text-sm); }
 .dlt { position: relative; block-size: 14px; } .ln2 { position: absolute; top: 6px; block-size: 2px; background: var(--c-accent); } .dot2 { position: absolute; top: 2px; inline-size: 10px; block-size: 10px; margin-left: -5px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
 .dlt.axis { border-top: 1px solid var(--c-border-strong); } .dlt.axis b { position: absolute; top: 2px; transform: translateX(-50%); font: 400 11px var(--font-sans); color: var(--c-text-3); }
-@media (max-width: 640px) { .dlr { grid-template-columns: minmax(0, 1fr) 6rem; } .dlr > span:first-child { grid-column: 1 / -1; } }
+/* the lead-time rows follow their card, not the window: a card in a two-column grid is narrow on a wide screen */
+.dl:has(> .dlr) { container-type: inline-size; } @container (max-width: 420px) { .dlr { grid-template-columns: minmax(0, 1fr) 6rem; } .dlr > span:first-child { grid-column: 1 / -1; } }
 .hb li { grid-template-columns: minmax(10ch, 16rem) minmax(0, 1fr) 3ch; } .hb .bar i { background: var(--c-accent); }
 .cov { display: grid; gap: 3px; overflow: hidden; }
 .cr { display: grid; grid-template-columns: minmax(9rem, 14rem) repeat(6, minmax(0, 1fr)); gap: 3px; align-items: stretch; }
@@ -1127,6 +1128,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .dec-facts { margin: 0; }
 .dlg .dlg-facts { margin: 6px 0; }
 /* the confirm stays at the foot of its dialog: what it confirms scrolls above it, never the button out of sight */
+@media (max-width: 479px) { #dlg-root .dlg { padding-inline: var(--sp-3); } } /* a phone gives a dialog's labels the room: a Stage link keeps to one line beside its siblings */
 #dlg-root .dlg { scroll-padding-block-end: calc(var(--sp-4) * 4); } /* a control scrolled into view stops above the sticky last row, never under it */
 #dlg-root .dlg > .dlg-foot, #dlg-root .dlg > .actions:last-child { position: sticky; inset-block-end: calc(-1 * var(--sp-4)); padding-block: var(--sp-2); background: var(--c-surface); border-block-start: 1px solid var(--c-border); }
 @media (max-width: 1180px) { .lad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lad > .rg:not(.tmp):not(.last)::after, .lad > .rg:not(.tmp):not(.last)::before { display: none; } }
@@ -1896,6 +1898,8 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-head { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); min-block-size: 40px; }
 .cb-h1 { margin: 0; font: 700 var(--text-lg) var(--font-display); }
 .cb-hsp { flex: 1 1 auto; }
+/* on a phone the tools wrap under Legend: a spacer there would push them off the content edge */
+@media (max-width: 479px) { .cb-tools .cb-hsp { display: none; } }
 .cb-help, .cb-envmenu { position: relative; }
 .cb-helpw { position: relative; }
 .cb-help { display: inline-grid; padding: 0; background: none; place-items: center; inline-size: 24px; block-size: 24px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-round); color: var(--c-text-2); font-size: var(--text-xs); cursor: help; }
