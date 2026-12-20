@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -71,12 +72,38 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 		person = []refusal.Code{refusal.DestructiveNeedsPerson}
 	}
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
+	notes = append(notes, s.unreadListNotes(ctx, d)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
 			" at version " + d.version + ": publishing writes the change into the folder; nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
 	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
+}
+
+// unreadListNotes say, when the caller read no installation lists, that
+// each value the edit adds or changes and a list closes (a host, an
+// issuer, a storage location) was not checked against one: it is judged
+// when the change is planned against its environment (cold test r13 M16).
+func (s *Service) unreadListNotes(ctx context.Context, d revisionDraft) []block.Note {
+	if BlockCallerOf(ctx).Facts.Allowed != nil {
+		return nil
+	}
+	was := map[string]map[string]any{}
+	for _, cfg := range d.from.Contract.Configurations {
+		was[cfg.Name] = cfg.Values
+	}
+	changed := map[string]bool{}
+	for _, cfg := range d.to.Contract.Configurations {
+		changed[cfg.Name] = !reflect.DeepEqual(was[cfg.Name], cfg.Values)
+	}
+	refs, _ := validation.ResolveConfigRefs(ctx, d.to.Contract, d.to.FS, validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + d.repo)})
+	var notes []block.Note
+	for _, f := range validation.AllowedUnread(d.to.Contract, refs, changed) {
+		at := strings.Join(f.Path, ".")
+		notes = append(notes, block.Note{Code: f.Code, Path: at, Message: "no installation list was read here, so this value is " + f.Message, Next: f.Next})
+	}
+	return notes
 }
 
 // destructiveNotes are the provision changes d asks for in each environment

@@ -253,6 +253,20 @@ func (p Plan) Grade() string {
 	return p.Diff.Classification.String()
 }
 
+// GradeWhy is why the plan grades as Grade says: each change classified
+// as the plan is, as <path>: <reason>, each once and at most three, so a grade is never
+// given with no reason (cold test r13 M15).
+func (p Plan) GradeWhy() []string {
+	var out []string
+	for _, c := range p.Diff.Changes {
+		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String())
+		if c.Classification == p.Diff.Classification && len(out) < 3 && !slices.Contains(out, why) {
+			out = append(out, why)
+		}
+	}
+	return out
+}
+
 // Approval is who publishes a plan: a person signs, an agent writes a
 // draft on behalf of OnBehalfOf that a person accepts. ChangeSet, when
 // set, groups the publish with the others of one action (a canvas publish

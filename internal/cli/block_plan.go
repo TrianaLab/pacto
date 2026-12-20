@@ -578,7 +578,9 @@ system for --owner, published under the block's name (default: the
 identity's last segment). inferred:<ref> accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (<namespace>/<name>), wrap:<file> drafts an offering from a running workload
-read into a file, golden-path:<ref> creates a service from a golden path,
+read into a file, golden-path:<ref> creates a service from a golden path
+with kind golden-path (golden-path/<service> --start golden-path:<ref>,
+the ref pinned by digest as pacto block list --kind golden-path answers it),
 catalog:<ref> copies a signed catalog of offerings and golden paths into
 --registry (never over a repository that holds a tag).
 
@@ -810,6 +812,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	if g := p.Grade(); g != "" {
 		_, _ = fmt.Fprintf(w, "grade: %s\n", g)
+		for _, why := range p.GradeWhy() {
+			_, _ = fmt.Fprintf(w, "  because %s\n", why)
+		}
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)

@@ -93,7 +93,8 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 		"<http-route>", refOf("http-route"), "<location>", "acme-backups", "<host>", "pay.apps.example.io").Replace(block.ServiceEditCLIExample)
 	args := shellWords(strings.TrimPrefix(example, "pacto "))
 	var out bytes.Buffer
-	if err := pacto(t.Context(), &out, args...); err != nil || !strings.Contains(out.String(), "intent: sha256:") {
+	if err := pacto(t.Context(), &out, args...); err != nil || !strings.Contains(out.String(), "intent: sha256:") ||
+		!strings.Contains(out.String(), "configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
 		t.Fatalf("the help's worked example: %v\n%s", err, out.String())
 	}
 	// The same route through a gateway the seed does not hold, on a checkout.

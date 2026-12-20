@@ -522,6 +522,12 @@ func TestPlanGrade(t *testing.T) {
 	if g := p.Grade(); g != "BREAKING" {
 		t.Errorf("grade %q", g)
 	}
+	// Every grade names why (cold test r13 M15): the changes of its class, at most three.
+	p.Diff.Changes = []diff.Change{{Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "b", Classification: diff.NonBreaking},
+		{Path: "c", Classification: diff.Breaking, Type: diff.Removed}, {Path: "d", Classification: diff.Breaking}, {Path: "e", Classification: diff.Breaking}}
+	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String() {
+		t.Errorf("%q", why)
+	}
 }
 
 // TestWithOCIRefs: a registry reference with no scheme, as pacto block
