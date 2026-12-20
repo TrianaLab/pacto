@@ -23,6 +23,7 @@
   import HomeLead from './HomeLead.svelte';
   import Spark from '../../kit/Spark.svelte';
   import { drill } from '../../kit/drill.ts';
+  import { figServices, figMatch, figComplete, figSection } from '../../kit/homeFigs.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { readStats } from '../../data/api/ops.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
@@ -72,6 +73,8 @@
   const svcN = $derived({ dec: (T?.services ?? 0) - (T?.inferred ?? 0), inf: T?.inferred ?? 0, ext: T?.externals ?? 0 });
   const SSEG = [['dec', 'var(--c-ok)'], ['inf', 'var(--c-info)'], ['ext', 'var(--c-neutral)']] as const;
   const HOME = { label: 'Home' };
+  // the key figures, from the selectors their Metrics sections read (kit/homeFigs.ts), so both say one number
+  const fS = $derived(figServices(map)), fM = $derived(figMatch(map)), fC = $derived(figComplete(map));
   // the sparklines: the match and the completeness per bucket of the last 90 days, from the run records' coverage, for the
   // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line)
   const hist = latest(() => (fs || frame.caps?.stats === false ? null : readStats('90d').catch(() => null)), () => JSON.stringify(sq));
@@ -112,17 +115,17 @@
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>Yes.</strong> {plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>No. All clear.</strong>{:else}<strong>No error is known.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
-      <div class="kf-h"><a class="kf-f" href={drill('#/services', HOME)}><b class="kf-n" id="svc-v">{fmt((T?.services ?? 0) + (T?.externals ?? 0))}</b> <span class="kf-l" id="svc-sub">services: {fmt((T?.services ?? 0) - (T?.inferred ?? 0))} declared, {fmt(T?.inferred ?? 0)} inferred, {fmt(T?.externals ?? 0)} external</span></a></div>
+      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services"><b class="kf-n" id="svc-v">{fS.value}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
     </div>
     <div class="kf-r">
-      <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v">{M?.percent != null ? `${M.percent}%` : 'Unknown'}</b> <span class="kf-l">{M?.percent != null ? 'of what Pacto can observe matches its contract' : 'match: Pacto observes nothing it can match yet'}</span></button>{#if mPts}<a class="kf-spark" href={drill('#/metrics', HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
+      <div class="kf-h"><button type="button" class="kf-f" id="kpi" aria-pressed={gaps} aria-describedby="kpi-sub" onclick={kpiPress}><b class="kf-n" id="kpi-v" data-fig="match">{fM.value}</b> <span class="kf-l">{fM.label}</span></button>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <span class="kf-sub" id="kpi-sub">{M?.coverage ?? 0}% observed coverage · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
-      <div class="kf-h"><a class="kf-f" href={drill('#/services?gap=any', HOME)}><b class="kf-n">{C?.judged ? `${Math.round((C.fullyDescribed / C.judged) * 100)}%` : 'Unknown'}</b> <span class="kf-l">{C?.judged ? 'of judged services fully described' : 'completeness: Pacto judges no contract yet'}</span></a>{#if cPts}<a class="kf-spark" href={drill('#/metrics', HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
+      <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n">{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
       <span class="segbar" aria-hidden="true"><span style="--bg:var(--c-ok);flex:{C?.fullyDescribed ?? 0}"></span><span style="--bg:var(--c-info);flex:{(C?.judged ?? 0) - (C?.fullyDescribed ?? 0)}"></span></span>
       <span class="kf-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
     </div>

@@ -11,6 +11,8 @@
   import LineChart from './LineChart.svelte';
   import CostLens from './CostLens.svelte';
   import ShowChip from '../home/ShowChip.svelte';
+  import HomeFigs from './HomeFigs.svelte';
+  import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
@@ -18,7 +20,9 @@
   import type { Cost } from '../../data/api/ops.ts';
 
   // promoted: the promotions the Audit log counts over the same window (its histogram's total), null when unread
-  let { stats, cost = null, route, teams = [], promoted = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null } = $props();
+  type Groups = NonNullable<FleetMapAnswer['groups']>;
+  type Figs = { map: FleetMapAnswer | null; by: { team: Groups | null; environment: Groups | null; domain: Groups | null } };
+  let { stats, cost = null, route, teams = [], promoted = null, figs = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null; figs?: Figs | null } = $props();
   const p = $derived(route.query);
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const w = $derived(['7', '30', '90'].includes(p.get('window') || '') ? p.get('window')! : '90');
@@ -121,5 +125,6 @@
     </div>
     <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
   {/if}
+  {#if figs}<HomeFigs map={figs.map} by={figs.by} {stats} {labels} focus={p.get('fig') ?? ''} />{/if}
   <Cli s="pacto stats --window {w}d" mcp="pacto_stats" />
 {/if}
