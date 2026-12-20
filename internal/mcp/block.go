@@ -585,7 +585,8 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 			block.RuleTwoPeople + " pacto publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
 			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person; once they approve it, plan again. " +
 			"Without a signer an agent may use here, publish, preview, extend and discard refuse SignerUnavailable and write nothing (planning never does): " +
-			"the refusal's cli is the exact command the person runs, over the plans the answer carries. " +
+			"the refusal's cli is the exact command the person runs, over the plans the answer carries. A call that wrote nothing answers written false, " +
+			"with the draft, environment, expiry and URL it would have created under wouldCreate: none of them exists. " +
 			"intent_digests publishes several in dependency order under one change_set; the first failure stops the rest, and resume_from at the failed step retries from there. " +
 			"preview tries plans in a temporary environment before they publish (pacto block preview on the CLI); add_environments with " +
 			"lifetime temporary and an offering declares one in the contract instead. " + block.RulePreview + " Publishing the change still takes a person.",
@@ -1275,12 +1276,33 @@ func setResult(ans map[string]any, stepErr error, path string, reviewed []block.
 	}
 	if r.Code == refusal.SignerUnavailable {
 		r = unsignedSet(path, reviewed, person)
-		ans["written"] = false
+	}
+	if !wroteAny(ans) {
+		steps, ok := ans["steps"]
+		delete(ans, "steps")
+		ans = map[string]any{"written": false, "wouldCreate": ans}
+		if ok {
+			ans["steps"] = steps // how each step ended is no draft value
+		}
 	}
 	if len(reviewed) > 0 {
 		ans["plans"] = planDocs(reviewed)
 	}
 	return refusalResult(r, ans), nil, nil
+}
+
+// wroteAny reports whether a step of ans, a refused set's answer, wrote
+// anything. One that wrote nothing keeps what it would have created under
+// wouldCreate (cold test r14 C22), so no draft, environment, expiry or URL
+// reads as live.
+func wroteAny(ans map[string]any) bool {
+	steps, _ := ans["steps"].([]block.PublishStep)
+	if pv, ok := ans["preview"].(block.Preview); ok {
+		steps = pv.Steps
+	}
+	return slices.ContainsFunc(steps, func(s block.PublishStep) bool {
+		return s.Status == block.StepDrafted || s.Status == block.StepPublished
+	})
 }
 
 // unsignedSet is the refusal of a set no step of which could be signed
