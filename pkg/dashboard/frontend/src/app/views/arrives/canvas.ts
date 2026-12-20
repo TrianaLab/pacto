@@ -7,6 +7,7 @@ import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/api/offerings.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
+import { NO_PIT } from '../../kit/vocab.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -613,6 +614,19 @@ export function withDependencies(s: Sch, tune: readonly Tune[], namesOf: (offeri
   }
   return s;
 }
+// cold test 14 C6: a field that names another block (x-pacto-dependency) reads what is attached to its block: the attachment
+// writes it on publish, so the form shows that name as its one choice and says so, never "Not set" beside "Backed up by".
+// attached: the name of the block of that offering attached to it, '' for none. Any offering's schema, never one field by name.
+export function withAttached(s: Sch, tune: readonly Tune[], attached: (offering: string) => string): Sch {
+  for (const t of tune) {
+    const dep = t.p?.dependency, name = dep ? attached(dep) : ''; if (!name) continue;
+    const ks = t.k.split('.'); let m: Sch | undefined = s;
+    for (const k of ks.slice(0, -1)) m = m?.properties?.[k];
+    const leaf = m?.properties?.[ks.at(-1)!]; if (!leaf) continue;
+    m!.properties![ks.at(-1)!] = { ...leaf, enum: [name], default: name, description: `Set by ${name}, which is attached to it. To change it, attach another ${dep} or remove ${name}.` };
+  }
+  return s;
+}
 // the version a plan publishes: service.version in its declarations; '' when they name none
 // A line scan, never one backtracking regular expression over the whole text (CodeQL js/redos).
 export function versionOf(decl: string): string {
@@ -937,7 +951,7 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
     if (/Millis$/.test(leaf) && Number.isFinite(Number(v))) return `${Number(v) / 1000} CPU`; // a sentence says 0.5 CPU, the form's unit note reads 1000 = one CPU
     // cold test 11 B3: the write-ahead log is archived only into a backup bucket, the rule the recovery record reads
     // (delivery.ListContinuousLogs): without one the words never promise a moment it cannot return to
-    if (leaf === 'backupRetentionDays') return bucket ? `its changes recorded in ${bucket} for ${v} days, so it can return to any moment up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : 'a return to any moment only once a backup bucket is set'; // cold test 13 C14: never "no backup" beside an attached backup
+    if (leaf === 'backupRetentionDays') return bucket ? `its changes recorded in ${bucket} for ${v} days, so it can return to any moment up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : NO_PIT; // cold test 13 C14, 14 C6: never "no backup" beside an attached backup
     const label = o.tune.find((t) => t.k === k)?.p?.labels?.[v];
     return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
   }).join(', ');

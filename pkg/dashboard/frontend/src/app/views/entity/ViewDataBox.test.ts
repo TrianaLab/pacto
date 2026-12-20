@@ -94,7 +94,7 @@ describe('a data box\'s page', () => {
     expect(t.querySelector('[data-db-backups] [data-db-addbackup]')!.textContent).toBe('Add a backup');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     t = page({}, ['prod']);
-    expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('returns to a moment only once a backup bucket is set');
+    expect(t.querySelector('[data-db-range-none]')!.textContent).toContain('point-in-time restore needs a backup bucket');
   });
   it('cold test 12 B3: a request that ended without running stays listed with how and why it ended', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);
@@ -105,7 +105,7 @@ describe('a data box\'s page', () => {
   it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', () => {
     let t = page({ restore: ['snapshot', 'pointInTime'], runs: [{ name: 'db-1302', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['prod']);
     const said = t.querySelector('[data-db-restore-from]')!;
-    expect(said.textContent).toBe('Restores from a backup (1 backup kept) or a point in time once a backup bucket is set on database.');
+    expect(said.textContent).toBe('Restores from a backup (1 backup kept). Scheduled backups need no bucket. Point-in-time restore needs a backup bucket. Set a backup bucket on database.');
     expect(said.querySelector('a[data-db-pit-fix]')!.getAttribute('href')).toContain('focus=database');
     expect(t.querySelector('[data-db-run="succeeded"]')!.textContent, 'kinds in words').toContain('database backup db-1302');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';

@@ -197,8 +197,8 @@ func TestRecoveryRefusesMomentsOutsideTheRecord(t *testing.T) {
 		"before created": {created, "2026-12-08T12:00:00Z", "the earliest moment it can return to is 2026-12-14T11:00:00Z: it recorded no changes before then"},
 		"after now":      {created, "2026-12-14T12:30:00Z", "the latest moment it can return to is 2026-12-14T12:00:00Z"},
 		"retention":      {kept, "2026-12-11T12:00:00Z", "the earliest moment it can return to is 2026-12-12T12:00:00Z: it keeps changes for 2 days"},
-		"no log":         {snaps, "2026-12-13T02:00:00Z", "it returns only to one of its backups: returning to a moment needs a backup bucket"},
-		"nothing":        {nil, "2026-12-13T02:00:00Z", "there is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket"},
+		"no log":         {snaps, "2026-12-13T02:00:00Z", "it returns only to one of its backups: point-in-time restore needs a backup bucket"},
+		"nothing":        {nil, "2026-12-13T02:00:00Z", "there is nothing to restore from: no backup yet, and point-in-time restore needs a backup bucket"},
 	} {
 		if got := tc.r.Refusal(at(tc.at)); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)

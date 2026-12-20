@@ -364,3 +364,15 @@ describe('the starter catalog in the schema form', () => {
 
 // vite's import.meta.glob, typed for this file only
 declare global { interface ImportMeta { glob: (pattern: string, o: { eager: true; import: 'default'; query?: string }) => Record<string, unknown> } }
+
+describe('cold test 14 C6: one glossary phrase for backups', () => {
+  it('the backup bucket field says the glossary, never "keeps no backup"', async () => {
+    const { helpOf } = await import('./SchemaForm.svelte');
+    const { BACKUP_GLOSSARY } = await import('./vocab.ts');
+    const s = { type: 'string', description: 'The name of another configuration that provisions a bucket. Without it the database keeps no backup.' } as JsonSchema;
+    const h = helpOf({ k: 'backupBucket', s, required: false } as never, '', []);
+    expect(h).toContain(BACKUP_GLOSSARY);
+    expect(h).not.toContain('keeps no backup');
+    expect(helpOf({ k: 'backupRetentionDays', s: { type: 'integer', description: 'How many days of backups and write-ahead log are kept' }, required: false } as never, '', [])).not.toContain('write-ahead');
+  });
+});

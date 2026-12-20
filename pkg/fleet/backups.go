@@ -370,9 +370,9 @@ func Recovery(runs []BackupRun, logs []ContinuousLog, restore []string, now time
 func (r *BackupRange) Refusal(at time.Time) string {
 	switch {
 	case r == nil:
-		return "there is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket"
+		return "there is nothing to restore from: no backup yet, and point-in-time restore needs a backup bucket"
 	case !r.Continuous:
-		return "it returns only to one of its backups: returning to a moment needs a backup bucket"
+		return "it returns only to one of its backups: point-in-time restore needs a backup bucket"
 	}
 	from, _ := time.Parse(time.RFC3339, r.From)
 	to, _ := time.Parse(time.RFC3339, r.To)

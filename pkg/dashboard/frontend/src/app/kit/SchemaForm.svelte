@@ -62,6 +62,7 @@
   export function unitOf(k: string): string { const leaf = k.split('.').pop() ?? k; return UNITS.find(([re]) => re.test(leaf))?.[1] ?? ''; }
   // a field's label in plain words, kept in labels.ts so a data module reads it without this component (first-load budget)
   import { labelOf, inSentence } from './labels.ts';
+  import { FIELD_HELP } from './vocab.ts';
   export { labelOf, inSentence };
   // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
   const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off' };
@@ -208,7 +209,7 @@
   // plain line for its kind, never its label said again.
   export function helpOf(l: Leaf, tier: string, keys: string[]): string {
     const s = l.s, t = typeOf(s), unit = unitOf(l.k), allows = s.enum?.length || t === 'boolean' ? '' : allowsOf(s);
-    const desc = plainKeys((s.description ?? '').replace(/,? set once(?=[.;]|$)/i, ''), labelOf, keys).trim();
+    const desc = FIELD_HELP[l.k.split('.').pop() ?? ''] ?? plainKeys((s.description ?? '').replace(/,? set once(?=[.;]|$)/i, ''), labelOf, keys).trim();
     const own = desc ? (/[.!?]$/.test(desc) ? desc : desc + '.')
       : t === 'boolean' ? 'Turn it on, or leave it off.'
       : s.enum?.length ? 'Pick one of the choices in the list.'

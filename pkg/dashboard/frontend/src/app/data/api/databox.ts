@@ -8,6 +8,7 @@ import { readEnvironments } from './fleet.ts';
 import { pageRevision, loadIso, type Revs } from './entity.ts';
 import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
+import { NO_PIT } from '../../kit/vocab.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
 
@@ -139,7 +140,7 @@ export function restoreChoices(box: string, runs: readonly { status?: string }[]
   if (!runs) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
   const rv = recoveryOf(range, now);
   const backup = runs.some((r) => r.status === 'succeeded'), pit = rv.kind === 'moments' && !rv.empty;
-  const why = rv.kind === 'moments' ? `There is no backup to restore from yet, and ${rv.words.charAt(0).toLowerCase()}${rv.words.slice(1)}` : `There is no backup to restore from: ${box} has no backup yet, and returning to a moment needs a backup bucket. Back it up first.`;
+  const why = rv.kind === 'moments' ? `There is no backup to restore from yet, and ${rv.words.charAt(0).toLowerCase()}${rv.words.slice(1)}` : `There is no backup to restore from: ${box} has no backup yet, and ${NO_PIT}. Back it up first.`;
   return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : why };
 }
 // The one recovery record as every surface reads it (cold test 12 B1): the data page's card, the store summary and the
@@ -156,13 +157,13 @@ export type RecoveryView = {
   min?: string; max?: string; words: string; summary: string; pitWhy: string;
   refusal: (at: Date) => string;
 };
-// why a database without a backup bucket cannot return to a moment, said the same way on every surface
-export const NO_PIT = 'it returns to a moment only once a backup bucket is set';
+// why a database without a backup bucket cannot return to a moment, said the same way on every surface (kit/vocab.ts)
+export { NO_PIT };
 // What a restore will allow once a change is delivered (cold test 13 C14), from the same facts the recovery record reads:
 // a backup policy gives its backups, a backup bucket gives any moment. The review, the canvas and the data page say it so.
 export function restoreAllows(o: { backup: boolean; bucket: boolean }): string {
   if (o.backup && o.bucket) return 'a restore can return to one of its backups or to any moment since the bucket was set';
-  if (o.backup) return 'a restore can return to one of its backups; returning to any moment also needs a backup bucket';
+  if (o.backup) return `a restore can return to one of its backups; ${NO_PIT}`;
   return o.bucket ? 'a restore can return to any moment from then on' : '';
 }
 export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -170,11 +171,11 @@ const MIN = 6e4;
 const stampOf = (d: Date) => localStamp(d.toISOString());
 export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date()): RecoveryView {
   const tz = timeZone();
-  if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: NO_PIT, refusal: () => 'There is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket.' };
+  if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: NO_PIT, refusal: () => `There is nothing to restore from: no backup yet, and ${NO_PIT}.` };
   const from = r.from ? new Date(r.from) : null, to = r.to ? new Date(r.to) : null;
   if (!r.continuous) {
     return { kind: 'backups', first: from, last: to, empty: !from, tz, words: `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
-      summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: `it returns only to one of its backups: ${NO_PIT.replace(/^it /, '')}`, refusal: () => `It returns only to one of its backups: returning to a moment needs a backup bucket.` };
+      summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: `it returns only to one of its backups: ${NO_PIT}`, refusal: () => `It returns only to one of its backups: ${NO_PIT}.` };
   }
   const end = new Date(Math.max(+now, to ? +to : 0)); // a continuous log reaches now
   const first = from ? new Date(Math.ceil(+from / MIN) * MIN) : null, last = new Date(Math.floor(+end / MIN) * MIN);
