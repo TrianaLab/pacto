@@ -191,8 +191,10 @@ const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 // change is one service at one Stage, so its gate reads the rule alone (cold test 6, C1)
 // cold test 11 C22: a step whose Stages declare different minimums ("of 80 to 90, by Stage") reads, for one change, as
 // the minimum this service's own contract sets, with the range only as what the step spans; min: that minimum, when read
+// cold test 13 C9: one gate sentence template, the threshold as what this step needs ("this step needs readiness of at
+// least 80"), never a range of Stages the person cannot place
 export const ruleForChange = (rule: string, min?: number | null) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '')
-  .replace(/of (\d+) to (\d+), by Stage/, (_, lo: string, hi: string) => (min != null ? `of ${min}, as its contract sets` : `its contract sets (from ${lo} to ${hi} on this step)`));
+  .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => `this step needs readiness of at least ${min ?? lo}${min == null && hi ? ` to ${hi}, as each service's contract sets` : ''}`);
 export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);

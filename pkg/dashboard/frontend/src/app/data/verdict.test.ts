@@ -131,7 +131,7 @@ describe('the gates that apply to a change', () => {
     // soak judges a release after it lands: no release check, as the count rule says
     expect(cs.map((c) => c.gate)).toEqual(['check', 'impact', 'readiness', 'person']);
     expect(cs.map((c) => c.text)).toEqual(['Contract check: OK, the contract check passes', 'Impact check: OK, every declared consumer accepts 1.9.0',
-      "Readiness minimum: Can't tell, the declared readiness meets its minimum score of 75. You accept it in the Approve dialog", 'Approval: waits for a person, a person from team payments approves']);
+      "Readiness minimum: Can't tell, this step needs readiness of at least 75. You accept it in the Approve dialog", 'Approval: waits for a person, a person from team payments approves']);
     expect(cs.map((c) => c.tri)).toEqual(['OK', 'OK', "Can't tell", "Can't tell"]);
     expect(cs[3].wait, 'a person\'s approval waits, never a problem').toBe(true);
     expect(cs.length).toBe(checkCount(STEP).platform + checkCount(STEP).services);
@@ -271,8 +271,10 @@ describe('cold test 11 C22: a change reads its own gate threshold', () => {
   it('words a step range as the minimum the service\'s contract sets', async () => {
     const { ruleForChange } = await import('./verdict.ts');
     const r = 'The declared readiness meets its minimum score of 80 to 90, by Stage (on 4 of 28 Stages)';
-    expect(ruleForChange(r)).toBe('The declared readiness meets its minimum score its contract sets (from 80 to 90 on this step)');
-    expect(ruleForChange(r, 90)).toBe('The declared readiness meets its minimum score of 90, as its contract sets');
+    // cold test 13 C9: the one gate sentence template
+    expect(ruleForChange(r)).toBe("this step needs readiness of at least 80 to 90, as each service's contract sets");
+    expect(ruleForChange(r, 90)).toBe('this step needs readiness of at least 90');
+    expect(ruleForChange('The declared readiness meets its minimum score of 75')).toBe('this step needs readiness of at least 75');
     expect(ruleForChange(r)).not.toContain('by Stage');
   });
 });

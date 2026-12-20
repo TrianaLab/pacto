@@ -575,7 +575,10 @@ describe('the frame on every entity page', () => {
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
-    expect(heads().slice(0, 5)).toEqual(['To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Data Add data', 'Is called by 1']);
+    // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
+    expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
+    await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
+    expect(heads().slice(0, 5)).toEqual(['Data Add data', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -610,12 +613,12 @@ describe('the frame on every entity page', () => {
     expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
   });
 
-  it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', () => {
+  it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', async () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: ['payments-service'], label: 'payments-service' }, wins: [] });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     expect(text('.wins')).toContain('Nothing Pacto did for payments-service in the last 24 hours is on record.');
-    expect(text('#svc-infra')).toContain("fraud-service?Can't tell");
+    await vi.waitFor(() => expect(text('#svc-infra')).toContain("fraud-service?Can't tell"));
     unmount(app!); app = undefined; document.body.innerHTML = '';
     history.replaceState(null, '', '#/services/payments-service?tab=history');
     app = mount(ViewService, { target: document.body, props: { m } });
