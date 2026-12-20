@@ -4,7 +4,7 @@ import { fixture, entityUrl, surfaceProvides, CAPABILITY_OPERATIONAL_TARGET } fr
 // LIVE PRODUCT ACCEPTANCE in a real browser, against the redesigned dashboard (#600).
 //
 // These journeys run against the operator-managed dashboard in a kind cluster
-// (tests/acceptance/kind/scenarios/operational-graph.yaml) and against the published Compose demo
+// (tests/acceptance/kind/scenarios/operational-graph.yaml; J and K in composable-blocks.yaml) and against the published Compose demo
 // (tests/acceptance/local/compose-demo.sh browser): real bundles in a registry, real Pacto CRs reconciled by the operator (kind only), a managed observation source and the Evidence Server.
 // The names and keys they address were DISCOVERED by tests/acceptance/kind/productready through the Product API and
 // handed over in PW_FIXTURE: nothing here constructs an identity. A page is opened by name, the way a reader follows a
@@ -33,6 +33,18 @@ async function open(page: Page, hash: string) {
 async function api<T = any>(page: Page, path: string): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
   return page.evaluate(async (p) => (await fetch('.' + p)).json(), path);
 }
+
+// A dashboard people sign in to (the composable-blocks scenario's platform profile) is read signed in with the read-only
+// Kubernetes token PW_TOKEN, through the form a person pastes one into; without it the dashboard reads anonymously.
+test.beforeEach(async ({ page }) => {
+  const token = process.env.PW_TOKEN;
+  if (!token) return;
+  await page.goto('./');
+  const form = page.getByTestId('token-sign-in');
+  await form.locator('input').fill(token);
+  await form.getByRole('button', { name: 'Sign in with a token' }).click();
+  await expect(page.getByTestId('sign-in')).toHaveCount(0, { timeout: T });
+});
 
 // the figure's description: every drawing states its nodes and edges in words for a screen reader
 const figureWords = (page: Page) => view(page).locator('figure .visually-hidden').allInnerTexts().then((t) => t.join(' '));

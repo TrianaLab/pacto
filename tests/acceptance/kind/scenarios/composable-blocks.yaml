@@ -61,6 +61,7 @@ vars:
   LOCAL_MIMIR_PORT: "5895"
   LOCAL_GW_PORT: "5896"
   LOCAL_DEX_PORT: "5897"
+  LOCAL_DASH_PORT: "5898"
   MEMBER: pacto-composable-member
   MEMBER_KUBECONFIG: ${WORK}/kubeconfig-${MEMBER}
   # The member's API server names itself as the issuer of its tokens at the
@@ -1052,6 +1053,32 @@ steps:
         dir: ${WORK}
         because: pacto impact of obs-platform without lgtm names checkout through its service_reference use
       - pass: removing lgtm while checkout uses it is BlockInUse, and impact of the stack without it names checkout by its use
+
+  # Spec section 10 step 10 on the live dashboard: the product journeys J and
+  # K read this cluster's stack and its collector, signed in with the
+  # read-only pacto-viewer token through the sign-in form (localhost, so the
+  # browser keeps the session's __Host- cookie). Allow is a demo journey only:
+  # its fresh sign-in needs a signing client this profile does not configure.
+  - name: dashboard
+    title: the live dashboard folds obs-platform's parts under one box and names checkout under Sends here
+    context: {step: dashboard}
+    do:
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-dashboard, --timeout=180s]
+        because: the dashboard is Ready
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
+        save: VIEWER_TOKEN
+      - run: [npm, ci, --ignore-scripts]
+        dir: ${ROOT}/pkg/dashboard/frontend
+        because: the frontend dependencies install
+      - run: [npx, playwright, install, --with-deps, chromium]
+        dir: ${ROOT}/pkg/dashboard/frontend
+        because: Chromium installs
+      - run: [npx, playwright, test, --config, playwright.live.config.ts, e2e-live/product-journeys.spec.ts, --grep, '[JK]: a stack ']
+        dir: ${ROOT}/pkg/dashboard/frontend
+        env: {PW_BASE_URL: "http://localhost:${LOCAL_DASH_PORT}/", PW_TOKEN: "${VIEWER_TOKEN}", PW_FIXTURE: '{"stackName":"${STACK}","collectorName":"checkout"}'}
+        because: the live journeys J and K pass on obs-platform and checkout
+      - pass: the live dashboard folds obs-platform's parts under one box and lists checkout under Sends here
 
 diagnostics:
   - run: [kubectl, get, securitypolicies.gateway.envoyproxy.io, -A, -o, yaml]

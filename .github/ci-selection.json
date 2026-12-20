@@ -198,6 +198,7 @@
           "catalog/starter/**",
           "cmd/gencatalogpack/**",
           "cmd/pacto/**",
+          "pkg/dashboard/frontend/**",
           "release/mirror/push.sh",
           "release/release-plan.json",
           "release/scripts/build-release-plan.mjs",

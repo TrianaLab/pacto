@@ -332,6 +332,7 @@
     "arrives": [
       "UC-AGENT",
       "UC-BUILD-WRITE",
+      "UC-DECLARE",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
       "UC-GP-CREATE",
