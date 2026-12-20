@@ -23,7 +23,7 @@ export function yamlLine(line: string): Seg[] {
 // parseYaml reads the block YAML the Code views write (toYaml: block maps and lists, plain or double-quoted scalars,
 // [] and {}), plus comments, single quotes and flow lists of scalars, so an edited Code view plans as what it shows.
 // A line it cannot read throws YamlError with its 1-based line.
-// ponytail: the block subset only (no anchors, multi-line scalars or flow maps); a YAML library when a view needs more.
+// ponytail: the block subset and one-line flow lists and maps (no anchors or multi-line scalars); a YAML library when a view needs more.
 export class YamlError extends Error {
   constructor(public line: number, msg: string) { super(`line ${line}: ${msg}`); }
 }
@@ -37,10 +37,31 @@ function scalar(s: string, n: number): unknown {
   if (v === 'true' || v === 'false') return v === 'true';
   if (v.startsWith('"')) { try { return JSON.parse(v); } catch { throw new YamlError(n, `unterminated or invalid quoted value ${v}`); } }
   if (v.startsWith("'")) { if (!/^'(?:[^']|'')*'$/.test(v)) throw new YamlError(n, `unterminated quoted value ${v}`); return v.slice(1, -1).replace(/''/g, "'"); }
-  if (v.startsWith('[')) { if (!v.endsWith(']')) throw new YamlError(n, `unterminated list ${v}`); return v.slice(1, -1).split(',').map((x) => x.trim()).filter(Boolean).map((x) => scalar(x, n)); }
-  if (v.startsWith('{')) throw new YamlError(n, 'a flow map is not read here: write the map as indented keys');
+  if (v.startsWith('[') || v.startsWith('{')) return flow(v, n);
   if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(v)) return Number(v);
   return v;
+}
+// A flow list or map on one line, nested as YAML writes it ({expose: true, hosts: [a, b]}): what a golden path's contract
+// holds. Each scalar inside reads as scalar() reads one.
+function flow(v: string, n: number): unknown {
+  let i = 0;
+  const ws = () => { while (v[i] === ' ') i++; };
+  const text = (stop: string) => { const s = i; let q = ''; for (; i < v.length; i++) { const c = v[i]; if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = ''; } else if (c === '"' || c === "'") q = c; else if (stop.includes(c)) break; } return v.slice(s, i); };
+  const item = (stop: string): unknown => { ws(); return v[i] === '[' || v[i] === '{' ? node() : scalar(text(stop), n); };
+  const node = (): unknown => {
+    const list = v[i++] === '[', close = list ? ']' : '}', out: unknown[] | Record<string, unknown> = list ? [] : {};
+    ws();
+    while (i < v.length && v[i] !== close) {
+      if (Array.isArray(out)) out.push(item(',]'));
+      else { ws(); const k = String(scalar(text(':,}'), n)); if (v[i] !== ':') throw new YamlError(n, `a key with no value in ${v}`); i++; out[k] = item(',}'); }
+      ws(); if (v[i] === ',') i++; ws();
+    }
+    if (v[i] !== close) throw new YamlError(n, `unterminated ${list ? 'list' : 'map'} ${v}`);
+    i++; return out;
+  };
+  const out = node(); ws();
+  if (i < v.length) throw new YamlError(n, `text after the ${Array.isArray(out) ? 'list' : 'map'} in ${v}`);
+  return out;
 }
 const KEY = /^("(?:[^"\\]|\\.)*"|[^\s:"'][^:]*?):(?:\s+(.*))?$/;
 export function parseYaml(src: string): unknown {
@@ -54,7 +75,7 @@ export function parseYaml(src: string): unknown {
       while (i < L.length && L[i].ind === ind && (L[i].t === '-' || L[i].t.startsWith('- '))) {
         const l = L[i]; const rest = l.t.slice(1).trimStart(); const at = ind + (l.t.length - rest.length);
         if (!rest) { i++; out.push(i < L.length && L[i].ind > ind ? block(L[i].ind) : null); }
-        else if (KEY.test(rest) && !rest.startsWith('"') || /^"(?:[^"\\]|\\.)*":(\s|$)/.test(rest)) { L[i] = { n: l.n, ind: at, t: rest }; out.push(block(at)); }
+        else if (KEY.test(rest) && !/^["[{]/.test(rest) || /^"(?:[^"\\]|\\.)*":(\s|$)/.test(rest)) { L[i] = { n: l.n, ind: at, t: rest }; out.push(block(at)); }
         else { i++; out.push(scalar(rest, l.n)); }
       }
       return out;

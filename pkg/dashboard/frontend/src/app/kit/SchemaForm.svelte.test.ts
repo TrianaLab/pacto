@@ -15,6 +15,40 @@ const show = (props: Record<string, unknown>) => { const target = document.body.
 const held = (v: Record<string, string>) => { const s = $state(v); return s; };
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
+describe('SchemaForm: a field that names a service by what it serves (#452 composable blocks)', () => {
+  const schema: JsonSchema = { type: 'object', required: ['backend'], properties: { backend: { type: 'string', 'x-pacto-service': 'otlp' } } };
+  it('offers the services that serve the name, from the lookup it is given', async () => {
+    const served = vi.fn(async (n: string) => (n === 'otlp' ? ['obs-payments', 'obs-platform'] : []));
+    const vals = held({});
+    const el = show({ schema, vals, check: null, unchecked: '', served });
+    for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+    expect(served).toHaveBeenCalledWith('otlp');
+    const sel = el.querySelector<HTMLSelectElement>('select[name="p.backend"]')!;
+    expect([...sel.options].map((o) => o.value)).toEqual(['', 'obs-payments', 'obs-platform']);
+    sel.value = 'obs-platform'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(vals.backend).toBe('obs-platform');
+  });
+  it('is a text field while no service serves it, never an empty list', async () => {
+    const el = show({ schema, vals: held({}), check: null, unchecked: '', served: async () => null });
+    for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+    expect(el.querySelector('input[name="p.backend"]')).not.toBeNull();
+  });
+  it('says the named service has not allowed this one yet, with Ask for access, which asks its owner', async () => {
+    const access = await import('../data/api/access.ts');
+    const ask = vi.spyOn(access, 'askForAccess').mockResolvedValue('');
+    const r: Refusal = { code: 'UseNotAllowed', path: 'values.backend', message: 'obs-platform does not allow payments/cart', next: { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/cart' } };
+    const el = show({ schema, vals: held({ backend: 'obs-platform' }), check: null, unchecked: '', served: async () => ['obs-platform'], given: [r] });
+    for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+    const box = el.querySelector('[data-ask-access="obs-platform"]')!;
+    expect(box.textContent).toContain('obs-platform has not allowed cart yet.');
+    expect(box.getAttribute('data-code')).toBe('UseNotAllowed');
+    box.querySelector<HTMLButtonElement>('[data-ask-btn]')!.click();
+    for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync();
+    expect(ask).toHaveBeenCalledWith(r.next);
+    expect(el.querySelector('[data-ask-sent]')!.textContent).toBe('Asked: the owner of obs-platform reviews it, and cart sends there once they publish it.');
+  });
+});
+
 describe('SchemaForm', () => {
   it('marks a field whose value differs from the published one, and its help says what it was', () => {
     const schema: JsonSchema = { type: 'object', required: ['storage', 'tier'], properties: { storage: { type: 'string' }, tier: { type: 'string', enum: ['small', 'large'] } } };
