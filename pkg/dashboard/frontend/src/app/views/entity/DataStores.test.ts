@@ -36,6 +36,20 @@ describe('DataStores', () => {
     expect(dataSummary([store], ['test', 'prod'])!.text).toBe(`postgresql: ${line}`);
     expect(t.querySelector('[data-svc-box-asked]')!.textContent, 'cold test 13 M4: a restore asked for shows on the service too').toBe('1 restore asked for, not done yet');
   });
+  it('cold test 14 C5: a store that keeps no backup draws the warning glyph and the finding with its fix, as the header does', async () => {
+    const { dataSummary, backupFindings } = await import('../../data/api/databox.ts');
+    const { toneGlyph } = await import('../../kit/kit.ts');
+    const store = { name: 'pg', offering: 'postgresql', status: 'Ready', tone: 'warn' as const, backed: false, noBackupIn: ['prod'], envs: [{ env: 'prod', status: 'Ready, no backup', tone: 'warn' as const }] };
+    const t = document.createElement('div'); document.body.append(t);
+    apps.push(mount(DataStores, { target: t, props: { svc: 'pw', add: true, given: [store] } }));
+    flushSync();
+    expect(t.querySelector('[data-svc-box-status] .g')!.textContent).toBe('▲');
+    expect(toneGlyph(dataSummary([store])!.tone), 'the header draws the same glyph').toBe('▲');
+    const w = t.querySelector('[data-svc-box-nobackup]')!;
+    expect(w.textContent).toContain(backupFindings('pw', [store])[0].text);
+    expect(w.querySelector('a')!.getAttribute('href')).toBe('#/services/pw?edit=1&env=prod&focus=pg');
+    expect([toneGlyph('ok'), toneGlyph('warn'), toneGlyph('err'), toneGlyph('wait'), toneGlyph('nope')]).toEqual(['✓', '▲', '✕', '○', '?']);
+  });
   it('cold test 13 B6: reads the stores the page sorted, saying while it reads and when it could not', () => {
     const t = document.createElement('div'); document.body.append(t);
     const a = mount(DataStores, { target: t, props: { svc: 'pw', given: null } }); apps.push(a);

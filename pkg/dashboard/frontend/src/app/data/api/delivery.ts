@@ -823,9 +823,13 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
-  const { effectsOf } = await import('./databox.ts');
-  const fx = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type) ? await effectsOf(h.service ?? '', h.to, h.from) : [];
-  const sp = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
+  const { effectsOf, storesOf, backupFindings } = await import('./databox.ts');
+  const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
+  // cold test 14 C5: a database that keeps no backup where the version lands warns here, from the Data section's one record
+  const [fx, stores] = lands ? await Promise.all([effectsOf(h.service ?? '', h.to, h.from), storesOf(h.service ?? '').catch(() => null)]) : [[], null];
+  const warns = lands ? backupFindings(h.service ?? '', stores, envOfHeld(h)).map(({ text, href }) => ({ text, href })) : [];
+  const sp0 = fx.length ? { ...planned, plan: [planned.plan[0], ...fx.map((e) => `${e} in ${envOfHeld(h!)}`), ...planned.plan.slice(1)] } : planned;
+  const sp = warns.length ? { ...sp0, warns } : sp0;
   const cl = decisionChecklist(await read(p.ns, p.name).catch(() => null), h && !isRaise(h.type) ? gatesOfHeld(h) : [], h ? h.left ?? leftOf(h.namespace, h.stage) : null, h ? { svc: h.service ?? h.stage, env: envOfHeld(h) } : undefined);
   // the operation's checks replace a raise's readiness fact, so the confirm step lists what the decision page lists
   return cl.length ? { ...sp, facts: (sp.facts ?? []).filter(([k]) => !k.endsWith(' gate')), checks: cl } : sp;

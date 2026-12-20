@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord } from './databox.ts';
+import { storeTone, keepsNoBackup, backupFindings, storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord } from './databox.ts';
 import { localStamp } from '../../kit/kit.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
@@ -11,7 +11,7 @@ describe('storeStatus', () => {
   });
   it('words the backup of a box that runs', () => {
     expect(storeStatus(null), 'unread: unknown, never "no backup"').toEqual({ status: '', tone: 'wait' });
-    expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [] } as never)).toEqual({ status: 'no backup', tone: 'wait' });
+    expect(storeStatus({ policy: null, restore: ['snapshot'], runs: [] } as never), 'cold test 14 C5: a missing backup warns').toEqual({ status: 'no backup', tone: 'warn' });
     expect(storeStatus({ policy: null, restore: [], runs: [] } as never), 'cold test 12 C7: a cache that keeps no backup says nothing of one').toEqual({ status: '', tone: 'ok' });
     expect(storeStatus({ policy, runs: [] } as never)).toEqual({ status: 'backup policy, no run yet', tone: 'wait' });
     expect(storeStatus({ policy, runs: [], pending: [{ type: 'backup' }] } as never), 'a backup asked for is on its way').toEqual({ status: 'backup asked for, not done yet', tone: 'wait' });
@@ -172,5 +172,31 @@ describe('the data box rules', () => {
     expect(runsIn({ envs: ['test', 'prod'], blocked: { prod: 'x' } })).toEqual(['test']);
     expect(runsIn({ envs: ['test'] })).toEqual(['test']);
     expect(perEnvironment([{ environment: 'test', n: 1 }, { environment: 'test', n: 2 }, { environment: 'prod', n: 3 }])).toEqual([{ environment: 'test', n: 1 }, { environment: 'prod', n: 3 }]);
+  });
+});
+
+describe('cold test 14 C5: one status-to-icon map, and a missing backup is a warning', () => {
+  it('Ready is green, a missing or failed backup speaks over it, a backup on its way never does', () => {
+    expect(storeTone('Ready', { status: 'no backup', tone: 'warn' })).toBe('warn');
+    expect(storeTone('Ready', { status: 'backup policy, no run yet', tone: 'wait' })).toBe('ok');
+    expect(storeTone('Ready', { status: '', tone: 'ok' })).toBe('ok');
+    expect(storeTone('Ready', { status: 'last backup failed', tone: 'err' })).toBe('err');
+    expect(storeTone('Problem', { status: '', tone: 'ok' })).toBe('err');
+    expect(storeTone('Creating', { status: '', tone: 'ok' })).toBe('wait');
+    expect(storeTone('', { status: '', tone: 'wait' })).toBe('wait');
+  });
+  it('a box keeps no backup when its offering keeps backups and nothing is attached, even before its version arrives', () => {
+    expect(keepsNoBackup({ policy: null, restore: ['snapshot'] } as never)).toBe(true);
+    expect(keepsNoBackup({ policy: null, restore: ['snapshot'], notDelivered: { version: '1.9.0', running: '1.8.0' } } as never)).toBe(true);
+    expect(keepsNoBackup({ policy: { configuration: 'b' }, restore: ['snapshot'] } as never)).toBe(false);
+    expect(keepsNoBackup({ policy: null, restore: ['pointInTime'], range: { continuous: true } } as never)).toBe(false);
+    expect(keepsNoBackup({ policy: null, restore: [] } as never), 'a cache that keeps none').toBe(false);
+    expect(keepsNoBackup(null), 'unread is unknown').toBe(false);
+  });
+  it('one finding per store names every environment, or the one asked for', () => {
+    const s = [{ name: 'pg', offering: 'postgresql', status: '', tone: 'warn' as const, backed: false, noBackupIn: ['test', 'prod'] }];
+    expect(backupFindings('svc', s).map((f) => f.text)).toEqual(['pg keeps no backup in test and prod: if its data is lost there, nothing can bring it back. Add a backup before it runs there.']);
+    expect(backupFindings('svc', s, 'prod')[0]).toMatchObject({ envs: ['prod'], href: '#/services/svc?edit=1&env=prod&focus=pg' });
+    expect(backupFindings('svc', s, 'dev')).toEqual([]);
   });
 });
