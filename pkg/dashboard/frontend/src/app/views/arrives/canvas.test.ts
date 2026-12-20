@@ -550,7 +550,9 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(titled('backup', 'backup')).toBe('backup');
     expect(titled('postgresql', 'postgresql', true)).toBe('postgresql');
     expect(titled('orders-db', 'postgresql', true)).toBe('orders-db (postgresql)');
-    expect(titled('postgresql-certificate', 'certificate')).toBe('postgresql-certificate certificate');
+    // cold test 14 M1: the kind is never run into the name, and dropped when the name already says it
+    expect(titled('postgresql-certificate', 'certificate')).toBe('postgresql-certificate');
+    expect(titled('payments-new', 'service')).toBe('payments-new · service');
     expect(titled('x')).toBe('x');
   });
 

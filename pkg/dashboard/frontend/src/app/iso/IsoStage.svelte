@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -99,7 +99,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(), fit0 = scaleIn(sr.width, sr.height, v), f = Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0)); untrack(() => { touched = false; tip = null; vb = f < EDIT_MIN ? grown(sr.width, sr.height, [v[0], v[1], sr.width / EDIT_MIN, sr.height / EDIT_MIN], v)! : [v[0] + v[2] / 2 - sr.width / f / 2, v[1] + v[3] / 2 - sr.height / f / 2, sr.width / f, sr.height / f]; fit(); scale = scaleOf(vb); if (f < EDIT_MIN) keepFocus(); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, sr.height, v, scale); fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }

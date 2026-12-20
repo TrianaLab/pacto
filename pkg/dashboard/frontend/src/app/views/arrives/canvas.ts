@@ -72,7 +72,10 @@ const id = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}
 
 // cold test 13 M2, the one title rule: a name with what it is, the kind dropped where it equals the name ("backup", never
 // "backup backup"); wrap: the kind in brackets, for a sentence
-export const titled = (name: string, kind = '', wrap = false) => (kind && kind !== name ? (wrap ? `${name} (${kind})` : `${name} ${kind}`) : name);
+// cold test 14 M1, the one title rule: a block reads "name · kind", the kind dropped when the name already says it
+// (backup, postgresql-certificate); wrap writes it in brackets inside a sentence instead
+export const kindSaid = (name: string, kind = '') => !!kind && kind !== name && !name.endsWith(`-${kind}`);
+export const titled = (name: string, kind = '', wrap = false) => (kindSaid(name, kind) ? (wrap ? `${name} (${kind})` : `${name} · ${kind}`) : name);
 export const node = (c: Canvas, nid: string) => c.nodes.find((n) => n.id === nid);
 export function addNode(c: Canvas, n: Omit<CNode, 'id'>): CNode {
   const x = { ...n, id: id('n') } as CNode;
