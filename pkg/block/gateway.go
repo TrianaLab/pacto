@@ -285,3 +285,35 @@ func (k *Kernel) RouteRefusals(ctx context.Context, name, registry string, decla
 	return k.gateways(ctx, Plan{Kind: KindService, Name: name, Declarations: declarations,
 		Change: Change{Kind: KindService, Name: name, Registry: registry}}).refusals
 }
+
+// consumersMoved adds to p's impact every service that uses the published
+// offering p edits with no start (a binding: its adapter, adapter values,
+// per-environment adapters or allowed accounts): each runs on the new
+// binding at its next provision (cold test r13 C25). Hidden uses are
+// counted, never named; uses that could not be read add a gate saying so,
+// never "no consumer".
+func (k *Kernel) consumersMoved(ctx context.Context, p *Plan) {
+	if p.Kind != KindOffering || p.Change.Start != nil || removes(p.Change) || k.o.Uses == nil {
+		return
+	}
+	uses, err := k.o.Uses(ctx, KindOffering, Ref{Repo: path.Join(p.Change.Registry, p.Name)})
+	if err != nil {
+		p.Gates = append(p.Gates, GateResult{Gate: "impact", Verdict: "the services that use offering " + p.Name + " could not be read: " + err.Error()})
+		return
+	}
+	hidden := 0
+	for _, u := range uses {
+		if u.Hidden {
+			hidden++
+			continue
+		}
+		where := ""
+		if u.Environment != "" {
+			where = " in " + u.Environment
+		}
+		p.Impact = append(p.Impact, Affected{Service: u.Service, Why: u.Service + " uses offering " + p.Name + where + ": it runs on the new binding at its next provision"})
+	}
+	if hidden > 0 {
+		p.Impact = append(p.Impact, Affected{Service: fmt.Sprintf("%d you cannot see", hidden), Why: "they use offering " + p.Name + " too and run on the new binding at their next provision"})
+	}
+}

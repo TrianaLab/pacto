@@ -611,6 +611,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	k.producerImpact(ctx, &planned)
 	k.routesBehind(ctx, &planned)
+	k.consumersMoved(ctx, &planned)
 	if !removes(c) {
 		gw := k.gateways(ctx, planned)
 		planned.Impact = append(planned.Impact, gw.impact...)

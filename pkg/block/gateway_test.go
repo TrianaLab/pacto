@@ -307,3 +307,25 @@ func TestMissingGatewayNamesThePinnedGoldenPath(t *testing.T) {
 		t.Fatalf("no registry judged: %+v", rs)
 	}
 }
+
+// TestOfferingPlanNamesItsConsumers (cold test r13 C25): a plan of a
+// published offering's binding names each service that uses it, counts the
+// ones the caller cannot see and says when the uses could not be read; a
+// new offering reads none.
+func TestOfferingPlanNamesItsConsumers(t *testing.T) {
+	var got Ref
+	uses := func(_ context.Context, _ Kind, r Ref) ([]Use, error) {
+		got = r
+		return []Use{{Service: "pay", Environment: "prod"}, {Service: "orders"}, {Hidden: true}}, nil
+	}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: &fakePlanner{files: observed}}, Uses: uses})
+	c := Change{Kind: KindOffering, Name: "postgresql", Registry: "reg.io/acme", Edit: &Edit{Set: map[string]any{"adapter": "oci://reg.io/acme/aws@sha256:1"}}}
+	p, err := k.PlanChange(t.Context(), c)
+	if err != nil || got.Repo != "reg.io/acme/postgresql" || len(p.Impact) != 3 || !strings.Contains(p.Impact[0].Why, "pay uses offering postgresql in prod") || p.Impact[2].Service != "1 you cannot see" {
+		t.Fatalf("%+v %v", p.Impact, err)
+	}
+	k = NewKernel(Options{Planners: map[Kind]Planner{KindOffering: &fakePlanner{files: observed}}, Uses: func(context.Context, Kind, Ref) ([]Use, error) { return nil, errors.New("down") }})
+	if p, _ := k.PlanChange(t.Context(), c); !slices.ContainsFunc(p.Gates, func(g GateResult) bool { return strings.Contains(g.Verdict, "could not be read") }) {
+		t.Fatalf("%+v", p.Gates)
+	}
+}
