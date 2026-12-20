@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, workloadSteps, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
 
@@ -791,6 +791,13 @@ describe('seedRevision', () => {
     const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
     expect(snip).toContain('secretName: svc-certificate-test-tls');
     expect(snip).toContain('mountPath: /etc/tls/certificate');
+    // cold test 13 C3: the snippet names one Secret value for every environment, never the test one alone
+    const all = await tlsSecretAll(t, ['test', 'prod']);
+    expect(all.value).toBe('svc-certificate-$(ENVIRONMENT)-tls');
+    expect(all.note).toBe('$(ENVIRONMENT) is the environment it runs in (test and prod): each has its own Secret, and this snippet applies to every one');
+    expect(tlsSnippet(t, vars, all.value, all.note)).toContain('secretName: svc-certificate-$(ENVIRONMENT)-tls');
+    expect(tlsSnippet(t, vars, all.value, all.note)).not.toMatch(/secretName: .*-(test|prod)-/);
+    expect((await tlsSecretAll(t, ['test'])).value).toBe('svc-certificate-test-tls');
     expect(snip, 'the Review step names a variable the snippet sets').toContain(workloadSteps(c)[0].match(/sets (\S+),/)![1]);
     c.nodes[2].values = {};
     expect(workloadSteps(c)).toEqual([]);

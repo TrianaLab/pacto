@@ -152,6 +152,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await row.locator('[data-cb-item]').click();
     await expect(view(page).locator('[data-cb-attaches]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
     await expect(view(page).locator('[data-cb-attachpick]')).toHaveCount(1);
+    // cold test 13 C4: the target first; its host and issuer are not asked for until it goes on something
+    await expect(view(page).locator('[data-cb-missing]')).toHaveCount(0);
+    await expect(view(page).locator('[data-cb-settingslater]')).toBeVisible();
     // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
     await view(page).locator('[data-cb-attachpick]').click();
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
@@ -160,6 +163,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
     // the rename the attach makes is said, never silent
     await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
+    // attached, its host is suggested with the plain DNS warning: Pacto creates no record, the platform team adds it
+    await named(page, 'postgresql-certificate').click();
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('Pacto creates no DNS record');
+    await expect(view(page).locator('[data-cb-missing]')).toContainText(/host/);
   });
 
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {

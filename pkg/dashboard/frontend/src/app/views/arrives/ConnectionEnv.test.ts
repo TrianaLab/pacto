@@ -18,9 +18,9 @@ const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
   { id: 'e', kind: 'claim', from: 's', to: 'db', pub: true },
   ...(cert ? [{ id: 'a', kind: 'attach' as const, from: 'crt', to: 'db' }] : []),
 ] });
-async function draw(c: Canvas, onchange = vi.fn(), disabled = false) {
+async function draw(c: Canvas, onchange = vi.fn(), disabled = false, envs: string[] = []) {
   vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: KEYS, secret: '{name}-app' } as never);
-  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', fam: 'relational', disabled, onchange } });
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', envs, fam: 'relational', disabled, onchange } });
   await tick(); await Promise.resolve(); flushSync();
   return onchange;
 }
@@ -84,7 +84,16 @@ it('cold test 8 C6: a certificate splits what Pacto does from what you change in
   expect(snip).toContain('mountPath: /etc/tls/certificate');
   expect(t.querySelector('[data-cb-tls-copy]')).not.toBeNull();
   // cold test 12 C3: it says where the host resolves
-  expect(t.querySelector('[data-cb-tls-dns]')?.textContent).toContain('Pacto creates no DNS record');
+  expect(t.querySelector('[data-cb-tls-dns]')?.textContent).toContain('Pacto creates no DNS record for postgresql.svc.apps.example.io: until your platform team adds one');
+});
+
+it('cold test 13 C3: the workload snippet mounts one Secret value for every environment, never the one the panel shows', async () => {
+  await draw(canvas(true), vi.fn(), false, ['test', 'prod']);
+  const t = document.querySelector('[data-cb-conn-tls]')!;
+  await vi.waitFor(() => expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toMatch(/secretName: \S+-certificate-\$\(ENVIRONMENT\)-\S*tls/));
+  expect(t.querySelector('[data-cb-tls-snippet]')?.textContent).toContain('this snippet applies to every one');
+  // the Pacto does this line still names this environment's own Secret
+  expect(t.querySelector('[data-cb-tls-secret]')?.textContent).toMatch(/-prod-\S*tls$/);
 });
 
 it('cold test 11 C3: a new connection reads its keys under names prefixed by its block from the start; a published one keeps its names', async () => {

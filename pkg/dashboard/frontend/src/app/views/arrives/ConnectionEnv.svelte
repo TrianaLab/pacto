@@ -6,12 +6,13 @@
   import { untrack } from 'svelte';
   import { api } from '../../../lib/api.ts';
   import { refusalOf } from '../../data/errors.ts';
-  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippet, tlsSecret, type Canvas, type CEdge } from './canvas.ts';
+  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippet, tlsSecret, tlsSecretAll, dnsWords, type Canvas, type CEdge } from './canvas.ts';
   import { copyText } from '../../ui.svelte.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
-  let { c, edge, offering, env, fam = '', domain = '', disabled = false, onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; fam?: string; domain?: string; disabled?: boolean; onchange: (m: Record<string, string>) => void } = $props();
+  // envs: every environment the service runs in, which the workload snippet's one Secret value covers (cold test 13 C3)
+  let { c, edge, offering, env, envs = [], fam = '', domain = '', disabled = false, onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; envs?: readonly string[]; fam?: string; domain?: string; disabled?: boolean; onchange: (m: Record<string, string>) => void } = $props();
   type Conn = Awaited<ReturnType<typeof api.blockConnection>>;
   let conn = $state<Conn | null>(null);
   let why = $state('');
@@ -40,6 +41,9 @@
   // each certificate's Secret in this environment, named after its claim as the promoter names it
   let secrets = $state<Record<string, string>>({});
   $effect(() => { const ts = tls, e = env, d = domain; void Promise.all(ts.map(async (t) => [t.cert, await tlsSecret(t, e, d)] as const)).then((xs) => { secrets = Object.fromEntries(xs); }); });
+  // and the one value the snippet mounts in every environment, never the one environment this panel shows
+  let snipSec = $state<Record<string, { value: string; note: string }>>({});
+  $effect(() => { const ts = tls, es = envs.length ? envs : [env], d = domain; void Promise.all(ts.map(async (t) => [t.cert, await tlsSecretAll(t, es, d)] as const)).then((xs) => { snipSec = Object.fromEntries(xs); }); });
   // one example value for each key, so the app's author knows what arrives (cold test 4 C4); a key this does not know
   // gets none rather than a made-up one
   // ponytail: by the key's name; an example in the offering's outputs when a catalog declares one
@@ -81,14 +85,14 @@
        the person changes in the workload, each with its snippet -->
   <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
        the connection gains, where the host resolves, and the workload change as a snippet to copy -->
-  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const snip = tlsSnippet(t, vs, sec)}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. Once you publish, the connection is encrypted.</p>
-    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. Pacto creates no DNS record for it: inside the cluster {t.target} answers at <code class="mono">{t.target}</code>, so the host must resolve to {t.target} where your app runs. Ask your platform team if it does not.</p>
+  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const ss = snipSec[t.cert]}{@const snip = tlsSnippet(t, vs, ss?.value || sec, ss?.note ?? '')}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. Once you publish, the connection is encrypted.</p>
+    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {dnsWords(t.host, t.target)}</p>
     <p class="h4" data-cb-tls-pacto>Pacto does this</p><ul>
       <li>Issues the certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, into the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
     <p class="h4" data-cb-tls-vars>The connection gains</p>
     <ul class="rows cb-vars" aria-label="TLS variables the app reads">{#each vs as v (v.name)}<li><code class="mono">{v.name}={v.value}</code></li>{/each}</ul>
     <p class="h4" data-cb-tls-you>You change your workload</p>
-    <p class="more">Add this to {t.app}'s workload: it sets the variables above and mounts <code class="mono">ca.crt</code> of <code class="mono">{sec}</code> at <code class="mono">{t.mount}</code>. The password stays in its own variable.</p>
+    <p class="more">Add this to {t.app}'s workload: it sets the variables above and mounts <code class="mono">ca.crt</code> of its Secret at <code class="mono">{t.mount}</code>{ss?.note ? `; ${ss.note}` : ''}. The password stays in its own variable.</p>
     <pre class="code cb-snip" data-cb-tls-snippet>{snip}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(snip, 'Copied the workload snippet')}>Copy the snippet</button></p></div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>
     <p class="more" data-cb-rename-why>{disabled ? 'Only a person who may change this service renames them.' : 'Only when your app reads a key under a different variable; leave a field empty to keep its name.'}</p>

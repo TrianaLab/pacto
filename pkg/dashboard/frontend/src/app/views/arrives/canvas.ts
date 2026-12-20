@@ -461,6 +461,17 @@ export async function resourceName(domain: string, service: string, configuratio
 // its ca.crt at /etc/tls/<name>; the connection gains <PREFIX>SSLROOTCERT and, where the client takes a URI, <PREFIX>TLS_URI.
 export type Tls = { cert: string; host: string; issuer: string; mount: string; app: string; target: string; prefix: string };
 export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domain = '') => `${await resourceName(domain, x.app, x.cert, env)}-tls`;
+// cold test 13 C3: the Secret the workload snippet mounts, one value for every environment the service runs in. Its name
+// differs between environments only by the environment's own segment, so the snippet writes that segment as
+// $(ENVIRONMENT) and says so; a name cut to a DNS label (hashed with its environment) lists each environment's instead.
+export async function tlsSecretAll(x: Pick<Tls, 'app' | 'cert'>, envs: readonly string[], domain = ''): Promise<{ value: string; note: string }> {
+  const names = await Promise.all(envs.map((e) => tlsSecret(x, e, domain)));
+  if (names.length < 2) return { value: names[0] ?? '', note: '' };
+  const tpl = (e: string, n: string) => n.replace(`-${e}-`, '-$(ENVIRONMENT)-');
+  const one = tpl(envs[0], names[0]);
+  if (one !== names[0] && names.every((n, i) => tpl(envs[i], n) === one)) return { value: one, note: `$(ENVIRONMENT) is the environment it runs in (${andList([...envs])}): each has its own Secret, and this snippet applies to every one` };
+  return { value: names[0], note: `each environment has its own Secret: ${envs.map((e, i) => `${names[i]} in ${e}`).join(', ')}` };
+}
 export function tlsOf(c: Canvas, target: string): Tls[] {
   const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
   if (!t || !app) return [];
@@ -477,10 +488,10 @@ export function tlsVars(x: Tls, o: { offering: string; fam: string; port: string
   return [{ name: `${x.prefix}SSLROOTCERT`, value: x.mount }, ...(uri ? [{ name: `${x.prefix}TLS_URI`, value: uri }] : [])];
 }
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
-export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
+export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string, note = ''): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
   return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
-    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', ...(note ? [`      # ${note}`] : []), `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
 // Review's workload step for each certificate drawn here: the snippet it points to is the one What the app receives shows
 export const workloadSteps = (c: Canvas): string[] => [...new Set(c.edges.filter((e) => e.kind === 'attach' && !e.pub).map((e) => e.to))].flatMap((t) => tlsOf(c, t)).map((x) =>
@@ -927,6 +938,9 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first
 // allowed domain (a wildcard's base); '' when no allowed domain is known, so nothing is guessed
+// cold test 13 C4, the one DNS sentence for a certificate's host, read where the host is suggested and where the connection
+// shows it: Pacto creates no record, so TLS to it fails until someone adds one, and who does
+export const dnsWords = (host: string, target: string) => `Pacto creates no DNS record for ${host}: until your platform team adds one that points it at ${target}, the app cannot reach ${target} by that name and TLS fails. Ask them before you deliver.`;
 export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[]): string {
   const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
   if (own) return own;
