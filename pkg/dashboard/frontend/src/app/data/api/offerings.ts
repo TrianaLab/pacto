@@ -5,6 +5,7 @@
 // absent, and the page says so.
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
+import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type BlockDetail, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
@@ -521,12 +522,19 @@ export function engines(): Promise<Engine[] | null> {
 // catalog has the name. An inferred offering has no offering detail: Pacto read it from a cluster and nobody accepted it,
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
 // decl is a declared offering's own pacto.yaml (its provider's current revision), the Code view's offering.yaml.
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null; facts?: Facts | null; block?: BlockDetail | null };
+// owner: the contact routes its provider's current revision declares (Change owner starts from them, as on a service)
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; owner?: ReturnType<typeof contactsOf>; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null; facts?: Facts | null; block?: BlockDetail | null };
 // The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
 export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
   const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
   const doc = rev ? await ask('fleetRevisionDocument', rev, 'pacto.yaml').catch(() => null) : null;
   return doc ? { text: doc.document.content, digest: rev!.includes('@') ? rev!.slice(rev!.indexOf('@') + 1) : undefined } : undefined;
+}
+// The contact routes a declared offering's provider's current revision declares; unknown (none) when it is not read.
+async function offeringContacts(d: OfferingEntityDetail | null): Promise<ReturnType<typeof contactsOf> | undefined> {
+  const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
+  const rd = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)).catch(() => null) : null;
+  return rd?.entity.kind === 'revision' ? contactsOf((rd as RevisionEntityDetail).revision.ownership?.contacts) : undefined;
 }
 async function inferredRecord(key: string): Promise<string | undefined> {
   const d = await api.fleetEntityDetail('service', key).catch(() => null);
@@ -546,8 +554,8 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
     // what its resources cost over 30 days (fleet-cost by offering; a failed read is unknown, never zero)
     const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
     // what it needs and serves: block get's summary of the reference a service consumes it by, as its card reads it
-    const block = await blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest));
-    return { o, d, record, decl: await offeringDecl(d), engines: en, audit, cost, facts: d ? factsFrom(d) : null, block };
+    const [decl, owner, block] = await Promise.all([offeringDecl(d), offeringContacts(d), blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest))]);
+    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? factsFrom(d) : null, block };
   });
 }
 

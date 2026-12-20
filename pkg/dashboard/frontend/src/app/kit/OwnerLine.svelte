@@ -42,7 +42,8 @@
   const askSaid = $derived(asks.length === 1 ? `Ask to ${lc(asks[0].label)}` : `Ask to ${orList([...new Set(asks.map((a) => lc(a.label).split(' ')[0]))])}`);
 </script>
 
-{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team)}</span>{/if}
+<!-- the conflict's sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
+{#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href="#/teams/{encodeURIComponent(c)}">{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team)}</span></span>{/if}
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if canChange(owner)}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>Owned by team {team}. You can change it.</span>{/if}
 {:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{ownerOnlySaid(team)}</span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

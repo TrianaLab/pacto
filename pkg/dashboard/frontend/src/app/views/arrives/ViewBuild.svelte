@@ -63,6 +63,8 @@
   const teamSvcs = $derived(svcs ? Object.entries(svcs.owners).filter(([, o]) => actor().teams.includes(o.replace(/^team-/, ''))).map(([n]) => n) : []);
   const recent = latest(() => (svcs ? readAuditAbout(['platform-map', ...teamSvcs]).catch(() => null) : null), () => teamSvcs.join(','));
   const recentE = $derived((recent.value?.events ?? []).slice(0, 3));
+  // the heading states how many events there are (stress: a paged read states its true total), the three newest listed
+  const recentN = $derived(recent.value?.total ?? recentE.length);
   let hidden = $state((() => { try { return localStorage.getItem('pacto-build-start') === 'hide'; } catch { return false; } })());
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
@@ -86,7 +88,7 @@
 <p class="more bk-adv"><a href="#/build/advanced" data-bk-adv="1">Advanced: all blocks, code</a> · <a href="#/build/registry?share=1" data-bk-share="1">Share a catalog</a></p>
 <!-- the page's quiet Metrics and Audit log (flow audit C11, M11): what the platform's gates did to changes, and the events
      about what Build publishes, each one step from its full list -->
-{#if recentE.length}<section class="bk-recent" aria-labelledby="bk-rec-h"><h2 class="h4" id="bk-rec-h">Recently in your team <a class="more" href="#/audit">Audit log</a></h2><Timeline events={recentE} mini label="Recently in your team" /></section>{/if}
+{#if recentE.length}<section class="bk-recent" aria-labelledby="bk-rec-h"><h2 class="h4" id="bk-rec-h">Recently in your team <span class="more">{plural(recentN, 'event')}{recentN > recentE.length ? `, newest ${recentE.length}` : ''}</span> <a class="more" href="#/audit">Audit log</a></h2><Timeline events={recentE} mini label="Recently in your team" /></section>{/if}
 <Metrics label="the platform" />
 <AuditSection read objs={['platform-map', ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
 <MapReview {map} />

@@ -30,6 +30,7 @@ func TestDemoNewService(t *testing.T) {
 		{c: block.Change{Kind: block.KindService, Name: "pay", Start: &block.Start{External: &block.ExternalRef{Identity: "stripe"}}}, want: "external: stripe"},
 		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gp}}, want: `origin: {ref: "oci://demo.pacto.local/http-service:1.2.0", digest: "sha256:`},
 		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &gone}}, code: refusal.TemplateNotFound},
+		{c: block.Change{Kind: block.KindGoldenPath, Name: "web", Owner: "payments", Start: &block.Start{GoldenPath: &gp}}, want: "}, domain: payments}"},
 		{c: block.Change{Kind: block.KindService, Name: "w", Start: &block.Start{Workload: &wl}}, code: refusal.ClusterUnreachable},
 		{c: block.Change{Kind: block.KindService, Name: "w", Start: &block.Start{Workload: &none}}, code: refusal.ParameterRequired},
 		{c: block.Change{Kind: block.KindService, Name: "legacy-billing", Start: &block.Start{Workload: &found}}, want: "name: legacy-billing"},

@@ -116,15 +116,23 @@ test.describe('UC-DECLARE', () => {
     // the declaration's entry is Build a service (D3): here Edit on a draft opens the one Declare dialog (M15l services
     // P3); it plans as it opens, and Save draft saves the change as a new draft that supersedes the edited one
     const d = page.getByRole('dialog');
-    await view(page).locator('[data-draftedit]').first().click({ timeout: 3000 });
+    const edit = view(page).locator('[data-draftedit]').first();
+    const edited = await edit.getAttribute('data-draftedit', { timeout: 3000 });
+    await edit.click({ timeout: 3000 });
     await view(page).locator('[data-declare-fold] [data-declare]').click({ timeout: 3000 });
     await d.locator('[data-declare-save]').click({ timeout: 8000 });
-    await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+.*now withdrawn/, { timeout: 5000 });
+    const status = d.getByRole('status');
+    await expect(status, 'Save draft says what it saved').toContainText(/Saved draft-\d+.*now withdrawn/, { timeout: 5000 });
+    const saved = (await status.innerText()).match(/Saved (draft-\d+)/)![1];
     await d.locator('[data-dclose]').click();
-    // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload
+    // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload.
+    // The count is the same before and after, so wait for the edited draft to leave: an Accept on it before the redraw
+    // asks for a draft Pacto just withdrew
+    await expect(view(page).locator(`[data-draftedit="${edited}"]`), 'the edited draft is withdrawn').toHaveCount(0, { timeout: 5000 });
     await expect.poll(waiting, { message: 'the Drafts count holds', timeout: 5000 }).toBe(n0);
     // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
-    await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
+    const card = view(page).locator('.dcard').filter({ has: page.getByRole('heading', { name: saved, exact: true }) });
+    await card.getByRole('button', { name: 'Accept', exact: true }).click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
     await signInAgain(page);
     await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
