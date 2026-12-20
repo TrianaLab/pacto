@@ -211,6 +211,8 @@ routes:
         aboveFold: true
       - id: where-it-runs
         heading: h2:Where it runs…
+      - id: data
+        heading: h2:Data…
       - id: to-do
         heading: h2:To do…
         aboveFold: true
@@ -218,10 +220,10 @@ routes:
         heading: h2:What is around payments-reconciler, and does every version fit?
       - id: uses
         heading: h2:Uses…
-      - id: data
-        heading: h2:Data…
       - id: called-by
         heading: h2:Is called by
+      - id: logs
+        heading: h2:Logs
       - id: pacto-did
         heading: h2:What Pacto did last hours
       - id: all-findings
