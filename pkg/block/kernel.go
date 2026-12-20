@@ -616,6 +616,9 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		gw := k.gateways(ctx, planned)
 		planned.Impact = append(planned.Impact, gw.impact...)
 		planned.Notes = append(planned.Notes, gw.notes...)
+		if n := k.stateStillStateless(ctx, planned); n != nil {
+			planned.Notes = append(planned.Notes, *n)
+		}
 		planned.Refusals = append(planned.Refusals, gw.refusals...)
 		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, planned)...)

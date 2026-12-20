@@ -22,7 +22,7 @@ configurations:
 
 // TestValidateFlagsAMissingGateway (cold test r13 B2): pacto validate runs
 // the plan's gateway check: a route through a gateway the registry does not
-// hold fails the configuration-refs stage with ParameterOutOfRange.
+// hold fails the configuration-refs stage with GatewayUnknown.
 func TestValidateFlagsAMissingGateway(t *testing.T) {
 	e := newCatEnv(t, false)
 	digest := e.pushFiles(t, e.registry+"/http-route", "1.0.0", map[string][]byte{"pacto.yaml": []byte(routeOfferingYAML),
@@ -44,7 +44,7 @@ state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dat
 	found := false
 	for _, st := range r.Stages {
 		for _, v := range st.Errors {
-			found = found || st.Name == "configuration-refs" && v.Code == "ParameterOutOfRange" && strings.Contains(v.Message, "nowhere")
+			found = found || st.Name == "configuration-refs" && v.Code == "GatewayUnknown" && strings.Contains(v.Message, "nowhere")
 		}
 	}
 	if !found {

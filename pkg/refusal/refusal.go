@@ -60,6 +60,18 @@ type Entry struct {
 	MCP       string
 	Person    bool
 	NoClosest bool
+	// Warning marks an info note that says the change will not work as
+	// meant (a certificate never served, a route that answers nowhere),
+	// beside the notes that only say what was not checked.
+	Warning bool
+}
+
+// Warns reports whether a note of code c warns: a refusal code, or an info
+// note marked Warning. A budget that must leave notes out drops the rest
+// first (cold test r14 C20).
+func Warns(c Code) bool {
+	e, ok := Lookup(c)
+	return !ok || e.Family != FamilyInfo || e.Warning
 }
 
 // Refusal is the one shape of a refusal on every surface: its code, the

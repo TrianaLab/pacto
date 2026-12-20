@@ -493,6 +493,18 @@ const (
 	// keeps its data on purpose (deletionPolicy Orphan); the note lists
 	// what it keeps and the delete-data operation that removes it.
 	DataKept Code = "DATA_KEPT"
+	// CertificateNeverServed: a certificate attached to a route through a
+	// shared gateway, which serves its own certificate, so the route's is
+	// never served (cold test r14 C21). A warning, never the refusal
+	// AttachmentNotAccepted.
+	CertificateNeverServed Code = "CERTIFICATE_NEVER_SERVED"
+	// StateStillStateless: the change adds a database, a bucket or a volume
+	// while the contract still declares a stateless, ephemeral service
+	// (cold test r14 M26).
+	StateStillStateless Code = "STATE_STILL_STATELESS"
+	// GatewayUnknown: a route names a gateway service the registry does not
+	// hold, or a service that owns no gateway (cold test r14 M25).
+	GatewayUnknown Code = "GatewayUnknown"
 	// GoldenPathRefNotPinned: a golden path named by no digest (cold test r13 C30).
 	GoldenPathRefNotPinned Code = "GoldenPathRefNotPinned"
 	// SecretInBlock: a building block carries what reads as a credential
@@ -860,7 +872,7 @@ var catalog = []Entry{
 	{Code: FederationCycle, Family: FamilyCall, Meaning: "Pacto checked the installations a federated read went through and this installation is already on its path", Next: "remove the pacto-installation source that points back up the federation", MCP: "pacto_fleet_status"},
 	{Code: FederationDepthExceeded, Family: FamilyCall, Meaning: "Pacto checked how many installations a federated read went through and it reached the most a read may", Next: "read the deeper installation from a parent closer to it", MCP: "pacto_fleet_status"},
 	// info
-	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "plan the change against its environment: the gate reads that installation's list", MCP: "pacto_check"},
+	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "nothing to do before publishing: the Stage gate checks this value against the allowed list of the installation each environment targets before the change reaches it, and refuses a value the list lacks; ask the platform team which values it allows", MCP: "pacto_check"},
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
 	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
@@ -875,9 +887,12 @@ var catalog = []Entry{
 	{Code: StageUnread, Family: FamilyInfo, Meaning: "Pacto checked for a cluster to read whether a Stage of the block's name was written by hand and had none, so whether publishing adopts or leaves one is unknown", Next: "plan the Stage again from a context that reaches the cluster", MCP: "pacto_block_plan"},
 	{Code: StageHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the cluster for a Stage of the block's name and read one written by hand: the promoter applies the block over it only when the document's adopts names its uid, and otherwise leaves it as it is", Next: "set adopts to the uid the note names to adopt it, or name the block another way", MCP: "pacto_block_plan"},
 	{Code: PlacementHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the tag placement beside the delivery policy and read a placement policy pushed by hand: publishing a placement block whose adopts names its digest adopts it, so where services run is a block in OCI, signed and audited like every other", Next: "set adopts to the digest the note names to adopt it", MCP: "pacto_block_plan"},
-	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
-	{Code: VersionOutOfRange, Family: FamilyInfo, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
-	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
+	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
+	{Code: VersionOutOfRange, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
+	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
 	{Code: PlannedOnCheckout, Family: FamilyInfo, Meaning: "Pacto checked what the service ref names and it is a checkout: the change is planned on the folder, a person's publish of the plan writes it there (an agent, a key or an ambient token writes a draft outside it), and pacto publish pushes it", Next: "pacto publish <dir>", MCP: "pacto_block_publish"},
 	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
+	{Code: CertificateNeverServed, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the certificate attached to a route and the route goes through a shared gateway, which serves its own certificate, so the route's certificate is never served", Next: "drop the attach from the route; to change the certificate the host is served with, ask the gateway's team to attach one to the gateway", MCP: "pacto_block_plan"},
+	{Code: StateStillStateless, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the contract's state against the offerings the change adds and it adds one that keeps data (a database, a bucket or a volume) while state still declares a stateless service with ephemeral durability", Next: "if the service keeps its data there, say so in the same change: edit {\"stores_data\": true, \"data_survives_restart\": true} (--set stores_data=true --set data_survives_restart=true); if it only reads and writes through it, keep state as it is", MCP: "pacto_block_plan"},
+	{Code: GatewayUnknown, Family: FamilyParameters, Meaning: "Pacto checked the registry for the gateway service a route names and it holds no such service, or one that owns no gateway", Next: "name a service that owns a gateway, or publish one from the shared-gateway golden path", MCP: "pacto_block_list"},
 }

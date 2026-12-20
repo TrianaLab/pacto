@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // detailFull is the detail value that raises a read's cap.
@@ -314,9 +315,12 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	envelope := answerBytes(res) - 2*textSize
 	parts = slices.DeleteFunc(parts, func(p answerPart) bool {
 		top := !strings.Contains(p.path, ".")
-		return p.path == page || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
+		return p.path == page || p.path == "next" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
 	})
-	slices.SortFunc(parts, func(x, y answerPart) int { return cmp.Or(cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path)) })
+	parts = append(keepWarnings(m, parts), declarationsPart(m)...)
+	slices.SortFunc(parts, func(x, y answerPart) int {
+		return cmp.Or(cmp.Compare(dropRank(x.path), dropRank(y.path)), cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
+	})
 	omitted := map[string]int{}
 	// The first pass leaves a part in whose own part holds most of it (a
 	// list's items under its total), so the total stays; the second leaves
@@ -330,7 +334,7 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 				continue
 			}
 			omitted[p.path] = p.empty()
-			textSize -= p.size - 2
+			textSize = sizeOf(m, "", nil) // a part may keep some of itself (the warnings of notes)
 		}
 	}
 	fitItem(m, page, page+"[]", limit, omitted)
@@ -339,6 +343,54 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	}
 	r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
 	return r, omitted
+}
+
+// dropRank is when fitAnswer leaves out the part at path (cold test r14
+// C20): the echoed input first, then the declarations and files a person
+// reads in full with detail full, then the rest largest first, and the
+// notes last, keeping their warnings. The next steps are never left out.
+func dropRank(path string) int {
+	switch top, _, _ := strings.Cut(path, "."); top {
+	case "change":
+		return 0
+	case "declarations", "files":
+		return 1
+	case "notes":
+		return 3
+	}
+	return 2
+}
+
+// keepWarnings is parts with the top-level notes part, when m has one,
+// leaving out only the notes that do not warn (refusal.Warns): a warning
+// survives every budget.
+func keepWarnings(m map[string]any, parts []answerPart) []answerPart {
+	notes, _ := m["notes"].([]any)
+	for i, p := range parts {
+		if p.path != "notes" {
+			continue
+		}
+		parts[i].empty = func() int {
+			kept := slices.DeleteFunc(slices.Clone(notes), func(n any) bool {
+				o, _ := n.(map[string]any)
+				c, _ := o["code"].(string)
+				return c == "" || !refusal.Warns(refusal.Code(c))
+			})
+			m["notes"] = kept
+			return len(notes) - len(kept)
+		}
+	}
+	return parts
+}
+
+// declarationsPart is the top-level declarations string of m as a part
+// fitAnswer may leave out, none when m holds no such string.
+func declarationsPart(m map[string]any) []answerPart {
+	d, ok := m["declarations"].(string)
+	if !ok || d == "" {
+		return nil
+	}
+	return []answerPart{{path: "declarations", size: scalarSize(d), empty: func() int { m["declarations"] = ""; return 1 }}}
 }
 
 // The order fitItem leaves out the fields of the one item of a list page

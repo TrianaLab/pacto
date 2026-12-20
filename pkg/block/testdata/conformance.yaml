@@ -184,6 +184,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: route through an unknown gateway
+    kinds: [service]
+    input: "a route's gateway names a service the registry does not hold, or one that owns no gateway configuration"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: GatewayUnknown
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: attachment not accepted
     kinds: [service]
     input: "edit.attach [{attachable: tls, target: cache}] where the certificate interface does not attach to the cache, or the cache's interface and the adapter of one environment have no input marked x-pacto-dependency: certificate"

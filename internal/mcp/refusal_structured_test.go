@@ -333,8 +333,10 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // tool repeats) brings it to 539.4 KB. Cold test round 13's
 // pacto_delivery_logs (one more tool, with the refusal schema every tool
 // repeats) and GoldenPathRefNotPinned (in the code enum every tool repeats)
-// bring it to 548.8 KB; the ceiling keeps about 0.5 KB of headroom.
-const toolsListCeiling = 549_300
+// bring it to 548.8 KB. Cold test round 14 (GatewayUnknown in the code
+// enum every tool repeats, and the shared-gateway exception in the attach
+// rule) brings it to 549.9 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 550_400
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

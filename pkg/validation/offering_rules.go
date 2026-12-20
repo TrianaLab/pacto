@@ -121,6 +121,10 @@ var allowedRules = map[string]allowedRule{
 	schemax.AllowedStorageLocations: {refusal.StorageLocationNotAllowed, "storage locations", "platform.allowed.storageLocations", "use one of "},
 }
 
+// allowedUncheckedNext is the catalog's next step for a value no allowed
+// list was read for (cold test r14 M24), so every surface says the same.
+var allowedUncheckedNext = func() string { e, _ := refusal.Lookup(refusal.AllowedListUnchecked); return e.Next }()
+
 // allowedFindings judges v, the value at path at of a field closed against
 // the installation list named list: nothing when the list holds it, the
 // list's code when it does not (the value left out when secret), and a
@@ -134,7 +138,7 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 	if lists == nil {
 		return []RuleFinding{{Code: refusal.AllowedListUnchecked, Path: at,
 			Message: "checked at plan against the allowed " + rule.label + " of the installation its environment targets",
-			Next:    "plan the change against its environment: the gate reads that installation's list"}}
+			Next:    allowedUncheckedNext}}
 	}
 	allowed := lists.Named(list)
 	ok := slices.Contains(allowed, s)
