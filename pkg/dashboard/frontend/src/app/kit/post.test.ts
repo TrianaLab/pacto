@@ -195,7 +195,7 @@ describe('acting safely', () => {
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x']);
     expect($('#toast').hidden).toBe(false);
-    expect($('#toast').textContent).toContain('Approved. Sends in 10 s, even if you leave.');
+    expect($('#toast').textContent).toContain('Approved. Takes effect in 10 s, even if you leave.');
     $<HTMLButtonElement>('[data-undo="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x', 'undo:approve:x']);
@@ -209,11 +209,11 @@ describe('acting safely', () => {
       document.body.appendChild(t);
       const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice', id: 'x' } });
       flushSync();
-      expect(t.textContent).toContain('Approved by Alice. Sends in 10 s, even if you leave.');
+      expect(t.textContent).toContain('Approved by Alice. Takes effect in 10 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(3000); flushSync();
-      expect(t.textContent).toContain('Sends in 7 s, even if you leave.');
+      expect(t.textContent).toContain('Takes effect in 7 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(8000); flushSync();
-      expect(t.textContent).toContain('Approved by Alice. Sending now.');
+      expect(t.textContent).toContain('Approved by Alice. Taking effect now.');
       unmount(c); t.remove();
     } finally { vi.useRealTimers(); }
   });

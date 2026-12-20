@@ -28,7 +28,7 @@ test.describe('cold test round 7', () => {
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
-    await expect(page.locator('#toast')).toContainText('Sends in 10 s, even if you leave', { timeout: 20_000 });
+    await expect(page.locator('#toast')).toContainText('Takes effect in 10 s, even if you leave', { timeout: 20_000 });
     await expect(page.locator('#toast'), 'never the refusal code').not.toContainText('DestructiveNeedsPerson');
     // after the undo window the record is written; the toast links to it
     const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
