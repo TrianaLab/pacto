@@ -208,3 +208,13 @@ describe('cold test 14 M8: one backup reads as one moment', () => {
     expect(recoveryOf({ continuous: false, from: '2026-12-13T02:00:00Z', to: at } as never).words).toMatch(/^You can return to one of its backups, from /);
   });
 });
+
+describe('cold test 14 C9: a box arrives with the newest version', () => {
+  it('names the version it was added in apart, on the store status and its line', async () => {
+    const { arrivesWords, statusLine } = await import('./databox.ts');
+    expect(arrivesWords('1.10.0', '1.9.0')).toBe('added in 1.9.0, it arrives with 1.10.0');
+    expect(arrivesWords('1.10.0')).toBe('it arrives with 1.10.0');
+    expect(storeStatus({ policy: null, restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.10.0', added: '1.9.0', running: '1.8.0' } } as never).status).toBe('not in prod yet (added in 1.9.0, it arrives with 1.10.0)');
+    expect(statusLine({ status: '', envs: [{ env: 'prod', status: '', tone: 'wait', arrives: '1.10.0', added: '1.9.0' }] })).toBe('not in prod yet (added in 1.9.0, it arrives with 1.10.0)');
+  });
+});

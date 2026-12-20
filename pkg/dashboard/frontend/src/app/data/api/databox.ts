@@ -276,7 +276,7 @@ const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
 // done yet in any environment (cold test 13 M4)
 // noBackupIn: the environments where it keeps no backup (keepsNoBackup), the one record its warnings read (cold test 14 C5)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string }[]; asked?: number };
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string }[]; asked?: number };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -306,7 +306,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     const toneOf = storeTone;
     const byEnv = envs.map((e, i) => {
       const nd = per[i]?.notDelivered;
-      if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version };
+      if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version, ...(nd.added ? { added: nd.added } : {}) };
       const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]);
       return { env: e, status: [lw, s.status].filter(Boolean).join(', ') || 'no report yet', tone: toneOf(lw, s) };
     });
@@ -336,6 +336,9 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
 // cold test 14 C5: the tone of a store from where its provider says it stands (lw) and its backup status (s): Ready is
 // green; a failed or missing backup speaks over it, a backup still on its way never does
 export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');
+// cold test 14 C9: the version a box arrives with is the newest (a newer publish replaces one that waits), and the one it
+// was added in is said apart when older; every status line of a box says it this way
+export const arrivesWords = (version: string, added?: string) => (added && added !== version ? `added in ${added}, it arrives with ${version}` : `it arrives with ${version}`);
 // worst first: what a list of tones reads as
 const TONE_RANK = { err: 0, warn: 1, wait: 2, ok: 3 } as const;
 // Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the
@@ -347,7 +350,7 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
   if (!es.length) return s.status;
   const nd = es.find((e) => e.arrives);
   const words = es.map((e) => (e.arrives ? `not in ${e.env} yet` : e.status === 'no report yet' ? `no report yet from ${e.env}` : `${e.status} in ${e.env}`));
-  return `${words.join(', ')}${nd ? ` (it arrives with ${nd.arrives})` : ''}`;
+  return `${words.join(', ')}${nd ? ` (${arrivesWords(nd.arrives!, nd.added)})` : ''}`;
 }
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
@@ -377,7 +380,7 @@ export function liveWord(phases: readonly string[]): string {
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
   const r = b.runs?.[0];
-  if (b.notDelivered) return { status: `not in ${b.environment} yet (it arrives with ${b.notDelivered.version})`, tone: 'wait' };
+  if (b.notDelivered) return { status: `not in ${b.environment} yet (${arrivesWords(b.notDelivered.version, b.notDelivered.added)})`, tone: 'wait' };
   // the recovery record speaks first (cold test 11 B3): a box with its own write-ahead log is never "no backup"
   // cold test 12 C7: "no backup" only for a box whose offering says it keeps backups (x-pacto-restore); a cache that keeps
   // none says nothing about backups

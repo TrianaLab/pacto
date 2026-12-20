@@ -83,3 +83,21 @@ func CanonicalBackupsUndelivered(t testing.TB) *fleet.Collection {
 	}
 	return col
 }
+
+// CanonicalBackupsUndeliveredTwice is CanonicalBackupsUndelivered with orders
+// 1.2.0 published after 1.1.0, both with the db box while staging runs 1.0.0:
+// the box was added in 1.1.0 and arrives with 1.2.0, which replaced it.
+func CanonicalBackupsUndeliveredTwice(t testing.TB) *fleet.Collection {
+	t.Helper()
+	col := CanonicalBackupsUndelivered(t)
+	next := col.Revisions[len(col.Revisions)-1]
+	raw, err := fs.ReadFile(next.Bundle.FS, "pacto.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dgst := canonicalDigest("f", "f")
+	next.Bundle = mapBundle(t, strings.Replace(string(raw), "version: 1.1.0", "version: 1.2.0", 1), fstest.MapFS{})
+	next.Digest, next.RequestedRef, next.ResolvedRef = dgst, "oci://registry.acme.io/orders@"+dgst, "oci://registry.acme.io/orders@"+dgst
+	col.Revisions = append(col.Revisions, next)
+	return col
+}

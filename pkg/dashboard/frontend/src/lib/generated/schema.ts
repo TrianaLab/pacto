@@ -6432,9 +6432,11 @@ export interface components {
             status: "succeeded" | "failed";
         };
         "Fleet.BackupsNotDelivered": {
+            /** @description The oldest version newer than what runs that has the data box, when it is older than version: the version it was added in */
+            added?: string;
             /** @description The version running in the environment, which does not have it */
             running: string;
-            /** @description The oldest version newer than what runs that has the data box: the version it first arrived in */
+            /** @description The newest version that has the data box: the version a delivery brings it with. A version a newer publish replaced never arrives */
             version: string;
         };
         "Fleet.BackupsView": {

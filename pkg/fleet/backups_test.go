@@ -145,6 +145,12 @@ func TestBackupsOfABoxNotDeliveredYet(t *testing.T) {
 	if v.Policy == nil || v.Environment != "staging" || !reflect.DeepEqual(v.NotDelivered, want) || len(v.Runs) != 0 || v.Range != nil {
 		t.Fatalf("got %+v (not delivered %+v)", v, v.NotDelivered)
 	}
+	// cold test 14 C9: a newer publish that also has the box replaces the older one that waits: it arrives with the
+	// newest, and the version it was added in is named apart
+	v, err = fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackupsUndeliveredTwice(t))).Backups(context.Background(), fleet.BackupsQuery{Service: "orders", Configuration: "db"}, read, backupsNow)
+	if want := (&fleet.BackupsNotDelivered{Version: "1.2.0", Added: "1.1.0", Running: "1.0.0"}); err != nil || !reflect.DeepEqual(v.NotDelivered, want) {
+		t.Fatalf("got %+v, %v; want %+v", v.NotDelivered, err, want)
+	}
 	// two targets in staging that run different revisions: Pacto cannot tell what runs, so it reads the runs
 	col := testutil.CanonicalBackupsUndelivered(t)
 	for _, tg := range col.Targets {
