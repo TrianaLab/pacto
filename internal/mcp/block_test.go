@@ -1222,7 +1222,7 @@ func TestBlockPublishSet(t *testing.T) {
 	res := publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "on_behalf_of": "ana"})
 	m, _ := res.StructuredContent.(map[string]any)
 	steps, _ := m["steps"].([]any)
-	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.HasPrefix(m["changeSet"].(string), "cs-") || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.HasPrefix(m["wouldCreate"].(map[string]any)["changeSet"].(string), "cs-") || m["written"] != false || steps[0].(map[string]any)["status"] != "failed" || steps[1].(map[string]any)["status"] != "skipped" || len(pl.published) != 2 {
 		t.Fatalf("%v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}))

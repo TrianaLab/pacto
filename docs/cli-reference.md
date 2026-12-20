@@ -490,23 +490,25 @@ backupBucket and backupRetentionDays are no second backup: they keep the
 write-ahead log a point-in-time restore needs. Each attachable goes on the
 block it protects, named by target: a certificate on a route, edit.attach
 [{attachable: tls, target: web}], serves the route's host over TLS (it sets
-web's tls.certificate); a certificate on the service itself, edit.attach
-[{attachable: tls, target: ""}], hands the app the certificate's Secret to
-serve TLS on its own; a backup on a database, edit.attach [{attachable:
-nightly, target: db}]. A target that does not take the attachable is refused
-AttachmentNotAccepted, naming the targets that do. A route's gateway value
-names the service that owns the shared gateway (edge-gateway), never a
-Gateway resource: the plan pins that service at its newest digest and lists
-it in impact, so routing through it declares no dependency (add_dependencies
-is for calling a service). A route's visibility is public or internal; there
-is no private. A public route through a shared gateway serves the gateway's
-certificate, so it needs none of its own: a gateway that serves none is
-refused PublicRouteWithoutTLS, and its owner attaches one to the gateway,
-not to the route; a public route with no gateway takes a certificate on the
-route, edit.attach [{attachable: tls, target: web}]; an internal route is
-reached inside the cluster only and takes no certificate. An installation
-that imported the starter catalog offers agent-sandbox, backup, bucket,
-cache, certificate, dns-record, gateway, grpc-route, http-route, model,
+web's tls.certificate), unless a shared gateway serves the route, with its
+own certificate (the plan warns CERTIFICATE_NEVER_SERVED); a certificate on
+the service itself, edit.attach [{attachable: tls, target: ""}], hands the
+app the certificate's Secret to serve TLS on its own; a backup on a
+database, edit.attach [{attachable: nightly, target: db}]. A target that
+does not take the attachable is refused AttachmentNotAccepted, naming the
+targets that do. A route's gateway value names the service that owns the
+shared gateway (edge-gateway), never a Gateway resource: the plan pins that
+service at its newest digest and lists it in impact, so routing through it
+declares no dependency (add_dependencies is for calling a service). A
+route's visibility is public or internal; there is no private. A public
+route through a shared gateway serves the gateway's certificate, so it needs
+none of its own: a gateway that serves none is refused
+PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the
+route; a public route with no gateway takes a certificate on the route,
+edit.attach [{attachable: tls, target: web}]; an internal route is reached
+inside the cluster only and takes no certificate. An installation that
+imported the starter catalog offers agent-sandbox, backup, bucket, cache,
+certificate, dns-record, gateway, grpc-route, http-route, model,
 observability, oidc-auth, pacto, postgresql, queue, secrets-store and
 vcluster. Read an offering's parameters, their enums and defaults with
 pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
@@ -775,6 +777,10 @@ again without the environment.
 is published again with the later expires as &lt;version&gt;-preview.&lt;id&gt;.&lt;n&gt;,
 which supersedes it, and the environment stays. A later end needs no person.
 
+--draft writes every step as a draft a person accepts, signed by
+--sign-key or an ambient OIDC token instead of your login, outside any
+checkout: nothing provisions until a person publishes it.
+
 Temporary environments: there are three ways to get one.
   - pacto block preview --plan (pacto_block_publish with preview over MCP)
     runs planned changes in an environment that ends at --ttl. Use it to
@@ -860,18 +866,28 @@ pacto block preview [flags]
 **Flags:**
 
 ```
-      --change-set string      the change set every publish names; a fresh one when unset
-      --compatibility string   with an oci:// --offering, the semver range of its versions the environment accepts
-      --discard stringArray    end a preview: a revision it published, oci://repo:version@digest; repeat it for more
-      --extend stringArray     extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more
-  -h, --help[=true|false]      help for preview
-      --offering string        the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
-  -o, --output string          output: text or json (default "text")
-      --plan stringArray       a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
-      --registry string        the registry the services are published to, as host/path
-      --trust-file string      a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
-      --ttl duration           how long the preview lives, 15m to 72h; with --extend, from now (default 4h0m0s)
-      --values string          the values the environment sets on the offering's parameters, as one JSON object, such as {"class":"vcluster-small"} for the default vcluster
+      --change-set string        the change set every publish names; a fresh one when unset
+      --compatibility string     with an oci:// --offering, the semver range of its versions the environment accepts
+      --delivery-trust string    the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
+      --device[=true|false]      log in with a device code instead of a browser
+      --discard stringArray      end a preview: a revision it published, oci://repo:version@digest; repeat it for more
+      --draft[=true|false]       write each step as a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
+      --extend stringArray       extend a preview to --ttl from now: a revision it published, oci://repo:version@digest; repeat it for more
+      --fulcio-url string        Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
+  -h, --help[=true|false]        help for preview
+      --offering string          the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
+      --oidc-client-id string    OpenID Connect client of the Sigstore login (default "sigstore")
+      --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
+  -o, --output string            output: text or json (default "text")
+      --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
+      --registry string          the registry the services are published to, as host/path
+      --rekor-url string         Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --sign-key string          sign with this key file: a key names no person, so the run writes a draft
+      --timestamp-url string     timestamp authority to date the signature with
+      --trust-file string        a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
+      --trusted-root string      Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --ttl duration             how long the preview lives, 15m to 72h; with --extend, from now (default 4h0m0s)
+      --values string            the values the environment sets on the offering's parameters, as one JSON object, such as {"class":"vcluster-small"} for the default vcluster
 ```
 
 ### `pacto block publish`
@@ -3719,7 +3735,7 @@ When a bundle reference (local directory or oci:// ref) is given, the server als
 
 With --root, the server exposes a read-only contract catalog: the given roots plus their dependency closure, resolved once at startup and then frozen, so the session keeps its startup view even when a registry tag moves. Roots that fail to resolve stay visible as partial knowledge. The catalog grants no authorization and executes nothing.
 
-With --fleet, the server exposes the read-only operational-graph query tools over a fleet snapshot, rebuilt when a call arrives 30 seconds or more after the last rebuild attempt. With --dashboard-url their answers link each entity to its page on that dashboard. The shared fleet source flags (--local, --target-state, --evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists as a golden path (kind golden-path, start inferred &lt;namespace&gt;/&lt;name&gt;). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both. Over stdio pacto_block_publish (with or without preview, extend or discard) writes the agent's draft signed keyless with the OIDC token in the server's environment: SIGSTORE_ID_TOKEN, or GitHub Actions with id-token: write. Without one it writes nothing and refuses SignerUnavailable, naming the exact pacto block publish or pacto block preview command the person runs over the plans its answer carries.
+With --fleet, the server exposes the read-only operational-graph query tools over a fleet snapshot, rebuilt when a call arrives 30 seconds or more after the last rebuild attempt. With --dashboard-url their answers link each entity to its page on that dashboard. The shared fleet source flags (--local, --target-state, --evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists as a golden path (kind golden-path, start inferred &lt;namespace&gt;/&lt;name&gt;). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both. Over stdio pacto_block_publish (with or without preview, extend or discard) writes the agent's draft signed keyless with the OIDC token in the server's environment: SIGSTORE_ID_TOKEN, or GitHub Actions with id-token: write, or with the key file --sign-key names. Without one it writes nothing and refuses SignerUnavailable, naming the exact pacto block publish or pacto block preview command the person runs over the plans its answer carries.
 
 With --delivery, the server exposes the Pacto delivery tools (pacto_delivery_*) over the ambient cluster: operation types, plan, get, explain, history, blame, undo plans and record checks, the dashboard's delivery views (caller, inbox, environments, autonomy, published and refusals, scoped by --namespace like the dashboard's), plus propose and cancel only when the apiserver says the caller is an agent (a service account, or an agent by the identity policy Pacto delivery publishes). It has no approve tool.
 
@@ -3780,7 +3796,7 @@ pacto mcp [bundle-ref] [flags]
       --delivery-trust string                the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key for a target snapshot, which verifies only under a key scoped to its cluster: streams ["<uid>/*/*"]; default $PACTO_DELIVERY_TRUST)
       --detected string                      add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
       --discover stringArray                 registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
-      --drafts-registry string               over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending
+      --drafts-registry string               over stdio: keep each publish or preview that needs a person as a pending draft in <registry>/pacto-drafts (default --registry), so it outlives the session; over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending
       --drafts-ttl duration                  with --drafts-registry: how long a draft stays pending before it expires, at most 744h (default 168h0m0s)
       --evidence-url stringArray             base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
       --exchange-audience string             with --fleet or --delivery over HTTP with --auth-issuer: the audience to exchange for, one the apiserver accepts (default "pacto-cli")
@@ -3812,6 +3828,7 @@ pacto mcp [bundle-ref] [flags]
       --resource string                      with --auth-issuer: this endpoint's URL as clients reach it, served as protected-resource metadata (RFC 9728)
       --review string                        with --fleet over HTTP with --auth-issuer: how people are reviewed: cluster asks once about every namespace and needs a ClusterRole; local asks in each --namespace only, which a namespaced Role grants, and then services without a namespace show to nobody (default "cluster")
       --root stringArray                     contract root to discover a read-only catalog from: a local bundle path or an oci:// reference (repeatable)
+      --sign-key string                      over stdio: the key file pacto_block_publish signs the agent's drafts, previews, extends and discards with, recorded in no transparency log; a key names no person, so it writes drafts a person accepts and never publishes
       --stats-read-registry string           with --fleet: the stats repository pacto_stats reads; it reads and never records, and pacto_feedback records only with --feedback-registry. Over stdio the default is $PACTO_STATS_REGISTRY; over HTTP only this flag enables pacto_stats
       --target-snapshot stringArray          signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
       --target-state stringArray             offline target-state fixture file(s) supplying targets, for demos and tests; production targets arrive as signed EvidenceSets (repeatable)

@@ -234,7 +234,7 @@ func TestAllowedListUncheckedIsNotAnError(t *testing.T) {
 		}
 	}
 	if !res.Valid || len(notes) != 1 || !strings.HasPrefix(notes[0], "configurations[database].values.host configuration database: host: checked at plan") ||
-		!strings.Contains(notes[0], ". Next: plan the change against its environment") {
+		!strings.Contains(notes[0], ". Next: nothing to do before publishing") {
 		t.Fatalf("valid=%v notes=%v errors=%+v", res.Valid, notes, res.Errors)
 	}
 	if err := os.WriteFile(filepath.Join(orders, "environments/production.yaml"), []byte("database: {host: a.apps.acme.io}\n"), 0o644); err != nil {

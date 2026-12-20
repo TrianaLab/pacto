@@ -114,7 +114,7 @@ func run(ctx context.Context, o opts, w io.Writer) error {
 // seeded is what seed wrote: the registry host, the organization registry
 // the starter catalog was imported into and the key files.
 type seeded struct {
-	host, registry, installKey, installPub, vendorPub, trust string
+	host, registry, installKey, installPub, vendorPub, trust, agentKey string
 }
 
 // usage is the environment and the commands that use the seeded registry.
@@ -127,13 +127,19 @@ Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
   pacto block list --registry %[2]s --kind service
-  pacto mcp --registry %[2]s --delivery-trust %[5]s
+  pacto mcp --registry %[2]s --delivery-trust %[5]s --sign-key %[7]s
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
 paths, and KUBECONFIG names no cluster, so nothing reads one.
 Publish with the installation key: --sign-key %[3]s
+
+An agent drafts and previews with its own key, %[7]s: a key names
+no person, so everything it signs is a draft a person accepts. pacto mcp
+above signs pacto_block_publish's drafts and previews with it; on the CLI:
+  pacto block publish --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
+  pacto block preview --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
 The registry forgets everything when this command stops (Ctrl+C).
-`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"))
+`, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey)
 }
 
 // trustConfig is the trust config whose template keys are the catalog's
@@ -165,9 +171,11 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 	_ = os.Setenv("PACTO_INSECURE_REGISTRIES", host)
 	_ = os.Setenv("DOCKER_CONFIG", keys)
 	s := seeded{host: host, registry: host + "/" + o.org, installKey: filepath.Join(keys, "installation.key"),
-		installPub: filepath.Join(keys, "installation.pub"), vendorPub: filepath.Join(keys, "vendor.pub"), trust: filepath.Join(keys, "trust.yaml")}
+		installPub: filepath.Join(keys, "installation.pub"), vendorPub: filepath.Join(keys, "vendor.pub"), trust: filepath.Join(keys, "trust.yaml"),
+		agentKey: filepath.Join(keys, "agent.key")}
 	vendorKey := filepath.Join(keys, "vendor.key")
-	err := errors.Join(os.MkdirAll(keys, 0o700), writeKey(vendorKey, s.vendorPub), writeKey(s.installKey, s.installPub))
+	err := errors.Join(os.MkdirAll(keys, 0o700), writeKey(vendorKey, s.vendorPub), writeKey(s.installKey, s.installPub),
+		writeKey(s.agentKey, filepath.Join(keys, "agent.pub")))
 	var trust []byte
 	if err == nil {
 		trust, err = trustConfig(s.vendorPub, s.installPub)

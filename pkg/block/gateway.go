@@ -50,7 +50,7 @@ func declaredContract(p Plan) *contract.Contract {
 // own a configuration of the gateway offering. A public route takes its
 // certificate from that gateway, so a gateway with no tls.certificate is
 // PublicRouteWithoutTLS. A gateway the registry does not hold, or one that
-// owns no gateway configuration, is ParameterOutOfRange. A gateway that
+// owns no gateway configuration, is GatewayUnknown. A gateway that
 // runs in no environment p's service runs in, once Options.Runs read where
 // both run, is the note RouteServesNoEnvironment: the route answers
 // nowhere.
@@ -99,9 +99,9 @@ func routeCertificate(cfg contract.Configuration, gw, gwCfg, owner string) *Note
 	if owner != "" {
 		who = "team " + owner
 	}
-	return &Note{Code: refusal.AttachmentNotAccepted, Path: "configurations." + cfg.Name + ".values.tls.certificate",
-		Message: "route " + cfg.Name + " goes through the shared gateway " + gw + ", which serves the certificate on " + gwCfg +
-			": the certificate " + cert + " attached to the route is never served. A certificate belongs on " + gw + ", which " + who + " owns",
+	return &Note{Code: refusal.CertificateNeverServed, Path: "configurations." + cfg.Name + ".values.tls.certificate",
+		Message: "route " + cfg.Name + " goes through the shared gateway " + gw + ", which serves its own certificate (attached to its configuration " + gwCfg +
+			"): the certificate " + cert + " attached to the route is never served. A certificate belongs on " + gw + ", which " + who + " owns",
 		Next: "drop the attach from the route; to change the certificate, ask " + who + " to attach one to " + gwCfg + " of " + gw}
 }
 
@@ -195,7 +195,7 @@ func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, c
 		cert, _ := tls["certificate"].(string)
 		return cert, cfg.Name, head, gw.Service.Owner.Team, nil
 	}
-	return "", "", "", "", refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
+	return "", "", "", "", refusal.New(refusal.GatewayUnknown, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
 }
 
 // missingGateway refuses a route at at through gateway name, which
@@ -208,7 +208,7 @@ func (k *Kernel) missingGateway(ctx context.Context, registry, name, at string) 
 	if d, err := k.o.Registry.Head(ctx, registry+"/"+GatewayGoldenPath); err == nil && d != "" {
 		gp = registry + "/" + GatewayGoldenPath + "@" + d
 	}
-	return refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the "+GatewayGoldenPath+" golden path").
+	return refusal.New(refusal.GatewayUnknown, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the "+GatewayGoldenPath+" golden path").
 		WithCLI("pacto block plan golden-path/" + name + " --start golden-path:" + gp + " --registry " + registry + " --owner <team>").
 		WithMCP(`pacto_block_plan {"kind":"golden-path","name":"` + name + `","registry":"` + registry + `","owner":"<team>","start":{"golden_path":"` + gp + `"}}`)
 }

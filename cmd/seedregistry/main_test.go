@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -68,6 +69,88 @@ func checkUsage(t *testing.T, usage string) {
 		}
 	}
 	checkWorkedExample(t, m[1], out.String())
+	agentKey := regexp.MustCompile(`--sign-key (\S+agent\.key)`).FindStringSubmatch(usage)
+	if agentKey == nil {
+		t.Fatalf("the usage names no agent key:\n%s", usage)
+	}
+	// The environment the usage exports: the trust that verifies golden
+	// paths, and a kubeconfig that names no cluster.
+	t.Setenv("PACTO_DELIVERY_TRUST", trust[1])
+	t.Setenv("KUBECONFIG", regexp.MustCompile(`KUBECONFIG=(\S+)`).FindStringSubmatch(usage)[1])
+	checkAgentDrafts(t, m[1], agentKey[1])
+}
+
+// checkAgentDrafts (cold test r14) walks the agent's path with the key the
+// usage prints: a plan that was itself refused carries no intent digest, and
+// publishing it writes nothing and names why (round 13 B2); every start kind
+// the preview help names (scratch, external, golden path and an edit of a
+// published service) previews as a draft-<n> tag, never a version, with
+// nothing written to the working tree (round 13 B4).
+func checkAgentDrafts(t *testing.T, registry, key string) {
+	t.Helper()
+	refOf := func(kind, name string) string {
+		var out bytes.Buffer
+		if err := pacto(t.Context(), &out, "block", "list", "--registry", registry, "--kind", kind); err != nil {
+			t.Fatal(err)
+		}
+		m := regexp.MustCompile(`\t` + name + `\t(\S+)`).FindStringSubmatch(out.String())
+		if m == nil {
+			t.Fatalf("no %s %s:\n%s", kind, name, out.String())
+		}
+		return m[1]
+	}
+	route := "oci://" + refOf("offering", "http-route")
+	planFile := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		err := pacto(t.Context(), &out, append(append([]string{"block", "plan"}, args...), "--registry", registry, "-o", "json")...)
+		f := t.TempDir() + "/plan.json"
+		if werr := os.WriteFile(f, out.Bytes(), 0o600); werr != nil {
+			t.Fatal(werr)
+		}
+		return f, err
+	}
+	tags := func(string) string {
+		var out bytes.Buffer
+		_ = pacto(t.Context(), &out, "block", "list", "--registry", registry, "--kind", "service")
+		return out.String()
+	}
+	// (a) a refused plan publishes nothing and says why.
+	before := tags("")
+	refused, err := planFile("service/"+ExampleService, "--set", `add_configuration_refs=[{"name":"web","ref":"`+route+`","values":{"host":"pay.apps.example.io","visibility":"internal","gateway":"no-such-gateway"}}]`)
+	raw, _ := os.ReadFile(refused)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || strings.Contains(string(raw), `"intentDigest": "sha256`) {
+		t.Fatalf("the refused plan: %v\n%s", err, raw)
+	}
+	var out bytes.Buffer
+	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", registry)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || tags("") != before {
+		t.Fatalf("publishing a refused plan: %v\n%s", err, out.String())
+	}
+	// (b) every start kind previews as a draft.
+	pg := "oci://" + refOf("offering", "postgresql")
+	for name, args := range map[string][]string{
+		"scratch":     {"service/scratch-svc", "--start", "scratch", "--owner", "payments", "--interface", "api:8080/http"},
+		"external":    {"service/stripe", "--start", "external:stripe", "--owner", "payments"},
+		"golden path": {"golden-path/from-path", "--start", "golden-path:" + refOf("golden-path", "http-postgres"), "--owner", "payments", "--language", "go"},
+		"edit":        {"service/" + ExampleService, "--set", `add_configuration_refs=[{"name":"db","ref":"` + pg + `","values":{"class":"small","version":"17"}}]`},
+	} {
+		f, err := planFile(args...)
+		if err != nil {
+			t.Fatalf("%s: plan: %v", name, err)
+		}
+		out.Reset()
+		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", registry,
+			"--values", `{"class":"vcluster-small"}`)
+		if err != nil || !strings.Contains(out.String(), " drafted ") || !strings.Contains(out.String(), ":draft-") || !strings.Contains(out.String(), "drafted only") {
+			t.Fatalf("%s: preview: %v\n%s", name, err, out.String())
+		}
+	}
+	if after := tags(""); after != before {
+		t.Fatalf("a draft took a version:\n%s\nwas\n%s", after, before)
+	}
+	if entries, _ := os.ReadDir("."); slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == "pacto.yaml" }) {
+		t.Fatal("a preview wrote into the working tree")
+	}
 }
 
 // checkWorkedExample (cold test r13 B5): the services the help names are
@@ -94,7 +177,7 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 	args := shellWords(strings.TrimPrefix(example, "pacto "))
 	var out bytes.Buffer
 	if err := pacto(t.Context(), &out, args...); err != nil || !strings.Contains(out.String(), "intent: sha256:") ||
-		!strings.Contains(out.String(), "configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
+		!strings.Contains(out.String(), "note ALLOWED_LIST_UNCHECKED at configurations.web.values.host: no installation list was read here") || !strings.Contains(out.String(), "  because ") {
 		t.Fatalf("the help's worked example: %v\n%s", err, out.String())
 	}
 	checkMissingGateway(t, registry, example, refOf("http-route"))
@@ -113,14 +196,14 @@ func checkMissingGateway(t *testing.T, registry, example, route string) {
 		os.WriteFile(dir+"/interfaces/openapi.yaml", []byte(exampleOpenAPI), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if err := pacto(t.Context(), &out, "validate", dir); err == nil || !strings.Contains(out.String(), "[ParameterOutOfRange] configurations.web.values.gateway") ||
+	if err := pacto(t.Context(), &out, "validate", dir); err == nil || !strings.Contains(out.String(), "[GatewayUnknown] configurations.web.values.gateway") ||
 		!strings.Contains(out.String(), "--start golden-path:"+registry+"/shared-gateway@sha256:") {
 		t.Errorf("validate did not flag the missing gateway: %v\n%s", err, out.String())
 	}
 	planned := strings.Replace(example, "edge-gateway", "no-such-gateway", 1)
 	out.Reset()
 	err := pacto(t.Context(), &out, shellWords(strings.TrimPrefix(planned, "pacto "))...)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || !strings.Contains(r.CLI, "--start golden-path:"+registry+"/shared-gateway@sha256:") {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || !strings.Contains(r.CLI, "--start golden-path:"+registry+"/shared-gateway@sha256:") {
 		t.Errorf("plan and validate disagree on the missing gateway: %v\n%s", err, out.String())
 	}
 }

@@ -38,6 +38,10 @@ type Note struct {
 	Path    string       `json:"path,omitempty"`
 	Message string       `json:"message"`
 	Next    string       `json:"next,omitempty"`
+	// Command is the CLI command the next step runs, kept apart from Next
+	// (cold test r14 C15): a page shows it behind a Code toggle, never as
+	// the next step a person reads.
+	Command string `json:"command,omitempty"`
 }
 
 // Checked is [Check] with its notes: each field closed against an

@@ -54,6 +54,7 @@ type previewArgs struct {
 	offering, compatible string
 	values, changeSet    string
 	ttl                  time.Duration
+	draft                bool
 }
 
 func newBlockPreviewCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
@@ -77,6 +78,10 @@ again without the environment.
 --extend moves a preview's end to --ttl from now: each revision it published
 is published again with the later expires as <version>-preview.<id>.<n>,
 which supersedes it, and the environment stays. A later end needs no person.
+
+--draft writes every step as a draft a person accepts, signed by
+--sign-key or an ambient OIDC token instead of your login, outside any
+checkout: nothing provisions until a person publishes it.
 
 ` + blockFlowGuide,
 		Example: `  # Preview two reviewed edits on the starter catalog's vcluster for two hours
@@ -107,6 +112,8 @@ which supersedes it, and the environment stays. A later end needs no person.
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the services are published to, as host/path")
 	f.StringVarP(&a.output, "output", "o", "text", "output: text or json")
 	trustFileFlag(f, &a.trustFile)
+	signerFlags(f, &a.req)
+	f.BoolVar(&p.draft, "draft", false, "write each step as a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
 	return cmd
 }
 
@@ -118,7 +125,7 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	}
 	set := cmp.Or(p.changeSet, block.NewChangeSet())
 	k := d.blockKernel(svc)
-	approval := block.Approval{ChangeSet: set}
+	approval := block.Approval{ChangeSet: set, Agent: p.draft}
 	ctxFor := func(c block.Change) (context.Context, error) {
 		bc, err := a.caller(cmd, svc, d, c)
 		return app.WithBlockCaller(cmd.Context(), bc), err
@@ -202,6 +209,7 @@ func (p previewArgs) environmentOffering(ctx context.Context, svc *app.Service, 
 // and fails when a step failed.
 func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Preview) error {
 	var err error
+	pv.Steps = block.DraftTagged(pv.Steps)
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
 		err = fmt.Errorf("%s/%s failed: %s: discard what published with --discard, then preview again", pv.Steps[i].Kind, pv.Steps[i].Name, pv.Steps[i].Error)
 	}
@@ -212,6 +220,10 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	_, _ = fmt.Fprintf(w, "preview %s: environment %s until %s, change set %s\n", pv.ID, pv.Environment, pv.Expires, pv.ChangeSet)
 	for i, s := range pv.Steps {
 		_, _ = fmt.Fprintf(w, "%d %s %s/%s %s\n", i, s.Status, s.Kind, s.Name, cmp.Or(s.Ref, s.Error))
+	}
+	if slices.ContainsFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepDrafted }) {
+		_, _ = fmt.Fprintf(w, "drafted only: the environment %s starts once a person publishes these drafts signed as them: pacto block preview with the same --plan files\n", pv.Environment)
+		return err
 	}
 	_, _ = fmt.Fprintf(w, "read it with: pacto fleet get --environment %s\n", pv.Environment)
 	return err

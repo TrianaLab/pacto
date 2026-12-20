@@ -987,6 +987,19 @@ func TestMCPFleetSourceServesTheFleet(t *testing.T) {
 	if on, _ := mcp.Flags().GetBool("fleet"); on {
 		t.Error("the publish server keeps its own tools")
 	}
+	// The registry feeds the fleet through its organization index (cold
+	// test r14 C19), unless --index names another.
+	for args, want := range map[string]string{"--registry ghcr.io/acme": "ghcr.io/acme/pacto-index", "--fleet --registry ghcr.io/acme": "ghcr.io/acme/pacto-index",
+		"--registry ghcr.io/acme --index ghcr.io/other/pacto-index": "ghcr.io/other/pacto-index", "--detected k8s:pacto/pacto-detected": ""} {
+		m, _, _ := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}).Find([]string{"mcp"})
+		if err := m.ParseFlags(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		impliedFleet(m, false)
+		if got, _ := m.Flags().GetString("index"); got != want {
+			t.Errorf("%s: --index = %q, want %q", args, got, want)
+		}
+	}
 	mcp2, _, _ := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}).Find([]string{"mcp"})
 	impliedFleet(mcp2, false)
 	if on, _ := mcp2.Flags().GetBool("fleet"); on {

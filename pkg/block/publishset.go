@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -57,6 +58,23 @@ const (
 	// accepts: never reported as published (cold test r13 B3).
 	StepDrafted = "drafted"
 )
+
+// DraftTagPrefix starts the tag a draft is written under, draft-<n>, in
+// place of the version a person publishes (publish.DraftPrefix).
+const DraftTagPrefix = "draft-"
+
+// DraftTagged is steps with every published step whose ref names a draft
+// tag (DraftTagPrefix) marked StepDrafted: what --draft wrote is no
+// version (cold test r14).
+func DraftTagged(steps []PublishStep) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished && strings.Contains(out[i].Ref, ":"+DraftTagPrefix) {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
 
 // Drafted is steps with every published step marked StepDrafted, as an
 // agent's ordered publish or preview reports them.

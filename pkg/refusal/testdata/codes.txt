@@ -173,6 +173,7 @@ ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
 AttachmentNotAccepted
+GatewayUnknown
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -323,3 +324,5 @@ VersionOutOfRange
 GatewayHasNoBaseDomain
 PlannedOnCheckout
 DATA_KEPT
+CERTIFICATE_NEVER_SERVED
+STATE_STILL_STATELESS

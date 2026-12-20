@@ -79,7 +79,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			}
 			p, err := b.Kernel.PlanChange(ctx, c)
 			if err == nil && len(p.NeedsPerson) > 0 {
-				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p))
+				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p, true))
 			}
 			url = cmp.Or(url, appURL(p))
 			return p, err
@@ -88,7 +88,11 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	pv.Steps = block.Drafted(pv.Steps)
-	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf,
+		// what an agent writes is a draft: nothing provisions until a person publishes it (cold test r14 C22)
+		"next": "the environment " + pv.Environment + " starts only once a person publishes these drafts signed as them: they save plans[i] of this answer as plan-<i+1>.json and run " +
+			a.Preview.command(planFlags(len(ps)), cmp.Or(ps[0].Change.Registry, b.Registry), approval.ChangeSet)}
+	ans["plans"] = planDocs(ps)
 	if url != "" {
 		ans["url"] = url
 	}
@@ -119,6 +123,16 @@ func (a blockPreviewArgs) command(files, registry, set string) string {
 		cmd += " --ttl " + strconv.Itoa(a.TTLMinutes) + "m"
 	}
 	return cmd + " --change-set " + set
+}
+
+// planFlags are the --plan flags of n reviewed plans saved as plan-1.json
+// and on.
+func planFlags(n int) string {
+	files := make([]string, n)
+	for i := range files {
+		files[i] = "--plan plan-" + strconv.Itoa(i+1) + ".json"
+	}
+	return strings.Join(files, " ")
 }
 
 // shellQuote is s single-quoted for a POSIX shell.

@@ -1115,3 +1115,30 @@ func TestWithCheckout(t *testing.T) {
 		t.Fatal("a published service marked local")
 	}
 }
+
+// TestFleetNothingFoundOnFoldersOnly (cold test r14 C19): on a server that
+// reads only folders, a NotFound and an empty search or listing name the
+// restart command that reads a registry; a server with a registry source
+// keeps its plain answers.
+func TestFleetNothingFoundOnFoldersOnly(t *testing.T) {
+	folders := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}}})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(folders, nil, nil), map[string]any{"service": "ghost"})
+	if txt := resultText(t, res); !res.IsError || !strings.Contains(txt, RestartCommand("<registry>")) {
+		t.Errorf("NotFound on folders only = %s", txt)
+	}
+	for _, r := range []*mcpsdk.CallToolResult{
+		callHandler(t, fleetSearchTool(), fleetSearchHandler(folders), map[string]any{"text": "ghost"}),
+		callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(folders, false, nil, nil), map[string]any{"text": "ghost"}),
+	} {
+		if txt := resultText(t, r); !strings.Contains(txt, `"next"`) || !strings.Contains(txt, "/pacto-index --registry") {
+			t.Errorf("empty answer on folders only = %s", txt)
+		}
+	}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}, {ID: "registry-index", Kind: "index"}}})
+	if txt := resultText(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "ghost"})); strings.Contains(txt, "restart") {
+		t.Errorf("a server with a registry source still sends a restart: %s", txt)
+	}
+	if txt := resultText(t, callHandler(t, fleetSearchTool(), fleetSearchHandler(q), map[string]any{"text": "zzz-nothing"})); strings.Contains(txt, "reads only local folders") {
+		t.Errorf("empty search beside a registry = %s", txt)
+	}
+}

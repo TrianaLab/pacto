@@ -371,5 +371,9 @@ func registerAgentContext(server *mcpsdk.Server) {
 
 // RestartCommand is the one pacto mcp that serves a whole change.
 func RestartCommand(registry string) string {
-	return "pacto mcp --fleet --delivery --index " + registry + "/pacto-index --registry " + registry
+	return "pacto mcp --fleet --delivery --index " + IndexOf(registry) + " --registry " + registry
 }
+
+// IndexOf is the organization index of registry, the one every pacto push
+// there writes.
+func IndexOf(registry string) string { return registry + "/pacto-index" }

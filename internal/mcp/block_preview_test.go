@@ -200,8 +200,16 @@ func TestBlockPreviewUnsignedAgent(t *testing.T) {
 		!strings.Contains(r.Message, "sha256:reviewed") || !strings.Contains(r.Message, "digests of their own") {
 		t.Fatalf("%+v", r)
 	}
-	if m, _ := res.StructuredContent.(map[string]any); m["written"] != false || m["plans"] == nil || m["preview"] == nil {
+	// A refusal reports no draft-looking value (cold test r14 C22): what
+	// the preview would have created sits under wouldCreate.
+	m, _ := res.StructuredContent.(map[string]any)
+	if w, _ := m["wouldCreate"].(map[string]any); m["written"] != false || m["plans"] == nil || w["preview"] == nil || w["environment"] == nil {
 		t.Fatalf("%v", res.StructuredContent)
+	}
+	for _, k := range []string{"draft", "environment", "preview", "url", "expires", "changeSet"} {
+		if _, ok := m[k]; ok {
+			t.Errorf("a refused preview reports %s at the top: %v", k, m)
+		}
 	}
 	unsignedAgentSetAndPreviews(t, s)
 	unsignedAgentFailures(t, s, pl)

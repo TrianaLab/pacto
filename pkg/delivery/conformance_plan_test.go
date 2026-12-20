@@ -23,6 +23,7 @@ const conformanceDir = "../block/testdata"
 // them.
 var planElsewhere = map[string]string{
 	"attachment not accepted":                                  "pkg/block TestAttach; internal/app TestServiceAttach",
+	"route through an unknown gateway":                         "pkg/block TestRouteGatewayRefusals; cmd/seedregistry TestSeedServesTheStarterCatalog",
 	"a connection env name the offering does not give":         "pkg/validation TestCheckConnectionEnv",
 	"no port for a network policy":                             "pkg/block TestNetworkRefusals; pkg/block TestServicePlanRendersItsNetwork",
 	"no egress target":                                         "pkg/block TestNetworkExternalEgress",

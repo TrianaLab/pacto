@@ -117,7 +117,7 @@ func TestRouteResolvesItsGatewayAcrossServices(t *testing.T) {
 		t.Fatalf("a bundle's route: %+v %v", p, err)
 	}
 	reg.order = slices.DeleteFunc(reg.order, func(key string) bool { return strings.HasPrefix(key, "reg.io/acme/edge-gw@") })
-	if _, err := stale.Publish(t.Context(), p, Approval{}); !refusedWith(err, refusal.ParameterOutOfRange) {
+	if _, err := stale.Publish(t.Context(), p, Approval{}); !refusedWith(err, refusal.GatewayUnknown) {
 		t.Fatalf("a gateway gone before publish: %v", err)
 	}
 }
@@ -133,10 +133,10 @@ func TestRouteGatewayRefusals(t *testing.T) {
 		decl string
 		code refusal.Code
 	}{
-		"missing":              {gatewayRegistry(), routeService("nowhere", "internal"), refusal.ParameterOutOfRange},
-		"no gateway":           {gatewayRegistry(), routeService("plain", "internal"), refusal.ParameterOutOfRange},
-		"no contract":          {gatewayRegistry(), routeService("broken", "internal"), refusal.ParameterOutOfRange},
-		"listeners of a route": {gatewayRegistry(), routeService("web", "internal"), refusal.ParameterOutOfRange},
+		"missing":              {gatewayRegistry(), routeService("nowhere", "internal"), refusal.GatewayUnknown},
+		"no gateway":           {gatewayRegistry(), routeService("plain", "internal"), refusal.GatewayUnknown},
+		"no contract":          {gatewayRegistry(), routeService("broken", "internal"), refusal.GatewayUnknown},
+		"listeners of a route": {gatewayRegistry(), routeService("web", "internal"), refusal.GatewayUnknown},
 		"no tls":               {gatewayRegistry(), routeService("bare-gw", "public"), refusal.PublicRouteWithoutTLS},
 		"head unread":          {&fakeRegistry{blocks: gatewayRegistry().blocks, order: gatewayRegistry().order, headErr: errors.New("down")}, routeService("edge-gw", "internal"), refusal.RegistryUnreadable},
 		"unresolvable":         {failingRegistry{gatewayRegistry(), "reg.io/acme/edge-gw"}, routeService("edge-gw", "internal"), refusal.RegistryUnreadable},
@@ -265,7 +265,7 @@ func TestPublicRouteWithoutTLSNext(t *testing.T) {
 func TestRouteCertificateNamesTheGateway(t *testing.T) {
 	web := contract.Configuration{Name: "web", Values: map[string]any{"tls": map[string]any{"certificate": "tls"}}}
 	n := routeCertificate(web, "edge-gateway", "gateway", "platform")
-	if n == nil || n.Code != refusal.AttachmentNotAccepted || n.Path != "configurations.web.values.tls.certificate" ||
+	if n == nil || n.Code != refusal.CertificateNeverServed || n.Path != "configurations.web.values.tls.certificate" ||
 		!strings.Contains(n.Message, "belongs on edge-gateway, which team platform owns") || !strings.Contains(n.Next, "attach one to gateway of edge-gateway") {
 		t.Fatalf("%+v", n)
 	}

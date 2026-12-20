@@ -239,7 +239,7 @@ func printDeclareResult(w io.Writer, res *app.DeclareResult) {
 	case offer:
 		printOfferingResult(w, res)
 	case res.Draft:
-		_, _ = fmt.Fprintf(w, "wrote %s (%s): a person accepts it with %s\n", res.Tag, res.Published, p.AcceptCLI)
+		_, _ = fmt.Fprintf(w, "wrote %s (%s): a person accepts it %s\n", res.Tag, res.Published, acceptWay(p))
 	default:
 		_, _ = fmt.Fprintf(w, "signed as %s via %s\n", p.Signer.Subject, p.Signer.Issuer)
 		_, _ = fmt.Fprintf(w, "published %s (inferredFrom %s)\n", res.Published, inferredFromText(p.InferredFrom))
@@ -356,4 +356,17 @@ func inferredFromText(from string) string {
 		return "offering " + producer + "/" + service + " (" + digest + ")"
 	}
 	return from
+}
+
+// acceptWay is how a person accepts the draft p planned: the command, else
+// the dashboard page a created service is reviewed on, else that page by
+// name, never an empty command (cold test r14).
+func acceptWay(p app.DeclarePlan) string {
+	switch {
+	case p.AcceptCLI != "":
+		return "with " + p.AcceptCLI
+	case p.AcceptURL != "":
+		return "on " + p.AcceptURL
+	}
+	return "in the dashboard's Create service, where it is reviewed and signed"
 }
