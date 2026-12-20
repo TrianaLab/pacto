@@ -5,7 +5,7 @@ import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handove
 import { localStamp, G } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
-import { ui } from '../../ui.svelte.ts';
+import { ui, toast, clearToast } from '../../ui.svelte.ts';
 import { att } from '../../data/attention.svelte.ts';
 import { api, type DeliveryOperation } from '../../../lib/api.ts';
 import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY } from './delivery.ts';
@@ -288,12 +288,18 @@ describe('the Delivery data layer', () => {
       const M0 = modelOf(ENV, INBOX);
       const a = confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       const say = vi.fn();
+      clearToast(); // no toast showing: the notice stands alone
       leftBoard(M0, [], say);
       expect(say, 'still on the board').not.toHaveBeenCalled();
       leftBoard({ toks: [], needs: [] }, [{ service: 'payments-service', environment: 'prod', version: '1.5.0' }], say);
       expect(say).toHaveBeenCalledWith('payments-service 1.5.0 runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
       leftBoard({ toks: [], needs: [] }, [], say);
       expect(say, 'said once').toHaveBeenCalledTimes(1);
+      // a receipt still showing keeps its words: the notice joins it (the live accept of B8 lost its receipt)
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
+      toast('Signed as carol. The Audit log keeps the record.');
+      leftBoard({ toks: [], needs: [] }, [{ service: 'payments-service', environment: 'prod', version: '1.5.0' }], say);
+      expect(say).toHaveBeenLastCalledWith('Signed as carol. The Audit log keeps the record. payments-service 1.5.0 runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
       await a.undo!();
     } finally { vi.useRealTimers(); }
   });

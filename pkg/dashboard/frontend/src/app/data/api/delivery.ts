@@ -10,7 +10,7 @@ import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistor
 import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
-import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
+import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
 import { loadInbox } from '../frame.svelte.ts';
@@ -531,7 +531,9 @@ export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?:
     if (M.toks.some((t) => t.key === k) || M.needs.some((n) => n.key === k)) continue;
     watched.delete(k);
     const runs = rows.some((r) => r.service === w.svc && r.environment === w.env && (!w.ver || r.version === w.ver));
-    say(runs ? `${w.what} runs in ${w.env}.` : `${w.what} left the board: open its record to see how it ended.`, { href: decisionHref(w.ns, w.name), ms: 8000 });
+    // nobody asked for this notice: it joins a toast still showing (the decision's signed receipt) instead of replacing it
+    const note = runs ? `${w.what} runs in ${w.env}.` : `${w.what} left the board: open its record to see how it ended.`;
+    say(toastLive() && !ui.act ? `${ui.toast} ${note}` : note, { href: decisionHref(w.ns, w.name), ms: 8000 });
   }
 }
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
