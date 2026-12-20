@@ -11,12 +11,11 @@
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { BUILD_GOALS, doorOf } from '../../kit/vocab.ts';
+  import { BUILD_GOALS, COMBINE, doorOf } from '../../kit/vocab.ts';
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
   import Combined from './Combined.svelte';
-  import { COMBINE_HREF } from './canvas.ts';
   import AvailEdit from './AvailEdit.svelte';
   import Declare from '../../kit/Declare.svelte';
   import { plural, fmt, andList, q } from '../../kit/kit.ts';
@@ -211,14 +210,14 @@
             {:else}<div id="cf-own-r" class="cf-own-ok"><p><span class="g g-ok" aria-hidden="true">✓</span> Read {x.says}. The plan checks that it exists and comes from a trusted source.</p><button type="button" class="btn primary" data-cfuseown="1" onclick={() => pick(x)}>Continue with this chart</button></div>{/if}
           {:else if mode === 'build'}<div id="cf-own-r" data-cfbuild="1">{#if creatable.length}<p class="more">What your clusters can create. Pick one: each request creates one of it, and you choose what teams can set next.</p><ul class="cf-cards">{#each creatable as it (it.id)}{@render fcard(it)}{/each}</ul>
             {:else}<p class="callout info">{cat ? 'Pacto reads nothing your clusters can create yet.' : 'What your clusters can create is unknown: Pacto could not read it.'} A producer, such as Crossplane, defines the kinds of resources a cluster can create; install one and its kinds show here.</p><div class="actions"><a class="btn" href="#/sources?focus=src:crossplane&install=1" data-cfbuildgo="producer">Install a producer</a>{#if tabs.includes('found')}<button type="button" class="btn" data-cfown-found onclick={() => (d.tab = 'found')}>Pick one Pacto found</button>{/if}{#if ifacePicks.length}<button type="button" class="btn" data-cfbuildgo="iface" onclick={() => (d.tab = 'iface')}>Build it from an interface</button>{/if}</div>{/if}</div>{/if}
-          <p class="more" data-cfcombine="1">Made of blocks your services already use? <a href={COMBINE_HREF}>From blocks you combined</a>: a database, a bucket and a login together, as one block teams request.</p>
+          <p class="more" data-cfcombine="1">Made of blocks your services already use? <a href={COMBINE.h}>From blocks you combined</a>: a database, a bucket and a login together, as one block teams request.</p>
           <p class="more cf-ask">Not sure? Ask an agent <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
         <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
         <label class="fld"><span>Where the template lives</span><input data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><Act class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => pick(cfOwnPick(d.ownRef.trim()))}>Continue with this template</Act></div>
-        <p class="more" data-cfgpcombine="1"><a href={COMBINE_HREF}>Start from what you built</a>: the blocks one of your services uses, as one golden path new services start from.</p>
+        <p class="more" data-cfgpcombine="1"><a href={COMBINE.h}>Start from what you built</a>: the blocks one of your services uses, as one golden path new services start from.</p>
         <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href="https://pacto.run/latest/golden-paths/" target="_blank" rel="noopener">How golden paths work</a></p>
       {:else if d.tab === 'iface' && k === 'offer'}
         <p class="more">Build it from an interface: teams ask for the same thing on every platform, and you pick the adapter each environment uses.</p>

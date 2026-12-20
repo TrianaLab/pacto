@@ -1155,7 +1155,6 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
 // on it (its defaults); attachments between two selected blocks come along, and a value that names another selected
 // block (a need, such as a database's backup bucket) still names it. Anything selected that is no offering is left out.
 export const COMBINE_KEY = 'pacto-combine';
-export const COMBINE_HREF = '#/build/new?goal=offer&step=1&tab=combined';
 export function combinedCanvas(c: Canvas, ids: readonly string[], name: string, owner: string, domain = ''): Canvas {
   const pick = new Set(ids.filter((i) => node(c, i)?.kind === 'offering'));
   const svc: CNode = { id: 'cmb', kind: 'service', name, owner, ...(domain ? { domain } : {}), start: { k: 'scratch' } };

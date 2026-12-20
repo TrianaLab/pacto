@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { addNode, connect, changesOf, combinedCanvas, combinedWords, renamedCanvas, readCombined, keepCombined, COMBINE_HREF, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { addNode, connect, changesOf, combinedCanvas, combinedWords, renamedCanvas, readCombined, keepCombined, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
 // Combine blocks (maintainer, 2026-12-17): the blocks a person selected become the draft of one new block teams request.
@@ -71,6 +71,5 @@ describe('combine blocks into one building block', () => {
     expect(readCombined()).toMatchObject({ from: 'shop', canvas: { scope: 'monitoring' } });
     sessionStorage.setItem('pacto-combine', '{not json');
     expect(readCombined()).toBeNull();
-    expect(COMBINE_HREF).toBe('#/build/new?goal=offer&step=1&tab=combined');
   });
 });
