@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -57,6 +58,10 @@ const (
 	// accepts: never reported as published (cold test r13 B3).
 	StepDrafted = "drafted"
 )
+
+// DraftTagPrefix starts the tag a draft is written under, draft-<n>, in
+// place of the version a person publishes (publish.DraftPrefix).
+const DraftTagPrefix = "draft-"
 
 // Drafted is steps with every published step marked StepDrafted, as an
 // agent's ordered publish or preview reports them.
@@ -109,6 +114,9 @@ func PublishSet(plans []Plan, from int, publish func(i int, p Plan) (Ref, error)
 		if n >= from && !failed {
 			r, err := publish(i, p)
 			s.Status, s.Digest = StepPublished, r.Digest
+			if strings.HasPrefix(r.Version, DraftTagPrefix) {
+				s.Status = StepDrafted // a signer that names no person wrote a draft tag, never a version
+			}
 			if r.Repo != "" {
 				s.Ref = "oci://" + r.String()
 			}

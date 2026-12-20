@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
@@ -23,8 +24,10 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -389,11 +392,36 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
 	}
+	if a.Agent {
+		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
+	}
 	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
 	if err != nil {
 		return block.Ref{}, err
 	}
 	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
+}
+
+// pushDraftBundle writes files, an agent's draft or one --draft asks for,
+// as repo's next draft-<n> tag, never its version (cold test r14): a
+// version tag would stand for a release no person published, and the
+// person's own publish of the same version would then be refused. A number another run took meanwhile is
+// retried once at the next one.
+func pushDraftBundle(ctx context.Context, reg publish.Registry, repo string, files map[string][]byte, signer signing.Signer) (block.Ref, error) {
+	tags, err := reg.Tags(ctx, repo)
+	if err != nil {
+		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, repo, "listing the drafts of "+repo+": "+err.Error())
+	}
+	n := publish.NextDraft(tags, publish.DraftPrefix)
+	for try := n; try <= n+1; try++ {
+		tag := publish.DraftPrefix + strconv.Itoa(try)
+		if head, err := reg.Head(ctx, repo+":"+tag); err != nil || head != nil {
+			continue
+		}
+		digest, err := pushSignedBundle(ctx, reg, repo, tag, files, signer, nil)
+		return block.Ref{Repo: repo, Version: tag, Digest: digest}, err
+	}
+	return block.Ref{}, refusal.New(refusal.VersionConflict, repo, "two draft tags were taken while this run wrote one: publish again")
 }
 
 // revisionDraft reads the revision c edits (the one its revision start

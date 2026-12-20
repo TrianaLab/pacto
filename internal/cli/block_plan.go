@@ -819,15 +819,40 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
 	}
-	for _, n := range p.Notes {
-		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
-	}
+	printNotes(w, p.Notes)
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}
+}
+
+// printNotes prints notes apart from the grade's reasons (cold test r14
+// M24): the warnings first, each with its code, field and next step.
+func printNotes(w io.Writer, notes []block.Note) {
+	sorted := slices.Clone(notes)
+	slices.SortStableFunc(sorted, func(a, b block.Note) int {
+		return cmp.Compare(b2i(!refusal.Warns(a.Code)), b2i(!refusal.Warns(b.Code)))
+	})
+	for _, n := range sorted {
+		label := "note"
+		if refusal.Warns(n.Code) {
+			label = "warning"
+		}
+		_, _ = fmt.Fprintf(w, "%s %s at %s: %s\n", label, n.Code, cmp.Or(n.Path, "(root)"), n.Message)
+		if n.Next != "" {
+			_, _ = fmt.Fprintf(w, "  next: %s\n", n.Next)
+		}
+	}
+}
+
+// b2i is 1 for true, 0 for false.
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // printRender prints the objects the draft writes at its defaults, one
@@ -1117,6 +1142,8 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 		_, _ = fmt.Fprintf(w, "wrote a draft into %s; the checkout is unchanged: a key, an ambient token or --draft names no person\n  Next: %s\n", r.Repo, checkoutNext(r))
 	case err == nil && checkoutOf(r) != "":
 		_, _ = fmt.Fprintf(w, "wrote the change into %s at version %s; nothing is pushed yet\n  Next: %s\n", r.Repo, r.Version, checkoutNext(r))
+	case err == nil && strings.HasPrefix(r.Version, block.DraftTagPrefix):
+		_, _ = fmt.Fprintf(w, "wrote the draft %s; nothing is published: a key, an ambient token or --draft names no person\n  Next: a person publishes the same plan signed as them: pacto block publish --plan plan.json\n", refText(r))
 	case err == nil:
 		_, _ = fmt.Fprintf(w, "published %s\n", refText(r))
 	}

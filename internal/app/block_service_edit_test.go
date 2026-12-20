@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // invoicesYAML is invoices at version, with summary when set.
@@ -658,4 +659,60 @@ func TestEditBeforeItExists(t *testing.T) {
 	if _, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Edit: accept}); err == nil || !strings.Contains(err.Error(), "drop accept") {
 		t.Fatal(err)
 	}
+}
+
+// TestAgentDraftTakesNoVersion (cold test r14): an agent's publish of an
+// edit, or one --draft asks for, is written as the next draft-<n> tag and
+// never as the version: the person's own publish of the same plan then
+// takes the version, and a second draft takes the next number.
+func TestAgentDraftTakesNoVersion(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := servicePlanner{e.svc}
+	c := summarize("Invoices for every order")
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Change = c
+	for _, want := range []string{"draft-1", "draft-2"} {
+		ref, err := pl.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "ana"})
+		if err != nil || ref.Version != want || ref.Digest == "" {
+			t.Fatalf("%s: %+v %v", want, ref, err)
+		}
+	}
+	if ref, err := pl.Publish(ctx, p, block.Approval{}); err != nil || ref.Version != "0.3.1" {
+		t.Fatalf("the person's publish after the drafts: %+v %v", ref, err)
+	}
+	if block.DraftTagPrefix != publish.DraftPrefix {
+		t.Fatal("one draft tag prefix")
+	}
+}
+
+// TestPushDraftBundleRefusals: an unreadable registry is refused, and two
+// numbers taken meanwhile end in VersionConflict.
+func TestPushDraftBundleRefusals(t *testing.T) {
+	if _, err := pushDraftBundle(t.Context(), draftTagsRegistry{tagsErr: errors.New("down")}, "reg/x", nil, signing.Signer{}); !isRefusal(err, refusal.RegistryUnreadable) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := pushDraftBundle(t.Context(), draftTagsRegistry{taken: true}, "reg/x", nil, signing.Signer{}); !isRefusal(err, refusal.VersionConflict) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// draftTagsRegistry answers Tags with tagsErr, and every Head as taken
+// when taken is set.
+type draftTagsRegistry struct {
+	publish.Registry
+	tagsErr error
+	taken   bool
+}
+
+func (r draftTagsRegistry) Tags(context.Context, string) ([]string, error) { return nil, r.tagsErr }
+
+func (r draftTagsRegistry) Head(context.Context, string) (*publish.Remote, error) {
+	if r.taken {
+		return &publish.Remote{}, nil
+	}
+	return nil, nil
 }

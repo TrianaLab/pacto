@@ -174,21 +174,25 @@ func TestMCPDraftStoreWiring(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.Flags().String("drafts-registry", "", "")
 	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "")
-	if s, err := mcpDrafts(cmd); s != nil || err != nil {
+	if s, err := mcpDrafts(cmd, ""); s != nil || err != nil {
+		t.Fatal(s, err)
+	}
+	// Over stdio the server's --registry keeps held writes (cold test r14).
+	if s, err := mcpDrafts(cmd, "reg.io/acme"); err != nil || s == nil || s.Registry != "reg.io/acme" {
 		t.Fatal(s, err)
 	}
 	_ = cmd.Flags().Set("drafts-registry", "reg.io/acme")
 	_ = cmd.Flags().Set("drafts-ttl", "2h")
-	if s, err := mcpDrafts(cmd); err != nil || s.TTL != 2*time.Hour {
+	if s, err := mcpDrafts(cmd, ""); err != nil || s.TTL != 2*time.Hour {
 		t.Fatal(s, err)
 	}
 	_ = cmd.Flags().Set("drafts-ttl", "0s")
-	if _, err := mcpDrafts(cmd); err == nil {
+	if _, err := mcpDrafts(cmd, ""); err == nil {
 		t.Fatal("a zero --drafts-ttl opened")
 	}
 	_ = cmd.Flags().Set("drafts-ttl", "2h")
 	_ = cmd.Flags().Set("drafts-registry", "UPPER CASE")
-	if _, err := mcpDrafts(cmd); err == nil {
+	if _, err := mcpDrafts(cmd, ""); err == nil {
 		t.Fatal("a bad --drafts-registry opened")
 	}
 }
