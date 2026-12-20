@@ -293,7 +293,8 @@ describe('the arrives-with routes (M10)', () => {
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
       expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
       expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
-      expect(document.body.textContent!.match(/view only/gi) ?? [], 'one permission sentence').toHaveLength(1);
+      // one permission sentence: view only, or for a person outside team platform that their changes go to it (cold test 12 C19)
+      expect(document.body.textContent!.match(/view only|your changes go to them/gi) ?? [], 'one permission sentence').toHaveLength(1);
       unmount(app); document.body.innerHTML = '';
     }
     session.data = null;
@@ -499,8 +500,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');
     expect(document.body.querySelector('[data-bk-starter="cache"] a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
-    // a found XRD is accepted one way only (flow audit C2, D16): its Build offering page, with the accept preselected
-    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
+    // a found XRD is accepted one way only (flow audit C2, D16): the offer flow, started from it
+    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
     unmount(app);
     sessionStorage.clear();
     const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
@@ -510,12 +511,10 @@ describe('the arrives-with routes (M10)', () => {
     // Your own (build-23): I have a chart reads where it lives and continues with the helm wrap it names
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
     flushSync();
-    // No, build it here says why Pacto cannot offer it and moves on to what Pacto found (dead-end, path coverage)
+    // No, build it here lists what your clusters can create, so it never ends in a dead end (dead-end, path coverage)
     (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click();
     flushSync();
-    (document.body.querySelector('[data-cfown-found]') as HTMLButtonElement).click();
-    flushSync();
-    expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(document.body.querySelector('[data-cfown-found]') ?? document.body.querySelector('#cf-own-r a, #cf-own-r button'), 'a way on').not.toBeNull();
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
     flushSync();
     (document.body.querySelector('[data-cfownmode="have"]') as HTMLButtonElement).click();

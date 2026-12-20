@@ -31,7 +31,7 @@ describe('Build home', () => {
 
   it('C11, M11 and B12: a quiet Audit log about what Build publishes, and the way to share a catalog', async () => {
     await build();
-    expect(document.querySelector('[data-createm]')).not.toBeNull();
+    expect(document.querySelector('[data-createm]'), 'the three doors replace the Create menu on Build').toBeNull();
     expect(document.querySelector('[data-build-asks]')).toBeNull();
     expect(document.querySelector('.folds, details, [id^="audm-"]'), 'the Audit log section is drawn').not.toBeNull();
     expect(document.querySelector('[data-bk-share]')!.getAttribute('href')).toBe('#/build/registry?share=1');
@@ -44,8 +44,7 @@ describe('the Create menu (C2)', () => {
     document.querySelector<HTMLButtonElement>('[data-createm]')!.click();
     await settle();
     const items = [...document.querySelectorAll('[role=menuitem] b')].map((b) => b.textContent);
-    expect(items).toContain('Build a service');
-    expect(items).toContain('Offer something to teams');
+    expect(items, 'the three doors, under the names Build uses').toEqual(['A service', 'The platform', 'The catalog']);
     for (const away of ['Connect a data source', 'Install a producer', 'Let agents act', 'Change settings', 'Create a service']) expect(items, away).not.toContain(away);
     for (const a of document.querySelectorAll<HTMLAnchorElement>('[role=menuitem]')) expect(a.getAttribute('href'), a.textContent!).toMatch(/^#\/build/);
   });

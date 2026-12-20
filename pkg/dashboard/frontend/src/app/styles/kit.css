@@ -107,7 +107,7 @@ fieldset[data-schemaform] { display: grid; grid-template-columns: repeat(auto-fi
 fieldset[data-schemaform] > :not(.sf-f) { grid-column: 1 / -1; }
 .sf-f { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .sf-more > summary { cursor: pointer; color: var(--c-text-2); } .sf-more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(34ch, 100%), 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; margin-top: var(--sp-3); }
-.sf-list { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; border: 0; padding: 0; margin: 0; } .sf-list > legend { padding: 0; } .sf-li { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; } .sf-li > input { flex: 1 1 20ch; min-width: 0; } .sf-li > .ferr { flex-basis: 100%; } .sf-list > [data-sf-add] { align-self: flex-start; }
+.sf-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; border: 0; padding: 0; margin: 0; } .sf-list > legend { padding: 0; } .sf-li { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; } .sf-li > input { flex: 1 1 20ch; min-width: 0; } .sf-li > .ferr { flex-basis: 100%; } .sf-list > [data-sf-add] { align-self: flex-start; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* shared:begin empty */

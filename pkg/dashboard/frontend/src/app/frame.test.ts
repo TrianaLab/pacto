@@ -116,11 +116,11 @@ describe('Frame', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     flushSync();
     expect(document.querySelector('#user-menu')).toBeNull();
-    // the Glossary is one visible click away, and its field takes focus
+    // the Glossary is one visible click away; it opens with its title focused, as every dialog does (cold test 14 C4)
     (document.querySelector('#help-btn') as HTMLButtonElement).click();
     flushSync();
     expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
-    expect(document.activeElement?.id).toBe('gloss-q');
+    expect(document.activeElement?.tagName).toBe('H2');
     expect(location.hash, 'its address can be shared').toMatch(/[?&]glossary=1/);
     closeDialog(); flushSync();
     expect(location.hash).not.toMatch(/glossary/);

@@ -162,7 +162,9 @@ describe('Ask an agent, one name in one place (C4)', () => {
     const head = put(PageHeader, { title: 'orders', ask: spec });
     await settle();
     expect(inRow.querySelector('button')).toBeNull();
-    expect(inDlg.querySelector('button')!.getAttribute('aria-label')).toBe('Ask an agent: Fix orders');
+    // its accessible name is the name alone, its goal its description (cold test 13 M7)
+    expect(inDlg.querySelector('button')!.getAttribute('aria-label')).toBe('Ask an agent');
+    expect(inDlg.querySelector('button')!.getAttribute('title')).toContain('Fix orders');
     expect(head.querySelector('.ph button.apb')!.textContent).toBe('Ask an agent');
   });
   it('every page header has one, the page\'s own prompt when the page passes none, and a not-found page has none', async () => {

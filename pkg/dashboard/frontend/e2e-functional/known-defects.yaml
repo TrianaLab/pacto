@@ -165,7 +165,7 @@ asymmetry:
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout \(waves and error budget\)|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Ask an agent$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(cluster|x-sources-cluster) extra (button:<agent prompts>|button:Remove from the fleet( > .+)?|button:\* > button:(\* and sign|Cancel|Or run it yourself)|link:<env>)$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(x-add-cluster|x-add-cluster-found) (missing button:Remove from the fleet( > .+)?|extra link:Open in Data sources)$' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
@@ -186,7 +186,7 @@ asymmetry:
   - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(baseline [^,]+, real disabled\)$' }
   # each producer's cluster opens what installing it there takes (the kernel's install detail per member: its state, the
   # manifests at the govern level, the agent's prompt and Install it where it is missing); the baseline's names are sw words
-  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Ask an agent|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
   # an upgrade names the package it moves to: the baseline's dialog upgrades to a version its seeded catalog knows, the kernel
   # reads no catalog of package versions, so the person names it by reference
   - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }

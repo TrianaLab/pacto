@@ -282,7 +282,5 @@
 {/if}
 
 <style>
-  /* cold test 14 C11: the route picker, a native modal dialog in the page's dialog look */
-  .svc-route { inline-size: min(560px, calc(100vw - 24px)); padding: var(--sp-4); color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }
   .svc-route input { inline-size: 100%; }
 </style>

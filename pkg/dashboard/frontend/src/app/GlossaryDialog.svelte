@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Glossary (the top bar's Help, a glossary term in search, and the old #/glossary): every visible word in one plain
   // line, the lexicon first. term opens on that entry; the filter finds a word by its old names too ('rung' finds Step).
-  // Flow audit C12: the filter takes focus, and the address carries ?glossary= while it is open, so a link to it can be
+  // Flow audit C12: the filter is the first control after the title, and the address carries ?glossary= while it is open, so a link to it can be
   // shared; closing takes it out again.
   import Dialog from './Dialog.svelte';
   import { GLOSSARY, glossaryEntry } from './kit/kit.ts';
@@ -28,6 +28,6 @@
 </script>
 
 <Dialog label="Glossary" slide><h2 tabindex="-1">Glossary</h2><p class="more">Every word the dashboard uses, in one line. <a href={DOCS} target="_blank" rel="noopener">The full glossary in the docs</a></p>
-  <!-- svelte-ignore a11y_autofocus --><label class="visually-hidden" for="gloss-q">Find a word</label><input id="gloss-q" type="search" placeholder="Find a word, such as ladder" autocomplete="off" autofocus bind:value={q}>
+  <label class="visually-hidden" for="gloss-q">Find a word</label><input id="gloss-q" type="search" placeholder="Find a word, such as ladder" autocomplete="off" bind:value={q}>
   <dl class="gloss">{#each shown as e (e.k)}<div id="g-{e.k}" class:on={e.k === on}><dt>{e.t}</dt><dd>{e.d}</dd></div>{:else}<p class="more">No word matches “{q}”.</p>{/each}</dl>
   <div class="actions"><button type="button" class="btn" onclick={() => openDialog({ kind: 'help' })}>Keyboard shortcuts</button><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>

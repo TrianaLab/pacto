@@ -9,13 +9,13 @@
     "scale-unlimited/declaration-strict-value": 6
   },
   "src/app/styles/kit.css": {
-    "scale-unlimited/declaration-strict-value": 150
+    "scale-unlimited/declaration-strict-value": 136
   },
   "src/app/styles/shell.css": {
-    "scale-unlimited/declaration-strict-value": 60
+    "scale-unlimited/declaration-strict-value": 58
   },
   "src/app/styles/views.css": {
-    "scale-unlimited/declaration-strict-value": 856
+    "scale-unlimited/declaration-strict-value": 667
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1

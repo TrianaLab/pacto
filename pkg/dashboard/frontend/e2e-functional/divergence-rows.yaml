@@ -142,11 +142,11 @@ rows:
       - { at: '#/build/offer/postgresql', find: 'Code$' }
       - { at: '#/build/service/payments-webhooks?env=test', find: 'Code$' }
   - id: D22
-    action: Agent prompt
+    action: Ask an agent
     places:
-      - { at: '#/settings', find: '^Agent prompt' }
+      - { at: '#/settings', find: '^Ask an agent$' }
       - { at: '#/', find: '^Ask an agent$' }
-      - { at: '#/stages/payments/prod', find: '^Agent prompt' }
+      - { at: '#/stages/payments/prod', find: '^Ask an agent$' }
   - id: D23
     action: Search and go
     places:

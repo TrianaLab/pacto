@@ -22,11 +22,11 @@ const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAl
 // its name alone and its goal is its description (title)
 const prompt = () => p.locator('#app .ph [data-ap-prev]').first().getAttribute('title').catch(() => '');
 
-// oneMenuOfDoors: Create on Home names Build's three doors, then Change settings (cold test 8 minor 16)
+// oneMenuOfDoors: Create on Home names Build's three doors and nothing that leaves Build (cold test 8 minor 16, flow audit C2)
 await fresh('#/?scope=fleet'); await p.waitForSelector('.view.on [data-createm]', { timeout: 30000 }).catch(() => {}); await p.click('.view.on [data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
-const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
-ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog|Change settings' && sep >= 1 && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors, then Change settings (${menu.map((m) => m[0]).join(', ')})`);
+await p.keyboard.press('Escape');
+ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog' && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person

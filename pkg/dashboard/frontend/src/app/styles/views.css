@@ -654,7 +654,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .lm-top h2 { margin: 0; }
 .lm-src { font-size: var(--text-xs); color: var(--c-text-2); overflow-wrap: anywhere; }
 .lm-sum { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; font-size: var(--text-xs); color: var(--c-text-2); }
-.lm-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: var(--text-xs); color: var(--c-text-2); } .lm-key > span { display: inline-flex; align-items: center; gap: 4px; }
+.lm-key { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin: 0; font-size: var(--text-xs); color: var(--c-text-2); } .lm-key > span { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .lm-sum > * { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .lm { container: lm / inline-size; display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .lm-flow { display: flex; align-items: flex-start; min-width: 0; color: var(--c-text-3); }
@@ -1219,7 +1219,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 /* a page's own actions at the top of the rail beside its model (TodoRail acts) */
 .mq-page { display: flex; flex-direction: column; gap: var(--sp-3); } .mq-page section > :is(h2, h3) { margin: 0 0 var(--sp-2); }
 /* cold test 8 C5: a variable row keeps its name, example and key together; a long example wraps inside itself */
-.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-1); }
+.cb-vars li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 .cb-ex { overflow-wrap: anywhere; }
 
 /* ── The canvas of Build (#452 Lane M): palette, room and details beside the metro strip of environments ── */
@@ -1328,7 +1328,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-status:has(> p:empty) { flex-basis: 0; } /* an empty status takes no row of its own beside a reason (kit/Act) */
 .cb-status > p { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; } /* a status wraps, never cut off (cold test 2 M4) */
 .cb-snip { white-space: pre; overflow-x: auto; overflow-wrap: normal; } /* a YAML snippet keeps its lines, scrolling sideways, so it copies and reads as YAML (cold test 12 C2) */
-.cb-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); } /* the Attach to picker: its question, then each block the likeliest first (cold test 12 C1) */
+.cb-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } /* the Attach to picker: its question, then each block the likeliest first (cold test 12 C1) */
 .cb-st-err { color: var(--c-err); }
 .cb-muted { margin: 0; }
 @media (max-width: 1100px) { .cb-root { block-size: auto; } .cb-app, .cb-app.np, .cb-app.ns { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-3); } .cb-room { order: -1; } .cb-stage { flex: none; block-size: 60dvh; } .cb-pal, .cb-side { max-block-size: 60dvh; } .cb-head { flex-wrap: wrap; row-gap: var(--sp-3); } .cb-tools { flex-wrap: wrap; } }
@@ -1340,7 +1340,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
 @media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
 .cb-mode { display: inline-flex; gap: var(--sp-2); }
-.cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
+.cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: none; }
 .cb-pvsaid { flex: none; margin: 0; color: var(--c-ok); }
@@ -1353,3 +1353,25 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
    at 1280, and a drawing sized from the viewport alone ran 10 px past the screen. The page fills main (the viewport less
    the top bar) as a column, and the drawing takes what the title row and the bar leave */
 body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing: border-box; } body.fs #v-overview > .page { display: flex; flex-direction: column; } body.fs #v-overview .home-grid { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; } body.fs .home-grid > .mapwrap { flex: 1 1 0; min-block-size: 0; } body.fs .home-grid .fv-main { block-size: 100%; } body.fs .home-grid .fv-main > .graph { flex: 1 1 0; block-size: auto; min-block-size: 320px; }
+/* Metrics: the Home figures in depth (maintainer feedback 12), one card per figure, its headline as Home says it */
+.mfigs { display: flex; flex-direction: column; gap: var(--sp-4); margin-block: var(--sp-4); }
+.mfig { display: flex; flex-direction: column; gap: var(--sp-3); scroll-margin-block-start: calc(var(--navbar-h) + var(--sp-4)); }
+.mfig > .h4 { margin: 0; }
+.mfig-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); margin: 0; }
+.mfig-links { gap: var(--sp-4); margin: 0; }
+/* Build home (maintainer feedback 11): each door draws what lives behind it and offers three quick starts under it */
+.bk-door { display: flex; flex-direction: column; }
+.bk-door > .bk-job { flex: 1 1 auto; border-end-start-radius: 0; border-end-end-radius: 0; }
+.bk-art { position: relative; display: flex; align-items: flex-end; gap: var(--sp-2); margin-block-end: var(--sp-2); }
+.bk-art-track::before { content: ''; position: absolute; inset-inline: var(--sp-4); inset-block-end: var(--sp-2); block-size: var(--sp-1); border-radius: var(--radius-pill); background: var(--c-border-strong); }
+.bk-art-shelf { padding-block-end: var(--sp-1); border-block-end: var(--sp-1) solid var(--c-border-strong); }
+.bk-art > .iso-mini { position: relative; flex: none; }
+.bk-qs { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); border: 1px solid var(--c-border); border-block-start: 0; border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); background: var(--c-surface); box-shadow: var(--shadow-ink); font-size: var(--text-sm); }
+.bk-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
+.bk-cont, .bk-recent { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
+.bk-cont > .h4, .bk-recent > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.bk-cont .rows li { gap: var(--sp-3); }
+/* in the flow, never over the header: an open level help that floated covered the controls beside it (BuildLevel) */
+.bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }
+/* cold test 14 C11: the route picker, a native modal dialog in the page's dialog look (ViewService) */
+.svc-route { inline-size: min(560px, calc(100vw - 24px)); padding: var(--sp-4); color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); }

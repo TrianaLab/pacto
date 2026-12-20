@@ -43,13 +43,11 @@ describe('flow audit L2: entity pages', () => {
     expect(t.querySelector('#cl-svcs')!.textContent).toContain('1 more service run here that this answer does not list.');
   });
 
-  it('C1: Change owner shows only to who may change the owner', () => {
+  it('C1: Change owner changes for who may change the owner, and proposes for anyone else (builder round 10 C23)', () => {
     session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['platform'] } as never;
-    expect(draw(OwnerEdit as never, { name: 'sms-gateway', team: 'messaging' }).querySelector('[data-owedit]')).toBeNull();
+    expect(draw(OwnerEdit as never, { name: 'sms-gateway', team: 'messaging' }).querySelector('[data-owedit]')?.getAttribute('data-propose')).toBe('1');
     session.data = { mode: 'shared', user: 'mia', name: 'Mia', groups: ['messaging'] } as never;
-    expect(draw(OwnerEdit as never, { name: 'sms-gateway', team: 'messaging' }).querySelector('[data-owedit]')).not.toBeNull();
-    // with no team named, the platform team owns it, as the page's own Edit reads it
-    expect(draw(OwnerEdit as never, { kind: 'offering', name: 'postgresql', team: '' }).querySelector('[data-owedit]')).toBeNull();
+    expect(draw(OwnerEdit as never, { name: 'sms-gateway', team: 'messaging' }).querySelector('[data-owedit]')?.getAttribute('data-propose')).toBeNull();
   });
 
   it('M6: the person page words a role and draws no side for decisions it has none of', () => {
