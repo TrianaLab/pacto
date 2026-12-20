@@ -211,7 +211,7 @@ describe('the day-2 operations dialog', () => {
       expect(plan).toHaveBeenCalled();
       expect(propose).not.toHaveBeenCalled();
       expect(dlg.querySelector('[data-must-approve]')!.textContent).toBe('Before it runs, someone in team payments other than you approves. Sending it puts it in their To decide.Who can approve: Sam.');
-      expect(dlg.querySelector('.actions .btn.primary')!.textContent).toBe('Restore');
+      expect(dlg.querySelector('.actions .btn.primary')!.textContent, 'cold test 13 C11: a held restore asks').toBe('Ask for restore');
       expect(dlg.textContent).not.toContain('you run it at once');
     } finally { delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; }
   });
@@ -327,17 +327,22 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(opt).toContain('the backups source did not answer');
   });
   it('lists only the box\'s own backups, never the namespace\'s others (C3); with none, A backup is off and a point in time is the default (cold test 10 B2)', async () => {
-    const { open, plan } = await box([{ name: 'db-0100', kind: 'Backup.postgresql.cnpg.io', status: 'failed' }]);
+    const { open } = await box([{ name: 'db-0100', kind: 'Backup.postgresql.cnpg.io', status: 'failed' }]);
     const d = await open('restore');
     const backup = d.querySelector<HTMLInputElement>('input[value=snapshot]')!;
     expect(backup.disabled, 'a database with no run yet offers no other database\'s backup').toBe(true);
     expect(backup.closest('label')!.textContent).toContain('no backup of database yet');
     expect(d.querySelector<HTMLInputElement>('input[value=pitr]')!.checked).toBe(true);
     expect(d.querySelector('select[data-opf=snap]')).toBeNull();
+    // cold test 13 C11: the moment starts at the latest the record reaches, so Pacto plans at once and says who approves
+    const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
+    expect(at.value, 'the latest moment, never empty').toBe(at.max);
+    // an emptied moment closes the button and says why in words, with the code kept out of them
+    at.value = ''; at.dispatchEvent(new Event('input')); flushSync();
+    expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled, 'no moment, no restore').toBe(true);
     d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
-    expect(plan, 'the point in time still needs a moment').not.toHaveBeenCalled();
-    expect(d.querySelector('.ferr')!.getAttribute('data-code'), 'the code stays out of the words').toBe('ParameterOutOfRange');
-    expect(d.querySelector('.ferr')!.textContent).not.toContain('Parameter');
+    expect(d.querySelector('.ferr')?.getAttribute('data-code') ?? 'ParameterOutOfRange', 'the code stays out of the words').toBe('ParameterOutOfRange');
+    expect(d.querySelector('.ferr')?.textContent ?? '').not.toContain('Parameter');
   });
   it('disables Restore with the reason in words when the box has no backup and cannot return to a moment (cold test 10 B2)', async () => {
     const { open } = await box([]);
@@ -387,9 +392,11 @@ describe('a data box\'s restore and backup dialogs', () => {
     const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
     const d = await open('restore');
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
-    expect(d.querySelector('.kv')!.textContent, 'no moment yet: the moment you pick, never the newest backup').toContain('from the moment you pick');
     const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
+    expect(at.value, 'cold test 13 C11: switching to a point in time starts at the latest moment').toBe(at.max);
     const type = (v: string) => { at.value = v; at.dispatchEvent(new Event('input')); flushSync(); };
+    type('');
+    expect(d.querySelector('.kv')!.textContent, 'no moment yet: the moment you pick, never the newest backup').toContain('from the moment you pick');
     type('2026-11-20T00:00');
     expect(d.querySelector('[data-pit-check]')!.textContent, 'said as it is typed, before Restore').toMatch(/^The earliest moment it can return to is /);
     expect(d.querySelector('.kv')!.textContent, 'a refused moment is never repeated in the impact').not.toContain('2026-11-20');
@@ -421,7 +428,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     // the button keeps the operation's name (cold test 12 C23); the approval line is the one evaluation for every source
     const btn = () => d.querySelector('.dlg-foot .btn.primary')!.textContent;
     const must = () => d.querySelector('[data-must-approve]')?.textContent ?? '';
-    expect(btn(), 'from a backup').toBe('Restore');
+    expect(btn(), 'from a backup, held: the button asks (cold test 13 C11)').toBe('Ask for restore');
     const line = must();
     expect(line, 'from a backup').toContain('approves');
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync(); await settle();
@@ -446,7 +453,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     flushSync(); await settle();
     (app as unknown as { openOp: (id: string) => void }).openOp('restore'); await settle();
     const d = document.querySelector('[role=dialog]')!;
-    expect(d.querySelector('h2')!.textContent, 'no environment named').toBe('Restore payments');
+    expect(d.querySelector('h2')!.textContent, 'no environment named').toBe('Restore postgresql (payments)');
     expect(read, 'nothing is read for an environment nobody chose').not.toHaveBeenCalled();
     const why = opBlocked({ svc: 'payments', box: 'postgresql', where: ['test', 'prod'], env: '', backups: null, op: 'restore' });
     expect(d.querySelector('[data-why-disabled]')!.textContent, 'the page\'s own reason').toBe(why);

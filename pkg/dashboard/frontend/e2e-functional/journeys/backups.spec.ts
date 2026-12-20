@@ -26,7 +26,7 @@ test.describe('UC-BACKUP', () => {
     expect(clicks, 'the last backup in at most 3 clicks from Home').toBeLessThanOrEqual(3);
     // Back up now runs the policy attached to the box, on the box's own page
     await b.locator('[data-db-backup-now]').click();
-    await expect(page.locator('[role=dialog]')).toContainText('Back up now subscriptions in');
+    await expect(page.locator('[role=dialog]')).toContainText(/Back up now \S+ \(subscriptions, /);
   });
 
   test('[UC-BACKUP] edge: cold test 11 B3 the page and the dialog read one recovery record, and a moment outside it is refused before it is asked', async ({ page }) => {
@@ -41,7 +41,7 @@ test.describe('UC-BACKUP', () => {
     const t = new Date((await page.evaluate(() => Date.now())) - 30 * 864e5);
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
+    await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
     await expect(d.locator('.ferr'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
   });
 
@@ -64,7 +64,7 @@ test.describe('UC-BACKUP', () => {
     await at.fill(`${before.getFullYear()}-${pad(before.getMonth() + 1)}-${pad(before.getDate())}T${pad(before.getHours())}:${pad(before.getMinutes())}`);
     await expect(d.locator('[data-pit-check]'), 'refused as it is typed, before anything is pressed').toContainText('The earliest moment it can return to is');
     await at.fill(max!);
-    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
+    await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
     await expect(page.locator('#toast')).toContainText(/Restore of subscriptions/, { timeout: 20_000 });
     const asked = view(page).locator('[data-db-asked] li').first();
     await expect(asked, 'the request is listed on its page').toContainText('Restore asked for', { timeout: 30_000 });
@@ -99,7 +99,7 @@ test.describe('UC-BACKUP', () => {
     const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`); clicks++;
-    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click(); clicks++;
+    await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click(); clicks++;
     await expect(page.locator('#toast'), 'it is proposed, and a person approves it').toContainText(/Restore of subscriptions/, { timeout: 20_000 });
     expect(clicks, 'restored to an earlier point in at most 5 clicks from Home').toBeLessThanOrEqual(5);
     // the Backups section is reachable at the top of the page after the dialog closes
@@ -119,7 +119,7 @@ test.describe('UC-BACKUP', () => {
     await open(page, '#/services/mobile-bff');
     await expect(view(page).locator('[data-svc-nodata]')).toContainText('This service has no database yet', { timeout: 20_000 });
     await expect(view(page).locator('[data-svc-restore]')).toHaveCount(0);
-    await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ })).toHaveCount(0);
+    await expect(view(page).getByRole('button', { name: /^(Restore|Ask for restore|Back up now|Ask for a backup)$/ })).toHaveCount(0);
     // and search offers no restore for a service without a backed-up database
     for (const q of ['mobile-bff', 'edge-gateway']) {
       await page.locator('#top-search').click();
