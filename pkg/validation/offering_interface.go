@@ -41,15 +41,7 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if c.Interface == nil || fsys == nil {
 		return nil
 	}
-	var out []refusal.Refusal
-	for i, r := range c.Interface.Creates {
-		if r.Group == "" && r.Kind == "Secret" {
-			at := fmt.Sprintf("interface.creates[%d]", i)
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at,
-				at+" lists the core Secret, which no adapter composes through creates").
-				WithCLI("remove it from interface.creates: a Secret comes through outputs.keys"))
-		}
-	}
+	out := createsRefusals(c.Interface)
 	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
 	if a := c.Interface.Attaches; a != nil && a.Hint != "" && !slices.Contains(a.To, a.Hint) {
 		out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface.attaches.hint",
@@ -73,6 +65,21 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	}
 	for _, msg := range servesFindings(c.Interface, core) {
 		add(msg)
+	}
+	return out
+}
+
+// createsRefusals is ProducerResourceNotAllowed for each core Secret in
+// ci.Creates, which no adapter composes through creates.
+func createsRefusals(ci *contract.CanonicalInterface) []refusal.Refusal {
+	var out []refusal.Refusal
+	for i, r := range ci.Creates {
+		if r.Group == "" && r.Kind == "Secret" {
+			at := fmt.Sprintf("interface.creates[%d]", i)
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at,
+				at+" lists the core Secret, which no adapter composes through creates").
+				WithCLI("remove it from interface.creates: a Secret comes through outputs.keys"))
+		}
 	}
 	return out
 }
