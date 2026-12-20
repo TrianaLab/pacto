@@ -5,3 +5,17 @@
   You are viewing an old version of these docs.
   <a href="{{ '../' ~ base_url }}"><strong>Go to the latest version.</strong></a>
 {% endblock %}
+
+{# The diagram drawers (javascripts/pacto-diagram.js) add and take back a history
+   entry of their own. Instant navigation reloads the page on the first popstate it
+   sees, even when only the hash changed, and on the window its listener runs in the
+   order it was added, so this one is added before the theme bundle and lets the
+   drawer script keep its own steps from it. #}
+{% block extrahead %}
+  {{ super() }}
+  {# A redirected page (mkdocs-redirects) whose target carries an anchor appends the
+     old URL's anchor too, so `#new#old` arrives. The old anchor is the precise one:
+     keep it, and scroll to it once the page exists, since the browser could not. #}
+  <script>(function (h) { var i = h.lastIndexOf("#"); if (i <= 0) return; var a = h.slice(i + 1); history.replaceState(null, "", "#" + a); addEventListener("DOMContentLoaded", function () { var e = document.getElementById(decodeURIComponent(a)); if (e) e.scrollIntoView(); }); })(location.hash);</script>
+  <script>addEventListener("popstate", function (e) { if (window.pdOwnsHistoryStep && window.pdOwnsHistoryStep()) e.stopImmediatePropagation(); });</script>
+{% endblock %}

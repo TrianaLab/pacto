@@ -49,9 +49,9 @@ func TestDocsNeverSpaceTheTemplateFlagValue(t *testing.T) {
 var staysUnknownRe = regexp.MustCompile("(?is)signature[^.]*stays\\s+`unknown`[^.]*verif")
 
 func TestGoldenPathsDocsSayTheFleetShowsAVerifiedSignature(t *testing.T) {
-	doc := readRepoFile(t, "docs", "golden-paths.md")
+	doc := readRepoFile(t, "docs", "developers.md")
 	if m := staysUnknownRe.FindString(doc); m != "" {
-		t.Errorf("docs/golden-paths.md claims the fleet's signature stays unknown when it verifies: %q", m)
+		t.Errorf("docs/developers.md claims the fleet's signature stays unknown when it verifies: %q", m)
 	}
 	flat := strings.Join(strings.Fields(doc), " ")
 	for _, want := range []string{
@@ -59,7 +59,7 @@ func TestGoldenPathsDocsSayTheFleetShowsAVerifiedSignature(t *testing.T) {
 		"keeps its signature step `unknown`",
 	} {
 		if !strings.Contains(flat, want) {
-			t.Errorf("docs/golden-paths.md no longer says %q", want)
+			t.Errorf("docs/developers.md no longer says %q", want)
 		}
 	}
 }

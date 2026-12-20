@@ -61,5 +61,5 @@ object; its preview revisions are drafts a person accepts:
 
 The dashboard route is `POST /api/block/preview`; see the
 [CLI reference](cli-reference.md), the [MCP reference](mcp-reference.md) and
-[Environment compositions](environment-compositions.md) for the offering
+[Environment compositions](integrations/kubernetes/delivery-setup.md#environment-compositions) for the offering
 itself.

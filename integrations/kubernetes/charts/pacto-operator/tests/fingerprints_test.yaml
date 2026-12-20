@@ -28,13 +28,13 @@ tests:
             promoters:
             - crd: stages.kargo.akuity.io
               offer:
-                doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+                doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
                 id: kargo-analysis-template
                 text: Gate every Kargo promotion with one shared AnalysisTemplate
               product: Kargo
             - crd: warehouses.kargo.akuity.io
               offer:
-                doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+                doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
                 id: kargo-analysis-template
                 text: Gate every Kargo promotion with one shared AnalysisTemplate
               product: Kargo
@@ -48,7 +48,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["fingerprints.yaml"]
-          pattern: "- crd: stages.kargo.akuity.io\\n  offer:\\n    doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo\\n    id: kargo-analysis-template\\n    text: Gate every Kargo promotion with one shared AnalysisTemplate\\n  product: Kargo"
+          pattern: "- crd: stages.kargo.akuity.io\\n  offer:\\n    doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo\\n    id: kargo-analysis-template\\n    text: Gate every Kargo promotion with one shared AnalysisTemplate\\n  product: Kargo"
 
   - it: refuses an offer with an http doc
     template: templates/fingerprints.yaml

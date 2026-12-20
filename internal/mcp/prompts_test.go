@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -286,6 +288,34 @@ func TestAgentContextNamesEveryRegisteredTool(t *testing.T) {
 		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only for break-glass", flowOfferingsURI} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the agent context lacks %q", want)
+		}
+	}
+}
+
+// TestMCPReferenceNamesEveryTool: the hand-written MCP reference names every
+// tool, prompt and resource the widest servers register, and every pacto_
+// name it uses is registered, a family prefix (pacto_fleet_*), a prompt or a
+// row of its removed-tools table.
+func TestMCPReferenceNamesEveryTool(t *testing.T) {
+	b, err := os.ReadFile("../../docs/mcp-reference.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	tools := widestTools(t)
+	names := slices.Concat(slices.Collect(maps.Keys(tools)), promptNames, topicURIs(), []string{agentContextURI, refusalsURI,
+		catalogURI, catalogClosureURI, flowAttentionURI, flowStagesURI, flowOfferingsURI})
+	for _, name := range names {
+		if !strings.Contains(text, "`"+name) {
+			t.Errorf("docs/mcp-reference.md does not name %s", name)
+		}
+	}
+	removed := text[strings.Index(text, "## Tool names, aliases and removed tools"):]
+	removed = removed[:strings.Index(removed, "\n## ")+1]
+	for _, n := range regexp.MustCompile(`pacto_[a-z_]+`).FindAllString(text, -1) {
+		family := strings.HasSuffix(n, "_") && slices.ContainsFunc(slices.Collect(maps.Keys(tools)), func(k string) bool { return strings.HasPrefix(k, n) })
+		if tools[n] == nil && !family && !slices.Contains(promptNames, n) && !strings.Contains(removed, "| `"+n+"` |") {
+			t.Errorf("docs/mcp-reference.md names %s, which no server registers", n)
 		}
 	}
 }

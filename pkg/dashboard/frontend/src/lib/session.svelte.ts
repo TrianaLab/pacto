@@ -15,7 +15,7 @@ export const session = $state<{
 }>({ data: null, caller: null, error: null, loaded: false });
 
 /** How to get a Kubernetes token to sign in with. */
-export const TOKEN_DOCS = 'https://pacto.run/latest/integrations/kubernetes/dashboard-authentication/#token-sign-in';
+export const TOKEN_DOCS = 'https://pacto.run/latest/integrations/kubernetes/access-and-security/#token-sign-in';
 
 /**
  * signIn sends the person to sign in and back to `hash`; fresh makes them log

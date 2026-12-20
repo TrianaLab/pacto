@@ -43,19 +43,20 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
-// knowledgeSection returns the "## Knowledge" section of the graph page, so the
-// vocabulary table is compared against and not against some other table on the page
-// (`## Query semantics` carries an aggregate tally table whose readiness buckets
-// are a different four-word vocabulary).
+// knowledgeSection returns the "## Knowledge" details of the graph page's
+// diagram (the drawer of its "How much Pacto saw" box), so the vocabulary table is
+// compared against and not against some other table on the page (`## Query
+// semantics` carries an aggregate tally table whose readiness buckets are a
+// different four-word vocabulary).
 func knowledgeSection(t *testing.T, doc string) string {
 	t.Helper()
 	const heading = "\n## Knowledge\n"
 	i := strings.Index(doc, heading)
 	if i < 0 {
-		t.Fatal("docs/operational-graph.md has no `## Knowledge` section — the knowledge vocabulary is public API for anyone branching on meta.completeness")
+		t.Fatal("docs/how-pacto-works.md has no `## Knowledge` details section — the knowledge vocabulary is public API for anyone branching on meta.completeness")
 	}
 	rest := doc[i+len(heading):]
-	if j := strings.Index(rest, "\n## "); j >= 0 {
+	if j := strings.Index(rest, "</section>"); j >= 0 {
 		rest = rest[:j]
 	}
 	return rest
@@ -93,26 +94,26 @@ func TestKnowledgeVocabularyIsDocumentedInFull(t *testing.T) {
 		}
 	}
 
-	section := knowledgeSection(t, readRepoFile(t, "docs", "operational-graph.md"))
+	section := knowledgeSection(t, readRepoFile(t, "docs", "how-pacto-works.md"))
 	documented := map[string]bool{}
 	for _, m := range docWordRe.FindAllStringSubmatch(section, -1) {
 		documented[m[1]] = true
 	}
 
 	if got, want := sortedKeys(documented), sortedKeys(derived); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("docs/operational-graph.md documents the knowledge vocabulary as %v, the code's is %v\n"+
+		t.Errorf("docs/how-pacto-works.md documents the knowledge vocabulary as %v, the code's is %v\n"+
 			"An undocumented level is one a reader meets with no branch for it; a documented level the code cannot produce is a dead branch.\n"+
-			"Fix the table in the `## Knowledge` section, or the CompletenessLevel union if the level should not exist.", got, want)
+			"Fix the table in the `## Knowledge` details section, or the CompletenessLevel union if the level should not exist.", got, want)
 	}
 
 	// Which layer each word belongs to has to be on the page, or the reader cannot
 	// tell a value they can switch on from one they must compute.
 	if !strings.Contains(section, "meta.completeness") {
-		t.Error("the `## Knowledge` section must name `meta.completeness` — otherwise the reader cannot tell which of these words arrives on the wire")
+		t.Error("the `## Knowledge` details section must name `meta.completeness` — otherwise the reader cannot tell which of these words arrives on the wire")
 	}
 	for w := range wire {
 		if !strings.Contains(section, "`"+w+"`") {
-			t.Errorf("the `## Knowledge` section must name the wire value `%s` in code font where it says what meta.completeness carries", w)
+			t.Errorf("the `## Knowledge` details section must name the wire value `%s` in code font where it says what meta.completeness carries", w)
 		}
 	}
 

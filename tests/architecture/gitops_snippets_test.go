@@ -27,7 +27,7 @@ import (
 // does not load.
 
 const (
-	gitopsPage      = "gitops.md"
+	gitopsPage      = "delivery-operations.md"
 	fluxFixture     = "flux-kustomization.yaml"
 	argocdFixture   = "argocd-cm-pacto-health.yaml"
 	argoPlugin      = "argocd-cmp-pacto.yaml"
@@ -466,8 +466,8 @@ func mkdocsSlug(title string) string {
 // every surface, so a renamed heading would ship a dead link.
 func TestArgoSyncGateAnchorResolves(t *testing.T) {
 	u, err := url.Parse(fleet.ArgoSyncGateDoc)
-	if err != nil || u.Fragment == "" || !strings.HasSuffix(u.Path, "/gitops/") {
-		t.Fatalf("ArgoSyncGateDoc %q is not an anchor on the gitops page", fleet.ArgoSyncGateDoc)
+	if err != nil || u.Fragment == "" || !strings.HasSuffix(u.Path, "/delivery-operations/") {
+		t.Fatalf("ArgoSyncGateDoc %q is not an anchor on the Deliver a change page", fleet.ArgoSyncGateDoc)
 	}
 	page := readRepoFile(t, "integrations", "kubernetes", "docs", gitopsPage)
 	for _, m := range markdownTitle.FindAllStringSubmatch(page, -1) {

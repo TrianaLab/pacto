@@ -311,7 +311,7 @@ func TestVocabularyReadsEverySurface(t *testing.T) {
 			blockWord = append(blockWord, r)
 		}
 	}
-	got = vocabProblems(blockWord, lineTexts("dashboard", "v.svelte", `<a href="https://pacto.run/latest/building-blocks/">Reference</a> a building block`))
+	got = vocabProblems(blockWord, lineTexts("dashboard", "v.svelte", `<a href="https://pacto.run/latest/contract-reference/#building-blocks">Reference</a> a building block`))
 	if len(got) != 1 {
 		t.Errorf("a URL's path is skipped and the copy beside it is read: %v", got)
 	}

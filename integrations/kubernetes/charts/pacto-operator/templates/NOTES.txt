@@ -176,7 +176,7 @@ Ask from the CLI or an agent: pacto fleet overview, or the MCP tool pacto_fleet_
 
 Scope namespace: no ClusterRole, no managed dashboard, no node agent, no Pacto
 delivery and no namespace created by the chart. See
-https://pacto.run/latest/integrations/kubernetes/profiles/
+https://pacto.run/latest/integrations/kubernetes/installation/#pick-a-profile
 {{- if .Values.registry }}
 Pacto reads the cluster id through Role {{ include "pacto-operator.fullname" . }}-{{ .Release.Namespace }}-cluster-identity in kube-system.
 {{- end }}

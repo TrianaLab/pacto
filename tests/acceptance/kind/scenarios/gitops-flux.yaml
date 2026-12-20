@@ -10,7 +10,7 @@
 # be argued about, an absent object cannot.
 #
 # The Kustomizations are applied VERBATIM from fixtures/gitops/flux-kustomization.yaml,
-# the file integrations/kubernetes/docs/gitops.md publishes. The operator
+# the file integrations/kubernetes/docs/delivery-operations.md publishes. The operator
 # runs at its DEFAULT stabilization window (two minutes): the violation is a
 # WORKLOAD_MISMATCH, which the docs say is NonCompliant on the first
 # reconcile with no window to wait out.

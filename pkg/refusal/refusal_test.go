@@ -174,6 +174,20 @@ func TestForeignWriterNamesTheHandover(t *testing.T) {
 	}
 }
 
+// TestReadOnlyProfileNamesAWritingProfile: the step out of profile observe
+// names govern, the default profile that writes, and no catalog step names
+// profile default, which the chart refuses.
+func TestReadOnlyProfileNamesAWritingProfile(t *testing.T) {
+	if e := entry(t, ReadOnlyProfile); e.Next != "helm upgrade with profile=govern and delivery.enabled=true" {
+		t.Fatalf("next = %q", e.Next)
+	}
+	for _, e := range catalog {
+		if strings.Contains(e.Next, "profile=default") {
+			t.Errorf("%s: next %q names profile default, which the chart refuses", e.Code, e.Next)
+		}
+	}
+}
+
 func TestRefusedJSONKeepsKeys(t *testing.T) {
 	blob, err := json.Marshal(&Refusal{Code: PlanStale, Message: "the plan changed", CLI: "pacto block plan service --start workload:x"})
 	if err != nil {

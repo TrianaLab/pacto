@@ -5,7 +5,7 @@
 # v4.7.0 chart (byte-faithful fixture, fixtures/pacto-operator-v4) with its
 # v4 CRDs, driven by the real published v4 controller image 4.7.0 pinned by
 # digest. It then performs the DOCUMENTED CRD migration (the v4 CRDs handed
-# to the release with Helm's label and annotations, as upgrade.md says) and
+# to the release with Helm's label and annotations, as installation.md says) and
 # upgrades to the v6 chart built from the working tree, proving an existing
 # v4-stored Pacto survives the schema change (same UID, no decode error),
 # reconciles under v6 to a status that carries a post-v4 field, the
@@ -148,7 +148,7 @@ steps:
       # The v4 chart installed its CRDs from crds/, which Helm never records;
       # the v6 chart renders them as templates, so without Helm's ownership
       # label and annotations helm upgrade stops with "invalid ownership
-      # metadata". This is the command upgrade.md documents. The Pacto group
+      # metadata". This is the command installation.md documents. The Pacto group
       # holds exactly the two CRDs v4 ships.
       - get: {kind: crd}
         expect:

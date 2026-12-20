@@ -52,7 +52,11 @@ every consumer-owned extension and one with core values drawn from a seed
 (the adapter's canonical digest), each with the adapter's platform values
 and the installation objects its Compositions read
 (`conformance/required.yaml`, such as an allowed-lists ConfigMap), render
-through `crossplane render` and must pass the kit's assertions.
+through `crossplane render` and must pass the kit's assertions. The render
+pulls function packages from a live registry, so a TLS handshake timeout,
+i/o timeout, client timeout or reset or refused connection is retried twice,
+after 5 and then 15 seconds; a render or validation error, or a renderer that
+cannot run (no `crossplane` CLI or no Docker daemon), still fails at once.
 
 `gencatalogpack build` writes each adapter's conformance proof predicate to
 `proofs/<adapter>.json`. The release job attests each one keyless as a

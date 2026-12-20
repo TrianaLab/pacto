@@ -15,11 +15,12 @@ on:
       # cross-module sources before mike publishes, so a change to any of them must
       # redeploy the site (same inputs docs-check guards on PRs).
       - 'release/scripts/gen_integration_docs.py'
-      # The site stages its own Mermaid runtime from the frontend's locked
-      # dependency, and the hook fails the build when it is missing. The hook, the
-      # lockfile that pins the bytes and the Make wiring that installs them are all
-      # inputs to whether this validation can build the site at all.
+      # The site draws its diagrams at build time with the frontend's locked
+      # Mermaid and Playwright, and the hook fails the build when they are missing.
+      # The hook, the renderer, the lockfile that pins the bytes and the Make wiring
+      # that installs them are all inputs to whether this validation can build the site.
       - 'release/scripts/mkdocs_mermaid_hook.py'
+      - 'release/scripts/render_diagrams.mjs'
       - 'pkg/dashboard/frontend/package.json'
       - 'pkg/dashboard/frontend/package-lock.json'
       - 'Makefile'

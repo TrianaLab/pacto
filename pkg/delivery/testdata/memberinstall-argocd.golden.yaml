@@ -1,4 +1,4 @@
-# Each member publishes its snapshot once it holds a push credential on ghcr.io/acme/pacto-targets: create that Secret in namespace pacto and set registryPullSecret in your own values overlay (https://pacto.run/latest/install-members/).
+# Each member publishes its snapshot once it holds a push credential on ghcr.io/acme/pacto-targets: create that Secret in namespace pacto and set registryPullSecret in your own values overlay (https://pacto.run/latest/multi-cluster/).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:

@@ -94,7 +94,7 @@ const (
 	ComposeSourceURL = "https://github.com/trianalab/pacto"
 	// ComposeDocsURL is where the authoritative instructions live. The artifact
 	// cannot carry them: see the extension's own comment.
-	ComposeDocsURL = ComposeSourceURL + "/blob/main/docs/examples/compose-demo.md"
+	ComposeDocsURL = ComposeSourceURL + "/blob/main/docs/examples/dashboard-demo.md"
 )
 
 // seedScript is the artifact's one static document: the imperative half of the
