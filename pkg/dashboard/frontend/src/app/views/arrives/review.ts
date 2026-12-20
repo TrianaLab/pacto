@@ -94,7 +94,8 @@ export function afterPublish(o: { ver: string; envs: readonly string[]; svc: str
   const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start' : '', restoreAllows({ backup: o.backup, bucket: !!o.bucket })].filter(Boolean).join(', ');
   // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
   if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
-  return `After publishing, deliver ${o.ver} to ${andList([...o.envs])}${then ? `; then ${then}` : ''}.`;
+  // the path to ship in order (cold test 14 C13): each environment's approval, one after the other
+  return `After publishing, approve ${o.ver} into ${o.envs.join(', then ')}${then ? `; then ${then}` : ''}.`;
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
 export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string }): Check[] {

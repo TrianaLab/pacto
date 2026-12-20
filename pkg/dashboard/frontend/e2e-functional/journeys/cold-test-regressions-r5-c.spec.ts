@@ -56,7 +56,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     if (await add.count()) await add.click();
     const d = await review(page);
     const next = d.locator('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]');
-    await expect(next).toContainText(/After publishing, deliver \d+\.\d+\.\d+ to test and prod; then payments-webhooks uses postgresql/, { timeout: 20_000 });
+    await expect(next).toContainText(/After publishing, approve \d+\.\d+\.\d+ into test, then prod; then payments-webhooks uses postgresql/, { timeout: 20_000 });
     if (await add.count()) await expect(next).toContainText('backups start, a restore can return to one of its backups');
     await expect(d.locator('[data-cf-check="PROVISIONING_NONCONFORMANT"]'), 'not a finding').toHaveCount(0);
     await expect(d, 'no fix before anything is published').not.toContainText('Fix: Deliver');

@@ -1126,3 +1126,9 @@ export function prereqBlocks(c: Canvas, me?: string): PBlock[] {
     return { name: n.name, values: Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, String(v ?? '')])), on: t?.kind === 'offering' ? t.name : '' };
   });
 }
+// cold test 14 C2: the Attach question the draft keeps asking: the first unattached block (ids, in draft order) not set
+// aside, with the targets it may go on; null when none is left or none has a target on the drawing
+export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, targets: (id: string) => string[]): { from: string; ids: string[] } | null {
+  for (const id of ids) { if (skip.has(id)) continue; const ts = targets(id); if (ts.length) return { from: id, ids: ts }; }
+  return null;
+}

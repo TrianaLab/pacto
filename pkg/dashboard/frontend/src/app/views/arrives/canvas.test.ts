@@ -1005,3 +1005,13 @@ describe('nameRank (builder round 10 C15)', () => {
     expect(nameRank('x', '')).toBe(3);
   });
 });
+
+describe('cold test 14 C2: the Attach question comes from the draft', () => {
+  it('asks for the first unattached block with a target, skips what was set aside, and is null when nothing is left', async () => {
+    const { standingPick } = await import('./canvas.ts');
+    const t = (id: string) => (id === 'crt' ? ['db', 'env'] : id === 'bk' ? ['db'] : []);
+    expect(standingPick(['x', 'crt', 'bk'], new Set(), t)).toEqual({ from: 'crt', ids: ['db', 'env'] });
+    expect(standingPick(['crt', 'bk'], new Set(['crt']), t)).toEqual({ from: 'bk', ids: ['db'] });
+    expect(standingPick(['crt'], new Set(['crt']), t)).toBeNull();
+  });
+});

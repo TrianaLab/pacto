@@ -194,11 +194,11 @@ describe('ChangeFlow', () => {
 
   it('r5 C2: a step that happens after publishing is a Next step, never a warning, and leaves the verdict ready', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
-    const { q, d } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, deliver 1.9.0 to test and prod; then pay uses postgresql.' }] });
+    const { q, d } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, approve 1.9.0 into test, then prod; then pay uses postgresql.' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-verdict]')!.getAttribute('data-cf-verdict')).toBe('ok');
     expect(q('[data-cf-check]'), 'no finding').toBeNull();
-    expect(q('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]')!.textContent).toContain('After publishing, deliver 1.9.0 to test and prod; then pay uses postgresql.');
+    expect(q('[data-cf-nextstep="PROVISIONING_NONCONFORMANT"]')!.textContent).toContain('After publishing, approve 1.9.0 into test, then prod; then pay uses postgresql.');
     expect(d.textContent, 'never a fix before publishing').not.toContain('Fix: Deliver');
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(false);
   });
@@ -208,6 +208,12 @@ describe('ChangeFlow', () => {
     const { q } = put({ sentences: [{ text: 'x' }], after: { text: 'Next: deliver 1.9.0.', href: '#/services/pay', act: 'Follow 1.9.0 to production' } });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-nextstep="after"]')!.textContent).toContain('Next: deliver 1.9.0. Follow 1.9.0 to production');
+  });
+
+  it('cold test 14 C2: with nothing to publish, the next step the server holds stands beside the button, so a reload keeps it', () => {
+    const { q } = put({ sentences: [], after: { text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test' } });
+    expect(q('[data-cf-next-standing] [data-cf-next]')!.textContent).toBe('Next: Approve 1.9.0 into test');
+    expect(q('[data-cf-next-standing] a')!.getAttribute('href')).toBe('#/delivery/d/a');
   });
 
   it('r5 C4: Who publishes says why the owner of a shared gateway does not sign', async () => {
