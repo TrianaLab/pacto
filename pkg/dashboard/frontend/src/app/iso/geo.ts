@@ -200,7 +200,9 @@ export type IsoEdit = {
 // keep: every model's name plate is drawn, never hidden for want of room (an edit mode drawing, cold test 5 C15): a plate
 // that would touch another moves to the nearest free spot above or beside its model, else draws where it is; gen: the
 // count of edits to what the drawing models, so the stage frames it again after each (cold test 5 C15)
-export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number };
+export type Scene = { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; label: string; note?: string; plates?: boolean; more?: Record<string, { title: string; items: MoreItem[]; note?: string }>; far?: boolean; fresh?: boolean; keep?: boolean; gen?: number;
+  // focus: the model a person just placed or selected (its key): a scene too large to frame whole at the edit floor keeps it in view (cold test 13 M1)
+  focus?: string };
 
 /* ── Scene output: what IsoStage draws ── */
 export type OPlat = { cls: string; href?: string; drill?: string; aria?: string; title: string; faces: Shape[]; name: { cls: string; m: string; text: string } | null };

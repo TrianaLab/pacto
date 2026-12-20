@@ -69,6 +69,9 @@ export function uniqName(c: Canvas, base: string): string {
 let seq = 0;
 const id = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
+// cold test 13 M2, the one title rule: a name with what it is, the kind dropped where it equals the name ("backup", never
+// "backup backup"); wrap: the kind in brackets, for a sentence
+export const titled = (name: string, kind = '', wrap = false) => (kind && kind !== name ? (wrap ? `${name} (${kind})` : `${name} ${kind}`) : name);
 export const node = (c: Canvas, nid: string) => c.nodes.find((n) => n.id === nid);
 export function addNode(c: Canvas, n: Omit<CNode, 'id'>): CNode {
   const x = { ...n, id: id('n') } as CNode;

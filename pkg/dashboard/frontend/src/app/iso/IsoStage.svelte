@@ -69,6 +69,9 @@
   const ck = () => camKey('iso:' + label);
   const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
+  // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
+  // person just placed or selected in view, with its label, never off the edge of the stage
+  const keepFocus = () => requestAnimationFrame(() => { const f = sc.focus, g = f && svgEl ? svgEl.querySelector(`.iso-n[data-key="${CSS.escape(f)}"]`) : null; if (g) panTo(g); });
   // a new scene: the SVG starts below the controls, however they wrap, and a small scene is not blown up past 1.1x
   // in the edit mode a scene changes with every move: it frames every new scene until the person zooms, pans or moves a
   // model, then the camera stays where they left it until Fit
@@ -96,7 +99,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(), fit0 = scaleIn(sr.width, sr.height, v), f = Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0)); untrack(() => { touched = false; vb = f < EDIT_MIN ? grown(sr.width, sr.height, [v[0], v[1], sr.width / EDIT_MIN, sr.height / EDIT_MIN], v)! : [v[0] + v[2] / 2 - sr.width / f / 2, v[1] + v[3] / 2 - sr.height / f / 2, sr.width / f, sr.height / f]; fit(); scale = scaleOf(vb); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(), fit0 = scaleIn(sr.width, sr.height, v), f = Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0)); untrack(() => { touched = false; tip = null; vb = f < EDIT_MIN ? grown(sr.width, sr.height, [v[0], v[1], sr.width / EDIT_MIN, sr.height / EDIT_MIN], v)! : [v[0] + v[2] / 2 - sr.width / f / 2, v[1] + v[3] / 2 - sr.height / f / 2, sr.width / f, sr.height / f]; fit(); scale = scaleOf(vb); if (f < EDIT_MIN) keepFocus(); }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }

@@ -169,6 +169,29 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-missing]')).toContainText(/host/);
   });
 
+  test('[UC-SERVICE-BUILD] edge: cold test 13 M1 each block placed lands inside the stage with its label, even past the zoom floor', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, BUILD); await ready(page);
+    const inside = async (prefix: string) => {
+      const st = (await room(page).locator('.cb-stage').boundingBox())!;
+      for (const part of ['use', '.pl rect']) {
+        const b = (await named(page, prefix).locator(part).first().boundingBox())!;
+        expect(b.x >= st.x - 1 && b.y >= st.y - 1 && b.x + b.width <= st.x + st.width + 1 && b.y + b.height <= st.y + st.height + 1, `${prefix}'s ${part} inside the stage`).toBe(true);
+      }
+    };
+    let placed = 0;
+    for (const o of ['postgresql', 'redis', 'bucket', 'mysql', 'kafka', 'rabbitmq']) {
+      await view(page).locator('[data-cb-pq]').fill(o);
+      const card = view(page).locator(`[data-cb-pal="off:${o}"]`);
+      if (!(await card.count())) continue;
+      await card.click(); await view(page).locator('[data-cb-pq]').fill('');
+      await expect(named(page, o)).toBeVisible();
+      await expect(async () => inside(o)).toPass({ timeout: 5_000 });
+      if (++placed === 4) break;
+    }
+    expect(placed, 'the catalog offers blocks to place').toBeGreaterThan(1);
+  });
+
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
