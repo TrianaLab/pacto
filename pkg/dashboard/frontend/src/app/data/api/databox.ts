@@ -233,6 +233,8 @@ export const showsBackups = (b: Backups | null) => !!b?.restore?.length && (!!b.
 export const boxHref = (service: string, name: string) => `#/services/${encodeURIComponent(service)}/data/${encodeURIComponent(name)}`;
 export const restoreHref = (service: string, name: string) => `${boxHref(service, name)}?op=restore`;
 export const addBackupHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name });
+// cold test 13 C13: a disabled reason's fix opens the builder on the box with its backup bucket field focused
+export const bucketHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name, field: 'backupBucket' });
 
 // The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
 // restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers

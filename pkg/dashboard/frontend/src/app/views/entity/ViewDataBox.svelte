@@ -21,7 +21,7 @@
   import { canChange, session } from '../../../lib/session.svelte.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
-  import { showsBackups, addBackupHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, backupKind, NO_PIT, type DataBox } from '../../data/api/databox.ts';
+  import { showsBackups, addBackupHref, bucketHref, runsIn, perEnvironment, recoveryOf, restoreChoices, opBlocked, backupKind, NO_PIT, type DataBox } from '../../data/api/databox.ts';
   import type { Route } from '../../router.ts';
 
   let { route, box = null }: { route: Route; box?: DataBox | null } = $props();
@@ -96,7 +96,7 @@
       {#if failed}<p class="callout warn">{plural(failed, 'run')} failed.</p>{/if}
       {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === picked ? 'true' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
       <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy?.configuration ?? ''} />{#if b!.policy}<Act class="btn" why={blockOf('backup')} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act class="btn" aria-haspopup="dialog" why={blockOf('restore')} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
-      <p class="more" data-db-restore-from>Restores from {#each b!.restore ?? [] as x, i (x)}{i ? (i === (b!.restore ?? []).length - 1 ? ' or ' : ', ') : ''}{#if x === 'snapshot'}a backup ({kept ? plural(kept, 'backup') + ' kept' : 'none has finished yet'}){:else if x === 'pointInTime'}{#if choice.pit}a point in time{:else if rv.kind === 'moments'}a point in time ({rv.pitWhy}){:else}a point in time once <a href={addBackupHref(svc, name, env)} data-db-pit-fix>a backup bucket is set on {name}</a>{/if}{:else}{RESTORE[x] ?? x}{/if}{/each}.</p>
+      <p class="more" data-db-restore-from>Restores from {#each b!.restore ?? [] as x, i (x)}{i ? (i === (b!.restore ?? []).length - 1 ? ' or ' : ', ') : ''}{#if x === 'snapshot'}a backup ({kept ? plural(kept, 'backup') + ' kept' : 'none has finished yet'}){:else if x === 'pointInTime'}{#if choice.pit}a point in time{:else if rv.kind === 'moments'}a point in time ({rv.pitWhy}){:else}a point in time once <a href={bucketHref(svc, name, env)} data-db-pit-fix>a backup bucket is set on {name}</a>{/if}{:else}{RESTORE[x] ?? x}{/if}{/each}.</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>
   {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}
