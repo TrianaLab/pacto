@@ -255,11 +255,10 @@ routes:
     actions:
       - Ask an agent
       - '{ } Code'
-      - Declare
       - Accept
       - Describe it in a contract
   - id: service-declare
-    dashboard: '#/services/legacy-billing?declare=1&drafts=1'
+    dashboard: '#/services/legacy-billing?drafts=1'
     landmarks:
       - id: title
         heading: h1
@@ -277,7 +276,6 @@ routes:
       - Ask an agent
       - Withdraw draft
       - '{ } Code'
-      - Declare
       - Accept
       - Describe it in a contract
   - id: service-changes
@@ -585,6 +583,7 @@ routes:
     actions:
       - Ask an agent
       - '{ } Code'
+      - Review and publish
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
     landmarks:
@@ -646,19 +645,6 @@ routes:
       - '{ } Code'
       - Copy
       - History
-  - id: golden-path-create
-    dashboard: '#/golden-paths/http-service/create'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: will-exist-after
-        heading: h2:What will exist after you publish?
-        aboveFold: true
-    actions:
-      - Ask an agent
-      - '{ } Code'
-      - Download zip
   - id: build
     dashboard: '#/build'
     landmarks:

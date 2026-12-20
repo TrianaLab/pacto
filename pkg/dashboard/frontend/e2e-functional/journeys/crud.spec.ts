@@ -739,7 +739,7 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
 
 test.describe('CRUD: declaration drafts', () => {
   test('[UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog\'s Save draft supersedes it', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     const e = view(page).locator('[data-draftedit="draft-3"]');
     await e.click();
     await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');

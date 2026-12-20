@@ -35,7 +35,7 @@
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/api/offerings.ts';
   import { soft, cached, ask, forget } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
-  import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
+  import { loadIso, serviceNames, teamDomain, workloadOf, type ServiceModel, type ServiceNames } from '../../data/api/entity.ts';
   import { boxesOf, portsOf, boxHref, gatewayFacts, declaredOf } from '../../data/api/databox.ts';
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
@@ -398,6 +398,7 @@
   //   ?find=<words>     Add a database: the Add list searched for it
   //   ?through=<gateway> a gateway's Route a service through this gateway: the gateway placed and the service routed
   //   ?gp=<golden path> a template's Use this template: a new service started from it
+  //   ?adopt=<service>  a found service's Describe it in a contract: a new service started from its running workload
   // each is done once and taken off the address, so a reload or Back does not do it again
   const once = new Set<string>();
   const drop = (k: string) => { const h = location.hash, i = h.indexOf('?'); if (i < 0) return; const u = new URLSearchParams(h.slice(i + 1)); u.delete(k); history.replaceState(history.state, '', h.slice(0, i) + (u.size ? '?' + u : '')); };
@@ -431,6 +432,11 @@
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     untrack(() => { once.add('gp:' + g); drop('gp'); const gp = cat!.golden.find((x) => x.n === g); if (gp) startFrom(gp); else say(`No golden path is called ${g}.`); });
+  });
+  // the service is named after the found one, its workload what Pacto read for it (D3)
+  $effect(() => {
+    const a = qp.get('adopt'); if (!a || me || !read || once.has('adopt:' + a)) return;
+    untrack(() => { once.add('adopt:' + a); drop('adopt'); void workloadOf(a).then((w) => { const n = addService({ k: 'workload', workload: w }, uniqName(c, a)); if (!w) say(`Started ${n.name}. Pacto cannot tell which workload ${a} runs: type it under Workload on the right as namespace/kind/name.`); }); });
   });
 
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──

@@ -22,7 +22,7 @@ import { asOfText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
 import { memberDel } from '../../views/ops/ops.ts';
 import { isoDlv } from './delivery.ts';
-import { codeFor } from './entity.ts';
+import { codeFor, workloadOf } from './entity.ts';
 import { readDataBox } from './databox.ts';
 import { readEnvironments } from './fleet.ts';
 import { ask, forget } from '../core.ts';
@@ -103,6 +103,15 @@ describe('the entity data', () => {
     expect(matchName('payments-service', list as never).map((e) => e.key)).toEqual(['payments-service']);
     expect(matchName('legacy-billing', list as never)).toHaveLength(1);
     expect(matchName('missing', list as never)).toEqual([]);
+  });
+
+  it('reads the workload a found service runs from its key, as the builder\'s adopt door starts it (D3)', async () => {
+    forget();
+    const ents = vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => ({ entities: (q as { name: string }).name === 'legacy-billing' ? [{ kind: 'service', key: `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`, label: 'legacy-billing' }] : (q as { name: string }).name === 'payments-service' ? [{ kind: 'service', key: 'payments-service', label: 'payments-service' }] : [] }) as never);
+    expect(await workloadOf('legacy-billing')).toBe('shop/Deployment/legacy-billing');
+    expect(await workloadOf('payments-service'), 'a declared service names no workload').toBe('');
+    expect(await workloadOf('nobody-adopt'), 'a name Pacto does not know').toBe('');
+    ents.mockRestore(); forget();
   });
 
   it('turns an attention item into a problem row that keeps its source', () => {
@@ -440,11 +449,11 @@ describe('the entity pages', () => {
     await vi.waitFor(() => expect(document.querySelector('.ops [data-ops-none]')).not.toBeNull());
     expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(0);
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
-    // range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
+    // range kept unknown is a problem mark that opens the gap; with no draft to review there is no Declare on the page (D3)
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;
-    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/services/legacy-billing?declare=1']);
+    expect([prim.textContent, prim.getAttribute('href')]).toEqual(['Describe it in a contract', '#/build/service?adopt=legacy-billing']);
     expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
-    expect(document.querySelector('.actions .btn.primary')!.hasAttribute('title')).toBe(false);
+    expect(document.querySelector('[data-declare-fold]')).toBeNull();
   });
 
   it('contributed: who told Pacto, from the signed record, and nothing more', () => {
@@ -644,20 +653,22 @@ describe('the frame on every entity page', () => {
     app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'legacy-billing', model: { kind: 'nocontract', name: 'legacy-billing' } } });
     flushSync();
     expect(text('h1')).toBe('legacy-billing has no contract yet');
-    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
+    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href'), 'the builder adopts it (D3)').toBe('#/build/service?adopt=legacy-billing');
   });
 
   it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Describe it in a contract', async () => {
     // a hashchange an earlier test queued (a navigating click) fires here first, never after the Frame below opens a dialog
     await new Promise((r) => setTimeout(r));
-    history.replaceState(null, '', '#/services/legacy-billing?declare=1&drafts=1');
+    history.replaceState(null, '', '#/services/legacy-billing?drafts=1');
     const d = { meta, entity: { kind: 'service', key: 'k8s:x/shop/Deployment/legacy-billing', label: 'legacy-billing', declaration: 'inferred' }, service: { sources: { items: [] } } };
     const declare = { plan: { version: '0.1.0', intentDigest: 'i', ranges: [], contract: { text: 'service: {}' } }, signing: { mode: 'fresh-login' }, write: { available: true }, drafts: [{ tag: 'draft-3', digest: 'sha256:d', signed: true, state: 'open', asker: { subject: 'bob@acme.io' } }], draftsTotal: 1 };
     app = mount(ViewInferred, { target: document.body, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
-    for (const a of ['Declare', 'Accept', 'Edit', 'Describe it in a contract', 'Withdraw draft']) expect(b).toContain(a);
+    for (const a of ['Accept', 'Edit', 'Describe it in a contract', 'Withdraw draft']) expect(b).toContain(a);
+    // the declaration's entry is Build a service (D3): Declare this service opens only from a draft's Accept or Edit
+    expect(document.querySelector('[data-declare-fold]')).toBeNull();
     expect(heads()).toContain('Audit log about legacy-billing');
     unmount(app);
     // the one Declare dialog (M15l services P3): Edit marks the draft the new one supersedes; Declare plans with the

@@ -15,13 +15,20 @@ test.describe('UC-DECLARE', () => {
     // Found running is titled by its workload name; its one primary is Describe it in a contract (#600 M16 phase 7)
     await expect(title(page)).toHaveText('legacy-billing');
     await expect(view(page).locator('.ph-actions a.btn.primary'), 'the inferred service offers Describe it in a contract').toHaveText('Describe it in a contract');
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
-    // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
-    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
+    // D3: Describe it in a contract adopts the running workload in Build a service, named after it
+    await view(page).locator('.ph-actions a.btn.primary').click();
+    await expect(page, 'the builder door').toHaveURL(/#\/build\/service/);
+    await expect(view(page).locator('.cb-side [data-cb-workload]'), 'the workload Pacto found is filled in').toHaveValue(/\/legacy-billing$/, { timeout: 30_000 });
+    await open(page, '#/services/legacy-billing?drafts=1');
+    // the declaration's entry is the builder: Declare this service opens only to review a draft
+    await expect(view(page).locator('[data-declare-fold]'), 'no Declare without a draft to review').toHaveCount(0);
     await view(page).locator('.ph-more > button').click();
     await expect(menuItem(page, 'Withdraw draft'), 'saved drafts can be withdrawn, under More').toBeVisible();
     await page.keyboard.press('Escape');
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
+    // Edit on a draft opens Declare this service: the one Declare dialog (M15l services P3) beside the field picks
+    await view(page).locator('[data-draftedit]').first().click();
+    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();
     // the catalog's owner and domain are proposed beside the ranges, each with its own Accept
     for (const f of ['owner.team', 'service.domain']) await expect(view(page).getByRole('checkbox', { name: `Accept ${f}`, exact: true }), `Accept ${f}`).toBeVisible();
@@ -34,7 +41,7 @@ test.describe('UC-DECLARE', () => {
     expect(b.status).toBeGreaterThanOrEqual(400);
   });
   test('[UC-DECLARE] edge: an accepted catalog domain is declared, a field nobody proposes is refused', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1');
+    await open(page, '#/services/legacy-billing');
     const found = await api(page, 'GET', '/api/fleet/entities?text=legacy-billing&kinds=service');
     const serviceKey = (found.body?.entities ?? []).find((e: { label?: string; key: string }) => e.label?.endsWith('/legacy-billing'))?.key;
     expect(serviceKey, JSON.stringify(found.body).slice(0, 300)).toBeTruthy();
@@ -502,7 +509,7 @@ test.describe('UC-AUTHOR', () => {
   test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
     await draws(page, '#/services/legacy-billing/contract');
     await expect(view(page)).toContainText(/has no contract yet/);
-    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /legacy-billing\?declare=1/);
+    await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/build\/service\?adopt=legacy-billing$/);
   });
 });
 

@@ -91,18 +91,21 @@ test.describe('UC-BREAK-GLASS', () => {
   });
 });
 
-// ---- declare drafts (#/services/<inferred>?declare=1&drafts=1) ----
+// ---- declare drafts (#/services/<inferred>?drafts=1) ----
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: the declare panel lists saved drafts that can be withdrawn or accepted, field by field', async ({ page }) => {
     await open(page, `#/services/${INF}`);
-    { const d = ctl(page, /^Describe it in a contract$/); await expect(d, 'an inferred service offers Describe it in a contract').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/declare=1/); }
-    await open(page, `#/services/${INF}?declare=1&drafts=1`);
-    // the one Declare dialog (M15l services P3) signs or saves a draft: the page offers Declare beside the field picks
-    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
+    // Describe it in a contract adopts the running workload in Build a service (D3)
+    { const d = ctl(page, /^Describe it in a contract$/); await expect(d, 'an inferred service offers Describe it in a contract').toBeVisible({ timeout: 3000 }); await d.click(); await expect(page).toHaveURL(/#\/build\/service/); }
+    await open(page, `#/services/${INF}?drafts=1`);
+    await expect(view(page).locator('[data-declare-fold]'), 'Declare this service opens only from a draft').toHaveCount(0);
     await expect(view(page), 'the Drafts fold says how many wait and from whom').toContainText(/Drafts\s*\d+ waiting/, { timeout: 3000 });
     { await act(page, 'Withdraw draft'); await expect(dlg(page)).toContainText(/the draft closes; the running workload stays inferred/); }
-    await open(page, `#/services/${INF}?declare=1&drafts=1`);
+    await open(page, `#/services/${INF}?drafts=1`);
     { const a = view(page).getByRole('button', { name: 'Accept', exact: true }).first(); await expect(a, 'a draft can be accepted whole').toBeEnabled({ timeout: 3000 }); }
+    // Edit on a draft opens the one Declare dialog (M15l services P3) beside the field picks
+    await view(page).locator('[data-draftedit]').first().click();
+    await expect(view(page).locator('[data-declare-fold] [data-declare]'), 'Declare opens the one dialog').toBeVisible();
     { const t = view(page).getByRole('checkbox', { name: /^Accept service\./ }).first(); await toggles(t); }
     { const t = view(page).getByRole('checkbox', { name: /^Accept [a-z]+\.[a-z]/ }).nth(1); await toggles(t); }
   });

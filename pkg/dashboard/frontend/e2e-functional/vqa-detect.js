@@ -277,7 +277,7 @@ window.__vqa = function () {
   // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only. Text a block's owner
   // wrote (its summary, [data-owner-text]) is the owner's words, never product copy
   { const JARGON = /(?<![\w.-])(Compositions?|XRDs?|providers?|functions?|schemas?|digests?|claims?|render(?:s|ed|ing)?|tiers?|bindings?)(?![\w-])/i; // a word, not part of a name like invoices-claim
-    const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?|golden-paths\/[^/?]+\/create)/.test(location.hash); const seenJ = new Set();
+    const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?)/.test(location.hash); const seenJ = new Set();
     for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (JARGON.test(n.data) ? 1 : 2) });
       for (let n; (n = tw.nextNode());) { const pe = n.parentElement; if (!pe || pe.closest('script, style, pre, code, kbd, textarea, input, select, option, .code, [data-vqa-overlay], [hidden], .visually-hidden, #dlg-root .codeview, .cv-hl, .yk, [aria-hidden=true]') || !pe.checkVisibility()) continue;
         if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss], [data-owner-text]')) continue;

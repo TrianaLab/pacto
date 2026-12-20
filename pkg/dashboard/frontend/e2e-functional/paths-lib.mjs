@@ -82,7 +82,7 @@ export function routes() {
   return [...M.routes, ...X.routes].map((r) => ({ id: r.id, hash: r.dashboard, uc: r.uc }));
 }
 // a hash inside a wizard, drawer or builder flow (path-graph expands it; goal-divergence drives entries to it)
-export const FLOW = /^#\/(build\/new|build\/service|build\/path\?focus|sources\/connect|sources\/add-cluster|golden-paths\/[^/?]+\/create|offerings\/[^/?]+\/create)|[?&](declare|accept|edit|connect)=1|[?&]step=/;
+export const FLOW = /^#\/(build\/new|build\/service|build\/path\?focus|sources\/connect|sources\/add-cluster|offerings\/[^/?]+\/create)|[?&](declare|accept|edit|connect)=1|[?&]step=/;
 export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number);
 
 // scanRoutes(cat): open every route (route map and extra routes) at 1440 in ?live=0 once its data settled, read the

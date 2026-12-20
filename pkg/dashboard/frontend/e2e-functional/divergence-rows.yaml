@@ -30,11 +30,14 @@ rows:
       - { at: '#/golden-paths/http-service', find: '^Start from it$' }
       - { at: '#/build', find: '^Build a service' }
       - { at: '#/build?goal=service' }
+      - { at: '#/golden-paths/http-service/create' }
   - id: D3
     action: Declare a found running service
-    home: '[?&]declare=1'
+    # the builder's adopt door (#/build/service?adopt=<service>) drops adopt from the address once it starts the service
+    home: '^#/build/service'
     places:
       - { at: '#/services/legacy-billing', find: '^Describe it in a contract$' }
+      - { at: '#/services/legacy-billing?declare=1' }
       - { at: '#/build/service', find: 'running|workload' }
   - id: D4
     action: Back up now and Restore

@@ -10412,296 +10412,6 @@
    "eff": "text+ctl+scroll"
   }
  },
- "golden-path-create@1440": {
-  "button:Download zip": {
-   "kind": "button",
-   "eff": "text+focus+toast"
-  },
-  "button:Publish #": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Start from your terminal instead": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
-  "button:Template variables": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Why?": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:{ } Code": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Code: *",
-    "buttons": [
-     "*",
-     "Close",
-     "Copy",
-     "Download *",
-     "Download the bundle (Kustomize)"
-    ],
-    "headings": [
-     "Code: *"
-    ]
-   }
-  },
-  "button:{ } Code > button:*": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:{ } Code > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:{ } Code > button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:{ } Code > button:Download *": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:Download the bundle (Kustomize)": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "link:Offerings": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Start a new service": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Your platform": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "select:Golden path": {
-   "kind": "select",
-   "eff": "dom",
-   "editable": false
-  },
-  "select:Language": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:VariablesOne name=value a line, checked against ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Name (required)Lowercase letters, digits and das": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Repository (optional)Where its contract is store": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "toggle:postgresql": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Ask an agent > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Ask an agent > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "link:Learn moreabout golden paths in the docs (opens ": {
-   "kind": "link",
-   "eff": "external"
-  }
- },
- "golden-path-create@390": {
-  "button:Download zip": {
-   "kind": "button",
-   "eff": "text+scroll+focus+toast"
-  },
-  "button:Publish #": {
-   "kind": "button",
-   "eff": "disabled"
-  },
-  "button:Start from your terminal instead": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
-  "button:Template variables": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Why?": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:{ } Code": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Code: *",
-    "buttons": [
-     "*",
-     "Close",
-     "Copy",
-     "Download *",
-     "Download the bundle (Kustomize)"
-    ],
-    "headings": [
-     "Code: *"
-    ]
-   }
-  },
-  "button:{ } Code > button:*": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:{ } Code > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:{ } Code > button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:{ } Code > button:Download *": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:Download the bundle (Kustomize)": {
-   "kind": "button",
-   "eff": "download+toast"
-  },
-  "button:{ } Code > button:digest": {
-   "kind": "button",
-   "eff": "tip"
-  },
-  "link:Offerings": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Start a new service": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Your platform": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "select:Golden path": {
-   "kind": "select",
-   "eff": "dom",
-   "editable": false
-  },
-  "select:Language": {
-   "kind": "select",
-   "eff": "value",
-   "editable": true
-  },
-  "text:VariablesOne name=value a line, checked against ": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Name (required)Lowercase letters, digits and das": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Repository (optional)Where its contract is store": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "toggle:postgresql": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "button:Ask an agent > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "button:Ask an agent > button:Copy prompt": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Ask an agent > button:Not connected yet? Connect an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Ask an agent > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Ask an agent": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Agent prompt",
-    "buttons": [
-     "Close",
-     "Copy prompt",
-     "Not connected yet? Connect an agent"
-    ],
-    "headings": [
-     "Agent prompt"
-    ]
-   }
-  },
-  "link:Learn moreabout golden paths in the docs (opens ": {
-   "kind": "link",
-   "eff": "external"
-  }
- },
  "golden-path@1440": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
@@ -21050,42 +20760,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text+ctl"
@@ -21197,11 +20871,6 @@
   "link:Open in Audit log": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -21505,42 +21174,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -21680,11 +21313,6 @@
   "link:Workload→ observed→ observedWorkload · Deploymen": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -21972,42 +21600,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text"
@@ -22103,11 +21695,6 @@
   "link:Open in Audit log": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -22403,42 +21990,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text"
@@ -22546,11 +22097,6 @@
   "link:Workload→ observed→ observedWorkload · Deploymen": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",

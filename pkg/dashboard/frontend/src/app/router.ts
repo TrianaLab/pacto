@@ -53,6 +53,8 @@ export const REDIRECTS: [RegExp, string][] = [
   // a service has one editor (cold test 5 M14): its page in Edit, whichever door opens it, so its title, its exit, the
   // highlighted section and its environment are the same from Build and from the service page
   [/^\/build\/service\/([^/]+)\/?$/, '/services/$1?edit=1'],
+  // a golden path's create page is Build a service with the golden path picked (D2, maintainer 2026-12-17): one place starts a service
+  [/^\/golden-paths\/([^/]+)\/create\/?$/, '/build/service?gp=$1'],
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 
@@ -73,6 +75,9 @@ export const requestHref = (offering: string, svc = '') => (svc ? `#/services/${
 // Start from it, on Offerings and a golden path's page, opens the one place a service starts (D2, the path-coverage
 // baseline): Build a service with the golden path picked, never a create page of its own
 export const startHref = (goldenPath: string) => `#/build/service?gp=${encodeURIComponent(goldenPath)}`;
+// Describe it in a contract, on a service nobody declared, adopts its running workload in the same builder (D3, maintainer
+// 2026-12-17): Build a service, started from that workload and named after it
+export const adoptHref = (service: string) => `#/build/service?adopt=${encodeURIComponent(service)}`;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
@@ -116,6 +121,10 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
   const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);
   if (rq) return requestHref(decodeURIComponent(rq[1]), q.get('for') ?? q.get('svc') ?? '');
+  // the old Declare this service (#/services/<n>?declare=1) is the builder's adopt door (D3); reviewing the drafts saved
+  // for it (?drafts=1) stays on the service's page
+  const dc = path.match(/^\/services\/([^/]+)\/?$/);
+  if (dc && q.get('declare') === '1') { q.delete('declare'); return q.get('drafts') ? '#' + path + '?' + q : adoptHref(decodeURIComponent(dc[1])) + (q.size ? '&' + q : ''); }
   // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
   if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
