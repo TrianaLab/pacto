@@ -138,15 +138,28 @@ test.describe('UC-SERVICE-BUILD', () => {
     // Not now leaves it unattached: the panel and the review say the same one instruction
     await picker.locator('[data-cb-pickcancel]').click();
     await expect(view(page).locator('[data-cf-review]')).toBeDisabled();
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet');
-    await named(page, 'certificate').click();
-    await expect(view(page).locator('[data-cb-attaches]')).toContainText('goes on nothing yet');
+    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
+    // cold test 13 C1: whether it is attached is read from the draft, never from the moment it was placed: leave and come
+    // back (a reload of the draft) and Your changes still lists it once, with its one Attach to
+    const back = await page.evaluate(() => location.hash);
+    await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
+    await page.evaluate((h) => { location.hash = h; }, back); await ready(page);
+    const row = view(page).locator('[data-cb-changes] li', { hasText: 'certificate goes on nothing yet' });
+    await expect(row).toHaveCount(1, { timeout: 20_000 });
+    await expect(row.locator('[data-cb-attachpick]'), 'one Attach to on its row').toHaveCount(1);
+    await expect(view(page).locator('.cb-side').getByText('goes on nothing yet'), 'said once in Your changes').toHaveCount(1);
+    // a click on the item selects the block: its panel says the same sentence and carries the same one action
+    await row.locator('[data-cb-item]').click();
+    await expect(view(page).locator('[data-cb-attaches]')).toContainText('certificate goes on nothing yet: attach it to postgresql');
+    await expect(view(page).locator('[data-cb-attachpick]')).toHaveCount(1);
     // Attach to opens the same picker, which works by keyboard: the likeliest choice has the focus, Enter attaches
     await view(page).locator('[data-cb-attachpick]').click();
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
     await expect(view(page).locator('[data-cf-review] ~ [data-act-why]')).not.toContainText('goes on nothing yet');
+    // the rename the attach makes is said, never silent
+    await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
   });
 
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {

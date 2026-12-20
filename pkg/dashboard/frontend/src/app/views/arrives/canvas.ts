@@ -151,9 +151,27 @@ export function rankedTargets(c: Canvas, offering: string, pairs: readonly Attac
 export function unconnectedOf(c: Canvas, pairs: readonly AttachPair[]): CNode[] {
   return c.nodes.filter((n) => n.kind === 'offering' && !n.pub && !n.tmpl && (attachable(n.offering, pairs) ? !c.edges.some((e) => e.kind === 'attach' && e.from === n.id) : !ownerOf(c, n.id)));
 }
-export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[]) => attachable(n.offering, pairs)
-  ? `${n.name} goes on nothing yet: select it and choose Attach to, then pick one of ${attachesTo(n.offering, pairs)}.`
-  : `No service uses ${n.name} yet: select it and choose Use it, or remove it.`;
+// cold test 13 C1, the one loose-block record: what a draft block connected to nothing needs, derived from the draft alone
+// (never from the moment it was placed), so Your changes, its panel, the status line and publishing say the same after a
+// reload. attach: it is an attachable; targets: the blocks on the drawing it may go on, as the Attach to picker ranks
+// them, or the service that would use it; text: the one sentence every surface shows.
+export type Loose = { node: CNode; attach: boolean; targets: string[]; text: string };
+export function looseOf(c: Canvas, pairs: readonly AttachPair[], offs: readonly Off[] = []): Loose[] {
+  const svc = c.nodes.find((n) => n.kind === 'service' && n.name === c.scope)?.id ?? '';
+  const nm = (id: string) => (id === 'env' ? `the ${c.env} environment` : node(c, id)?.name ?? id);
+  return unconnectedOf(c, pairs).map((n) => {
+    const attach = attachable(n.offering, pairs);
+    const targets = attach ? rankedTargets(c, n.offering ?? '', pairs, offs, '', n.id, svc) : svc ? [svc] : [];
+    const text = attach
+      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}.` : `${n.name} goes on nothing yet: it goes on ${attachesTo(n.offering, pairs)}, and none is on the drawing yet.`
+      : `No service uses ${n.name} yet: ${svc ? `use it in ${c.scope}` : 'connect a service to it'}, or remove it.`;
+    return { node: n, attach, targets, text };
+  });
+}
+export const unconnectedWords = (n: CNode, pairs: readonly AttachPair[], c?: Canvas, offs: readonly Off[] = []) =>
+  (c && looseOf(c, pairs, offs).find((l) => l.node.id === n.id)?.text) || (attachable(n.offering, pairs)
+    ? `${n.name} goes on nothing yet: it goes on ${attachesTo(n.offering, pairs)}.`
+    : `No service uses ${n.name} yet.`);
 
 // connect two blocks, in either order: the kinds of the two ends say who consumes and who provides, never the drag
 // direction. An attachable lands on what accepts it (a backup dropped on a service lands on the one data store of that
@@ -381,14 +399,17 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
 
 // What the canvas changes, one plain sentence an action, as Review and publish and Your changes list them: an attachment
 // and the claim it brings with it are one item, and a claim names the environments it reaches.
-export type ChangeItem = { text: string };
+// node: the block or connection it is about, which a click on the item selects (cold test 13 C1); act: a loose block's one
+// action, Attach to for an attachable, Use it for another offering
+export type ChangeItem = { text: string; node?: string; act?: 'attach' | 'use' };
 // was: the values each published block (by name) was published with: an edited one says each field from that value to its
 // new one, the same diff the YAML shows (cold test 5 C9)
-export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}): ChangeItem[] {
+// pairs: the kernel's attach pairs; given, a loose block says the loose-block record's sentence and carries its action
+export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {}, pairs?: readonly AttachPair[], offs: readonly Off[] = []): ChangeItem[] {
   const nm = (nid: string) => (nid === 'env' ? c.env : node(c, nid)?.name ?? nid);
   const starts: Record<Start['k'], string> = { 'golden-path': 'from a golden path', scratch: 'from scratch', workload: 'from a running workload', repo: 'from a repository folder', external: 'as an external system', existing: '' };
-  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}${n.domain ? `, in the domain ${n.domain}` : ''}` }));
-  for (const n of c.nodes.filter((x) => x.kind === 'service')) out.push(...ownItems(n));
+  const out: ChangeItem[] = c.nodes.filter(isNew).map((n) => ({ node: n.id, text: `Create service ${n.name} ${starts[n.start!.k]}${n.start!.k === 'golden-path' ? ` ${(n.start as { gp: string }).gp}` : ''}${n.owner ? `, owned by ${n.owner}` : ''}${n.domain ? `, in the domain ${n.domain}` : ''}` }));
+  for (const n of c.nodes.filter((x) => x.kind === 'service')) out.push(...ownItems(n).map((x) => ({ ...x, node: n.id })));
   const where = envs.length ? ` in ${andList([...envs])}` : '';
   const draft = c.edges.filter((x) => !x.pub);
   const said = (e: CEdge) => {
@@ -410,16 +431,17 @@ export function changeItemsOf(c: Canvas, envs: readonly string[] = [], was: Read
     const e = draft.find((x) => x.kind === 'claim' && x.to === n.id);
     if (e) adds.add(e);
     const tail = e ? said(e).replace(`${nm(e.from)} uses ${nm(e.to)}`, '') : '';
-    out.push({ text: `Add ${what(n)}${e ? ` for ${nm(e.from)}${tail}` : ''}` });
+    out.push({ node: n.id, text: `Add ${what(n)}${e ? ` for ${nm(e.from)}${tail}` : ''}` });
   }
   for (const e of draft) {
     // the claim an attachment brings is said with it, and the claim of a new block with its Add
     if (adds.has(e) || (e.kind === 'claim' && attachable0(c, e.to))) continue;
-    out.push({ text: said(e) });
+    out.push({ node: e.kind === 'attach' ? e.from : e.id, text: said(e) });
   }
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
+  for (const n of c.nodes.filter((x) => x.kind === 'offering' && x.pub && x.changed)) out.push({ node: n.id, text: changedText(n, was[n.name], nm(ownerOf(c, n.id) ?? '')) });
   for (const g of c.gone ?? []) out.push({ text: g.kind === 'dep' && !c.nodes.some((n) => n.kind === 'offering' && n.name === g.name) ? `${nm(g.from)} stops calling ${g.name}` : `${nm(g.from)} stops using ${g.name}` });
-  for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ text: `${n.name} waits for a service to use it` });
+  if (pairs) for (const l of looseOf(c, pairs, offs)) out.push({ node: l.node.id, act: l.attach ? 'attach' : 'use', text: l.text });
+  else for (const n of c.nodes.filter((x) => x.kind === 'offering' && !x.pub && !ownerOf(c, x.id))) out.push({ node: n.id, text: `${n.name} waits for a service to use it` });
   return out;
 }
 // The name the promoter gives a claim of a service's configuration in an environment (delivery.ResourceName, mirrored
@@ -514,9 +536,9 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
   });
 }
 export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[]): Refusal | null {
-  const loose = pairs ? unconnectedOf(c, pairs) : [];
+  const loose = pairs ? looseOf(c, pairs, offs) : [];
   // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
-  if (loose.length) return { code: 'ParameterRequired', message: unconnectedWords(loose[0], pairs!) };
+  if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };
   const m = missingOf(c, offs);
   if (!m.length) return null;
   return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };

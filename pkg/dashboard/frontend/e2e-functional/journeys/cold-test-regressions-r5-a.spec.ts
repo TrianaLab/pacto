@@ -254,7 +254,7 @@ test.describe('cold test round 5, lane A', () => {
     // one change the person sees: the block with the connection it implies (cold test 11 C17)
     await expect(list).toHaveText([new RegExp(`^Add a redis .* for ${SVC}`)]);
     await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
-    await expect(list, 'the block stays, unconnected').toHaveText([/^redis waits for a service to use it/]);
+    await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses redis yet: use it in /]);
     await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toBeVisible();
     await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
     // then one Undo removes the block
