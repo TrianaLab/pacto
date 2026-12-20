@@ -14,6 +14,12 @@ const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.got
 // the categories these jobs own: they fail here while every other job only reports them (vqa-detect.js PEND)
 export const OWN = ['raw-code', 'dead-end'];
 
+// window.__pgWrites: the calls this document made that change the demo engine's state (a publish, a sign, an accept: any
+// call but a read or a plan). The engine lives as long as the document, so a soft reset after a write would start the next
+// walk on a registry the last one changed (a name already taken, a draft already saved): path-graph opens a fresh one then
+const WRITES = `(() => { let f; Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => f, set: (g) => { f = typeof g !== 'function' ? g : function (m, p, ...r) {
+  if (m && !/^(GET|HEAD)$/i.test(m) && !/\\/(plan|check|get|list|state|attachments|connection|impact|affected|compare|diff|verify|export|map|focus|neighborhood|entities)(\\?|$)/.test(String(p).split('?')[0] + (String(p).includes('?') ? '?' : ''))) window.__pgWrites = (window.__pgWrites || 0) + 1;
+  return g.call(this, m, p, ...r); }; } }); })();`;
 export async function browser() {
   const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
   const { memServe } = await import('./serve-mem.mjs');
@@ -21,7 +27,7 @@ export async function browser() {
   // page({live, w}) gives a page with p.open(hash, {early}) and p.findings(): the raw-code and dead-end findings now
   async function page({ live = false, w = 1440, h = 900 } = {}) {
     const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c);
-    await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET);
+    await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET); await c.addInitScript(WRITES);
     const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
     p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
     // a fresh document every time (the n= query): the flows keep their draft in sessionStorage and a remembered pick in
@@ -34,6 +40,7 @@ export async function browser() {
     };
     // soft(hash): the same document, its drafts cleared and the flow mounted again through a route that draws nothing
     // (no engine boot); the walker checks the start state it reaches against a fresh document's and opens one when they differ
+    p.writes = () => p.evaluate(() => window.__pgWrites || 0).catch(() => 1);
     p.soft = async (hash) => { await p.evaluate(async (h) => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* opaque */ } location.hash = '#/__path-graph-reset'; await new Promise((r) => setTimeout(r, 60)); location.hash = h; }, hash); await p.waitForTimeout(60); await ENV.loaded(p, 40000).catch(() => {}); await p.quick(); };
     // quick(): the DOM quiet for 80 ms (at most 800 ms), then the page region's read or a busy button's (an action planning its confirm) if one started (at most 5 s): a
     // walker's step, where __settle's long waits for a face or a slow region would multiply by every replayed click

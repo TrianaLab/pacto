@@ -80,7 +80,17 @@ const SENSE = () => {
   const root = dlg || document.querySelector('main .view.on') || document.querySelector('main') || document.querySelector('#app');
   const SKIP = '.ph, .crumb, nav[aria-label=Breadcrumb], .crumbs, #side, header.topbar, [data-code], .code-btn, .apb, .ap, .agent-prompt, [download], .mt-map, canvas, svg, .cv, pre, .dd-native, #toast';
   const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.textContent || x.getAttribute('title') || x.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
-  const data = (x) => [...x.attributes].filter((a) => a.name.startsWith('data-') && !/^data-(v|vqa|tip|sweep|dd)/.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
+  const own = (x) => [...x.attributes].filter((a) => a.name.startsWith('data-') && !/^data-(v|vqa|tip|sweep|dd)/.test(a.name));
+  const data = (x) => own(x).map((a) => a.name + '=' + a.value).sort().join(' ');
+  // a control's name in its key folds the item it acts on (its data values and every kebab-case name): "Edit api-gateway"
+  // and "Edit fraud" are one control of the state, as picking one card or another is one state (amendment 2026-12-18).
+  // Without it, every service of a 120-service catalog brought its own Call, Edit and uses controls into the same state,
+  // and each of those its own, so the builder's edges grew with the catalog and no part took them in its time. A pick card
+  // (a choice, a palette or start card) keeps its name: each card is still an edge of its own
+  const pick = (x, k) => k === 'choice' || own(x).some((a) => /^data-(cb-(pal|palsvc|gp|start)|cfpick|cftab)$/.test(a.name));
+  const named = (x, k, t) => { if (pick(x, k)) return t; const vs = [...new Set(own(x).flatMap((a) => a.value.split(/\s+/)).filter((v) => v.length > 2 && !/^[\d.#]+$/.test(v)))].sort((a, b) => b.length - a.length);
+    for (const v of vs) t = t.replace(new RegExp('(^|[^\\w-])' + v.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '(?![\\w-])', 'g'), '$1*'); return t.replace(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g, '*'); };
+  const labelFull = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.textContent || x.getAttribute('title') || x.getAttribute('name') || '').trim().replace(/\s+/g, ' ');
   const kindOf = (x) => {
     if (x.tagName === 'SELECT') return 'select';
     if (x.tagName === 'SUMMARY') return 'fold';
@@ -99,7 +109,7 @@ const SENSE = () => {
     return near ? near.textContent.trim() : ''; };
   const els = [...root.querySelectorAll('button, a[href], select, summary, input[type=radio], input[type=checkbox], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=option]')].filter((x) => vis(x) && !x.closest(SKIP) && !(x.tagName === 'A' && /^(https?:|mailto:)/.test(x.getAttribute('href') || '')) && !(x.tagName === 'A' && (x.getAttribute('aria-current') && x.getAttribute('aria-current') !== 'false' || x.getAttribute('href') === location.hash)) /* the step or tab the reader is on */ && !/^(Copy|Download|Fit|Zoom|Show the|Hide the|Ask an agent)/i.test(label(x)));
   const seen = new Map(); const acts = []; const gids = new Map();
-  for (const x of els) { const k = kindOf(x); const key = (k + '|' + label(x) + '|' + data(x)).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
+  for (const x of els) { const k = kindOf(x); const key = (k + '|' + named(x, k, labelFull(x)).slice(0, 50) + '|' + named(x, k, data(x))).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
     // a group of alike choices: the same parent and the same tag and class
     const grp = k === 'choice' || k === 'tab' ? (x.closest('[role=radiogroup], [role=tablist], ul, .cf-cards, .cf-own2, fieldset') || x.parentElement) : null;
     acts.push({ key, nth, dk: data(x) ? k + '|' + data(x) : '', kind: k, label: label(x), dis: dis(x), on: on(x), why: dis(x) ? why(x) : '', href: x.getAttribute('href') || '', grp: grp ? (gids.get(grp) ?? gids.set(grp, gids.size).get(grp)) : -1, opts: k === 'select' ? [...x.options].filter((o) => o.value && !o.disabled).map((o) => o.value) : null, val: k === 'select' ? x.value : '' }); }
@@ -165,6 +175,7 @@ async function walk(B, seed, mode, pre = null) {
   // runs on as many pages as the part gives it
   const walker = async () => { const p = await B.page({ live }); let start = null;
   const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT;
+    if (!fresh && (await p.writes())) { fresh = true; softMiss++; } /* the last walk wrote to the engine: its registry is no longer the seed's */
     if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
     if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
     // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
