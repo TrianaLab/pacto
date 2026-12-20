@@ -5,7 +5,7 @@
 // and confirming says it cannot be done here.
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
-import { holding, cancelHold } from '../../lib/transport.ts';
+import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -29,7 +29,7 @@ export async function openAct(id: string) {
 // Undo after it asks undoWritten to take the written action back. Every action of the app with an Undo is written this
 // way, whichever page proposes it (Approve, Restore, a rollback, a raise, a discard, the ladder's confirm).
 export const WINDOW = 10000;
-const cancelled = (e: unknown) => (e as { code?: string })?.code === 'HoldCancelled';
+const cancelled = (e: unknown) => (e as { code?: string })?.code === HOLD_CANCELLED;
 export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; undoHeld?: () => void; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
   let idOf!: (id: string | null) => void;
   const hold = new Promise<string | null>((r) => (idOf = r));

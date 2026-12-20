@@ -3,17 +3,17 @@ package cli
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/internal/testutil"
 	"k8s.io/client-go/rest"
 )
 
 // TestPodLogReader: the log subresource read with the caller's config, the
 // tail asked for, and a refusal said with its status.
 func TestPodLogReader(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/namespaces/preview-1/pods/web-0/log" && r.URL.Query().Get("tailLines") == "5" {
 			_, _ = w.Write([]byte("one\ntwo\n"))
 			return

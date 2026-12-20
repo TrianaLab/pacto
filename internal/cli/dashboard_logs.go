@@ -7,12 +7,16 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"k8s.io/client-go/rest"
 )
 
 // maxLogBytes bounds one pod's log read.
 const maxLogBytes = 1 << 20
+
+// logTimeout bounds one pod's log read.
+const logTimeout = 30 * time.Second
 
 // podLogReader reads a pod's newest lines through its log subresource with
 // cfg, the caller's own credentials: the dynamic client decodes JSON only,
@@ -23,6 +27,8 @@ func podLogReader(cfg *rest.Config) func(ctx context.Context, ns, pod string, ta
 		if err != nil {
 			return "", err
 		}
+		ctx, cancel := context.WithTimeout(ctx, logTimeout)
+		defer cancel()
 		u := strings.TrimRight(cfg.Host, "/") + "/api/v1/namespaces/" + url.PathEscape(ns) + "/pods/" + url.PathEscape(pod) + "/log?tailLines=" + fmt.Sprint(tail)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 		if err != nil {

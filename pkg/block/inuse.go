@@ -249,11 +249,9 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *r
 		f := k.facts(ctx)
 		read.Facts = &f
 	}
-	gw := k.gateways(ctx, p)
-	if len(gw.refusals) > 0 {
-		return "", &gw.refusals[0]
-	}
-	if len(gw.pins) > 0 {
+	// a gateway the change cannot use refused the plan before it is sealed
+	// (PlanChange); only the gateways it pins are facts
+	if gw := k.gateways(ctx, p); len(gw.pins) > 0 {
 		read.Gateways = gw.pins
 	}
 	if read.Uses == nil && read.Facts == nil && read.Gateways == nil {

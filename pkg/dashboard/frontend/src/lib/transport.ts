@@ -201,6 +201,9 @@ export class SentRequest extends Request {
   }
 }
 
+// the browser's own mark on a write Undo cancelled while the server held it: never a server refusal code
+export const HOLD_CANCELLED = 'HoldCancelled';
+
 /**
  * The one undo window (cold test 13 B1): every write that offers Undo is sent at once and the server holds it for its
  * window (dashboard.Holding), so leaving the page has nothing left to send. kit/acting.ts windowed sets holding.next
@@ -218,7 +221,7 @@ async function readHold(id: string): Promise<Response> {
     const res = await fetch(holdUrl(id), { cache: 'no-store' });
     if (!res.ok) throw Object.assign(new Error(`the held write is lost: ${await res.text()}`), { code: 'HoldLost' });
     const h = (await res.json()) as Hold;
-    if (h.state === 'cancelled') { holdCsrf.delete(id); throw Object.assign(new Error('undone: nothing was sent'), { code: 'HoldCancelled' }); }
+    if (h.state === 'cancelled') { holdCsrf.delete(id); throw Object.assign(new Error('undone: nothing was sent'), { code: HOLD_CANCELLED }); }
     if (h.state === 'sent') { holdCsrf.delete(id); return new Response(h.body || null, { status: h.status, headers: { 'Content-Type': h.contentType || 'application/json' } }); }
     await pause(Math.max(250, Math.min(1000, h.until - Date.now())));
   }

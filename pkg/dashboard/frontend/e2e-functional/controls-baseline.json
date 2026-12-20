@@ -12248,7 +12248,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -12889,7 +12889,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -13720,7 +13720,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -14349,7 +14349,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -14925,7 +14925,7 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -15567,7 +15567,7 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -16258,7 +16258,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -16883,7 +16883,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -17508,7 +17508,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -18137,7 +18137,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -28169,7 +28169,7 @@
     "buttons": [
      "Agent prompt: Promote * in * through Pacto",
      "Cancel",
-     "Promote"
+     "Send for approval"
     ],
     "headings": [
      "Promote * in *",
@@ -28747,7 +28747,7 @@
     "buttons": [
      "Agent prompt: Promote * in * through Pacto",
      "Cancel",
-     "Promote"
+     "Send for approval"
     ],
     "headings": [
      "Promote * in *",
@@ -36562,7 +36562,7 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# service with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -37270,7 +37270,7 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# service with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -37965,7 +37965,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -38594,7 +38594,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -39223,7 +39223,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -39856,7 +39856,7 @@
    "kind": "button",
    "eff": "nav"
   },
-  "button:Problems# services in this view": {
+  "button:Problems# services with a problem in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },

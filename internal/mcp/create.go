@@ -552,12 +552,12 @@ func (o fileOps) validateEdited(ctx context.Context, validate Validator, dir str
 	}
 	if !report.IsValid() {
 		e := report.Errors[0]
-		if _, ok := refusal.Lookup(refusal.Code(e.Code)); ok {
+		if code, ok := refusal.Parse(e.Code); ok {
 			// A finding validate answers as a refusal (a route through a
 			// gateway the registry does not hold) keeps its code and its
 			// next step, as the plan answers it (cold test r13 B2).
 			msg, next, _ := strings.Cut(e.Message, ". Next: ")
-			return refusal.New(refusal.Code(e.Code), e.Path, msg).WithCLI(next)
+			return refusal.New(code, e.Path, msg).WithCLI(next)
 		}
 		return refusal.New(refusal.ContractInvalid, e.Path, fmt.Sprintf("edited contract fails validation: %s: %s", e.Code, e.Message))
 	}

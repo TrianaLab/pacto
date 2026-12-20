@@ -69,7 +69,7 @@ func previewRefuses(t *testing.T, w *blockWorld, edit string, oci []string) {
 	ladder := writeFile(t, "ladder.json", `{"kind":"ladder","name":"web","change":{"Kind":"ladder","Name":"web"},"intentDigest":"sha256:i"}`)
 	for _, args := range [][]string{{}, {"--plan", edit, "--discard", "oci://x:1.0.0-preview.ab@sha256:d"}, {"--plan", noIntent}, {"--plan", "/nonexistent.json"},
 		append([]string{"--plan", edit, "--values", "["}, oci...), append([]string{"--plan", ladder}, oci...), {"--discard", "oci://r/acme/invoices:1.0.0@sha256:d"},
-		{"--extend", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d", "--ttl", "1m"}, {"--discard", "oci://x:1.0.0-preview.ab@sha256:d", "--extend", "oci://x:1.0.0-preview.ab@sha256:d"}} {
+		{"--extend", "oci://r/acme/invoices:1.0.0-preview.ab@sha256:d", "--ttl", "1m"}, append([]string{"--plan", edit, "--ttl", "1m"}, oci...), {"--discard", "oci://x:1.0.0-preview.ab@sha256:d", "--extend", "oci://x:1.0.0-preview.ab@sha256:d"}} {
 		if _, _, err := w.run(t, append([]string{"preview"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: %v", args, err)
 		}
