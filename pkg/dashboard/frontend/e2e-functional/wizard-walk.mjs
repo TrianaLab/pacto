@@ -6,6 +6,9 @@ const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, n
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = `${ENV.PAGE}?live=0`;
+// a walk that ends in publishing a platform object (every kind but a service, cold test 12 B8) runs as pat (team
+// platform): anyone else sees Publish disabled with that reason
+const PAT = '&as=pat';
 const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a choice, not a primary), done test
   ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
   ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'], /* the first action is a choice: join a cluster Pacto found */
@@ -24,18 +27,18 @@ const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a 
 const { real } = await import('./names.mjs');
 const pick = (tab, id) => async (p) => { await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${id}"]`).first().click(); };
 if (ENV.REAL) W.splice(0, W.length,
-  ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
+  ['data source connect', PAT + '#/sources/connect?step=1', null, '#app a.dcard.pick'],
   ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
   // an offering's Request opens the service builder with the offering to add, which the UC-SERVICE-BUILD journeys walk
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
-  ['offering from an interface', '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
+  ['offering from an interface', PAT + '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
   // a golden path asks the new service's name before it publishes
   ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, async (p) => { const n = p.locator('#app input[aria-required="true"]').first(); await n.fill('walk-gp-svc'); await n.press('Tab'); }],
   // Path to production as alice, who may not publish the platform map: a rename on a ladder, then Ask for this change
   ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-name]').first().fill('web-x'); await p.locator('.mt-card [data-ld-name]').first().press('Tab'); }],
   ['gate', '#/build/path?focus=env%3Aprod%2Fgate%3Atest%3Eprod%3Atest%3Eprod', null, async (p) => { const s = p.locator('.mt-card [data-gsel]').first(); await s.evaluate((e) => { e.value = [...e.options].find((o) => o.value && !o.disabled)?.value; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.locator('.mt-card [data-gadd]').first().click(); }],
-  ['agent access', '#/build/new?goal=agent&step=1', null, null]);
+  ['agent access', PAT + '#/build/new?goal=agent&step=1', null, null]);
 const PRIMARY = ['#app [data-cfnext]', '#app [data-cfpublish]:not([disabled])', '.flow-nav [data-next]:not([aria-disabled="true"])', '#app [data-cinext]', '#app .actions a.btn.primary:not([aria-disabled="true"])', '#app button.btn.primary:not([disabled]):not([aria-disabled="true"])', '#app a.btn.primary:not([aria-disabled="true"])'];
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 const open = async (p, u) => { for (let i = 0; ; i++) { try { return await p.goto(u, { timeout: 20000 }); } catch (e) { if (i === 3 || !RETRY.test(e.message)) throw e; await p.waitForTimeout(500); } } };

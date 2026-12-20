@@ -13,7 +13,8 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   if (theme === 'light') await p.scan(`${T} #/sources`);
   await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).click(); await p.settle();
   ok(/step=1/.test(await p.hash()) && /What/.test(await p.textContent('#app .pipe')) && await p.locator('#app .dcard.pick').count() >= 9, `${T} Connect: What lists every kind`);
-  await p.go('#/sources/connect?kind=argocd&step=2');
+  // a source is the platform team's to publish (cold test 12 B8): pat (team platform) walks Connect to its publish
+  await p.go('&as=pat#/sources/connect?kind=argocd&step=2');
   ok(/Choices/.test(await p.textContent('#app .pipe [aria-current="step"]')), `${T} Connect: Choices for Argo CD`);
   const ep = p.locator('#app input[data-f="ep"]'); await ep.fill('ftp://nope'); await ep.press('Enter'); await p.settle();
   ok(/ParameterOutOfRange/.test(await p.textContent('#app')) && (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
