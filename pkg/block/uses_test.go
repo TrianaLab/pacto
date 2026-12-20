@@ -342,7 +342,7 @@ func TestUseOfAUserMadeOfferingNeedsNoCode(t *testing.T) {
 		add(Block{Ref: Ref{Repo: "reg.io/acme/vm", Digest: "sha256:vm"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(
 			strings.ReplaceAll(obsService("vm", "payments/checkout", "store"), "telemetry-store:1.0.0@sha256:obs", "metrics-store:1.0.0@sha256:ms"))}})
 	decl := "pactoVersion: \"2.6\"\nservice: {name: checkout, version: 1.0.0, domain: payments}\nconfigurations:\n" +
-		"  - {name: scrape, ref: 'oci://reg.io/acme/scraper:1.0.0@sha256:scr', values: {sink: {to: vm}}}\n"
+		"  - {name: scrape, required: true, ref: 'oci://reg.io/acme/scraper:1.0.0@sha256:scr', values: {sink: {to: vm}}}\n"
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
 	if err != nil || len(p.Impact) != 1 || p.Impact[0].Why != "vm serves metrics to configuration scrape of checkout; the plan pins it at sha256:vm" {
@@ -503,8 +503,8 @@ func partRouteRegistry() *fakeRegistry {
 func planPartRoute(t *testing.T, digest, values string) error {
 	t.Helper()
 	decl := "pactoVersion: \"2.6\"\nservice: {name: obs-platform, version: 1.0.0}\nconfigurations:\n" +
-		"  - {name: lgtm, ref: 'oci://reg.io/acme/stack:1.0.0@sha256:stack', values: {ingest: {route: ingest-route}}}\n" +
-		"  - {name: ingest-route, ref: 'oci://reg.io/acme/" + digest + ":1.0.0@sha256:" + digest + "', values: {" + values + "}}\n"
+		"  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/stack:1.0.0@sha256:stack', values: {ingest: {route: ingest-route}}}\n" +
+		"  - {name: ingest-route, required: true, ref: 'oci://reg.io/acme/" + digest + ":1.0.0@sha256:" + digest + "', values: {" + values + "}}\n"
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: partRouteRegistry()})
 	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "obs-platform", Registry: "reg.io/acme"})
 	return err
@@ -563,9 +563,9 @@ func TestHostsDisagreeRefusesThePlan(t *testing.T) {
 	net := Block{Ref: Ref{Repo: "reg.io/acme/net", Digest: "sha256:net"}, Kind: KindOffering, Name: "net", Params: schemax.Doc{"properties": map[string]any{
 		"tls": map[string]any{"properties": map[string]any{"certificate": map[string]any{schemax.DependencyKeyword: "net"}}}}}}
 	decl := "pactoVersion: \"2.6\"\nservice: {name: shop, version: 1.0.0}\nenvironments: [{name: prod, file: prod.yaml}]\nconfigurations:\n" +
-		"  - {name: route, ref: 'oci://reg.io/acme/net:1.0.0@sha256:net', values: {host: shop.example.io, tls: {certificate: cert}}}\n" +
-		"  - {name: cert, ref: 'oci://reg.io/acme/net:1.0.0@sha256:net', values: {host: other.example.io}}\n" +
-		"  - {name: plain}\n  - {name: gone, ref: 'oci://reg.io/acme/gone:1.0.0@sha256:gone'}\n"
+		"  - {name: route, required: true, ref: 'oci://reg.io/acme/net:1.0.0@sha256:net', values: {host: shop.example.io, tls: {certificate: cert}}}\n" +
+		"  - {name: cert, required: true, ref: 'oci://reg.io/acme/net:1.0.0@sha256:net', values: {host: other.example.io}}\n" +
+		"  - {name: plain, required: true}\n  - {name: gone, required: true, ref: 'oci://reg.io/acme/gone:1.0.0@sha256:gone'}\n"
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: (&fakeRegistry{}).add(net)})
 	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "shop", Registry: "reg.io/acme"})
 	var r *refusal.Refusal

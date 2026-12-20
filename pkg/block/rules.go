@@ -40,7 +40,7 @@ const (
 
 	// StarterOfferings are the offerings Pacto's starter catalog
 	// publishes, the names to look for in an installation that imported it.
-	StarterOfferings = "agent-sandbox, backup, bucket, cache, certificate, dns-record, gateway, grpc-route, http-route, model, observability, " +
+	StarterOfferings = "agent-sandbox, backup, bucket, cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm, model, observability, " +
 		"oidc-auth, pacto, postgresql, queue, secrets-store and vcluster"
 
 	// GatewayGoldenPath is the starter catalog's golden path that makes a

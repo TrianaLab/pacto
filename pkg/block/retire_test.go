@@ -33,7 +33,7 @@ var stackParts = []string{"backups", "grafana-db", "ingest-cert", "ingest-dns", 
 func stackDecl(head bool, extra string) string {
 	out := "pactoVersion: \"2.6\"\nservice: {name: obs-platform, version: 1.0.0, domain: platform}\nconfigurations:\n"
 	if head {
-		out += "  - {name: lgtm, ref: 'oci://reg.io/acme/stack-iface:1.0.0@sha256:si', values: {database: grafana-db, storage: telemetry, " +
+		out += "  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/stack-iface:1.0.0@sha256:si', values: {database: grafana-db, storage: telemetry, " +
 			"ui: {route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}, ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns}}}\n"
 	}
 	for _, p := range stackParts {
@@ -41,7 +41,7 @@ func stackDecl(head bool, extra string) string {
 		if p == "grafana-db" {
 			values = "{backupBucket: backups}"
 		}
-		out += "  - {name: " + p + ", ref: 'oci://reg.io/acme/part:1.0.0@sha256:part', values: " + values + "}\n"
+		out += "  - {name: " + p + ", required: true, ref: 'oci://reg.io/acme/part:1.0.0@sha256:part', values: " + values + "}\n"
 	}
 	return out + extra
 }
@@ -89,7 +89,7 @@ func TestRemovingAHeadProposesItsOnlyParts(t *testing.T) {
 		t.Fatalf("%+v %v", p.RemoveParts, err)
 	}
 	// telemetry is shared with another head, so it is not listed.
-	other := "  - {name: archive, ref: 'oci://reg.io/acme/part:1.0.0@sha256:part', values: {other: telemetry}}\n"
+	other := "  - {name: archive, required: true, ref: 'oci://reg.io/acme/part:1.0.0@sha256:part', values: {other: telemetry}}\n"
 	p, err = planRetire(t, stackDecl(true, other), stackDecl(false, other), nil, nil)
 	if err != nil || p.RemoveParts == nil || slices.Contains(p.RemoveParts.Configurations, "telemetry") || len(p.RemoveParts.Configurations) != 9 {
 		t.Fatalf("%+v %v", p.RemoveParts, err)

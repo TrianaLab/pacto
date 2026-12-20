@@ -49,7 +49,7 @@ func slotPlan(t *testing.T, reg *fakeRegistry, cfgs string) Plan {
 // empty slot whose next adds a configuration of the offering at the
 // registry's newest version and sets the need; an optional one is none.
 func TestEmptySlotNamesTheCallThatFillsIt(t *testing.T) {
-	p := slotPlan(t, slotRegistry(), "  - {name: lgtm, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n")
+	p := slotPlan(t, slotRegistry(), "  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n")
 	want := []EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket",
 		Next: &refusal.Next{AddConfigurationRefs: "bucket=oci://reg.io/acme/bucket:1.0.0@sha256:b", Set: "lgtm.storage=bucket"}}}
 	if !reflect.DeepEqual(p.Slots, want) {
@@ -62,8 +62,8 @@ func TestEmptySlotNamesTheCallThatFillsIt(t *testing.T) {
 // offering the registry lacks name another configuration and a
 // placeholder ref.
 func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
-	head := "  - {name: lgtm, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n"
-	p := slotPlan(t, slotRegistry(), head+"  - {name: telemetry, ref: 'oci://reg.io/acme/bucket:1.0.0@sha256:b'}\n")
+	head := "  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n"
+	p := slotPlan(t, slotRegistry(), head+"  - {name: telemetry, required: true, ref: 'oci://reg.io/acme/bucket:1.0.0@sha256:b'}\n")
 	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Next{Set: "lgtm.storage=telemetry"}) {
 		t.Fatalf("%+v", p.Slots)
 	}
@@ -71,7 +71,7 @@ func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
 	delete(reg.blocks, "reg.io/acme/bucket@sha256:b")
 	reg.order = reg.order[:1]
 	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/other", Digest: "sha256:o"}, Kind: KindOffering, Name: "other"})
-	p = slotPlan(t, reg, head+"  - {name: bucket, ref: 'oci://reg.io/acme/other:1.0.0@sha256:o'}\n")
+	p = slotPlan(t, reg, head+"  - {name: bucket, required: true, ref: 'oci://reg.io/acme/other:1.0.0@sha256:o'}\n")
 	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Next{AddConfigurationRefs: "lgtm-storage=<bucket ref>", Set: "lgtm.storage=lgtm-storage"}) {
 		t.Fatalf("%+v", p.Slots)
 	}
