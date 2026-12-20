@@ -7,7 +7,9 @@ describe('the block flow (frontend-07)', () => {
   beforeEach(() => vi.restoreAllMocks());
 
   it('a flow that proposes sends each planned change to the owning team as a draft and never publishes it (cold test 11 B5)', async () => {
-    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:p'));
+    // cold test 14 B1: a proposal plans as its ask stores it, never as a plain plan
+    const plain = vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
     const pub = vi.spyOn(api, 'blockPublish');
     const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
     const f = createBlockFlow(() => [{ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } }] as never, { propose: () => 'platform' });
@@ -16,6 +18,7 @@ describe('the block flow (frontend-07)', () => {
     expect(await f.publish()).toBe(true);
     expect(ask).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } });
     expect(pub).not.toHaveBeenCalled();
+    expect(plain).not.toHaveBeenCalled();
     expect(f.proposed).toBe('platform');
   });
 

@@ -30,9 +30,9 @@ it('How it is built: one node per adapter with where it serves and what it write
   const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], target: 'postgresql.cnpg.io/v1/Cluster' }, impl.adapters[1]] }, name: 'postgresql', asks: 'size, storage' });
   const rows = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
   expect(rows[0]).toContain('postgresql 1.0.0What teams ask for: size, storage');
-  expect(rows[0]).toContain('cloudnativepgHow it is provided: every environment, except prod');
+  expect(rows[0]).toContain('cloudnativepgHow it is provided: Default, every environment except prod');
   expect(rows[0]).toContain('postgresql.cnpg.io/v1/ClusterWrites');
-  expect(rows[1]).toContain('aws-rdsHow it is provided: prod only');
+  expect(rows[1]).toContain('aws-rdsHow it is provided: Override for prod');
   expect(t.querySelector('[data-impl-adapters] li:nth-child(2) .stn:nth-child(3)')!.className, 'an unjudged adapter is never conformant').toContain('st-unknown');
   expect(rows[1]).toContain('no proof read');
   expect(t.querySelector('#impl-h')!.textContent).toContain('1 interface · 2 adapters');
@@ -97,7 +97,8 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
   at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
-  expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql in prod' });
+  // cold test 14 C16: the dialog names the row's own scope, through the one scope formatter
+  expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql: Override for prod' });
   await vi.waitFor(() => expect([...document.querySelectorAll('[role=dialog] [data-bind-pick] option')].map((o) => o.textContent)).toEqual(['The default adapter, cloudnativepg', 'aws-rds 2.0.0']));
 });
 
@@ -192,7 +193,8 @@ it('turns every How it is built editor into a proposal, its action named, with t
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
   session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'sha256:p', refusals: [] } as never);
+  // cold test 14 B1: a proposal plans as its ask stores it, on top of the person's open draft
+  const plan = vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'sha256:p', refusals: [] } as never);
   const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
   const pub = vi.spyOn(api, 'blockPublish');
   try {
@@ -200,7 +202,7 @@ it('turns every How it is built editor into a proposal, its action named, with t
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     const bs = [...t.querySelectorAll<HTMLButtonElement>('[data-bind-edit], [data-accounts-edit]')];
     expect(bs.length).toBeGreaterThan(1);
-    expect(bs.every((b) => !b.disabled && /^Change (adapter|allowed cloud accounts)/.test(b.textContent ?? '') && b.dataset.propose === '1')).toBe(true);
+    expect(bs.every((b) => !b.disabled && /^Change (the default adapter|the override for|allowed cloud accounts)/.test(b.textContent ?? '') && b.dataset.propose === '1')).toBe(true);
     expect(t.querySelector('[data-propose-why]')!.textContent).toBe('Only team infra-data changes how this offering is built: your change goes to them as a draft they review.');
     expect(t.querySelector('[data-blocked]')).toBeNull();
     // the same form, sent to the owning team as a draft, never published
@@ -216,6 +218,34 @@ it('turns every How it is built editor into a proposal, its action named, with t
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' }));
     expect(pub).not.toHaveBeenCalled();
     expect(dlg.querySelector('[data-bind-done]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
+    // cold test 14 M21: once sent, the dialog is no longer editable and links to the draft
+    expect(dlg.querySelectorAll('input, select, [data-bind-plan], [data-bind-pub]')).toHaveLength(0);
+    expect(dlg.querySelector('[data-see-draft]')!.getAttribute('href')).toBe('#/build/offer/postgresql');
+  } finally { session.data = was; vi.restoreAllMocks(); }
+});
+
+// cold test 14 B1: planning a second change on an open draft shows the whole draft, field by field, against the published
+// revision (the first change included), and names the open draft by its title, never its id
+it('previews a second proposal with the first change of the open draft, field by field', async () => {
+  const { session } = await import('../../../lib/session.svelte.ts');
+  const was = session.data;
+  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  const base = 'adapter: oci://r/acme/cloudnativepg:1.1.0@sha256:aa\n';
+  vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:p', refusals: [], declarations: 'version: 1.0.0\n', base: 'version: 1.0.0\n',
+    files: { 'producers.yaml': 'adapter: oci://r/acme/awsRds:1.1.0@sha256:bb\nadapterValues:\n  region: eu-west-1\nallowedAccounts:\n  - "123456789012"\n' }, baseFiles: { 'producers.yaml': base },
+    joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'] } } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+  try {
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
+    t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
+    const dlg = document.querySelector('[role=dialog]')!;
+    dlg.querySelector<HTMLButtonElement>('[data-bind-plan]')!.click();
+    for (let i = 0; i < 8; i++) await Promise.resolve(); flushSync();
+    const lines = [...dlg.querySelectorAll('[data-delta]')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Region, default adapter: not set → eu-west-1', 'Allowed cloud accounts: not set → 123456789012']);
+    expect(dlg.textContent).toContain('your open draft (Change adapter and adapter values of offering postgresql)');
+    expect(dlg.textContent).not.toContain('1-ask-1');
   } finally { session.data = was; vi.restoreAllMocks(); }
 });
 
@@ -223,10 +253,37 @@ it('turns every How it is built editor into a proposal, its action named, with t
 it('draws one row per environment override whose boxes open their detail, with the proof in plain words', () => {
   const t = at(Impl as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref', ref: 'oci://r/cnpg@sha256:b', version: '1.1.1' }, { ...impl.adapters[1], conformance: { state: 'notConformant', reason: 'render or live leg failed' }, values: { region: 'eu-west-1' } }] }, name: 'postgresql' });
   const rows = [...t.querySelectorAll<HTMLDetailsElement>('[data-impl-row]')];
-  expect(rows.map((r) => r.querySelector('summary')!.getAttribute('aria-label'))).toEqual(['cloudnativepg, every environment, except test, prod: details', 'cloudnativepg 1.1.1, test only: details', 'aws-rds, prod only: details']);
+  expect(rows.map((r) => r.querySelector('summary')!.getAttribute('aria-label'))).toEqual(['cloudnativepg, Default, every environment except test and prod: details', 'cloudnativepg 1.1.1, Override for test: details', 'aws-rds, Override for prod: details']);
   rows[2].querySelector('summary')!.click(); flushSync();
   expect(rows[2].open).toBe(true);
   expect(rows[2].querySelector('[data-conf]')!.textContent).toBe('Not proven: its conformance test failed (render or live leg failed).');
   expect(rows[2].querySelector('[data-impl-values]')!.textContent).toBe('region: eu-west-1');
   expect(t.querySelectorAll('[data-conf-word]')[2].textContent).toBe('not conformant');
+});
+
+// cold test 14 C16: each binding row says whether it is the default or an override, and an adapter's own owner and retire
+// actions show once, on its first row, however many rows bind it
+it('labels each binding row default or override and shows an adapter\'s own actions once', async () => {
+  (await import('../../data/core.ts')).forget();
+  vi.spyOn(api, 'fleetEntities').mockImplementation(async (q: { text?: string }) => ({ entities: [{ kind: 'adapter', key: q.text, label: q.text, canonical: { adapter: q.text, offerings: [] } }] }) as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  const t = at(ImplEdit as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref' }, impl.adapters[1]] }, name: 'postgresql' });
+  for (let i = 0; i < 4; i++) await settle();
+  expect([...t.querySelectorAll('[data-bind-edit]')].map((b) => b.textContent)).toEqual(['Change the default adapter', 'Change the override for test', 'Change the override for prod']);
+  expect([...t.querySelectorAll('[data-canon="adapter"]')].map((c) => c.closest('[data-bind-at]')!.getAttribute('data-bind-at'))).toEqual(['||cloudnativepg', 'prod||aws-rds']);
+});
+
+// cold test 14 C18: Allowed cloud accounts offers the accounts Pacto knows from its producers, with a realistic example
+it('offers the cloud accounts Pacto knows from its producers', async () => {
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'producer', name: 'aws', ref: 'oci://r/aws:1.0.0' }] } as never);
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ install: { clusters: [{ member: 'hub', identity: { principal: 'arn:aws:iam::210987654321:role/x' } }, { member: 'm', identity: { account: '123456789012' } }] } } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  const t = at(ImplEdit as never, { impl, name: 'postgresql' });
+  t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
+  const dlg = document.querySelector('[role=dialog]')!;
+  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012', 'Add 210987654321']);
+  dlg.querySelector<HTMLButtonElement>('[data-add-account="210987654321"]')!.click(); await settle();
+  expect([...dlg.querySelectorAll<HTMLInputElement>('[data-sf-item]')].map((i) => i.value)).toContain('210987654321');
+  expect([...dlg.querySelectorAll('[data-add-account]')].map((b) => b.textContent)).toEqual(['Add 123456789012']);
+  expect(dlg.querySelector<HTMLInputElement>('[data-sf-item]')?.placeholder ?? '123456789012').toBe('123456789012');
 });

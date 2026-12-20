@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { api } from '../../lib/api.ts';
-import { propose, proposedSaid } from './propose.ts';
+import { planAs, propose, proposedSaid } from './propose.ts';
 
 // cold test 12 B4: one draft per person and object; a proposal that joins the open one says so
 describe('propose', () => {
@@ -12,6 +12,17 @@ describe('propose', () => {
       expect(ask).toHaveBeenCalledTimes(2);
     } finally { vi.restoreAllMocks(); }
     expect(proposedSaid({ team: 'platform' })).toBe("Proposed. It waits in team platform's Review.");
-    expect(proposedSaid({ team: 'platform' }, 'ask-1')).toBe("Added to your open draft ask-1: one draft now holds every change you proposed for it, and it waits in team platform's Review.");
+    // cold test 14 B2: the draft's id is never said
+    expect(proposedSaid({ team: 'platform' }, 'ask-1')).toBe("Added to your open draft: it now holds every change you proposed for it, and it waits in team platform's Review.");
+  });
+  // cold test 14 B1: a proposal plans as its ask stores it, on top of the open draft; a change the person publishes plans as it publishes
+  it('plans a proposal as the ask stores it', async () => {
+    const ask = vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering' } as never);
+    const plain = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering' } as never);
+    try {
+      await planAs({ kind: 'offering', name: 'postgresql' }, true);
+      await planAs({ kind: 'offering', name: 'postgresql' }, false);
+      expect([ask.mock.calls.length, plain.mock.calls.length]).toEqual([1, 1]);
+    } finally { vi.restoreAllMocks(); }
   });
 });

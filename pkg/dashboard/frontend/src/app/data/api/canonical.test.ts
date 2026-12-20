@@ -71,7 +71,7 @@ describe('interfaces and adapters', () => {
     const b = (adapter: string, environment = '', target = '') => ({ ...binding(adapter, environment), target });
     const n = providedBy({ adapters: [b('cloudnativepg', '', 'postgresql.cnpg.io/v1/Cluster'), b('aws-rds', 'prod', 'rds.aws/v1/Instance'), b('cloudnativepg', 'staging', 'postgresql.cnpg.io/v1/Cluster')] as never });
     // one row per environment override (builder round 10 C26): staging on cloudnativepg is its own row, never folded in
-    expect(n.map((x) => [x.adapter, x.where, x.target])).toEqual([['cloudnativepg', 'every environment, except prod, staging', 'postgresql.cnpg.io/v1/Cluster'], ['aws-rds', 'prod only', 'rds.aws/v1/Instance'], ['cloudnativepg', 'staging only', 'postgresql.cnpg.io/v1/Cluster']]);
+    expect(n.map((x) => [x.adapter, x.where, x.target])).toEqual([['cloudnativepg', 'Default, every environment except prod and staging', 'postgresql.cnpg.io/v1/Cluster'], ['aws-rds', 'Override for prod', 'rds.aws/v1/Instance'], ['cloudnativepg', 'Override for staging', 'postgresql.cnpg.io/v1/Cluster']]);
     expect(n.map((x) => x.envs), 'each row\'s Change adapter edits its own environment').toEqual([[''], ['prod'], ['staging']]);
     expect(providedBy({ adapters: [{ ...b('a'), class: 'large', at: 'adapterByClass.large' }] as never })[0]).toMatchObject({ where: 'class large, every environment', envs: [] });
     expect(providedBy({ adapters: [b('a'), b('a', '', '')] as never }), 'the same adapter twice is one node').toHaveLength(1);

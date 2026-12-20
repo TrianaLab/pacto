@@ -12,7 +12,7 @@ import { forget } from '../core.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
-import { beforeAfter, publishedOf, resultOf } from '../changeFlow.ts';
+import { planDeltas, resultOf, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine } from '../errors.ts';
 import { draftTitle, draftCredit } from '../draftWords.ts';
@@ -51,7 +51,7 @@ export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
   const ds = all.filter((d) => !d.notPublishable);
   return ds.map((d, i) => ({
     key: `draft:${d.id}`, title: `${draftTitle(d)}: ${d.actorClass === 'agent' ? "an agent's draft" : 'a draft'} to review`, held: false, href: hrefOf(d),
-    ev: `${d.id}, ${draftCredit(d)} and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
+    ev: `${up(draftCredit(d))} and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
       (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
   }));
@@ -64,13 +64,16 @@ export function draftAsked(l: BlockDraftList | null, me: string): AskedRow[] {
 
 const plans = new Map<string, BlockPlan>();
 
+const up = (x: string) => x[0].toUpperCase() + x.slice(1);
+// a draft is named by its title, never by its id (cold test 14 B2): the id is the server's handle, which people never see
+const named = (id: string) => { const d = listed.get(id); return d ? draftTitle(d) : 'this draft'; };
 const whyOf = (id: string) => (listed.get(id)?.actorClass === 'person' ? 'Who proposes never decides: a person who may publish it reviews it and signs it.' : 'An agent never publishes: a person reviews its draft and signs it.');
 async function publishPlan(id: string): Promise<ActionPlan> {
   let p: BlockPlan;
   try { p = await api.blockDraftPlan(id); } catch (e) {
     const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
     const r = bp?.refusals?.[0];
-    return { title: `Publish the draft ${id}`, plan: [], impact: '', why: whyOf(id), signed: true, done: 'Published',
+    return { title: `Publish: ${named(id)}`, plan: [], impact: '', why: whyOf(id), signed: true, done: 'Published',
       refused: r ? `${r.code}: ${r.message}` : (e as Error).message, facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
   }
   plans.set(id, p);
@@ -78,11 +81,8 @@ async function publishPlan(id: string): Promise<ActionPlan> {
   const r = p.refusals?.[0];
   const fresh = !!p.signTicket || hostSignsIn();
   // the draft opens on what it changes, before and after, against the revision it was planned on, which the server answers
-  // (cold test 12 B5); a draft with none starts a block (every field is new) or changes a document published elsewhere.
-  // The files beside the declarations (an offering's producers file, where its adapter and accounts live) diff the same way
-  const all = [...beforeAfter(p.base ?? (p.name ? await publishedOf(p.kind, p.name) : ''), p.declarations ?? ''),
-    ...Object.keys(p.files ?? {}).filter((f) => p.baseFiles && f in p.baseFiles).flatMap((f) => beforeAfter(p.baseFiles![f], p.files![f]))];
-  const deltas = all.filter((x, i) => all.findIndex((y) => y.key === x.key) === i); // a field both name is said once
+  // (cold test 12 B5); a draft with none starts a block (every field is new) or changes a document published elsewhere
+  const deltas = await planDeltas(p);
   return {
     title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'}`, deltas,
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
@@ -96,11 +96,20 @@ async function publishPlan(id: string): Promise<ActionPlan> {
 }
 
 const withdrawPlan = (id: string): ActionPlan => ({
-  title: `Withdraw the draft ${id}`, plan: ['The draft closes; nobody publishes it', 'Its author sees it withdrawn by you'], impact: '',
+  title: `Withdraw: ${named(id)}`, plan: ['The draft closes; nobody publishes it', 'Its author sees it withdrawn by you'], impact: '',
   why: 'You may withdraw a draft your view holds.', signed: false, done: 'Withdrawn',
 });
 
 const refresh = () => { forget(); live.tick++; };
+
+// What a pending draft changes against the published revision, for whoever opens it from its card (cold test 14 B1): the
+// proposer and the reviewer read the same planDeltas the review dialog shows. A draft Pacto cannot plan again says why.
+export async function draftChanges(id: string): Promise<{ deltas: Delta[]; refused: string }> {
+  try { return { deltas: await planDeltas(await api.blockDraftPlan(id)), refused: '' }; } catch (e) {
+    const r = (e as { blockPlan?: BlockPlan }).blockPlan?.refusals?.[0];
+    return { deltas: [], refused: r?.message ?? (e as Error).message };
+  }
+}
 
 async function publish(id: string): Promise<Done> {
   const r = await api.blockDraftPublish(id);
@@ -130,7 +139,7 @@ export function installDrafts() {
   actions.plan = async (id) => (id.startsWith('draft-publish:') ? publishPlan(id.slice(14)) : id.startsWith('draft-withdraw:') ? withdrawPlan(id.slice(15)) : plan(id));
   actions.confirm = async (id) => {
     if (id.startsWith('draft-publish:')) return confirmPublish(id.slice(14));
-    if (id.startsWith('draft-withdraw:')) { await api.blockDraftWithdraw(id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${id.slice(15)} withdrawn` }; }
+    if (id.startsWith('draft-withdraw:')) { const t = named(id.slice(15)); await api.blockDraftWithdraw(id.slice(15)); markActed(`draft:${id.slice(15)}`); refresh(); return { receipt: `${t}: withdrawn` }; }
     return confirm(id);
   };
 }

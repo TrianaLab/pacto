@@ -85,7 +85,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       if (!Array.isArray(cs)) { s.refused = cs; return; }
       s.busy = true;
       const snap = cs.map((c) => structuredClone($state.snapshot(c)) as BlockChangeBody);
-      const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await api.blockPlan(c), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
+      // a proposal plans as its ask stores it, on top of the person's open draft (cold test 14 B1, kit/propose.ts planAs)
+      const proposing = !!o.propose?.(), { planAs } = proposing ? await import('../kit/propose.ts') : { planAs: null };
+      const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await (planAs ? planAs(c, true) : api.blockPlan(c)), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
       s.plans = plans; s.busy = false;
     },

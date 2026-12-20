@@ -73,8 +73,9 @@ describe('agent drafts in Needs you', () => {
   it('withdraws a draft', async () => {
     installDrafts();
     withdraw.mockResolvedValue({ id: 'draft-3', state: 'withdrawn' });
-    expect((await actions.plan('draft-withdraw:draft-3'))?.title).toBe('Withdraw the draft draft-3');
-    expect(await actions.confirm('draft-withdraw:draft-3')).toEqual({ receipt: 'draft-3 withdrawn' });
+    // cold test 14 B2: a draft is named by its title, never its id
+    expect((await actions.plan('draft-withdraw:draft-3'))?.title).toBe('Withdraw: service legacy-billing');
+    expect(await actions.confirm('draft-withdraw:draft-3')).toEqual({ receipt: 'service legacy-billing: withdrawn' });
   });
 
   // every demo draft opens on a non-empty before and after: the seeded agent draft accepts an offering not published yet
@@ -116,7 +117,8 @@ describe('agent drafts in Needs you', () => {
     expect(draftCredit(d)).toBe('proposed by alice@example.com');
     const [n] = draftNeeds(list({ drafts: [d] }));
     expect(n.title).toBe('Change adapters and allowed accounts of offering postgresql: a draft to review');
-    expect(n.ev).toContain('proposed by alice@example.com');
+    expect(n.ev).toContain('Proposed by alice@example.com');
+    expect(n.ev).not.toContain(n.key.slice(6));
     expect(n.ev).not.toMatch(/agent/);
   });
 

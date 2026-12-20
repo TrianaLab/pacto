@@ -7,6 +7,7 @@ import { api, type ProductEntityRef } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { LIMIT } from './offerings.ts';
+import { andList } from '../../kit/kit.ts';
 
 export type Binding = components['schemas']['Fleet.AdapterBinding'];
 export type Implementation = components['schemas']['Fleet.OfferingImplementation'];
@@ -157,14 +158,20 @@ export function bindingEdit(env: string, ref: string): Record<string, unknown> {
 // override names its environment ('prod only'). envs holds the environments the row's Change adapter edits ('' for the
 // default binding; none for a class override); values is the platform values set beside it.
 export type Provided = { key: string; adapter: string; version: string; ref: string; where: string; envs: string[]; target: string; conf: Binding['conformance']; values: Record<string, unknown> };
-export function providedBy(impl: Pick<Implementation, 'adapters'>): Provided[] {
+// scopeWords is the one scope formatter (cold test 13 C23, 14 C16) a binding row and its Change adapter dialog both read:
+// the default binding says it is the default and which environments override it, an override names its environment.
+export function scopeWords(impl: Pick<Implementation, 'adapters'>, env: string): string {
+  if (env) return `Override for ${env}`;
   const named = [...new Set(impl.adapters.filter((b) => !b.class).map((b) => b.environment ?? '').filter(Boolean))];
+  return `Default, every environment${named.length ? ` except ${andList(named)}` : ''}`;
+}
+export function providedBy(impl: Pick<Implementation, 'adapters'>): Provided[] {
   const seen = new Set<string>(), out: Provided[] = [];
   for (const b of impl.adapters) {
     const env = b.environment ?? '', key = `${env}|${b.class ?? ''}|${b.adapter || b.ref}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const scope = env ? `${env} only` : `every environment${named.length ? `, except ${named.join(', ')}` : ''}`;
+    const scope = scopeWords(impl, env);
     out.push({ key, adapter: b.adapter || '', version: b.version ?? '', ref: b.ref, where: b.class ? `class ${b.class}, ${env ? `in ${env}` : 'every environment'}` : scope,
       envs: b.class ? [] : [env], target: b.target ?? '', conf: b.conformance, values: (b.values ?? {}) as Record<string, unknown> });
   }
