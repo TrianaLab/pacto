@@ -380,7 +380,7 @@
   // a block's form names its missing required values the moment it opens only when its panel says nothing about them:
   // Fill in … (data-cb-missing) says them with the way forward, so the form marks them until the person types (eager)
   const missKeysOf = (n: CNode) => missingOf(c, offs, true).find((x) => x.node.id === n.id)?.keys ?? [];
-  const saidHere = (r: Refusal) => r.code === 'ParameterRequired' && [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`));
+  const saidHere = (r: Refusal) => r.code === 'ParameterRequired' && (!!blocked && (r.message === blocked.message || r.message.endsWith(': ' + blocked.message)) || [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`)));
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
     const v = p.match(/^values\.(.+)$/); return v ? `[name="p.${CSS.escape(v[1])}"]` : ''; };
