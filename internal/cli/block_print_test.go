@@ -32,3 +32,24 @@ func TestBlockPrintsGradeReasonsAndCheckoutDraft(t *testing.T) {
 		t.Fatal(err, buf.String())
 	}
 }
+
+// TestBlockPrintsDrafts (cold test r14): a publish written under a draft
+// tag says nothing is published and who publishes it, and a preview whose
+// steps were drafted says its environment starts once a person publishes
+// them.
+func TestBlockPrintsDrafts(t *testing.T) {
+	var buf strings.Builder
+	cmd := &cobra.Command{}
+	cmd.SetOut(&buf)
+	r := block.Ref{Repo: "reg.example/acme/pay", Version: "draft-3"}
+	if err := printBlockPublished(cmd, viper.New(), "text", r, &app.BlockSeen{}, nil); err != nil ||
+		!strings.Contains(buf.String(), "wrote the draft oci://reg.example/acme/pay:draft-3; nothing is published") {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	pv := block.Preview{ID: "p1", Environment: "preview-p1", Steps: []block.PublishStep{{Status: block.StepDrafted, Kind: block.KindService, Name: "pay", Ref: "oci://reg.example/acme/pay:draft-3"}}}
+	if err := printPreview(cmd, viper.New(), "text", pv); err != nil ||
+		!strings.Contains(buf.String(), "drafted only: the environment preview-p1 starts once a person publishes these drafts") || strings.Contains(buf.String(), "read it with") {
+		t.Fatal(err, buf.String())
+	}
+}

@@ -1132,10 +1132,10 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			v = productview.ToEntityList(res)
 		}
 		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
-		if err != nil {
-			return nil, nil, err
+		if err == nil {
+			r = listExtras(r, q, f.Kinds, res)
 		}
-		return listExtras(r, q, f.Kinds, res), nil, nil
+		return r, nil, err
 	}
 }
 
