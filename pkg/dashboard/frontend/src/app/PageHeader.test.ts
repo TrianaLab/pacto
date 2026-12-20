@@ -109,7 +109,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'postgresql', owner: 'platform', claims: ['data', 'platform'] } });
       flushSync();
-      expect(lines()).toEqual(['Two teams say they own this offering: data and platform. Ask them to agree. Until they do, team platform decides its changes.']);
+      expect(lines()).toEqual(['Two teams say they own this offering: data and platform. Ask them to agree. Until they do, team platform decides its changes: its published contract names that team as owner.']);
       expect(document.body.textContent).not.toMatch(/Owned by team|owners claim it/);
       expect(document.querySelector('[data-ask]')).toBeNull();
     } finally { nav.hash = was; }

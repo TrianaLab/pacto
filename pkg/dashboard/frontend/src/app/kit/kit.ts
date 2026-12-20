@@ -23,9 +23,9 @@ const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 
 // an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
 // decider: the team that decides its changes until they agree (cold test 12 C19: one ownership story, the one every
-// control and the propose rule read)
+// control and the propose rule read), with why it is that team (cold test 13 C28)
 export const claimSaid = (claims: string[], what = 'it', decider = '') =>
-  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.${decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes.` : ''}`;
+  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.${decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: its published contract names that team as owner.` : ''}`;
 // the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
 export const ownerOnlySaid = (team: string) => `Owned by team ${team.replace(/^team-/, '')}. Your changes go to them as drafts they review.`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
