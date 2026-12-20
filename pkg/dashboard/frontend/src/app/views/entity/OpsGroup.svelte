@@ -61,7 +61,7 @@
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
   import { restoreChoices, recoveryOf, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/api/databox.ts';
-  import { opCheckLine } from '../../data/verdict.ts';
+  import { opCheckLine } from '../../data/opCheck.ts';
   import { toneGlyph } from '../../kit/kit.ts';
   import Fold from '../../kit/Fold.svelte';
   // claims: the offerings the service's claims request, for the day-2 facts line; ns: a namespace it

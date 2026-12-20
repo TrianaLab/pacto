@@ -52,6 +52,7 @@ it('opens what a draft changes, field by field, for the person who proposed it',
   await settle();
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change adapter and allowed accounts of offering postgresql' });
   expect(api.blockDraftPlan).toHaveBeenCalledWith('d1');
-  const lines = [...document.querySelectorAll('[role=dialog] [data-delta]')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
-  expect(lines).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Allowed cloud accounts: not set → 123456789012']);
+  // the words load with the dialog (data/deltaWords.ts is not on the first load)
+  const lines = () => [...document.querySelectorAll('[role=dialog] [data-delta]')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+  await vi.waitFor(() => expect(lines()).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Allowed cloud accounts: not set → 123456789012']));
 });

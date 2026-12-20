@@ -12,7 +12,7 @@ import { forget } from '../core.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
-import { planDeltas, resultOf, type Delta } from '../changeFlow.ts';
+import { resultOf, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine } from '../errors.ts';
 import { draftTitle, draftCredit } from '../draftWords.ts';
@@ -82,7 +82,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
   const fresh = !!p.signTicket || hostSignsIn();
   // the draft opens on what it changes, before and after, against the revision it was planned on, which the server answers
   // (cold test 12 B5); a draft with none starts a block (every field is new) or changes a document published elsewhere
-  const deltas = await planDeltas(p);
+  const deltas = await (await import('../deltaWords.ts')).planDeltas(p);
   return {
     title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'}`, deltas,
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
@@ -105,7 +105,7 @@ const refresh = () => { forget(); live.tick++; };
 // What a pending draft changes against the published revision, for whoever opens it from its card (cold test 14 B1): the
 // proposer and the reviewer read the same planDeltas the review dialog shows. A draft Pacto cannot plan again says why.
 export async function draftChanges(id: string): Promise<{ deltas: Delta[]; refused: string }> {
-  try { return { deltas: await planDeltas(await api.blockDraftPlan(id)), refused: '' }; } catch (e) {
+  try { return { deltas: await (await import('../deltaWords.ts')).planDeltas(await api.blockDraftPlan(id)), refused: '' }; } catch (e) {
     const r = (e as { blockPlan?: BlockPlan }).blockPlan?.refusals?.[0];
     return { deltas: [], refused: r?.message ?? (e as Error).message };
   }

@@ -2,7 +2,8 @@
   // deltas() (#600 M16 phase 5): what a change sets, one field per line, before and after ("size: small → large"). An
   // agent's draft opens on it. The first eight show; the rest fold, counted.
   // Cold test 14 B1: each line names its field and values in words (keyWords, valueWords), the dotted path kept in data-delta.
-  import { keyWords, valueWords, type Delta } from '../data/changeFlow.ts';
+  import { keyWords, valueWords } from '../data/deltaWords.ts';
+  import type { Delta } from '../data/changeFlow.ts';
   let { d }: { d: Delta[] } = $props();
   const N = 8;
 </script>

@@ -20,7 +20,8 @@
   import { draftHref, draftTitle } from '../../data/api/drafts.ts';
   import { planAs, proposalOf, propose, proposeVerb, proposedSaid } from '../../kit/propose.ts';
   import Deltas from '../../kit/Deltas.svelte';
-  import { planDeltas, type Delta } from '../../data/changeFlow.ts';
+  import { planDeltas } from '../../data/deltaWords.ts';
+  import type { Delta } from '../../data/changeFlow.ts';
   import { knownAccounts } from '../../data/api/identity.ts';
   import { untrack } from 'svelte';
   import CanonEdit from './CanonEdit.svelte';

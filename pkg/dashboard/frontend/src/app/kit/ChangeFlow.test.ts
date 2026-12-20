@@ -6,7 +6,8 @@ import '../data/freshSignIn.ts'; // loaded already, as after the first publish
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
 import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
-import { verbOf, resultOf, beforeAfter, whoPublishes } from '../data/changeFlow.ts';
+import { verbOf, resultOf, whoPublishes } from '../data/changeFlow.ts';
+import { beforeAfter } from '../data/deltaWords.ts';
 import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
