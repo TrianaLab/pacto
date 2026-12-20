@@ -222,89 +222,6 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-rq-open]')?.getAttribute('href')).toBe('#/services/gifts');
   });
 
-  it('publishes a new service: the plan, then a draft when the host has no signing login', async () => {
-    plan.mockResolvedValue({ plan: { service: 'gifts', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/gifts', initCli: 'pacto init gifts' }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
-    accept.mockResolvedValue({ draft: true, acceptUrl: '/#/fleet/services/gifts?declare=1', initCli: 'pacto init gifts' });
-    show('#/golden-paths/http-service/create', { gp });
-    const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
-    // with no one team to tell, the form asks the owner; the namespace is never asked: it is the service's name
-    set(0, 'gifts'); set(1, 'payments-team');
-    flushSync();
-    expect([...document.querySelectorAll('.form label > span')].map((x) => x.textContent)).not.toContain('Namespace');
-    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
-    await settle();
-    expect(plan).toHaveBeenCalledWith({ path: 'http-service', name: 'gifts', owner: 'payments-team', namespace: 'gifts', repository: undefined, intentDigest: undefined });
-    expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i', revision: 'r1' }));
-    expect(document.querySelector('.peak h2')?.textContent).toContain('Service saved as a draft: gifts 0.1.0');
-  });
-
-  it('Start from it lands on the new service, which resolves at once with its next step (M16 phase 10)', async () => {
-    plan.mockResolvedValue({ plan: { service: 'quill', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/quill', initCli: 'pacto init quill' }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
-    accept.mockResolvedValue({ published: 'oci://r/quill:0.1.0', initCli: 'pacto init quill --from oci://r/http-service' });
-    show('#/golden-paths/http-service/create', { gp });
-    expect(document.querySelector('h1')?.textContent).toBe('Start from http-service');
-    const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
-    set(0, 'quill'); set(1, 'payments-team'); flushSync();
-    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
-    await settle();
-    expect(location.hash).toBe('#/services/quill');
-    unmount(app!); app = undefined; document.body.innerHTML = '';
-    const { default: EntityPage } = await import('../entity/EntityPage.svelte');
-    app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'quill' } }); flushSync();
-    // a confirmation with a next step in the browser (cold test 2, C12); the reference and the command come second
-    expect(document.querySelector('[data-created] h2')?.textContent).toContain('Service created');
-    expect(document.body.textContent).not.toContain('push the repository');
-    expect(document.querySelector<HTMLAnchorElement>('[data-created-next]')?.getAttribute('href')).toBe('#/services/quill?edit=1');
-    const more = document.querySelector('details[data-created-ref]')!;
-    expect(more.hasAttribute('open'), 'the digest and the command are folded').toBe(false);
-    expect(more.querySelector('pre.code')?.textContent).toBe('pacto init quill --from oci://r/http-service');
-    expect(more.textContent).toContain('oci://r/quill:0.1.0');
-  });
-
-  it('lists the sensitive files a person reviews, ahead of the preview', async () => {
-    plan.mockResolvedValue({ plan: { service: 'gifts', intentDigest: 'sha256:i', revision: 'r1', contract: { text: 'x' }, bundleRepo: 'r/gifts', initCli: 'pacto init gifts', sensitive: ['.github/workflows/x.yml'], files: [{ path: '.github/workflows/x.yml', text: 'on: push\n' }], filesTotal: 66 }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
-    accept.mockResolvedValue({ draft: true, acceptUrl: '/#/fleet/services/gifts?declare=1', initCli: 'pacto init gifts' });
-    show('#/golden-paths/http-service/create', { gp });
-    const set = (i: number, v: string) => { const el = document.querySelectorAll<HTMLInputElement>('.form input')[i]; el.value = v; el.dispatchEvent(new Event('input')); };
-    set(0, 'gifts'); set(1, 'payments-team');
-    flushSync();
-    // the first Publish stops at the sensitive files: a person reads them before anything is written
-    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
-    await settle();
-    expect(accept).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-testid="create-sensitive-files"]')?.textContent).toContain('.github/workflows/x.yml');
-    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
-    await settle();
-    expect(accept).toHaveBeenCalledWith(expect.objectContaining({ mode: 'draft', intentDigest: 'sha256:i' }));
-  });
-
-  it('downloads the zip before a name is typed, as the placeholder service, and writes nothing (catalog-16)', async () => {
-    plan.mockResolvedValue({ plan: { service: 'my-service', contract: { text: 'x' }, files: [{ path: 'pacto.yaml', content: 'x' }] }, offerings: [], signing: { mode: 'none' }, write: { available: true } });
-    const url = vi.fn(() => 'blob:x');
-    Object.assign(URL, { createObjectURL: url });
-    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    show('#/golden-paths/http-service/create', { gp });
-    [...document.querySelectorAll<HTMLButtonElement>('.actions button')].find((b) => b.textContent === 'Download zip')!.click();
-    await settle();
-    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ name: 'my-service', namespace: 'my-service' }));
-    expect(url).toHaveBeenCalled();
-    expect(clicked).toHaveBeenCalled();
-    expect(accept).not.toHaveBeenCalled();
-    clicked.mockRestore();
-  });
-
-  it('shows every refusal with its code and writes nothing', async () => {
-    plan.mockResolvedValue({ refusals: [{ code: 'ServiceExists', message: 'gifts exists', path: 'name', cli: '' }], offerings: [], signing: { mode: 'none' }, write: { available: true } });
-    show('#/golden-paths/http-service/create', { gp });
-    const ins = document.querySelectorAll<HTMLInputElement>('.form input');
-    for (const [i, v] of [[0, 'gifts'], [1, 'payments-team'], [2, 'prod']] as const) { ins[i].value = v; ins[i].dispatchEvent(new Event('input')); }
-    flushSync();
-    document.querySelector<HTMLButtonElement>('[data-gpub]')!.click();
-    await settle();
-    expect(document.querySelector('[data-refusal]')?.getAttribute('data-code')).toBe('ServiceExists');
-    expect(accept).not.toHaveBeenCalled();
-  });
-
   const ev = (i: number) => ({ time: `2026-11-2${i}T10:00:00Z`, registry: 'registry.eu.acme.io', repository: 'platform/offerings/postgresql', digest: 'sha256:' + i, kind: 'application/vnd.pacto.block.offering.v1', action: 'published', actor: 'ci', object: 'postgresql', verdict: 'verified', tags: ['1.0.0'] });
   const audit = { events: [1, 2, 3, 4, 5].map(ev), total: 12, hidden: 0, registries: [{ registry: 'harbor.labs.acme.io', state: 'unknown' }] };
   const detail = { meta: { asOf: '2026-11-30T09:40:00Z' }, entity: { kind: 'offering', key: 'postgresql' }, offering: {
@@ -537,8 +454,4 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toBe('A golden path and what came from it.');
   });
 
-  it('never offers lifecycle actions in Create a service (D7)', () => {
-    show('#/golden-paths/http-service/create', { gp });
-    expect(document.querySelectorAll('.ph-del, [data-del]').length).toBe(0);
-  });
 });

@@ -199,10 +199,6 @@ const CHECK = {
     const bad = Object.entries(G.avail).flatMap(([e, l]) => l.filter((o) => decl.length && !decl.includes(o)).map((o) => `${e} offers ${o}`));
     return [!bad.length && Object.keys(G.avail).length > 0, bad.length ? `available but not declared: ${bad.join(', ')}` : `${Object.keys(G.avail).length} environments offer only declared offerings`]; },
 
-  async gp_use_form(k, c) { await go(c.route); const t = await text('#app'); const labs = await p.$$eval('#app label.fld', (L) => L.map((l) => [l.querySelector('span')?.textContent.trim(), l.querySelector('input, select')?.tagName]));
-    const bad = []; if (labs.some(([l, tg]) => /namespace/i.test(l || '') && tg === 'INPUT')) bad.push('free-text Namespace (the namespace comes from the environment placement)'); if (!/ladder|environment|move through/i.test(t)) bad.push('the ladder new services follow is not shown');
-    return [!bad.length, `golden path "Use in a service": ${bad.join('; ') || 'ok'} [fields: ${labs.map((x) => x[0]).join(', ')}]`]; },
-
   // a claim's environments are where the offering is available, never a free list
   async claim_env_options(k, c) { const G = await graph(); await go(`/offerings/${c.offering}/request`);
     const s = await p.evaluate(() => { const lb = document.querySelector('[data-lbx][data-key="env"]'); const sel = document.querySelector('select[name="env"]'); return { opts: lb ? [...lb.querySelectorAll('[role="option"]:not([data-every])')].map((o) => o.dataset.v) : sel ? [...sel.options].map((o) => o.value) : null, free: !!document.querySelector('input[name="env"]') }; });

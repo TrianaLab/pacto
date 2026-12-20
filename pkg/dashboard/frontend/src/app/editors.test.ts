@@ -120,7 +120,7 @@ function closure(rel: string, seen = new Set<string>()): Set<string> {
 }
 // the Offerings area's pages (views/offerings/index.ts) and the one flow each may start
 const offeringsPages = [...readFileSync(join(APP, 'views/offerings/index.ts'), 'utf8').matchAll(/import \w+ from '\.\/(\w+\.svelte)'/g)].map((m) => 'views/offerings/' + m[1]);
-const FLOW: Record<string, RegExp> = { 'views/offerings/ViewRequest.svelte': /<ChangeFlow\b|createBlockFlow\(/, 'views/offerings/ViewCreateService.svelte': /<ChangeFlow\b|createBlockFlow\(/ };
+const FLOW: Record<string, RegExp> = { 'views/offerings/ViewRequest.svelte': /<ChangeFlow\b|createBlockFlow\(/ };
 const editorsOn = (page: string) => [...closure(page)].flatMap((rel) => EDITS.filter(([, re]) => re.test(bySrc.get(rel)!) && !(rel === page && FLOW[page]?.source === re.source)).map(([what]) => `${rel}: ${what}`));
 describe('Build builds, Offerings consumes', () => {
   it('draws no editor on any Offerings route, only Request and Start from it', () => {

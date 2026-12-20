@@ -1,0 +1,1 @@
+import{nc as e}from"./index-DiKey5U3.js";import{t}from"./NotFound-2uVwG4Ng.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};

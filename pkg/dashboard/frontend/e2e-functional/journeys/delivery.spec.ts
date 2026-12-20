@@ -286,7 +286,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
     await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
-    await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText('once the Undo window closes');
+    await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText(/(once|sends when) the Undo window closes/);
     await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
     await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
     await page.locator('[data-undo]').click(); // 1

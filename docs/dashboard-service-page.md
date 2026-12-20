@@ -124,8 +124,8 @@ Retire version and Deprecate, the last two in red.
 ## Found running and external systems
 
 A service found running with no contract is titled by its workload name and
-offers **Describe it in a contract**, which opens the
-[Declare panel](#declare-an-inferred-service). An external system's page offers
+offers **Describe it in a contract**, which opens **Build a service** started
+from its running workload, named after it. An external system's page offers
 no operate or retire action and says **Pacto can't check this yet: no contract
 validation, no runtime signal**.
 
@@ -203,8 +203,8 @@ The service detail behind the page carries `security`
 
 ## Declare an inferred service
 
-An [inferred service](operational-graph-inferred.md) offers **Declare this
-service**, a fold closed by default.
+An [inferred service](operational-graph-inferred.md) lists the drafts saved
+for it. **Accept** or **Edit** on a draft opens **Declare this service**.
 
 ![The Declare panel of legacy-billing](assets/screenshots/dashboard-declare-panel-light.png#only-light)
 ![The Declare panel of legacy-billing](assets/screenshots/dashboard-declare-panel-dark.png#only-dark)
@@ -242,8 +242,8 @@ service**, a fold closed by default.
   request into the service's repository with your own Git token from your
   machine ([Open a pull request](publishing.md#open-a-pull-request)); the
   dashboard never holds a Git credential.
-- **Links.** Attention items and observed callers with no contract link here
-  with `?declare=1`, which opens the panel.
+- **Links.** An old link with `?declare=1` opens **Build a service** started
+  from the workload; with `?drafts=1` it opens the drafts.
 - **Claim.** An external system's page opens the same panel from **Claim**
   in its Owner line to [claim it](inferred-contracts.md#claim-an-external-system).
   It asks for the owner team and an optional service name first and needs no

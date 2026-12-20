@@ -38,9 +38,9 @@ const GP = 'http-service';
 
 test.describe('CRUD: offerings and golden paths', () => {
   test('[UC-OFFER-AUTHOR] happy: Edit on an offering plans its next version with the new summary', async ({ page }) => {
-    // flow audit C1: Change owner is for who may change the owner (the platform team here); alice, view only, never sees it
+    // one ownership rule (builder round 10 C23, cold test 11 B5): alice, outside team platform, proposes the change to it
     await open(page, `#/build/offer/${OFFER}`);
-    await expect(page.locator(`[data-owedit="offering:${OFFER}"]`), 'no Change owner for a view-only person').toHaveCount(0);
+    await expect(page.locator(`[data-owedit="offering:${OFFER}"]`), 'Change owner proposes for a person outside the owning team').toHaveAttribute('data-propose', '1');
     await open(page, `#/build/offer/${OFFER}`, { as: 'pat' }); // team platform owns it (builder round 10 C23: one ownership rule)
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
@@ -739,7 +739,7 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
 
 test.describe('CRUD: declaration drafts', () => {
   test('[UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog\'s Save draft supersedes it', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     const e = view(page).locator('[data-draftedit="draft-3"]');
     await e.click();
     await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');
