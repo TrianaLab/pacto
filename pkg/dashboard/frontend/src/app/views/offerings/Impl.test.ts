@@ -265,7 +265,7 @@ it('draws one row per environment override whose boxes open their detail, with t
 // actions show once, on its first row, however many rows bind it
 it('labels each binding row default or override and shows an adapter\'s own actions once', async () => {
   (await import('../../data/core.ts')).forget();
-  vi.spyOn(api, 'fleetEntities').mockImplementation(async (q: { text?: string }) => ({ entities: [{ kind: 'adapter', key: q.text, label: q.text, canonical: { adapter: q.text, offerings: [] } }] }) as never);
+  vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => ({ entities: [{ kind: "adapter", key: q?.text, label: q?.text, canonical: { adapter: q?.text, offerings: [] } }] }) as never);
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
   const t = at(ImplEdit as never, { impl: { ...impl, adapters: [impl.adapters[0], { ...impl.adapters[0], environment: 'test', at: 'adapters.test.ref' }, impl.adapters[1]] }, name: 'postgresql' });
   for (let i = 0; i < 4; i++) await settle();

@@ -331,7 +331,7 @@ usecases:
   - id: UC-AGENT-DRAFTS
     title: Review an agent's pending draft in Needs you, publish it signed as the person or withdraw it
     kind: write
-    ops: [block-drafts, block-draft-plan, block-draft-publish, block-draft-withdraw, block-draft-ask]
+    ops: [block-drafts, block-draft-plan, block-draft-publish, block-draft-withdraw, block-draft-ask, block-draft-ask-plan]
     cli: [pacto block drafts]
     mcp: [pacto_block_drafts, pacto_block_withdraw]
   - id: UC-AUTHOR
