@@ -1,9 +1,3 @@
-<script module lang="ts">
-  // every Ask an agent drawn now, so one screen keeps exactly one (seen.v re-reads them as they come and go)
-  const drawn = new Set<HTMLElement>();
-  const seen = $state({ v: 0 });
-</script>
-
 <script lang="ts">
   // Ask an agent (flow audit C4): the one agent affordance, under one name. It draws only where the one rule allows it:
   // the page header (.ph), a dialog or drawer ([role=dialog]: the drill, a Fix or a removal), or a list header that
@@ -11,23 +5,15 @@
   // copies the page's prompt instead. The prompt text comes from the server's template set; the button only carries it.
   // Cold test 13 M7 and 14 M14: its accessible name is its name alone, so a search for the page's primary action never
   // finds it first; its goal is its description (title).
-  import { untrack } from 'svelte';
+  import { register, wins, AP_SLOT } from './kit/agentEntry.svelte.ts';
   import { openDialog, prompts, apId, type PromptSpec } from './ui.svelte.ts';
   let { spec }: { spec: PromptSpec } = $props();
   const l = 'Ask an agent';
   const id = apId();
   let el = $state<HTMLElement>();
-  // one agent entry per screen (a page, or a dialog over it): of the places the rule allows on one screen, the page
-  // header's wins, else the first drawn; every other one draws nothing, so a page that adds its own beside the header's
-  // never shows two (the Audit log did)
-  const SLOT = '.ph, [role=dialog], [data-ask]';
-  const screenOf = (x: Element) => x.closest('[role=dialog]') ?? x.closest('main .view') ?? x.closest('main') ?? document.body; /* each view of main is its own screen: a kept one sits hidden beside the one on show */
-  $effect(() => { const x = el; if (!x) return; drawn.add(x); untrack(() => seen.v++); return () => { drawn.delete(x); untrack(() => seen.v++); }; });
-  const on = $derived.by(() => {
-    void seen.v; if (!el?.closest(SLOT)) return false;
-    const mine = [...drawn].filter((x) => x.isConnected && x.closest(SLOT) && screenOf(x) === screenOf(el!)).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
-    return (mine.find((x) => x.closest('.ph')) ?? mine[0]) === el;
-  });
+  // one agent entry per screen (kit/agentEntry): a page that adds its own beside the header's never shows two
+  $effect(() => (el ? register(el) : undefined));
+  const on = $derived(wins(el, AP_SLOT));
   $effect(() => {
     if (!on) return;
     prompts.set(id, spec);
