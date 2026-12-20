@@ -45,7 +45,7 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     const rows = view(page).locator('.pend-drafts [data-draft]');
     await expect(rows).toHaveCount(1, { timeout: 20_000 });
     await expect(rows.first()).toContainText('Change adapters and allowed accounts of offering postgresql');
-    await expect(rows.first()).toContainText('proposed by alice@example.com');
+    await expect(rows.first()).toContainText('Proposed by alice@example.com');
     await expect(rows.first()).not.toContainText('agent');
     await expect(rows.first().locator('[data-act^="draft-publish:"]')).toBeDisabled();
     await expect(rows.first().locator('[data-not-publishable]')).toContainText('You planned this draft yourself');
