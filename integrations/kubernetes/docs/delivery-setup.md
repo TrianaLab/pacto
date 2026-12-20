@@ -895,6 +895,41 @@ namespace is in
 object another writer created under a name the composition uses keeps the composite unready until it is removed
 ([troubleshooting](troubleshooting.md#a-composition-stays-unready-with-installeraccountrefused)).
 
+### Fill parts from the hub's evidence { #hub-evidence-for-fills }
+
+A use's fills read the used configuration's signed provisioning report,
+such as the `endpoints.otlp` a collector's `endpoint` takes from an LGTM
+stack ([Compose blocks](../../compose-blocks.md#uses-and-fills)). When the
+stack runs on the hub and the collector in a member cluster or a vcluster,
+that report lives on the hub. The cluster downloads the hub's signed reports
+and verifies each envelope itself under its own trust; it never takes a
+server's word that a report verified. A report whose signature does not
+verify against the cluster's trust is ignored, and the fill holds for a
+person.
+
+On a member cluster, set these chart values on its own release:
+
+- `delivery.evidenceURLs`: the base URL of each Evidence Server in another
+  cluster, such as the hub's `https://<host>`, read beside the cluster's own.
+- `delivery.evidenceTrust.existingSecret`: a Secret in `delivery.namespace`
+  holding the producer public keys those reports verify under, in the format
+  of `evidence.trust`: for the hub's provider adapter, a copy of the hub's
+  `<release>-evidence-managed-trust` Secret. It is required with
+  `delivery.evidenceURLs`.
+
+For a cluster an environment offering produces, set these on the hub:
+
+- `hub.evidenceURL`: the URL the produced cluster reads the hub's Evidence
+  Server at, written to `pacto-member-baseline`.
+- `hub.evidenceTrustSecret`: a Secret the organization provisions in
+  `pacto-environments`, a copy of `<release>-evidence-managed-trust`. The
+  vcluster composition copies it into each produced cluster's
+  `pacto-delivery` namespace for its promoter's `delivery.evidenceTrust`.
+  Public keys only.
+
+With `hub.evidenceURL` empty, such fills in a produced cluster hold for a
+person.
+
 ### The vcluster reference composition
 
 The [starter catalog](../../contract-reference/index.md#starter-catalog) ships `vcluster`: a virtual cluster

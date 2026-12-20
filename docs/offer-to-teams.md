@@ -73,7 +73,9 @@ For agents
 
 An offering can also be made of another one: every route that names the
 same `gateway` service attaches to that one shared Gateway
-([Share a gateway](contract-reference/index.md#share-a-gateway)). Its
+([Share a gateway](contract-reference/index.md#share-a-gateway)). An
+offering can name other configurations it needs and serve other services,
+as the starter LGTM stack does: see [Compose blocks](compose-blocks.md). Its
 availability, deprecation and successor are in
 [Offering availability and lifecycle](contract-reference/index.md#offering-availability).
 

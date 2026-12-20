@@ -3271,6 +3271,23 @@
   phase: P14b
   done: true
   pending: null
+- path: docs/compose-blocks.md
+  type: reference
+  audience: platform
+  job: 'Compose a building block of other blocks, with the LGTM stack golden path as the worked example.'
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+  pending: null
+  reason: 'Written for #675 (composable blocks) outside the nav, linked from Offer a building block to teams: the nav and narrative counts are at their limits.'
 - path: docs/network-policies.md
   type: reference
   audience: platform

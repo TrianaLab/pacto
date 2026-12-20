@@ -321,6 +321,7 @@ extra_javascript:
 # Pages a Reference entry links instead of listing (#494: eight Reference entries).
 not_in_nav: |
   /changelog.md
+  /compose-blocks.md
   /network-policies.md
   /preview-a-change.md
   /maintainers/
