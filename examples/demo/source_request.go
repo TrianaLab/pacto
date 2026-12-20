@@ -28,7 +28,7 @@ import (
 // app plans them with pacto_edit's engine; the tab drafts the same
 // contract here, since that engine does not run in the browser.
 var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach",
-	"owner", "domain", "add_interfaces", "remove_interfaces"}
+	"owner", "domain", "add_interfaces", "remove_interfaces", "template"}
 
 // isRequest says c is a request: it sets only requestKeys, and adds a
 // configuration or a dependency.
@@ -47,7 +47,7 @@ func isRequest(c block.Change) bool {
 // ownFields says c sets a service's own fields, as the builder's details
 // panel does (cold test 5 C12): its owner, domain or interfaces.
 func ownFields(c block.Change) bool {
-	return slices.ContainsFunc([]string{"owner", "domain", "add_interfaces", "remove_interfaces"}, func(k string) bool { return c.Edit.Set[k] != nil })
+	return slices.ContainsFunc([]string{"owner", "domain", "add_interfaces", "remove_interfaces", "template"}, func(k string) bool { return c.Edit.Set[k] != nil })
 }
 
 // requestArgs are the request's arguments, decoded as pacto_edit decodes
@@ -78,7 +78,14 @@ type requestArgs struct {
 		Attachable string `json:"attachable"`
 		Target     string `json:"target"`
 	} `json:"attach"`
-	// Owner, Domain and the interfaces are the service's own fields.
+	// Owner, Domain, the interfaces and the template are the service's own
+	// fields: a template (pacto_edit's {plugins, clear}) makes the service a
+	// golden path new services start from, as a combined block offered to
+	// teams is.
+	Template *struct {
+		Plugins []map[string]any `json:"plugins,omitempty"`
+		Clear   bool             `json:"clear,omitempty"`
+	} `json:"template"`
 	Owner            *string  `json:"owner"`
 	Domain           *string  `json:"domain"`
 	RemoveInterfaces []string `json:"remove_interfaces"`
@@ -185,6 +192,9 @@ func applyOwn(root *yaml.Node, a requestArgs, out map[string][]byte) uint64 {
 	}
 	if a.Domain != nil && svc != nil {
 		setKey(svc, "domain", scalar(*a.Domain))
+	}
+	if a.Template != nil && svc != nil {
+		applyTemplate(svc, a.Template.Plugins, a.Template.Clear)
 	}
 	ifs := seqOf(root, "interfaces")
 	for _, n := range a.RemoveInterfaces {
@@ -376,4 +386,25 @@ func requestRevision(p block.Plan, who string) (fleet.RawRevision, error) {
 func refOf(r fleet.RawRevision) block.Ref {
 	repo, _, _ := strings.Cut(r.ResolvedRef, "@")
 	return block.Ref{Repo: strings.TrimPrefix(repo, "oci://"), Version: r.Bundle.Contract.Service.Version, Digest: r.Digest}
+}
+
+// applyTemplate sets the service's template to plugins, or drops it with
+// clear, as pacto_edit's template argument does.
+func applyTemplate(svc *yaml.Node, plugins []map[string]any, clear bool) {
+	if clear {
+		for i := 0; i+1 < len(svc.Content); i += 2 {
+			if svc.Content[i].Value == "template" {
+				svc.Content = slices.Delete(svc.Content, i, i+2)
+				return
+			}
+		}
+		return
+	}
+	t := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	if len(plugins) > 0 {
+		var n yaml.Node
+		_ = n.Encode(plugins) // plain decoded JSON values always encode
+		t.Content = append(t.Content, scalar("plugins"), &n)
+	}
+	setKey(svc, "template", t)
 }

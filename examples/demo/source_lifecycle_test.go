@@ -233,6 +233,30 @@ func TestDemoRequestOwnFields(t *testing.T) {
 	}
 }
 
+// TestDemoRequestTemplate (composable blocks Phase 11): the combine flow's
+// edit sets a template, which makes the service a golden path new services
+// start from; clear drops it again.
+func TestDemoRequestTemplate(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	plan := func(tmpl map[string]any) string {
+		t.Helper()
+		p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-api", Edit: &block.Edit{Set: map[string]any{"template": tmpl}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(p.Declarations)
+	}
+	if d := plan(map[string]any{}); !strings.Contains(d, "template: {}") {
+		t.Fatalf("no template: %s", d)
+	}
+	if d := plan(map[string]any{"plugins": []any{map[string]any{"name": "dockerfile"}}}); !strings.Contains(d, "name: dockerfile") {
+		t.Fatalf("no plugin: %s", d)
+	}
+	if d := plan(map[string]any{"clear": true}); strings.Contains(d, "template:") {
+		t.Fatalf("a cleared template stays: %s", d)
+	}
+}
+
 // TestDemoScratchDomain (cold test 5 C12): a scratch start's domain lands on
 // the new service's first version in the tab too.
 func TestDemoScratchDomain(t *testing.T) {
