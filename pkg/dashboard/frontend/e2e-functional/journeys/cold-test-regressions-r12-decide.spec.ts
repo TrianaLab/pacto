@@ -19,9 +19,10 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
 
   test('[UC-OFFER-AUTHOR] edge: r12 B4 B5 B8 an adapter change then an accounts change end in one draft, its review shows only what changed, and only the platform team may publish it', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built', { as: 'alice' });
-    // C23: the control keeps its action's name; the propose rule changes only what it does
+    // C23: the control keeps its action's name; the propose rule changes only what it does. Cold test 14 C16: the row says
+    // which binding it changes, the override for prod
     const edit = view(page).locator('[data-bind-edit="prod"]');
-    await expect(edit).toHaveText(/^Change adapter/, { timeout: 30_000 });
+    await expect(edit).toHaveText(/^Change the override for prod/, { timeout: 30_000 });
     await edit.click();
     const dlg = page.locator('[role=dialog]');
     const cnpg = await dlg.locator('[data-bind-pick="prod"] option').filter({ hasText: /cloudnativepg/ }).first().getAttribute('value', { timeout: 20_000 });
@@ -38,6 +39,13 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');
     await dlg.locator('[data-bind-plan]').click();
     await expect(dlg.getByText(/Sending it adds it to your open draft/)).toBeVisible({ timeout: 30_000 });
+    // cold test 14 B1: the preview shows what the draft changes field by field, in words, the new change among them (the
+    // first change joining it is pinned by TestBlockDraftOneStoredObject and Impl.test.ts: the demo's base revision of
+    // postgresql is the producers registry's, so its adapter fields read as new here)
+    const preview = await dlg.locator('[data-delta]').evaluateAll((ls) => ls.map((l) => l.getAttribute('data-delta')));
+    expect(preview).toContain('allowedAccounts');
+    await expect(dlg.locator('[data-delta="allowedAccounts"]')).toContainText('Allowed cloud accounts');
+    await expect(dlg.locator('pre.code:visible'), 'never the whole file').toHaveCount(0);
     await dlg.locator('[data-bind-pub]').click();
     await expect(dlg.locator('[data-bind-done]')).toContainText('Added to your open draft', { timeout: 20_000 });
     await page.keyboard.press('Escape');
@@ -49,6 +57,13 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     await expect(rows.first()).not.toContainText('agent');
     await expect(rows.first().locator('[data-act^="draft-publish:"]')).toBeDisabled();
     await expect(rows.first().locator('[data-not-publishable]')).toContainText('You planned this draft yourself');
+    // cold test 14 B1 and B2: the proposer opens the draft and reads both changes; its id never shows
+    const id = (await rows.first().getAttribute('data-draft'))!;
+    await expect(rows.first()).not.toContainText(id);
+    await rows.first().locator('[data-draft-see]').click();
+    const opened = page.locator('[role=dialog]');
+    await expect(opened.locator('[data-delta="allowedAccounts"]')).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
     // Pat, on team platform, reviews it: the diff holds the two changes and nothing else
     await switchTo(page, 'pat');
     const row = view(page).locator('.pend-drafts [data-draft]').first();

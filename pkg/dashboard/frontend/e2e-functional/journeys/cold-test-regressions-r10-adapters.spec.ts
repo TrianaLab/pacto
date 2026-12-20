@@ -51,7 +51,7 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
   test('[UC-OFFER-AUTHOR] edge: r10 C23 and r11 B5 who may not change the offering proposes each change instead, the reason in visible text', async ({ page }) => {
     await open(page, '#/build/offer/postgresql?tab=built');
     const edit = view(page).locator('[data-bind-edit="prod"]');
-    await expect(edit).toHaveText(/^Change adapter/, { timeout: 30_000 });
+    await expect(edit).toHaveText(/^Change the override for prod/, { timeout: 30_000 });
     await expect(edit).toHaveAttribute('data-propose', '1');
     await expect(view(page).locator('[data-propose-why]').first()).toHaveText('Only team platform changes how this offering is built: your change goes to them as a draft they review.');
     await expect(view(page).locator('[data-accounts-edit]')).toHaveText('Change allowed cloud accounts');
