@@ -1,1 +1,0 @@
-import{Gs as e,Ks as t,Uo as n,Ur as r,fs as i,js as a,ls as o,us as s,ws as c}from"./index-B41MHlPA.js";var l=i(`<dfn class="term" tabindex="0"> </dfn>`);function u(i,u){t(u,!0);var d=l(),f=a(d,!0);c(()=>{n(d,`data-term`,u.k),o(f,u.text||r[u.k][0])}),s(i,d),e()}export{u as t};
