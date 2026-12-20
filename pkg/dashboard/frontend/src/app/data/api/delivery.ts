@@ -531,8 +531,14 @@ export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?:
     if (M.toks.some((t) => t.key === k) || M.needs.some((n) => n.key === k)) continue;
     watched.delete(k);
     const runs = rows.some((r) => r.service === w.svc && r.environment === w.env && (!w.ver || r.version === w.ver));
+    // cold test 14 C3: the notice is written from the decision's outcome, never board jargon: where the version runs now and
+    // the next decision its service waits on ('1.9.0 now runs in test; prod waits for your approval'), or that it no longer
+    // waits and its record says how it ended
+    const next = held.find((h) => h.service === w.svc && opKey(h.namespace, h.name) !== k);
+    const yours = next && M.needs.some((n) => n.key === opKey(next.namespace, next.name));
+    const then = next ? `; ${envOfHeld(next) || 'the next step'} waits for ${yours ? 'your approval' : 'a person to approve it'}` : '';
+    const note = runs ? `${w.what} now runs in ${w.env}${then}.` : `${w.what} no longer waits for ${w.env}: its record says how it ended.`;
     // nobody asked for this notice: it joins a toast still showing (the decision's signed receipt) instead of replacing it
-    const note = runs ? `${w.what} runs in ${w.env}.` : `${w.what} left the board: open its record to see how it ended.`;
     say(toastLive() && !ui.act ? `${ui.toast} ${note}` : note, { href: decisionHref(w.ns, w.name), ms: 8000 });
   }
 }

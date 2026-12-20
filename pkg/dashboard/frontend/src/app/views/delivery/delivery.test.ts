@@ -292,14 +292,33 @@ describe('the Delivery data layer', () => {
       leftBoard(M0, [], say);
       expect(say, 'still on the board').not.toHaveBeenCalled();
       leftBoard({ toks: [], needs: [] }, [{ service: 'payments-service', environment: 'prod', version: '1.5.0' }], say);
-      expect(say).toHaveBeenCalledWith('payments-service 1.5.0 runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
+      expect(say).toHaveBeenCalledWith('payments-service 1.5.0 now runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
       leftBoard({ toks: [], needs: [] }, [], say);
       expect(say, 'said once').toHaveBeenCalledTimes(1);
       // a receipt still showing keeps its words: the notice joins it (the live accept of B8 lost its receipt)
       confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       toast('Signed as carol. The Audit log keeps the record.');
       leftBoard({ toks: [], needs: [] }, [{ service: 'payments-service', environment: 'prod', version: '1.5.0' }], say);
-      expect(say).toHaveBeenLastCalledWith('Signed as carol. The Audit log keeps the record. payments-service 1.5.0 runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
+      expect(say).toHaveBeenLastCalledWith('Signed as carol. The Audit log keeps the record. payments-service 1.5.0 now runs in prod.', { href: '#/delivery/decisions/pay/payments-promote-2', ms: 8000 });
+      // cold test 14 C3: a change that does not run where it was approved to is never said to have left a board
+      clearToast();
+      confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
+      leftBoard({ toks: [], needs: [] }, [], say);
+      expect(say.mock.lastCall![0]).toBe('payments-service 1.5.0 no longer waits for prod: its record says how it ended.');
+      await a.undo!();
+    } finally { vi.useRealTimers(); }
+  });
+
+  // cold test 14 C3: the notice after an approval is written from its outcome and names the next decision its service waits on
+  it('says where an approved version runs now and which approval comes next', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld([{ namespace: 'test', name: 'wh-1', service: 'webhooks', stage: 'wh-test', toVersion: '1.9.0', readOnly: false }, { namespace: 'prod', name: 'wh-2', service: 'webhooks', stage: 'wh-prod', toVersion: '1.9.0', readOnly: false }] as never);
+      const a = confirmOf('approve:test/wh-1', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
+      const say = vi.fn();
+      clearToast();
+      leftBoard({ toks: [], needs: [{ key: 'prod/wh-2' } as never] }, [{ service: 'webhooks', environment: 'test', version: '1.9.0' }], say);
+      expect(say.mock.lastCall![0]).toBe('webhooks 1.9.0 now runs in test; prod waits for your approval.');
       await a.undo!();
     } finally { vi.useRealTimers(); }
   });
