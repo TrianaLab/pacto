@@ -7,7 +7,8 @@
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const clip = async (p) => p.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-const CF = [['running release', 'found', 'run|postgres-legacy'], ['starter', 'starter', 'starter|postgresql']];
+// every starter of the demo is in its catalog already (its card opens its page): an offering from an interface instead
+const CF = [['running release', 'found', 'run|postgres-legacy'], ['interface', 'iface', 'iface|postgresql']];
 for (const [w, h] of [[1440, 900], [390, 844]]) {
   const p = await open(w, h); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   for (const [name, tab, pick] of CF) {
@@ -23,7 +24,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
       await p.click('#dlg-root [data-codecopy]'); await p.waitForTimeout(200); ok((await clip(p)).trim() === ct.trim(), `${w} ${name}: Copy copies exactly the YAML`);
       await p.keyboard.press('Escape'); await p.waitForTimeout(200);
       await ver.fill('1.0'); await ver.press('Tab'); await p.waitForTimeout(250);
-      const e = await p.locator('#cf-e-version').innerText().catch(() => ''); await p.click('[data-cfnext]'); await p.waitForTimeout(400);
+      const e = await p.locator('#cf-e-version').evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).catch(() => ''); await p.locator('[data-cfnext]').isDisabled(); /* Continue waits, disabled with its reason, while the version is refused */ await p.waitForTimeout(400);
       ok(/VersionRequired/.test(e) && /step=2/.test(await p.hash()), `${w} ${name}: an invalid value is refused at its field with its code and moving on is blocked (${e.slice(0, 60)})`);
       if (w === 1440) await p.scan(`${w} ${name} step 2`);
     } catch (e) { ok(false, `${w} ${name}: ${e.message.split('\n')[0]}`); }
@@ -37,7 +38,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     ok((await p.locator('.cv-ed .cv-hl .yk').count()) > 0, `${w} advanced: the Code is highlighted`);
     const sc = await p.evaluate(() => { const e = document.querySelector('.cv-ed'); return { ox: e.scrollWidth > e.clientWidth + 1, h: document.documentElement.scrollWidth > innerWidth + 1 }; });
     ok(!sc.ox && !sc.h, `${w} advanced: the Code wraps without horizontal scroll (${JSON.stringify(sc)})`);
-    const errs = async (edit) => { await ta.fill(edit); await p.waitForTimeout(700); await p.waitForFunction(() => !/Checking/.test(document.querySelector('#cv-errs')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); return p.locator('#cv-errs').innerText(); };
+    const errs = async (edit) => { await ta.fill(edit); await p.waitForTimeout(700); await p.waitForFunction(() => !/Checking/.test(document.querySelector('#cv-errs')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); return p.locator('#cv-errs').evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')); };
     { const t = await errs(src.replaceAll('web-x', 'web-y')); /* the name and every reference to it (a services rule names its ladder) */ ok(/Valid/.test(t) && !/ArgumentInvalid/.test(t), `${w} advanced: the edited YAML is planned as written (${t.slice(0, 120)})`); }
     { const t = await errs(src + 'oops\n'); ok(/ArgumentInvalid/.test(t) && /line \d+: expected key: value, read oops/.test(t), `${w} advanced: a line Pacto cannot read is refused at that line`); }
     await p.evaluate(() => sessionStorage.clear());

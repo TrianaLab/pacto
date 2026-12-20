@@ -218,12 +218,13 @@ test.describe('UC-AUDIT', () => {
     expect(v.status >= 400 || /fail|not found|unverified|refus|mismatch|false/i.test(JSON.stringify(v.body)), JSON.stringify(v.body).slice(0, 200)).toBe(true);
     // an action filter hides the subjects: each referrer hangs off a ghost that says its subject exists; the chains page
     await open(page, '#/audit?act=approved&view=chain');
-    const ghost = view(page).locator('.ch-ghost').first();
+    const ghost = view(page).locator('.ch-unseen .ch-ghost').first(); // a hidden subject is never Dangling (flow audit B13)
     await expect(ghost).toContainText('subject hidden by the filters');
     await expect(ghost).toContainText('it exists; clear a filter to see it');
     await pages(page);
     // an entity's Audit log draws its newest object's chain; a block opens that event's zoom card in the Chain view
     await open(page, '#/services/payments-service?tab=history');
+    await view(page).locator('.aud-mini .aud-more > summary').first().click(); // the chain folds under the quiet section
     await view(page).locator('.aud-mchain .ch-blk').first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?view=chain&focus=sha256/);
     await open(page, '#/audit');
@@ -233,7 +234,7 @@ test.describe('UC-AUDIT', () => {
 
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
-    await open(page, '#/settings/advanced');
+    await open(page, '#/settings/advanced', { as: 'pat' }); // team platform edits settings (flow audit C1)
     await expect(view(page)).toContainText('Pacto governs itself');
     const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
     await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
@@ -310,7 +311,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await open(page, '#/settings/safety');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
-  await open(page, '#/settings/advanced');
+  await open(page, '#/settings/advanced', { as: 'pat' });
   await expect(page.locator('.ph .selfm > summary')).toContainText(/Version 3/);
   await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
@@ -326,7 +327,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await page.keyboard.press('Escape');
   // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
-  await open(page, '#/settings/connections');
+  await open(page, '#/settings/connections', { as: 'pat' });
   await view(page).locator('details[data-sg="integrations"] summary').click();
   await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();
   await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);
@@ -340,7 +341,7 @@ test.describe('M16 phase 11', () => {
     await open(page, '#/');
     await page.locator('#top-search').click(); // 1
     await page.locator('#sq').fill('who changed prod yesterday');
-    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, Where prod, yesterday' }).first().click(); // 2
+    await page.locator('#sres [role=option]').filter({ hasText: 'Audit log: who changed, in prod, yesterday' }).first().click(); // 2
     await settled(page);
     expect(page.url()).toMatch(/#\/audit\?env=prod&range=yesterday/);
     await expect(view(page).locator('[data-lbx="af-env"]')).toContainText('prod');

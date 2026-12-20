@@ -1879,7 +1879,7 @@
         "requirePostQuantum": {
           "x-pacto-tier": "sensitive-person",
           "type": "boolean",
-          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired."
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused."
         },
         "helmRepositories": {
           "type": "array",
@@ -3842,7 +3842,7 @@
           "type": "string",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
           "default": "168h",
-          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h."
+          "description": "How old a scan may be before the check waits for a person, a Go duration such as 168h."
         }
       }
     },

@@ -83,11 +83,13 @@ test.describe('UC-HOME', () => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
     // every lazily loaded view chunk now fails, as an interrupted connection does
-    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    // the view's chunk is gone (an interrupted connection or a redeploy): one silent reload, then one plain sentence with
+    // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
+    await page.route(/\/assets\/delivery-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/delivery/published'; });
-    await page.waitForTimeout(2500);
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
-    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
+    await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
   test('[UC-HOME] edge: a domain from search filters the map (home-06)', async ({ page }) => {
     await open(page, '#/');
@@ -130,7 +132,7 @@ test.describe('UC-DECLARE', () => {
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
     // the one Declare dialog (M15l services P3): the proposed fields, the server's plan, then sign
-    await open(page, '#/build/offer/s3-bucket?accept=1');
+    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform accepts a found offering (flow audit C1)
     const d = page.getByRole('dialog');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
     await d.locator('[data-declare-plan]').click({ timeout: 3000 });
@@ -173,7 +175,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4');
+    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
     // Approve opens the member in Data sources, where its one lifecycle signs the approval (#600 M15l)
     await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
     await settled(page);
@@ -201,7 +203,9 @@ test.describe('UC-CONNECT-SOURCE', () => {
     const f = view(page).getByRole('textbox').filter({ visible: true }).first();
     await f.fill('https://evil.example.org', { timeout: 3000 });
     await f.blur();
-    await expect(view(page), 'the field says why it is refused').toContainText(/HostNotAllowed|ParameterOutOfRange/, { timeout: 4000 });
+    // the field says why in words and keeps its refusal code in data-code (refusals in words)
+    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ParameterOutOfRange)$/, { timeout: 4000 });
+    await expect(view(page).locator('#src-ep-e')).not.toBeEmpty();
   });
 });
 
@@ -221,7 +225,8 @@ test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: the approve dialog names the change, its impact, consumers and signer (home-03, delivery-12)', async ({ page }) => {
     // the first change in To decide that a person approves
     await open(page, '#/delivery');
-    await view(page).getByRole('button', { name: /^Approve/ }).first().click({ timeout: 8000 });
+    await view(page).locator('#todo-rail [data-mq-review]').first().click({ timeout: 8000 }); // its decision page (flow audit C2)
+    await view(page).locator('.ph [data-act^="approve:"]').click({ timeout: 8000 });
     const d = dialog(page);
     await expect(d).toBeVisible();
     const t = (await d.locator('h2, h3, header').first().innerText()).trim();
@@ -295,12 +300,12 @@ test.describe('UC-OWNERS', () => {
     await open(page, '#/teams/payments');
     const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
     await expect(rail).toBeVisible({ timeout: 20_000 });
-    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-act]').first(), 'a decision has its act').toBeVisible();
+    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-mq-review]').first(), 'a decision opens its page (flow audit C2)').toBeVisible();
     // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
     await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
-    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ problems?(, \d+ of them in the to do list)?, worst first/);
+    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ (of \d+ )?problems?( beyond the to do list)?, worst first/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
@@ -442,9 +447,9 @@ test.describe('UC-AGENT', () => {
     const labels: string[] = [];
     for (const href of (await whys()).slice(0, 3)) {
       await open(page, href);
-      const ap = page.locator('.dcause').getByRole('button', { name: 'Agent prompt', exact: true });
+      const ap = page.locator('.dcause').getByRole('button', { name: 'Ask an agent', exact: true });
       await expect(ap).toBeVisible({ timeout: 10000 });
-      // its name is Agent prompt alone; the item it is for is in its description (cold test 13 M7)
+      // its name is Ask an agent alone; the item it is for is in its description (cold test 13 M7)
       labels.push((await ap.getAttribute('title')) || '');
     }
     expect([...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))], 'two prompts with the same label').toEqual([]);
@@ -654,10 +659,12 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: a chunk that fails to load on an offering says so and offers a retry (catalog-39)', async ({ page }) => {
     await open(page, '#/');
     test.info().annotations.push({ type: 'allow-console', description: 'ERR_CONNECTION_RESET|Failed to fetch dynamically imported module|Importing a module script failed' }, { type: 'allow-lint', description: 'lint:not-on-dashboard$' });
-    await page.route(/\/assets\/.*\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
+    // the view's chunk is gone (an interrupted connection or a redeploy): one silent reload, then one plain sentence with
+    // Reload, never the browser's raw text (the one chunk rule, kit/chunkLoad.ts)
+    await page.route(/\/assets\/offerings-[^/]+\.js(\?.*)?$/, (r) => r.abort('connectionreset'));
     await page.evaluate(() => { location.hash = '#/offerings/postgresql'; });
-    await page.waitForTimeout(2500);
-    await expect(page.locator('#app'), 'the page says it could not load').toContainText(/could not load|did not load|failed to load|try again/i, { timeout: 3000 });
-    await expect(page.getByRole('button', { name: /retry|try again|reload/i }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
+    await expect(page.locator('#app'), 'the page says it could not load').toContainText('Pacto was updated.', { timeout: 60_000 });
+    await expect(page.locator('body')).not.toContainText(/dynamically imported module|Importing a module script failed/);
+    await expect(page.getByRole('button', { name: 'Reload' }).first(), 'with a retry').toBeVisible({ timeout: 2000 });
   });
 });

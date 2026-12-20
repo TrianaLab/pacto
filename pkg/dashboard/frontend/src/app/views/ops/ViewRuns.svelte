@@ -15,6 +15,7 @@
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
 
+  import { words as inWords } from '../../data/refusal.ts'; // a metric key reads in words: leadTime is lead time (flow audit B6)
   let { runs, metric, weekLabel, route }: { runs: StatsRecords | null; metric: string; weekLabel: string; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, p: Record<string, string>) => withQ(b, p); });
   const p = $derived(route.query);
@@ -40,7 +41,7 @@
 </script>
 
 <Crumb parts={[['Metrics', '#/metrics'], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
-<div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{filt} ×</a>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
+<div class="hchips">{#if filt}<a class="fchip" href={wq(pathOf(), { verdict: '', metric: '', rrp: '' })}>{inWords(filt)} ×</a>{/if}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
 {:else}

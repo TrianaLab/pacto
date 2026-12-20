@@ -105,7 +105,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const whyYou = refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : 'You may decide it: you did not propose it, and the apiserver allows it.';
-  const fail = checks.find((c) => c.tri === 'Problem');
+  // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
+  // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
+  const fail = checks.find((c) => c.tri === 'Problem' && !c.step);
   const owners = plan?.floor?.owners ?? [];
   // cold test 10 B5: who approves, from the approval rule itself (the teams asked, never the person who asked)
   const teams = teamsOf(owners, q), agentAsked = s.actorClass === 'agent' || !!op.spec.onBehalfOf;

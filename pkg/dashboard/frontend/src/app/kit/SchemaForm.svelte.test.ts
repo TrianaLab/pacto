@@ -16,6 +16,15 @@ const held = (v: Record<string, string>) => { const s = $state(v); return s; };
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('SchemaForm', () => {
+  it('marks a field whose value differs from the published one, and its help says what it was', () => {
+    const schema: JsonSchema = { type: 'object', required: ['storage', 'tier'], properties: { storage: { type: 'string' }, tier: { type: 'string', enum: ['small', 'large'] } } };
+    const el = show({ schema, vals: held({ storage: '80Gi', tier: 'small' }), check: null, published: { storage: '50Gi', tier: 'small' } });
+    const fld = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('.fld')!;
+    expect(fld('storage').hasAttribute('data-changed')).toBe(true);
+    expect(fld('storage').querySelector('[data-sf-help]')!.textContent).toMatch(/^Changed from 50Gi\. /);
+    expect(fld('tier').hasAttribute('data-changed')).toBe(false);
+    expect(fld('tier').querySelector('[data-sf-help]')!.textContent).not.toMatch(/^Changed/);
+  });
   // builder round 10 B6: every value type a schema declares maps to a control that sends a value the schema takes; an
   // array was one text box that refused a single ID, JSON and a comma list alike
   it('everyTypeHasAWorkingControl: a list of values is a list editor with add and remove, sent as an array', async () => {
@@ -364,6 +373,17 @@ describe('the starter catalog in the schema form', () => {
 
 // vite's import.meta.glob, typed for this file only
 declare global { interface ImportMeta { glob: (pattern: string, o: { eager: true; import: 'default'; query?: string }) => Record<string, unknown> } }
+
+describe('flow audit B6: a field reads its schema title, never its raw key', () => {
+  it('labels a field by its title, else its key in words', () => {
+    const schema = { type: 'object', properties: { minScore: { type: 'integer', title: 'Lowest score' }, backupBucket: { type: 'string' } } } as JsonSchema;
+    const el = show({ schema, vals: held({}), check: null });
+    const labels = [...el.querySelectorAll('label.fld > span')].map((s) => s.textContent);
+    expect(labels).toContain('Lowest score');
+    expect(labels).toContain('Backup bucket');
+    expect(el.textContent).not.toMatch(/minScore|backupBucket/);
+  });
+});
 
 describe('cold test 14 C6: one glossary phrase for backups', () => {
   it('the backup bucket field says the glossary, never "keeps no backup"', async () => {

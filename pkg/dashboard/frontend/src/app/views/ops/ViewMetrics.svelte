@@ -5,11 +5,14 @@
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
+  import Legend from '../../kit/Legend.svelte';
   import Table, { type Col } from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
   import LineChart from './LineChart.svelte';
   import CostLens from './CostLens.svelte';
   import ShowChip from '../home/ShowChip.svelte';
+  import HomeFigs from './HomeFigs.svelte';
+  import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, withQ, pathOf, detailHref } from '../../kit/kit.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
@@ -17,7 +20,9 @@
   import type { Cost } from '../../data/api/ops.ts';
 
   // promoted: the promotions the Audit log counts over the same window (its histogram's total), null when unread
-  let { stats, cost = null, route, teams = [], promoted = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null } = $props();
+  type Groups = NonNullable<FleetMapAnswer['groups']>;
+  type Figs = { map: FleetMapAnswer | null; by: { team: Groups | null; environment: Groups | null; domain: Groups | null } };
+  let { stats, cost = null, route, teams = [], promoted = null, figs = null }: { stats: Stats | null; cost?: Cost | null; route: Route; teams?: string[]; promoted?: number | null; figs?: Figs | null } = $props();
   const p = $derived(route.query);
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const w = $derived(['7', '30', '90'].includes(p.get('window') || '') ? p.get('window')! : '90');
@@ -101,7 +106,7 @@
         {#if ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Time to prod', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
       </Fig>
       <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked in the last ${w} days.` : 'No change in this window.'}>
-        <div class="legend2" data-legend-total={wsum.t}><span><i class="sw s-ok"></i>✓ Clear <b data-legend-n>{fmt(wk.reduce((n, x) => n + x.c, 0))}</b></span><span><i class="sw s-unknown"></i>? Unverified <b data-legend-n>{fmt(wk.reduce((n, x) => n + x.u, 0))}</b></span><span><i class="sw s-err"></i>✕ Blocked <b data-legend-n>{fmt(wsum.b)}</b></span></div>
+        <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wk.reduce((n, x) => n + x.c, 0)], ['unknown', '? Unverified', wk.reduce((n, x) => n + x.u, 0)], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>
         <div class="lc-w" bind:clientWidth={vcw}><svg class="fig" viewBox="0 0 {VW} {VH}" width={VW} height={VH} style="display:block;max-inline-size:100%" role="group" aria-label="Changes per bucket by newest gate verdict, last {w} days; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if vtick(x.i)}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear {l.c}</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified {l.u}</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked {l.b}</text>{/if}</svg></div>
       </Fig>
       <Fig question="Which services had the most breaking changes caught?" answer="Top 8 in the last {w} days. Select one to follow it.">
@@ -120,5 +125,6 @@
     </div>
     <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
   {/if}
+  {#if figs}<HomeFigs map={figs.map} by={figs.by} {stats} {labels} focus={p.get('fig') ?? ''} />{/if}
   <Cli s="pacto stats --window {w}d" mcp="pacto_stats" />
 {/if}

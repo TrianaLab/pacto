@@ -2,10 +2,10 @@
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { whoSaid } from '../../../lib/session.svelte.ts';
   import { draftSaid } from '../../kit/vocab.ts';
-  import { refusalOf, personLine, type Refusal } from '../../data/errors.ts';
+  import { refusalOf, personLine, type Refusal as RefusalT } from '../../data/errors.ts';
+  import Refusal from '../../kit/Refusal.svelte';
   import PlanFields from '../../kit/PlanFields.svelte';
   import { planFields, filled, refusalsOf } from '../../kit/planFields.ts';
-  import { plainRefusal, labelOf } from '../../kit/SchemaForm.svelte';
   import { accountOf, withAccount } from '../../data/api/identity.ts';
   import { readClusters } from '../../data/api/fleet.ts';
   // The Crossplane inspector's provider management, producersPanel() (#600 M13c2, D-205), on the kernel:
@@ -54,7 +54,7 @@
 
   // one plan-then-publish flow for every write of this panel
   // all: every refusal of the last plan, each with its path, for the fields a plan requires (kit/planFields, round 9 B6)
-  type Flow = { plan: BlockPlan | null; refused: { code: string; message: string } | null; all: Refusal[]; busy: boolean; done: { ref: string; draft: boolean } | null };
+  type Flow = { plan: BlockPlan | null; refused: { code: string; message: string } | null; all: RefusalT[]; busy: boolean; done: { ref: string; draft: boolean } | null };
   const fresh = (): Flow => ({ plan: null, refused: null, all: [], busy: false, done: null });
   async function planOf(f: Flow, change: Record<string, unknown>) {
     f.busy = true; f.plan = null; f.refused = null; f.all = []; f.done = null;
@@ -156,7 +156,7 @@
 </script>
 
 {#snippet flow(f: Flow, label: string, onpub: () => void)}
-  {#if f.refused && !(f === ci && ciFields.some((x) => x.path === f.all[0]?.path))}<div class="callout err" role="alert" data-code={f.refused.code}>{plainRefusal({ code: f.refused.code, path: '', message: f.refused.message }, labelOf)}{#if f.refused.code === 'BlockPublisherNotTrusted'} <a href="#/settings?q=publishers">Add a trusted publisher in Settings</a> (a person approves it), then plan again.{/if}</div>{/if}
+  {#if f.refused && !(f === ci && ciFields.some((x) => x.path === f.all[0]?.path))}<Refusal r={f.refused} />{/if}
   {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?type=producer">See it in the Audit log</a></p>
   {:else if f.plan}<details class="md" open><summary>The plan{personLine(f.plan) ? `. ${personLine(f.plan)}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
 {/snippet}
@@ -165,7 +165,7 @@
   {#if cur.mode === 'upgrade'}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
     <h3 class="h4">Impact <span class="more">{uses.length}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
-    {#if ed.refused}<div class="callout err" role="alert" data-code={ed.refused.code}>{plainRefusal({ code: ed.refused.code, path: '', message: ed.refused.message }, labelOf)}</div>{/if}
+    {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
     <div class="actions">{#if !ed.done}<button type="button" class="btn primary" data-prpub="1" disabled={ed.busy || !ed.plan?.intentDigest} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>

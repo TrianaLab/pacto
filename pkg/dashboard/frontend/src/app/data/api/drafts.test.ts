@@ -66,7 +66,7 @@ describe('agent drafts in Needs you', () => {
     installDrafts();
     plan.mockRejectedValue(Object.assign(new Error('refused'), { blockPlan: { intentDigest: 'sha256:c', refusals: [{ code: 'PlanStale', message: 'the block moved' }] } }));
     const sp = await actions.plan('draft-publish:draft-3');
-    expect(sp?.refused).toBe('PlanStale: the block moved');
+    expect(sp?.refused).toBe('The plan changed after you reviewed it. The block moved. Review the new plan, then confirm again.');
     expect(sp?.facts).toEqual([['Intent digest', 'sha256:c']]);
   });
 

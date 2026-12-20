@@ -107,6 +107,8 @@
       enter(s);
     } else if (s.detected && !prev.detected) {
       announce = `Detected: ${frameOf(s.frame).detected} ✓`;
+      // Next shows now: over the dialog the action opened at once, never under its backdrop until the next measure
+      raised = !!document.querySelector('#dlg-root .dlg');
     }
   }
 
@@ -205,7 +207,7 @@
     if (coachHost) place(coachHost, phone?.matches ? el : null);
     // The first frame's control is on screen and its detector armed (the timing budget).
     if (el && f === story.frames.find((x) => x.act !== 'open') && !view!.detected && !performance.getEntriesByName(FIRST_READY).length) performance.mark(FIRST_READY);
-    const shown = !!el && !!view && keep(el, `${view.frame}:${view.detected}:${innerWidth}x${innerHeight}`);
+    const shown = !!el && !!view && keep(el, `${view.frame}:${view.detected}:${innerWidth}x${innerHeight}`, fromScroll);
     const r = el?.getBoundingClientRect();
     const steady = !!r && !!lastR && Math.abs(r.top - lastR.top) < 1 && Math.abs(r.left - lastR.left) < 1 && Math.abs(r.width - lastR.width) < 1 && Math.abs(r.height - lastR.height) < 1;
     lastR = r ?? null;
@@ -301,7 +303,7 @@
   // Answers whether the spotlight may show on el: el is in view and the window has come to
   // rest (two ticks without a scroll, the story's own nudges done). Once it shows, it stays
   // while el is in view and the story moves the window no more.
-  function keep(el: Element, at: string): boolean {
+  function keep(el: Element, at: string, fromScroll = false): boolean {
     // a new element to show (the control the frame asks for next, say Publish once Review is pressed) starts afresh
     if (at !== keptFor || el !== keptEl) { keptFor = at; keptEl = el; touched = false; still = 0; nudges = 0; lit = false; }
     const cs = getComputedStyle(document.documentElement);
@@ -329,7 +331,9 @@
       lit = false;
       return false;
     }
-    still = scrollY === lastY ? still + 1 : 0;
+    // the window is still once it stayed put for two timer ticks: a scroll event (the window's last sub-pixel frames of a
+    // smooth scroll, a dialog scrolling) counts no time, so it never lights the spotlight while the window moves
+    still = scrollY !== lastY ? 0 : fromScroll ? still : still + 1;
     lastY = scrollY;
     // never on what does not show: hidden, zero-size, clipped by a box or covered by something else
     if (!seen(el, el.getBoundingClientRect(), top, room)) { lit = false; return false; }
@@ -463,6 +467,8 @@
     window.addEventListener('scroll', scrolled, true);
     window.addEventListener('popstate', popped);
     window.addEventListener('hashchange', hashed);
+    const escaped = () => story.layerEscaped();
+    window.addEventListener('pacto:layer-escaped', escaped);
     return () => {
       clearInterval(timer);
       clearInterval(counter);
@@ -471,6 +477,7 @@
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('popstate', popped);
       window.removeEventListener('hashchange', hashed);
+      window.removeEventListener('pacto:layer-escaped', escaped);
     };
   });
 

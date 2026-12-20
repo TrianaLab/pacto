@@ -1,0 +1,45 @@
+<script lang="ts">
+  // The Home key figures in depth (maintainer feedback 12): one section per figure, its headline from the same selector
+  // Home reads (kit/homeFigs.ts), then its breakdown by team, environment and domain, its trend over the window and the
+  // list it counts. A Home figure drills here (?fig=), and each section links back to Home.
+  import Fig from '../../kit/Fig.svelte';
+  import LineChart from './LineChart.svelte';
+  import { FIG, HOME_FIGS, LIST, breakdown, type HomeFig } from '../../kit/homeFigs.ts';
+  import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
+  import type { FleetMapAnswer } from '../../../lib/api.ts';
+  import type { Stats } from './ops.ts';
+
+  type Groups = NonNullable<FleetMapAnswer['groups']>;
+  let { map, by, stats, labels, focus = '' }: { map: FleetMapAnswer | null; by: { team: Groups | null; environment: Groups | null; domain: Groups | null }; stats: Stats | null; labels: string[]; focus?: string } = $props();
+  const TITLE: Record<HomeFig, string> = { services: 'Services', match: 'Match', complete: 'Completeness' };
+  const BYS = [['team', 'By team'], ['environment', 'By environment'], ['domain', 'By domain']] as const;
+  const B = $derived(stats?.buckets ?? []);
+  const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
+  // the trend of each figure from the run records' coverage; the service count is not in a coverage record, so it has none
+  const trend = $derived<Record<HomeFig, (number | null)[] | null>>({
+    services: null,
+    match: B.length ? B.map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null) : null,
+    complete: B.length ? B.map((b) => full(b.coverage?.contracts)) : null,
+  });
+  $effect(() => { if (focus) document.getElementById(`fig-${focus}`)?.scrollIntoView({ block: 'start' }); });
+</script>
+
+<section class="mfigs" aria-label="Home figures">
+  {#each HOME_FIGS as id (id)}{@const f = FIG[id](map)}{@const tr = trend[id]}
+    <section class="card mfig" id="fig-{id}" data-fig={id} aria-labelledby="fig-{id}-h">
+      <h2 class="h4" id="fig-{id}-h">{TITLE[id]}</h2>
+      <p class="mfig-head"><b class="kf-n" data-fig-headline={id}>{f.value}</b> <span class="kf-l">{f.label}</span></p>
+      <div class="grid g2">
+        {#each BYS as [k, l] (k)}{@const rows = breakdown(id, k, by[k])}
+          <Fig question={l} answer={by[k] == null ? 'Unknown: Pacto could not read this grouping.' : rows.length ? undefined : 'No group of this kind in your view.'}>
+            {#if rows.length}{@const max = Math.max(1, ...rows.map((r) => r.n ?? 0))}<ol class="bars hb" data-fig-by={k}>{#each rows as r (r.key)}<li><a href={r.href}><bdi>{r.label}</bdi></a><span class="bar"><i style="inline-size:{((r.n ?? 0) / max) * 100}%"></i></span><span class="v">{r.text}</span></li>{/each}</ol>{/if}
+          </Fig>
+        {/each}
+        <Fig question="Over time" answer={tr?.some((v) => v != null) ? undefined : id === 'services' ? 'Unknown: the run records do not count services, so this figure has no history.' : 'Unknown: no run record in this window carries this figure.'}>
+          {#if tr?.some((v) => v != null)}<LineChart id="fig-{id}-tr" series={[{ name: TITLE[id], col: 'var(--c-accent)', pts: tr }]} {labels} />{/if}
+        </Fig>
+      </div>
+      <p class="actions mfig-links"><a href={LIST[id][0]}>{LIST[id][1]}</a><a href="#/">Back to Home</a></p>
+    </section>
+  {/each}
+</section>

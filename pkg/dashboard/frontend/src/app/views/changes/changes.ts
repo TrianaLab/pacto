@@ -16,7 +16,8 @@ type Change = NonNullable<ProductImpact['changes']['items']>[number];
 // other path stays as the diff names it
 export const pathWords = (p: string) => {
   const m = /paths\[([^\]]+)\]\.methods\[(\w+)\](.*)$/.exec(p);
-  if (!m) return p;
+  // a contract path names its keys in words (flow audit B6): pactoVersion reads "contract format", minScore "min score"
+  if (!m) return p.replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
   const [, path, method, rest] = m;
   const resp = /responses\[(\w+)\]/.exec(rest)?.[1], body = /requestBody/.test(rest);
   const field = [...rest.matchAll(/properties\.([^.[]+)/g)].map((x) => x[1]).join('.');

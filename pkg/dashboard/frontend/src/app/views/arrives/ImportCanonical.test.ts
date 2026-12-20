@@ -40,7 +40,8 @@ it('shows a refusal with its code and offers nothing to publish', async () => {
   mountIt(); await settle();
   set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/x/y@sha256:cc');
   q<HTMLButtonElement>('[data-icplan]').click(); await settle();
-  expect(q('[role=alert]').textContent).toBe('nobody you trust signed it.');
-  expect(q('[role=alert]').getAttribute('data-code')).toBe('BlockSignatureUnverified');
+  expect(q('[data-refusal]').getAttribute('data-code')).toBe('BlockSignatureUnverified');
+  expect(q('[data-refusal]').textContent, 'in words, never the code (flow audit B6)').not.toContain('BlockSignatureUnverified');
+  expect(q('[data-refusal]').textContent).toContain('Nobody you trust signed it.');
   expect(document.querySelector('[role=dialog] [data-icpub]')).toBeNull();
 });

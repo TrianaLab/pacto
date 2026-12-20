@@ -30,7 +30,7 @@ const probe = (W) => {
   const norm = (s) => s.split(' ').filter((t) => t && !/\d/.test(t)).join(' ');
   const m = document.querySelector('main');
   const hs = [...m.querySelectorAll('h1, h2')].filter(vis).filter((h) => !h.closest('dialog, [role=dialog]'))
-    // a visually hidden heading sits at its positioned ancestor's top (styles.css .visually-hidden): its section is where it is
+    // a visually hidden heading sits at its positioned ancestor's top (styles/shell.css .visually-hidden): its section is where it is
     .map((h) => { const r = (h.classList.contains('visually-hidden') ? h.parentElement : h).getBoundingClientRect(); return { key: h.tagName === 'H1' ? 'h1' : `h2:${norm(txt(h))}`, top: r.top + scrollY, left: r.left }; });
   const btn = [...m.querySelectorAll('button, [role=button], a.btn, a.card[href]')].filter(vis).map((e) => (e.getAttribute('aria-label') || txt(e)));
   return { hs, btn, H: innerHeight, W };

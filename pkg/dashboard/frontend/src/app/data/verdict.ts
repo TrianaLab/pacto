@@ -64,11 +64,13 @@ export type GateVerdict = { gate: string; result: string; message?: string; caus
 // that did not pass or that Pacto could not read (never a pass)
 export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted';
 // wait: a person's approval the change waits for, neither a pass nor a problem (drawn ⧗)
+// held: a failure a person may approve past (a known error budget below its gate's minimum, Verdict.Refuses in pkg/delivery)
+// step: read from the step's gate state, the fleet's across its Stages, where this change has no verdict of its own
 // why: the check's own reason, what the confirm step's accept line says (acceptLine)
 // measured and threshold: the value the gate read and the one it needs, in words ('12%', 'at least 25%')
 // said: the measured gate's sentence ('Only 12% of the error budget remains; this gate needs at least 25%')
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
-export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
+export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string };
 // the state of a check that predates the record: its tri and wait mark
 export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
 const TRI_STATE: Record<Tri, GateState> = { OK: 'pass', Problem: 'fail', "Can't tell": 'unknown' };
@@ -107,17 +109,19 @@ export function checkOf(v: GateVerdict, q = '', prose = (m: string) => m, label 
   const c = v.citation;
   // a measured gate reads its value against its threshold in the record's one wording (cold test 9 B1)
   const min = num(c?.min), sc = num(c?.score), msc = num(c?.minScore);
+  // held: a known budget below its minimum fails, and a person may approve past it
+  const held = v.result === 'Fail' && c?.code === 'ErrorBudgetLow' ? { held: true } : {};
   const m = v.gate === 'pacto.errorbudget' && min != null ? budgetRecord(tri === "Can't tell" ? null : num(c?.remaining), min) : null;
   if (m) {
     const { sentence, ...rec } = m;
-    return { gate: v.gate, label, ...rec, tri, state: TRI_STATE[tri], ...(v.cause ? { cause: v.cause } : {}), text: `${label}: ${sentence}${tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence };
+    return { gate: v.gate, label, ...rec, tri, state: TRI_STATE[tri], ...(v.cause ? { cause: v.cause } : {}), text: `${label}: ${sentence}${tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence, ...held };
   }
   // the score against the minimum reads "Readiness 100 of 90", never the gate's name ("Readiness minimum") before it
   const rd = v.gate === 'pacto.readiness' && sc != null && msc != null ? readinessRecord(sc, msc) : null;
   const head = rd ? `Readiness ${sc} of ${msc}` : label;
-  const why = v.message && v.message !== q ? prose(v.message) : tri === "Can't tell" ? (v.message ? prose(v.message) : 'the check gave no reason') : '';
+  const why = v.message && v.message !== q ? prose(keyWords(v.message)) : tri === "Can't tell" ? (v.message ? prose(keyWords(v.message)) : 'the check gave no reason') : '';
   const rec = rd ? { measured: rd.measured, threshold: rd.threshold, ...(rd.remedy ? { remedy: rd.remedy } : {}) } : {};
-  return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${head}: ${tri}${why ? ', ' + why : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(v.message) } : {}) };
+  return { gate: v.gate, label, tri, state: TRI_STATE[tri], ...rec, ...(v.cause ? { cause: v.cause } : {}), text: `${head}: ${tri}${why ? ', ' + why : ''}${tri === "Can't tell" ? HOLDS : ''}`, ...(v.message ? { why: prose(keyWords(v.message)) } : {}), ...held };
 }
 // The checklist of a decision: the decision page and its confirm step both draw exactly this list.
 export const checklistOf = (vs: GateVerdict[] | null | undefined, q = '', prose?: (m: string) => string): Check[] => (vs ?? []).map((v) => checkOf(v, q, prose));
@@ -197,6 +201,8 @@ const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 export const ruleForChange = (rule: string, min?: number | null) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '')
   // cold test 14 C14: a step whose Stages differ never shows a range for one service: its own minimum, else the words for it
   .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => (min == null && hi ? 'this step needs the readiness minimum this service\'s contract sets' : `this step needs readiness of at least ${min ?? lo}`));
+// a camelCase key in a server's message reads in words (flow audit B6): "meets minScore 90" reads "meets min score 90"
+export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
 export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
@@ -210,14 +216,15 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     const rule = ruleForChange(g.rule ?? '', g.min);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
+    // step: the step's state, the fleet's across its Stages, with no verdict of this change
     if (min != null && g.measured != null) {
       const { sentence, ...rec } = budgetRecord(g.measured ?? null, min);
-      return { gate: g.type, label, ...rec, text: `${label}: ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence };
+      return { gate: g.type, label, ...rec, text: `${label}: ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence, step: true };
     }
     // cold test 14 C14: a vulnerability check that passes while the service has open findings says why they do not block it
     const below = g.type === 'vuln' && tri === 'OK' && g.open ? `${g.open === 1 ? 'its open vulnerability is' : `its ${g.open} open vulnerabilities are`} below the critical threshold` : '';
     const why = [below, rule ? lower(rule) : ''].filter(Boolean).join('; ');
-    return { gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}), ...(why ? { why } : {}) };
+    return { gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, step: true, ...(wait ? { wait } : {}), ...(why ? { why } : {}) };
   });
   const drawn = new Set(pre.map((g) => g.type));
   // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive

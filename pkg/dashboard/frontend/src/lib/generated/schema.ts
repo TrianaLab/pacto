@@ -2574,6 +2574,12 @@ export interface components {
             /** @description What was not read, when completeness is partial */
             partial?: string;
         };
+        "Block.EmptySlot": {
+            configuration: string;
+            needs: string;
+            next?: components["schemas"]["Refusal.Next"];
+            path: string;
+        };
         "Block.EnvLimits": {
             defaultDeny?: boolean;
             ingressClassName?: string;
@@ -2682,6 +2688,11 @@ export interface components {
             };
             name: string;
             path: string[] | null;
+        };
+        "Block.Need": {
+            offering: string;
+            path: string;
+            required?: boolean;
         };
         "Block.Note": {
             code: string;
@@ -2876,6 +2887,8 @@ export interface components {
             kind: string;
             /** @description The name consumers know the block by */
             name: string;
+            /** @description In the summary: each sibling configuration the block's schema needs, by path and offering */
+            needs?: components["schemas"]["Block.Need"][] | null;
             /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
             origin?: string;
             /** @description What the block produces */
@@ -2903,6 +2916,8 @@ export interface components {
             };
             /** @description With detail schema: one page of field details from the kind's schema at the block's version */
             schemaFields?: components["schemas"]["Block.SchemaDetail"];
+            /** @description In the summary: each name the block's interface serves, with protocol, port, the need that routes it and the path of its allow list */
+            serves?: components["schemas"]["Contract.InterfaceServe"][] | null;
             /** @description The providers the block has setup steps for */
             setup?: string[] | null;
             /** @description Who signed the block, set only when its signature verified */
@@ -3076,6 +3091,10 @@ export interface components {
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
+            /** @description For a service: each head configuration with the parts its needs name, sorted */
+            parts?: {
+                [key: string]: string[] | null;
+            };
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
@@ -3085,6 +3104,8 @@ export interface components {
             }[] | null;
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
+            /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
+            slots?: components["schemas"]["Block.EmptySlot"][] | null;
         };
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
@@ -5811,6 +5832,10 @@ export interface components {
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
+            /** @description For a service: each head configuration with the parts its needs name, sorted */
+            parts?: {
+                [key: string]: string[] | null;
+            };
             path: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
@@ -5823,6 +5848,8 @@ export interface components {
             }[] | null;
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
+            /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
+            slots?: components["schemas"]["Block.EmptySlot"][] | null;
             /** Format: int64 */
             status: number;
             subject?: string;
@@ -11258,6 +11285,15 @@ export interface components {
             stale: boolean;
             verified: boolean;
         };
+        "Fleet.UseConsumer": {
+            admitted?: boolean;
+            cluster?: string;
+            environment?: string;
+            serves?: string;
+            service: string;
+            tenant?: string;
+            via: string;
+        };
         "Fleet.ValidationStage": {
             name: string;
             reason?: string;
@@ -14028,10 +14064,12 @@ export interface components {
              */
             replacesTotal?: number;
             revisions: components["schemas"]["ProductRefPreview"];
-            /** @description On a gateway service: each route configuration of a service's newest contract that names it as its gateway */
+            /** @description Each configuration of a service's newest contract that sends to this service through a use: on a gateway service, the routes that name it as their gateway */
             routesBehind?: components["schemas"]["Fleet.RouteBehind"][] | null;
             /** @description Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service */
             security?: components["schemas"]["Fleet.ServiceSecurity"];
+            /** @description Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown) */
+            sendsHere?: components["schemas"]["Fleet.UseConsumer"][] | null;
             signatures: components["schemas"]["ProductRevisionSignaturesPreview"];
             sources: components["schemas"]["ProductRefPreview"];
             summary: components["schemas"]["Fleet.ServiceSummary"];
@@ -20753,6 +20791,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */
                 service?: string;
+                /** @description Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out */
+                services?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */

@@ -18,8 +18,9 @@
   import { ApiError } from '../../lib/api.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
-  import { refusalOf, personLine, type Refusal } from '../data/errors.ts';
-  import { cliOf, delOwner, asksOf, askLabel, type DelItem } from './del.ts';
+  import { refusalOf, personLine, type Refusal as RefusalT } from '../data/errors.ts';
+  import Refusal from './Refusal.svelte';
+  import { cliOf, delOwner, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
   // instead, so no destructive item shows to them.
@@ -37,7 +38,7 @@
   let x = $state<DelItem | null>(null);
   const flow = createBlockFlow(() => (x?.change ? [x.change] : []));
   const after = createBlockFlow(() => (x?.then ? [x.then] : []), { named: true });
-  let actErr = $state<Refusal | null>(null);
+  let actErr = $state<RefusalT | null>(null);
   let acting = $state(false);
   let done = $state('');
   // the Confirm step (cold test 5 C13): the item's button asks first, and only Yes publishes
@@ -59,7 +60,7 @@
   // open is also the page's own trigger (a × on a chip, a map node's ⋯ item): bind:this and call it
   export async function open(i: DelItem) {
     x = i; actErr = null; done = ''; ask = false; counted = false; flow.reset(); after.reset();
-    openDialog({ kind: 'custom', label: `${i.heading ?? i.label} ${i.name}`, body: dlg });
+    openDialog({ kind: 'custom', label: delTitle(i), body: dlg });
     if (!i.change || !mayRemove(i)) return;
     await flow.preview();
     const p = flow.plans[0], r = flow.errs[0];
@@ -104,13 +105,13 @@
 </script>
 
 {#snippet dlg()}{#if x && !mayRemove(x)}
-  <h2 tabindex="-1">{x.heading ?? x.label} <span class="more">{x.name}</span></h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x}{@const h = x.heading ?? x.label}{@const r = refused()}
-  <h2 tabindex="-1">{h} <span class="more">{x.name}</span></h2><ol class="del-steps">{#each STEPS as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
+  <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2><ol class="del-steps">{#each STEPS as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
   <h3 class="h4">{x.usesLabel}{#if checked(x)}{' '}<span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span>{/if}</h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {x.uses.length - 8} more</li>{/if}</ul>{:else if !refused()}<p class="more" data-del-uses={checked(x) ? 'checked' : 'checking'}>{checked(x) ? 'Nothing uses it.' : 'Pacto is checking what uses it.'}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
-  {#if r}<div class="callout err" role="alert"><b class="mono">{r.code}</b> {r.message}{#if r.cli}<br><span class="mono">{r.cli}</span>{/if}</div>{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto found nothing that stops it.{personSaid(flow.plan, x) ? ` ${personSaid(flow.plan, x)}` : ''} You sign it as yourself.</p>{/if}
+  {#if r}<Refusal {r} />{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto found nothing that stops it.{personSaid(flow.plan, x) ? ` ${personSaid(flow.plan, x)}` : ''} You sign it as yourself.</p>{/if}
   <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}
   {#if ask && !r && !done}<p class="callout warn" data-del-ask role="status">Sign to {x.label.toLowerCase()} {x.name}. This cannot be undone from here.</p>{/if}
   <div class="actions">{#if done && x.away}<a class="btn primary" href={x.away} data-del-continue="1">Continue</a>{:else if !refused() && !done}{#if ask}<button type="button" class="btn danger" data-del-confirm={x.key} disabled={busy()} aria-busy={busy() ? 'true' : undefined} onclick={() => confirm(x!)}>Sign and {x.label.toLowerCase()}</button><button type="button" class="btn" data-del-back="1" disabled={busy()} onclick={() => (ask = false)}>Back</button>{:else}<button type="button" class="btn danger" data-act-del={x.key} title={x.label} disabled={busy() || (!x.act && !flow.ready)} onclick={() => (ask = true)}>Confirm: {x.label.toLowerCase()}</button>{/if}{/if}<AgentPrompt spec={spec(x)} />{#if !(done && x.away)}<button type="button" class="btn" data-dclose="1">Close</button>{/if}</div>

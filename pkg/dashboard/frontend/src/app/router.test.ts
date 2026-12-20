@@ -37,6 +37,9 @@ describe('the port router', () => {
     expect(route('#/?scope=other').kind).not.toBe('redirect');
   });
 
+  it('opens Connect a data source from the old ?connect=1 address (flow audit C2)', () => {
+    expect(route('#/sources?connect=1')).toEqual({ kind: 'redirect', to: '#/sources/connect?step=1' });
+  });
   it('says nothing is at an address no area serves', () => {
     const r = route('#/nowhere/acme?tab=x');
     expect(r.kind).toBe('missing');
@@ -126,7 +129,7 @@ const DELETED: [from: string, to: string][] = [
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)
-  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'],
+  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', '#/build/service'], ['#/build?goal=service', '#/build/service'], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
@@ -176,7 +179,7 @@ describe('the route inventory (#600 M16 phase 3)', () => {
     // an address whose first segment is a name (#/${page}/...) is the caller's, checked where it is built
     const bad = written().filter(([, h]) => !h.startsWith('#/x') && land(h) !== 'area');
     expect(bad).toEqual([]);
-  });
+  }, 30000); // it reads every view's source: slow on a loaded runner
 
   it('says Page not found only for an address nothing answers', () => {
     expect(land('#/nowhere')).toBe('missing');

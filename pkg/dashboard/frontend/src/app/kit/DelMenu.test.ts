@@ -60,12 +60,12 @@ describe('kit DelMenu', () => {
     await vi.waitFor(() => expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2')));
   });
 
-  it('a failure that is not an API answer shows its message under the Unknown code', async () => {
+  it('a failure that is not an API answer says Pacto did not answer, never the transport\'s words or a code', async () => {
     vi.spyOn(api, 'blockPlan').mockRejectedValue(new TypeError('Failed to fetch'));
     const g = await show(offeringDelItems('postgresql', '1.0.0', ['orders']));
     g.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     await settle();
-    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Unknown Failed to fetch');
+    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Pacto did not answer. Try again in a moment.');
     expect(document.querySelector('[data-act-del]')).toBeNull();
   });
 
@@ -210,5 +210,15 @@ describe('asksOf', () => {
     const asks = asksOf(svcDelItems('orders-service', '1.0.0', 1, [{ offering: 'postgresql', dep: 'db' }]));
     expect(asks.map((a) => a.label)).toContain('Remove request postgresql of orders-service');
     expect(asks.every((a) => !/\b(\S+) \1\b/.test(a.label))).toBe(true);
+  });
+});
+
+describe('delTitle', () => {
+  it('names the item once: a heading that names it stands alone (flow audit M7)', async () => {
+    const { delTitle } = await import('./del.ts');
+    expect(delTitle({ label: 'Remove from the fleet', heading: 'Remove ap-dev from the fleet', name: 'ap-dev' })).toBe('Remove ap-dev from the fleet');
+    expect(delTitle({ label: 'Delete offering', name: 'dns-record' })).toBe('Delete offering dns-record');
+    // a heading that does not name the item takes the name after it
+    expect(delTitle({ label: 'Delete', heading: 'Delete producer', name: 'cloudnative-pg' })).toBe('Delete producer cloudnative-pg');
   });
 });

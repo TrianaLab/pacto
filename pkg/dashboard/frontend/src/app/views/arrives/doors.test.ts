@@ -36,7 +36,8 @@ it('starts every create goal at one place behind one door', () => {
 });
 
 it('lands every Build word of the palette on a door or a goal start, never a second way', () => {
-  const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), '#/build', '#/build/advanced']);
+  // sharing the catalog is no create goal: it has its own path, the registry page's Share (flow audit B12)
+  const starts = new Set([...BUILD_DOORS.map((d) => d.h), ...Object.values(BUILD_GOALS).map((g) => g[1]), '#/build', '#/build/advanced', '#/build/registry?share=1']);
   const build = PAL_ACTIONS.filter((a) => a.h.startsWith('#/build'));
   expect(build.length).toBeGreaterThan(10);
   for (const a of build) expect(starts.has(a.h), `${a.t} → ${a.h}`).toBe(true);
@@ -71,12 +72,12 @@ it('draws the three doors on Build, each with its level and count, and no second
   expect(document.querySelector('[data-createm]')).toBeNull();
 });
 
-it('opens a Create menu of the three doors and settings', async () => {
+it('opens a Create menu of the three doors, and nothing that leaves Build (flow audit C2)', async () => {
   app = mount(CreateMenu, { target: document.body });
   flushSync();
   (document.querySelector('[data-createm]') as HTMLButtonElement).click();
   flushSync(); await tick();
-  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual(['#/build/service', '#/build/path', '#/build/catalog', '#/settings']);
+  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual(['#/build/service', '#/build/path', '#/build/catalog']);
 });
 
 it('names a level and the one below it, the deepest and the platform plane', () => {

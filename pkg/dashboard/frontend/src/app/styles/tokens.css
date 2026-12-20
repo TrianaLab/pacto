@@ -1,0 +1,173 @@
+/* The design tokens: the only file that holds raw values (stylelint.config.mjs exempts it and nothing else). Direction A,
+   "warm isometric": cream paper with ink lines in light, the same hues on a warm charcoal night in dark; a terracotta
+   accent kept toward rust so it never reads as the error red. src/app/styles/contrast.test.ts checks every pair below
+   against WCAG AA in both themes, and scripts/gen-docs-tokens.mjs copies the file to the docs site.
+
+   Fonts: bundled (CSP font-src 'self'), latin subset, swap. No <link rel=preload>: a face downloads the first time text
+   needs it, after the first paint, and never counts against the 350,000-byte script budget. IBM Plex is under the SIL
+   Open Font License (public/licenses/ibm-plex-OFL.md). Plex Mono's own vertical metrics (1.025em up, 0.275em down) are
+   taller than the 1.2 lines its titles and buttons set, and Linux rounds each up to a whole pixel, so its text box ran
+   3 or 4 px below its line there: the overrides give it a 1.2em box on every platform. */
+@font-face { font-family: 'IBM Plex Mono'; src: url('../assets/ibm-plex-mono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; ascent-override: 100%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+2713, U+2715, U+25B2; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('../assets/ibm-plex-mono-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; ascent-override: 100%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+2713, U+2715, U+25B2; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('../assets/ibm-plex-mono-600.woff2') format('woff2'); font-weight: 600 700; font-style: normal; font-display: swap; ascent-override: 100%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+2713, U+2715, U+25B2; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('../assets/ibm-plex-sans-var.woff2') format('woff2'); font-weight: 400 600; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+2713, U+2715, U+25B2; }
+:root { --c-av-a: rgba(229, 115, 115, .22); --c-av-b: rgba(100, 149, 237, .22); --c-av-a-line: rgba(229, 115, 115, .6); --c-av-b-line: rgba(100, 149, 237, .6); --c-raw-h000: #000; --c-raw-h111827: #111827; --c-raw-h1e1b4b: #1e1b4b; --c-raw-h334155: #334155; --c-raw-h4338ca: #4338ca; --c-raw-h4f46e5: #4f46e5; --c-raw-hc7d2fe: #c7d2fe; --c-raw-he0e7ff: #e0e7ff; --c-raw-hfff: #fff; --c-raw-rgba-0-0-0-45: rgba(0,0,0,.45); --radius-0-0-6px-6px: 0 0 6px 6px; --radius-0-3px-3px-0: 0 3px 3px 0; --radius-0-4px-4px-0: 0 4px 4px 0; --radius-1: 1px; --radius-2: 2px; --radius-3: 3px; --radius-4px-4px-0-0: 4px 4px 0 0; --radius-6px-6px-0-0: 6px 6px 0 0; --radius-round: 50%; --radius-xl: 14px; --ring-0-0-0-0-transparent: 0 0 0 0 transparent; --ring-0-0-0-1px-var-c-accent: 0 0 0 1px var(--c-accent); --ring-0-0-0-1px-var-c-accent-borde: 0 0 0 1px var(--c-accent-border); --ring-0-0-0-2px-color-mix-in-srgb-: 0 0 0 2px color-mix(in srgb, var(--c-accent) 25%, transparent); --ring-0-0-0-2px-var-c-accent: 0 0 0 2px var(--c-accent); --ring-0-0-0-2px-var-c-accent-borde: 0 0 0 2px var(--c-accent-border); --ring-0-0-0-3px-var-c-accent-borde: 0 0 0 3px var(--c-accent-border); --ring-0-0-0-3px-var-c-ok-bg: 0 0 0 3px var(--c-ok-bg); --ring-0-0-0-3px-var-c-ok-bg-rgba-0: 0 0 0 3px var(--c-ok-bg, rgba(0,128,0,.15)); --ring-0-0-0-3px-var-c-warn-bg: 0 0 0 3px var(--c-warn-bg); --ring-0-0-0-4px-var-c-accent-bg: 0 0 0 4px var(--c-accent-bg); --ring-0-0-0-5px-color-mix-in-srgb-: 0 0 0 5px color-mix(in srgb, var(--c-accent) 8%, transparent); --ring-0-0-0-6px-var-c-err-bg: 0 0 0 6px var(--c-err-bg); --root-size: 93.75%; --shadow-0-2px-8px-rgba-0-0-0-10: 0 2px 8px rgba(0,0,0,.10); --shadow-0-4px-16px-rgba-0-0-0-25: 0 4px 16px rgba(0,0,0,.25); --shadow-0-4px-16px-rgba-0-0-0-3: 0 4px 16px rgba(0,0,0,.3); --shadow-0-6px-20px-rgba-0-0-0-18: 0 6px 20px rgba(0,0,0,.18); --shadow-inset-0-0-0-1-5px-var-c-neut: inset 0 0 0 1.5px var(--c-neutral); --shadow-inset-0-0-0-1-5px-var-c-text: inset 0 0 0 1.5px var(--c-text-3); --shadow-inset-0-0-0-1px-var-c-accent: inset 0 0 0 1px var(--c-accent); --shadow-inset-0-0-0-1px-var-c-border: inset 0 0 0 1px var(--c-border-strong); --shadow-inset-0-0-0-1px-var-c-neutra: inset 0 0 0 1px var(--c-neutral); --shadow-inset-0-0-0-1px-var-lc: inset 0 0 0 1px var(--lc); --shadow-inset-0-2px-0-var-c-accent: inset 0 -2px 0 var(--c-accent); --shadow-inset-2px-0-0-var-c-accent: inset 2px 0 0 var(--c-accent); --shadow-inset-3px-0-0-var-c-accent: inset 3px 0 0 var(--c-accent); --shadow-inset-3px-0-0-var-c-err: inset 3px 0 0 var(--c-err); --shadow-inset-3px-0-var-c-err: inset 3px 0 var(--c-err); --text-0: 0; --weight-bold: 700; --weight-medium: 500; --weight-regular: 400; --weight-semibold: 600; --z-base: 1; --z-dialog: 70; --z-dialog-bg: 69; --z-drawer: 30; --z-dropdown: 20; --z-float: 3; --z-mock: 60; --z-nav: 7; --z-overlay: 40; --z-overlay-panel: 41; --z-palette: 61; --z-pop: 8; --z-popover: 25; --z-raised: 2; --z-scrim: 6; --z-skip: 99; --z-sticky: 4; --z-tip: 9; --z-toast: 50; --z-tooltip: 80; --z-topbar: 5 /* page content stays at --z-sticky or below; only fixed overlays and the app chrome go above the top bar */;
+  /* type families: Plex Mono names, counts and labels; Plex Sans carries anything that can wrap to a second line */
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: var(--font-mono);                    /* titles, labels, figures */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; /* long text */
+  --font-ui: var(--font-mono);                         /* controls, pills, nav, table cells */
+  --font-svg: var(--font-mono);                        /* every label inside a drawing */
+  --mono-em: 1em;                                      /* inline code is already mono-sized */
+
+  /* type ramp: the root stays 93.75% (15px), so each step lists its pixel value */
+  --text-2xs: .7333rem;  /* 11px: drawing labels on edges, counts */
+  --text-xs: .8rem;      /* 12px: pills, meta, captions, help */
+  --text-sm: .8667rem;   /* 13px: the mono UI size */
+  --text-base: .9333rem; /* 14px: long text in Plex Sans */
+  --text-md: .9333rem;   /* 14px: panel and section titles, mono 600 */
+  --text-lg: 1.3333rem;  /* 20px: an object page title */
+  --text-3xl: 1.4667rem; /* 22px: a top-level page title */
+  --text-fig: 2rem;      /* 30px: key figures, weight 500 */
+  --text-prose: 16px;    /* the docs site's article text: long reading keeps 16px */
+  --track-title: -.01em;
+  --track-fig: -.02em;
+  --lh-ui: 1.45;         /* mono UI */
+  --lh-prose: 1.6;       /* long text in Plex Sans */
+
+  /* spacing, layout */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-8: 40px;
+  --navbar-h: 56px; --touch-min: 40px;
+
+  /* radius */
+  --radius-xs: 4px;
+  --radius-sm: 8px;      /* fields, chips in drawings, segmented controls */
+  --radius-md: 9px;      /* buttons */
+  --radius-10: 10px;     /* floating chips over a drawing */
+  --radius-lg: 12px;     /* panels and cards */
+  --radius-pill: 999px;
+
+  /* the iso grid */
+  --iso-grid-step: 26px; /* spacing of the 30° and 150° lines */
+  --iso-stroke-w: 1.2;   /* block outline width */
+  --iso-ground: repeating-linear-gradient(30deg, var(--iso-grid) 0 1px, transparent 1px var(--iso-grid-step)), repeating-linear-gradient(150deg, var(--iso-grid) 0 1px, transparent 1px var(--iso-grid-step));
+
+  /* motion: src/lib/motion.ts MOTION holds the same three durations for JS */
+  --dur-1: 90ms;  --dur-2: 160ms;  --dur-3: 240ms;
+  --ease-arrive: cubic-bezier(.16, 1, .3, 1);
+  --ease-in-place: cubic-bezier(.4, 0, .2, 1);
+  --motion-feedback: var(--dur-1) var(--ease-in-place); /* press, hover */
+  --motion-flip: var(--dur-2) var(--ease-in-place);     /* a state that flipped */
+  --motion-reveal: var(--dur-3) var(--ease-arrive);     /* a drawer or toast arriving */
+  --flow-period: 3.6s;      /* one trip of a flow dot along an edge */
+  --flow-dash-period: 1.2s; /* the iso-flow dash march */
+
+  --focus-ring: 2px solid var(--c-accent);
+  --c-hatch: repeating-linear-gradient(135deg, var(--c-neutral) 0 3px, transparent 3px 6px);
+}
+/* buttons */
+:root { --btn-gap: 6px; --btn-lh: 1.25; }
+/* the isometric scenes */
+:root { --iso-lamp-edge: color-mix(in oklab, var(--st, var(--c-ok)) 60%, #000); --iso-fs-12: 12px; --iso-fs-105: 10.5px; --iso-fs-9: 9px; --iso-plat-top-14: color-mix(in oklab, var(--c-accent) 14%, var(--iso-plat-top)); --iso-flat: color-mix(in oklab, var(--c-text) 22%, transparent); --iso-fs-11: 11px; --iso-plat-top-7: color-mix(in oklab, var(--c-accent) 7%, var(--iso-plat-top)); --iso-plat-top-20: color-mix(in oklab, var(--c-accent) 20%, var(--iso-plat-top)); --iso-plat-l-14: color-mix(in oklab, var(--c-accent) 14%, var(--iso-plat-l)); --iso-plat-r-10: color-mix(in oklab, var(--c-accent) 10%, var(--iso-plat-r)); --iso-plat-top-30: color-mix(in oklab, var(--c-accent) 30%, var(--iso-plat-top)); --iso-plat-l-20: color-mix(in oklab, var(--c-accent) 20%, var(--iso-plat-l)); --iso-plat-r-14: color-mix(in oklab, var(--c-accent) 14%, var(--iso-plat-r)); --iso-fs-17: 17px; --iso-plat-top-36: color-mix(in oklab, var(--c-accent) 36%, var(--iso-plat-top)); --iso-fs-115: 11.5px; --iso-gap-6: 6px; --iso-gap-5: 5px; --iso-2: 2px; --iso-ls-05: .05em; --iso-lh-125: 1.25; --iso-note-bg: color-mix(in srgb, var(--c-surface) 85%, transparent); }
+
+/* ── Light: the default, cream paper and ink ── */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --c-bg: #f3eee3; --c-surface: #fbf8f1; --c-surface-raised: #fffdf8; --c-surface-hover: #ebe3d3; --c-surface-inset: #f6f1e6;
+  --c-rail: #efe9dc;                                   /* the sidebar ground */
+  --c-canvas: #f6f1e6;                                 /* the ground under every drawing */
+  --c-text: #2b2722; --c-text-2: #4d453c; --c-text-3: #665d53;
+  --c-border: #e0d7c6; --c-border-strong: #cfc3ad;     /* decorative rules and card edges only */
+  --c-field-line: #8f826c;                             /* the edge of a field, a segmented control, an unselected toggle */
+  --c-ok: #3f6b2c;   --c-ok-bg: #e2efd6;   --c-ok-border: #b9d6a2;
+  --c-warn: #7d5200; --c-warn-bg: #fbecc8; --c-warn-border: #e9c97c;
+  --c-err: #a12a3a;  --c-err-bg: #f8dfe1;  --c-err-border: #e6b0b6; /* crimson side of red: 25° of hue from the accent */
+  --c-info: #5442a6; --c-info-bg: #e9e4f8; --c-info-border: #c8bdee;
+  --c-neutral: #6b6258; --c-neutral-bg: #ece4d4;
+  /* terracotta: links, focus ring, selection, pressed segments, the editing badge */
+  --c-accent: #9e4a24; --c-accent-bg: #f6e2d6; --c-accent-border: #e2b9a2; --c-on-accent: #ffffff;
+  --c-accent-ink: #6e3015;                             /* text on --c-accent-bg */
+  --c-primary-bg: #dcebcf; --c-primary-ink: #2e4d20; --c-primary-line: #5f8a48; /* the one main button */
+  --c-code-bg: #2f2a24; --c-code-fg: #f3eee3; --c-code-comment: #b9ad98;        /* the Code view, dark in both themes */
+  --c-code-key: #e39a72; --c-code-str: #9fcf86; --c-code-num: #f0c66e; --c-code-del: #f0909a;
+  --c-flow-1: #b8612f; --c-flow-2: #5f9a48;            /* requests and replies dots on edges */
+  --c-edge: #5a5246;
+  --line-0: #9e4a24; --line-1: #0f766e; --line-2: #b45309; --line-3: #be185d; --line-4: #4d7c0f; --line-5: #5442a6;
+  --shadow-md: 0 6px 18px rgba(60, 45, 25, .12);
+  --shadow-ink: 0 1px 0 #e4dccb;                       /* panels and floating chips */
+  --shadow-btn: 0 1px 0 #d8ccb5;                       /* buttons */
+  /* iso: neutral faces (a part with no kind class), platforms, the grid */
+  --iso-top: #fffdf8; --iso-l: #e2d6bf; --iso-r: #d8caae;
+  --iso-edge: #3a352e;
+  --iso-plat-top: #efe7d6; --iso-plat-l: #e2d6bf; --iso-plat-r: #d8caae; --iso-chan: #e0d7c6;
+  --iso-grid: rgba(120, 100, 70, .10);
+  --iso-plate: #d9ecca; --iso-plate-line: #8fbf72;     /* the plate a part and its attachments stand on */
+  --iso-label-bg: #fffdf8; --iso-label-line: #3a352e;  /* label pills in a drawing */
+  /* block shading per kind: top, left, right */
+  --k-svc-t: #dfe6fb;   --k-svc-l: #bccaef;   --k-svc-r: #a6b6e6;    /* service */
+  --k-db-t: #e7e1f8;    --k-db-l: #cdc3ee;    --k-db-r: #b8ace4;     /* database */
+  --k-cache-t: #fde9c2; --k-cache-l: #f3d08b; --k-cache-r: #e9be6d;  /* cache */
+  --k-queue-t: #d6eeea; --k-queue-l: #a9d9d0; --k-queue-r: #8ccabe;  /* queue */
+  --k-bucket-t: #efe2cc; --k-bucket-l: #dcc7a2; --k-bucket-r: #cdb487; /* bucket */
+  --k-model-t: #efdcf2; --k-model-l: #d9b8df; --k-model-r: #c9a1d1;  /* AI model offering */
+  --k-edge-t: #d9ebcd;  --k-edge-l: #b9d7a5;  --k-edge-r: #a2c88c;   /* gateway, external, shared platform part */
+  --k-att-t: #f8ddd6;   --k-att-l: #ecbcb0;   --k-att-r: #e2a797;    /* attachment (backup, certificate, policy) */
+  --k-ground-t: #efe7d6; --k-ground-l: #e2d6bf; --k-ground-r: #d8caae; /* domain, environment, Stage, placement */
+  /* state shading (Home fleet drawing: faces follow the state) */
+  --s-ok-t: #d9ebcd;   --s-ok-l: #b9d7a5;   --s-ok-r: #a2c88c;
+  --s-warn-t: #fde9c2; --s-warn-l: #f3d08b; --s-warn-r: #e9be6d;
+  --s-err-t: #f6d1cb;  --s-err-l: #e8a79c;  --s-err-r: #dc8f82;
+  --s-unk-t: #ece4d4;  --s-unk-l: #d9cdb7;  --s-unk-r: #cfc3ad;
+  /* charts: terracotta and a teal across the wheel from it */
+  --chart-1: #9e4a24; --chart-2: #2f6f78; --chart-grid: #e0d7c6; --chart-axis: #cfc3ad;
+}
+
+/* ── Dark: the same hues on a warm charcoal night, cream ink; no blue in any ground or grey ── */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-bg: #1e1b17; --c-surface: #26221d; --c-surface-raised: #2e2923; --c-surface-hover: #353029; --c-surface-inset: #1a1814;
+  --c-rail: #221f1a; --c-canvas: #1a1814;
+  --c-text: #f1ebe0; --c-text-2: #d3c9b9; --c-text-3: #b0a594;
+  --c-border: #3a342c; --c-border-strong: #4d463b; --c-field-line: #857a68;
+  --c-ok: #9fcf86;   --c-ok-bg: #24301d;   --c-ok-border: #3f5a31;
+  --c-warn: #f0c66e; --c-warn-bg: #3a2e15; --c-warn-border: #6b5424;
+  --c-err: #f0909a;  --c-err-bg: #3d2226;  --c-err-border: #6e3a40;
+  --c-info: #b8a9f2; --c-info-bg: #2b2640; --c-info-border: #4b4275;
+  --c-neutral: #b3a898; --c-neutral-bg: #2e2923;
+  --c-accent: #e39a72; --c-accent-bg: #3a2a20; --c-accent-border: #6b4834; --c-on-accent: #1e1b17; --c-accent-ink: #f3c9b0;
+  --c-primary-bg: #33492a; --c-primary-ink: #d6ebc6; --c-primary-line: #6f9a58;
+  --c-code-bg: #15130f; --c-code-fg: #f1ebe0; --c-code-comment: #a39886;
+  --c-code-key: #e39a72; --c-code-str: #9fcf86; --c-code-num: #f0c66e; --c-code-del: #f0909a;
+  --c-flow-1: #e8a070; --c-flow-2: #8cc472;
+  --c-edge: #a59a88;
+  --line-0: #e39a72; --line-1: #2dd4bf; --line-2: #fbbf24; --line-3: #f472b6; --line-4: #a3e635; --line-5: #b8a9f2;
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, .45); --shadow-ink: 0 1px 0 rgba(0, 0, 0, .35); --shadow-btn: 0 1px 0 rgba(0, 0, 0, .4);
+  --iso-top: #2e2923; --iso-l: #26221d; --iso-r: #1e1b17; --iso-edge: #a59a88;
+  --iso-plat-top: #2a2620; --iso-plat-l: #221f1a; --iso-plat-r: #1c1915; --iso-chan: #15130f;
+  --iso-grid: rgba(230, 210, 170, .07);
+  --iso-plate: #26331f; --iso-plate-line: #557a43; --iso-label-bg: #2e2923; --iso-label-line: #a59a88;
+  /* every kind and state set darkens by one formula, so no hex list drifts from the light one */
+  --k-svc-t: color-mix(in oklab, #dfe6fb 26%, #2e2923); --k-svc-l: color-mix(in oklab, #bccaef 20%, #26221d); --k-svc-r: color-mix(in oklab, #a6b6e6 16%, #1e1b17);
+  --k-db-t: color-mix(in oklab, #e7e1f8 26%, #2e2923); --k-db-l: color-mix(in oklab, #cdc3ee 20%, #26221d); --k-db-r: color-mix(in oklab, #b8ace4 16%, #1e1b17);
+  --k-cache-t: color-mix(in oklab, #fde9c2 26%, #2e2923); --k-cache-l: color-mix(in oklab, #f3d08b 20%, #26221d); --k-cache-r: color-mix(in oklab, #e9be6d 16%, #1e1b17);
+  --k-queue-t: color-mix(in oklab, #d6eeea 26%, #2e2923); --k-queue-l: color-mix(in oklab, #a9d9d0 20%, #26221d); --k-queue-r: color-mix(in oklab, #8ccabe 16%, #1e1b17);
+  --k-bucket-t: color-mix(in oklab, #efe2cc 26%, #2e2923); --k-bucket-l: color-mix(in oklab, #dcc7a2 20%, #26221d); --k-bucket-r: color-mix(in oklab, #cdb487 16%, #1e1b17);
+  --k-model-t: color-mix(in oklab, #efdcf2 26%, #2e2923); --k-model-l: color-mix(in oklab, #d9b8df 20%, #26221d); --k-model-r: color-mix(in oklab, #c9a1d1 16%, #1e1b17);
+  --k-edge-t: color-mix(in oklab, #d9ebcd 26%, #2e2923); --k-edge-l: color-mix(in oklab, #b9d7a5 20%, #26221d); --k-edge-r: color-mix(in oklab, #a2c88c 16%, #1e1b17);
+  --k-att-t: color-mix(in oklab, #f8ddd6 26%, #2e2923); --k-att-l: color-mix(in oklab, #ecbcb0 20%, #26221d); --k-att-r: color-mix(in oklab, #e2a797 16%, #1e1b17);
+  --k-ground-t: #2a2620; --k-ground-l: #221f1a; --k-ground-r: #1c1915;
+  --s-ok-t: color-mix(in oklab, #9fcf86 30%, #2e2923); --s-ok-l: color-mix(in oklab, #9fcf86 22%, #26221d); --s-ok-r: color-mix(in oklab, #9fcf86 16%, #1e1b17);
+  --s-warn-t: color-mix(in oklab, #f0c66e 30%, #2e2923); --s-warn-l: color-mix(in oklab, #f0c66e 22%, #26221d); --s-warn-r: color-mix(in oklab, #f0c66e 16%, #1e1b17);
+  --s-err-t: color-mix(in oklab, #f0909a 30%, #2e2923); --s-err-l: color-mix(in oklab, #f0909a 22%, #26221d); --s-err-r: color-mix(in oklab, #f0909a 16%, #1e1b17);
+  --s-unk-t: #2e2923; --s-unk-l: #26221d; --s-unk-r: #1e1b17;
+  --chart-1: #e39a72; --chart-2: #7cc0c6; --chart-grid: #3a342c; --chart-axis: #4d463b;
+}
+
+/* ── Reduced motion: keep the fact, drop the travel ── */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+  /* SMIL keeps running under `animation: none`, so the moving dots leave the page and the dashed edge stays still */
+  .iso-e .mv { display: none; }
+  .iso-e.on .flw, .iso-e.hot .flw { animation: none; }
+}

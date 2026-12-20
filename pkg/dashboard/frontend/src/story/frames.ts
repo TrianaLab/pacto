@@ -172,6 +172,9 @@ export const FRAMES: Frame[] = [
       const r = review();
       if (r) r.click();
       else if (facts.decision) location.hash = facts.decision;
+      // the decision page reads its heading after the route loads (seconds on a slow WebKit): the skip waits for it, as
+      // the reader would, before the frame is judged
+      await until(() => this.done());
     },
   },
   {

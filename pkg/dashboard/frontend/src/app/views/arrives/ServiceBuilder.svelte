@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LearnMore from '../../kit/LearnMore.svelte';
+  import { LEVELS } from '../../kit/docs.ts';
   // The service builder (#452 Lane M, item 15): ONE service and its direct neighbours in one environment, drawn on the
   // service view's isometric scene (IsoStage) in its edit mode. Two doors open it: Edit on the service page (embedded) and
   // Build > Build a service (#/build/service; #/build/service/<name> is the service page in Edit), which also starts a new
@@ -430,7 +432,7 @@
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
   let palOpen = $state(true), sideOpen = $state(true);
   // the palette's search and its one open category
-  let pq = $state(''), openG = $state(''), showMuted = $state(false);
+  let pq = $state(new URLSearchParams(location.hash.split('?')[1] ?? '').get('find') ?? '') /* Build's quick starts open the palette searched (?find=) */, openG = $state(''), showMuted = $state(false);
   let pqEl = $state<HTMLInputElement>(), sideEl = $state<HTMLElement>(), plEl = $state<HTMLElement>();
   // M5: a block's settings open at their top
   $effect(() => { void sel; if (sideEl) sideEl.scrollTop = 0; });
@@ -1033,7 +1035,7 @@
 {#if !embedded}<Crumb parts={[['Build', '#/build'], [doorOf('service').t]]} level={1} />{/if}
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
-  <h1 class="cb-h1">{scope ? `Editing ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1><span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing. On a screen narrower than 1600 pixels the sidebar folds to icons while you edit, so the drawing keeps its width: press [ to open it again.</span></span>
+  <h1 class="cb-h1">{scope ? `Editing ${scope}` : through ? `Route a service through ${through}` : 'Build a service'}</h1><LearnMore r={LEVELS.service} /><span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing. On a screen narrower than 1600 pixels the sidebar folds to icons while you edit, so the drawing keeps its width: press [ to open it again.</span></span>
   {#if envs.length}<label class="cb-envp"><span class="more">Showing what runs in</span><select data-cb-envsel aria-label="Showing what runs in" value={pv && mode === 'preview' ? `pv:${pv.environment}` : env} onchange={(e) => { const v = e.currentTarget.value; if (v.startsWith('pv:')) { mode = 'preview'; return; } mode = 'draft'; if (v !== env) location.hash = hereQ({ env: v }); }}>{#each pickEnvs as r (r)}<option value={r}>{r}</option>{/each}{#if pv}<!-- cold test 13 C19: the temporary environment is one entry of the picker, so the header never says test while the canvas shows it --><option value="pv:{pv.environment}" data-cb-envsel-pv>temporary environment {pv.environment}</option>{/if}</select></label><span class="more" data-cb-envwhy>{envWhy}</span>{/if}
   <span class="cb-hsp"></span>
   <!-- one exit, whichever door opened it (cold test 5 M14): the service's page, or Build for a service not published yet -->
@@ -1041,7 +1043,7 @@
   <CodeBtn {code} />
 </header>
 
-{#if !mapRead}<p class="empty" role="status">Reading the platform…</p>
+{#if !mapRead}<p class="empty" role="status" aria-busy="true">Reading the platform…</p>
 {:else if !map}<div class="empty"><b>Pacto could not read the environments</b>A service is built for an environment of the platform map, which is unknown, not empty.</div>
 {:else if !envs.length}<div class="empty"><b>No environment yet</b><a href="#/build/path?focus=new:env">Add the first one on Path to production</a>.</div>
 {:else}

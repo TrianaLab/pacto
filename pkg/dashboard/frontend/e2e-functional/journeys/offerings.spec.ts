@@ -115,7 +115,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    await open(page, `#/build/offer/${INFERRED}?accept=1`);
+    await open(page, `#/build/offer/${INFERRED}?accept=1`, { as: 'pat' }); // team platform offers it (flow audit C1)
     await expect(title(page)).toContainText(INFERRED);
     // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
     const d = page.getByRole('dialog');
@@ -264,6 +264,11 @@ test.describe('UC-GP-ACCEPT', () => {
   test('[UC-GP-ACCEPT] happy: offering a found template asks for a fresh sign-in before it signs, then ends signed (frontend-08)', async ({ page }) => {
     await open(page, '#/build/catalog');
     await view(page).locator('[data-bk-gp-found] a.btn').first().click();
+    // the link opens the picker on the template's card (path coverage G1, G6: every way into what Pacto found lands on the
+    // same draft); its card opens the Declare dialog
+    const card = view(page).locator('[data-cfpick^="found|"]:focus');
+    await expect(card, 'the picker opens on the found template').toBeVisible({ timeout: 8000 });
+    await card.click();
     const d = page.getByRole('dialog');
     // a golden path has nothing to fill in, so the dialog plans as it opens
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });

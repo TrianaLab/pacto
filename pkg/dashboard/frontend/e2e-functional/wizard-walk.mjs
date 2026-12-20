@@ -11,7 +11,7 @@ const BASE = `${ENV.PAGE}?live=0`;
 const PAT = '&as=pat';
 const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a choice, not a primary), done test
   ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
-  ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'], /* the first action is a choice: join a cluster Pacto found */
+  ['add cluster', '&as=pat#/sources/add-cluster', null, /* team platform adds a cluster (flow audit C1) */ '#app a.btn[aria-label="Join ap-dev"]'], /* the first action is a choice: join a cluster Pacto found */
   ['offering create (claim)', '#/offerings/postgresql/create?step=1&svc=invoices', null, null],
   ['offering from a Composition found', '#/build/new?goal=offer&step=1', null, async (p) => { await p.click('[data-cfpick="xrd|s3-bucket"]'); }],
   ['offering with a producer built in Pacto', '#/build/new?goal=offer&step=1', null, async (p) => { await p.click('[data-cftab="own"]'); await p.waitForTimeout(250); await p.click('[data-cfownmode="build"]'); await p.waitForTimeout(300);
@@ -28,7 +28,7 @@ const { real } = await import('./names.mjs');
 const pick = (tab, id) => async (p) => { await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${id}"]`).first().click(); };
 if (ENV.REAL) W.splice(0, W.length,
   ['data source connect', PAT + '#/sources/connect?step=1', null, '#app a.dcard.pick'],
-  ['add cluster', '#/sources/add-cluster', null, '#app a.btn[aria-label="Join ap-dev"]'],
+  ['add cluster', PAT + '#/sources/add-cluster', null, /* team platform adds a cluster (flow audit C1) */ '#app a.btn[aria-label="Join ap-dev"]'],
   // an offering's Request opens the service builder with the offering to add, which the UC-SERVICE-BUILD journeys walk
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
@@ -79,7 +79,7 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
   if (await p.locator('#app .ph button[aria-label="More actions"]').count()) { await p.click('#app .ph button[aria-label="More actions"]'); await p.click('.ovm-i:has-text("Delete offering")'); } else await p.click('#app .ph .ph-del:has-text("Delete offering")'); await p.waitForTimeout(300);
   // the real build: the demo fleet is read in part (registry-mirror), so what uses an offering is unknown and the delete is refused
   // with OfferingInUse at its impact step, which is that dialog's honest end (unknown is never "nothing uses it")
-  const refused = ENV.REAL && (await p.locator('#dlg-root .dlg .callout.err b.mono').filter({ hasText: 'OfferingInUse' }).waitFor({ timeout: 4000 }).then(() => true, () => false));
+  const refused = ENV.REAL && (await p.locator('#dlg-root .dlg [data-refusal][data-code="OfferingInUse"]').waitFor({ timeout: 4000 }).then(() => true, () => false));
   if (refused) ok(await p.locator('#dlg-root .dlg [data-act-del]').count() === 0 && /could not be read/.test(await p.textContent('#dlg-root .dlg .callout.err')), 'delete: an offering whose users could not be read is refused at its impact step, with no delete offered');
   else { await p.click('#dlg-root .dlg [data-act-del]'); await p.waitForTimeout(750);
   ok(await p.locator('.del-st').count() > 0, 'delete: the primary action of each dialog step advances to a status with undo'); } } catch (e) { ok(false, 'delete: crashed ' + e.message.split('\n')[0]); } ok(!errs.length, 'delete: no page errors ' + errs.slice(0, 2).join(' | ')); }

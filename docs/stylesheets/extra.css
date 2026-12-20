@@ -1,113 +1,23 @@
 /* ===========================================================================
-   Pacto docs theme: the dashboard's "signed document" identity on Material.
+   Pacto docs theme: the dashboard's warm isometric look on Material.
 
-   The tokens below are copied from pkg/dashboard/frontend/src/app/styles.css
-   (same names, same values) so the docs and the dashboard read as one product:
-   serif titles in Source Serif 4, a double rule under the page title, italic
-   subsections, small caps labels and the dashboard palette in light and dark.
-   Change a value there, change it here. Material still owns navigation, search
-   and layout; this file only repaints them.
+   Every value comes from stylesheets/tokens.css, which is generated from the
+   dashboard's src/app/styles/tokens.css (make docs-tokens) and loads first.
+   This file maps those tokens onto Material and repaints its components; it
+   never sets a shared token itself (gen-docs-tokens.mjs --check enforces it),
+   and no rule here is scoped to one colour scheme: a value that differs
+   between light and dark is a token that differs between the two generated
+   blocks. Same rule as the dashboard for type: if it can wrap to a second
+   line it is IBM Plex Sans; if it names, counts or labels something it is
+   IBM Plex Mono.
    =========================================================================== */
-
-/* Source Serif 4 (Adobe, SIL OFL 1.1), the unmodified variable release shipped by
-   the dashboard; licence in assets/fonts/source-serif-4-OFL.txt. One file per
-   style covers every weight. Served from this site: no font CDN. */
-@font-face {
-  font-family: "Source Serif 4";
-  src: url("../assets/fonts/SourceSerif4Variable-Roman.otf.woff2") format("woff2");
-  font-weight: 200 900;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Source Serif 4";
-  src: url("../assets/fonts/SourceSerif4Variable-Italic.otf.woff2") format("woff2");
-  font-weight: 200 900;
-  font-style: italic;
-  font-display: swap;
-}
-
-/* ---- Tokens (dashboard tokens.css) ---------------------------------------- */
-:root {
-  --font-display: "Source Serif 4", "Iowan Old Style", Georgia, serif;
-  /* Material appends its own system fallback stack to these two. */
-  --md-text-font: "Inter";
-  --md-code-font: "JetBrains Mono";
-
-  --role-label-tracking: 0.05em;
-
-  --radius: 10px;
-  --radius-md: 8px;
-  --radius-sm: 6px;
-  --radius-xs: 4px;
-  --radius-pill: 999px;
-}
-
-/* Dark: the dashboard's default theme. */
-[data-md-color-scheme="slate"] {
-  --c-bg: #0a0e17;
-  --c-surface: #111827;
-  --c-surface-raised: #1a2332;
-  --c-surface-hover: #1e293b;
-  --c-surface-inset: #060a12;
-  --c-text: #f1f5f9;
-  --c-text-2: #b4bfcf;
-  --c-text-3: #9aa6b8;
-  --c-border: #1e293b;
-  --c-border-subtle: rgba(148, 163, 184, 0.06);
-  --c-ok: #34d399;
-  --c-ok-bg: rgba(52, 211, 153, 0.08);
-  --c-warn: #fbbf24;
-  --c-warn-bg: rgba(251, 191, 36, 0.08);
-  --c-err: #f87171;
-  --c-err-bg: rgba(248, 113, 113, 0.08);
-  --c-info: #60a5fa;
-  --c-info-bg: rgba(96, 165, 250, 0.08);
-  --c-neutral: #94a3b8;
-  --c-neutral-bg: rgba(100, 116, 139, 0.08);
-  --c-accent: #818cf8;
-  --c-accent-bg: rgba(129, 140, 248, 0.08);
-  --c-accent-hover: #a5b4fc;
-  --c-on-accent: #0a0e17;
-  /* Code sits on the page here, not inside a card as in the dashboard, so it takes
-     the surface: the dashboard's inset (#060a12) would vanish into #0a0e17. */
-  --c-code-bg: var(--c-surface);
-  /* ...and inline code would then vanish into tables and admonitions, which are
-     surface too, so it steps up one. */
-  --c-code-inline-bg: var(--c-surface-raised);
-}
-
-[data-md-color-scheme="default"] {
-  --c-bg: #f8fafc;
-  --c-surface: #ffffff;
-  --c-surface-raised: #f1f5f9;
-  --c-surface-hover: #e2e8f0;
-  --c-surface-inset: #f1f5f9;
-  --c-text: #0f172a;
-  --c-text-2: #3f4b5c;
-  --c-text-3: #526073;
-  --c-border: #e2e8f0;
-  --c-border-subtle: rgba(0, 0, 0, 0.04);
-  --c-ok: #047857;
-  --c-ok-bg: rgba(4, 120, 87, 0.06);
-  --c-warn: #b45309;
-  --c-warn-bg: rgba(180, 83, 9, 0.06);
-  --c-err: #b91c1c;
-  --c-err-bg: rgba(185, 28, 28, 0.06);
-  --c-info: #2563eb;
-  --c-info-bg: rgba(37, 99, 235, 0.06);
-  --c-neutral: #64748b;
-  --c-neutral-bg: rgba(100, 116, 139, 0.06);
-  --c-accent: #4f46e5;
-  --c-accent-bg: rgba(79, 70, 229, 0.06);
-  --c-accent-hover: #4338ca;
-  --c-on-accent: #ffffff;
-  --c-code-bg: var(--c-surface-inset);
-  --c-code-inline-bg: var(--c-surface-inset);
-}
 
 /* ---- Tokens -> Material (primary/accent are `custom` in mkdocs.yml) -------- */
 [data-md-color-scheme] {
+  /* Material appends its own system fallback stack to these two. */
+  --md-text-font: var(--font-sans);
+  --md-code-font: var(--font-mono);
+
   --md-default-bg-color: var(--c-bg);
   --md-default-fg-color: var(--c-text);
   --md-default-fg-color--light: var(--c-text-2);
@@ -116,8 +26,8 @@
   --md-default-fg-color--lighter: var(--c-text-3);
   --md-default-fg-color--lightest: var(--c-border);
 
-  /* The header and tabs bar are the dashboard navbar: surface, ink, a hairline. */
-  --md-primary-fg-color: var(--c-surface);
+  /* The header is ink on paper: the page ground, no coloured bar. */
+  --md-primary-fg-color: var(--c-bg);
   --md-primary-fg-color--light: var(--c-surface-hover);
   --md-primary-fg-color--dark: var(--c-border);
   --md-primary-bg-color: var(--c-text);
@@ -128,17 +38,27 @@
   --md-accent-bg-color: var(--c-on-accent);
   --md-accent-bg-color--light: var(--c-on-accent);
   --md-typeset-a-color: var(--c-accent);
+  --md-typeset-mark-color: var(--c-warn-bg);
 
+  /* Code is the dashboard's Code view: a dark ground in both schemes. */
   --md-code-bg-color: var(--c-code-bg);
-  --md-code-fg-color: var(--c-text);
-  /* Comments, punctuation and friends resolve to --light (text-2) otherwise, which
-     is fine; text-3 keeps them a step dimmer than code and still AA on the code
-     surface in both themes. */
-  --md-code-hl-comment-color: var(--c-text-3);
-  --md-code-hl-generic-color: var(--c-text-3);
-  --md-code-hl-operator-color: var(--c-text-2);
-  --md-code-hl-punctuation-color: var(--c-text-2);
-  --md-code-hl-variable-color: var(--c-text-2);
+  --md-code-fg-color: var(--c-code-fg);
+  --md-code-hl-color: var(--c-accent);
+  --md-code-hl-color--light: color-mix(in srgb, var(--c-warn-bg) 25%, var(--c-code-bg));
+  --md-code-hl-comment-color: var(--c-code-comment);
+  --md-code-hl-generic-color: var(--c-code-comment);
+  --md-code-hl-punctuation-color: var(--c-code-comment);
+  --md-code-hl-keyword-color: var(--c-code-key);
+  --md-code-hl-function-color: var(--c-code-key);
+  --md-code-hl-string-color: var(--c-code-str);
+  --md-code-hl-number-color: var(--c-code-num);
+  --md-code-hl-constant-color: var(--c-code-num);
+  --md-code-hl-special-color: var(--c-code-del);
+  --md-code-hl-name-color: var(--c-code-fg);
+  --md-code-hl-operator-color: var(--c-code-fg);
+  --md-code-hl-variable-color: var(--c-code-fg);
+  --md-typeset-del-color: color-mix(in srgb, var(--c-code-del) 18%, transparent);
+  --md-typeset-ins-color: color-mix(in srgb, var(--c-code-str) 18%, transparent);
 
   --md-typeset-table-color: var(--c-border);
   --md-typeset-table-color--light: var(--c-surface-hover);
@@ -150,6 +70,52 @@
   --md-footer-fg-color: var(--c-text);
   --md-footer-fg-color--light: var(--c-text-2);
   --md-footer-fg-color--lighter: var(--c-text-3);
+
+  /* Diagrams: Material renders Mermaid into a closed shadow root, so its own
+     variables are the only way in. One set for both schemes. */
+  --md-mermaid-font-family: var(--font-mono);
+  --md-mermaid-node-bg-color: var(--c-surface-raised);
+  --md-mermaid-node-fg-color: var(--c-text);
+  --md-mermaid-edge-color: var(--c-edge);
+  --md-mermaid-label-bg-color: var(--iso-label-bg);
+  --md-mermaid-label-fg-color: var(--c-text);
+  --md-mermaid-sequence-actor-bg-color: var(--k-svc-t);
+  --md-mermaid-sequence-actor-fg-color: var(--c-text);
+  --md-mermaid-sequence-actor-border-color: var(--c-edge);
+  --md-mermaid-sequence-actor-line-color: var(--c-edge);
+  --md-mermaid-sequence-actorman-bg-color: var(--k-svc-t);
+  --md-mermaid-sequence-actorman-line-color: var(--c-edge);
+  --md-mermaid-sequence-box-bg-color: var(--c-surface);
+  --md-mermaid-sequence-box-fg-color: var(--c-text);
+  --md-mermaid-sequence-label-bg-color: var(--iso-label-bg);
+  --md-mermaid-sequence-label-fg-color: var(--c-text);
+  --md-mermaid-sequence-loop-bg-color: var(--c-surface);
+  --md-mermaid-sequence-loop-fg-color: var(--c-text);
+  --md-mermaid-sequence-loop-border-color: var(--c-border-strong);
+  --md-mermaid-sequence-message-fg-color: var(--c-text);
+  --md-mermaid-sequence-message-line-color: var(--c-edge);
+  --md-mermaid-sequence-note-bg-color: var(--c-warn-bg);
+  --md-mermaid-sequence-note-fg-color: var(--c-text);
+  --md-mermaid-sequence-note-border-color: var(--c-warn-border);
+  --md-mermaid-sequence-number-bg-color: var(--c-accent);
+  --md-mermaid-sequence-number-fg-color: var(--c-on-accent);
+}
+
+::selection {
+  background-color: var(--c-accent-bg);
+  color: var(--c-text);
+}
+
+/* The label role, shared by sidebar section titles, h5/h6, table headers and
+   the landing's small captions: mono 500, small, quiet, no tracking. */
+.md-nav__item--section > .md-nav__link,
+.md-nav--secondary > .md-nav__title,
+.md-typeset :is(h5, h6),
+.md-typeset table:not([class]) th {
+  font: var(--weight-medium) var(--text-xs) / var(--lh-ui) var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--c-text-3);
 }
 
 /* ---- Header and logo ------------------------------------------------------ */
@@ -158,51 +124,49 @@
   box-shadow: none;
   border-bottom: 1px solid var(--c-border);
 }
-/* The brand reads like the dashboard's: serif, bold, the mark in the accent. */
 .md-header__topic:first-child {
-  font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--track-title);
 }
-/* Brand and mark sit together, as in the dashboard navbar. */
+/* Brand and mark sit together, as in the dashboard top bar. */
 [dir="ltr"] .md-header__title {
-  margin-left: 0.2rem;
+  margin-left: var(--sp-1);
 }
 /* The mark is an <img>, so it cannot take currentColor; swap the file instead.
    logo.svg carries the light accent, logo-dark.svg the dark one. */
 [data-md-color-scheme="slate"] .md-header__button.md-logo img {
   content: url("../assets/images/logo-dark.svg");
 }
-/* The mike version selector is the dashboard's version tag: a quiet pill. The
-   pill's border is the affordance, so the dropdown chevron goes. */
+/* The mike version selector is the dashboard's version pill: neutral. The
+   pill's edge is the affordance, so the dropdown chevron goes. */
 .md-version {
-  font-family: var(--md-text-font-family);
-  font-weight: 500;
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
 }
 .md-version__current {
-  padding: 0 0.4rem;
-  border: 1px solid var(--c-border);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-border-strong);
   border-radius: var(--radius-pill);
-  background: var(--c-bg);
-  color: var(--c-text-3);
-  font-size: 0.6rem;
+  background: var(--c-neutral-bg);
+  color: var(--c-text);
+  font-size: var(--text-xs);
 }
 .md-version__current::after {
   display: none;
 }
-.md-version__current:hover {
-  color: var(--c-text);
-}
-/* Search: the dashboard's search box, bordered on the page background. */
+/* Search: a field on the raised ground with the field edge. */
 @media screen and (min-width: 60em) {
   .md-search__form,
   .md-search__form:hover {
-    background-color: var(--c-bg);
-    border: 1px solid var(--c-border);
+    background-color: var(--c-surface-raised);
+    border: 1px solid var(--c-field-line);
     border-radius: var(--radius-sm);
   }
-  .md-search__form:hover {
-    border-color: var(--c-text-3);
+  .md-search__input {
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
   }
   .md-search__input::placeholder,
   .md-search__input + .md-search__icon {
@@ -210,114 +174,106 @@
   }
 }
 
-/* ---- Tabs bar: the dashboard's nav links ---------------------------------- */
+/* ---- Tabs bar: the dashboard's nav ---------------------------------------- */
 .md-tabs {
-  background-color: var(--c-surface);
+  background-color: var(--c-bg);
   border-bottom: 1px solid var(--c-border);
 }
 .md-tabs__item {
   height: 2.2rem;
-  padding: 0 0.1rem;
+  padding: 0 2px;
 }
 .md-tabs__link {
-  margin-top: 0.4rem;
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--radius-xs);
-  color: var(--c-text-3);
-  font-size: 0.66rem;
-  font-weight: 500;
+  margin-top: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-pill);
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   opacity: 1;
-  transition: color 160ms, background-color 160ms;
+  transition: color var(--motion-flip), background-color var(--motion-flip);
 }
 .md-tabs__link:hover {
   color: var(--c-text);
   background-color: var(--c-surface-hover);
 }
 .md-tabs__item--active .md-tabs__link {
-  color: var(--c-accent);
-  background-color: var(--c-accent-bg);
+  color: var(--c-text);
+  font-weight: var(--weight-medium);
+  background-color: var(--c-surface-hover);
 }
 
-/* ---- Sidebar: section titles are labels ----------------------------------- */
-.md-nav__item--section > .md-nav__link,
-.md-nav--secondary > .md-nav__title {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: var(--role-label-tracking);
-  font-size: 0.75rem;
-  color: var(--c-text-3);
+/* ---- Sidebar: the dashboard's rail ---------------------------------------- */
+@media screen and (min-width: 76.25em) {
+  .md-sidebar--primary .md-sidebar__scrollwrap {
+    border-radius: var(--radius-lg);
+    background-color: var(--c-rail);
+  }
+  /* The lifted section title sticks over the list on the page ground with a
+     soft shadow; on the rail it takes the rail. */
+  .md-nav--lifted > .md-nav__list > .md-nav__item--active > .md-nav__link {
+    background-color: var(--c-rail);
+    box-shadow: none;
+  }
+}
+.md-nav {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
 }
 .md-nav__item--section > .md-nav__link[for] {
   color: var(--c-text-3);
 }
-.md-nav__link--active,
 .md-nav__link:is(:hover, :focus) {
-  color: var(--c-accent);
-}
-
-/* ---- Headings: the signed document ---------------------------------------- */
-.md-typeset h1,
-.md-typeset h2,
-.md-typeset h3,
-.md-typeset h4,
-.md-typeset h5,
-.md-typeset h6 {
-  font-family: var(--font-display);
   color: var(--c-text);
 }
-/* The page title, closed with a double rule like a signed agreement. The rule is
-   as wide as the title, as in the dashboard, not the whole column. */
+.md-nav--primary .md-nav__link--active {
+  border-radius: var(--radius-sm);
+  background-color: var(--c-surface-hover);
+  color: var(--c-text);
+  font-weight: var(--weight-medium);
+}
+.md-nav--secondary .md-nav__link--active {
+  color: var(--c-text);
+  font-weight: var(--weight-medium);
+}
+
+/* ---- Article text and headings -------------------------------------------- */
+.md-typeset {
+  font-size: var(--text-prose);
+  line-height: var(--lh-prose);
+}
+.md-typeset :is(h1, h2, h3, h4) {
+  font-family: var(--font-display);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--track-title);
+  color: var(--c-text);
+}
 .md-typeset h1 {
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 0 1em;
-  padding-bottom: 10px;
-  border-bottom: 3px double var(--c-text);
-  font-size: 2.1em;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  font-size: var(--text-3xl);
+  line-height: var(--lh-ui);
   overflow-wrap: anywhere;
 }
 .md-typeset h2 {
-  font-size: 1.4em;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  font-size: var(--text-lg);
+  line-height: var(--lh-ui);
 }
-.md-typeset h3 {
-  font-size: 1.15em;
-  font-style: italic;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.md-typeset h4,
-.md-typeset h5,
-.md-typeset h6 {
-  font-size: 1.05em;
-  font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: var(--role-label-tracking);
-  text-transform: none;
-  color: var(--c-text-2);
+.md-typeset :is(h3, h4) {
+  font-size: var(--text-md);
+  line-height: var(--lh-ui);
 }
 
-/* ---- Tables: the dashboard's, small caps headers -------------------------- */
+/* ---- Tables: mono headers on the inset ground, sentences in the cells ----- */
 .md-typeset table:not([class]) {
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
   background-color: var(--c-surface);
-  font-size: 0.7rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
 }
 .md-typeset table:not([class]) th {
+  background-color: var(--c-surface-inset);
   border-bottom: 1px solid var(--c-border);
-  color: var(--c-text-3);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: var(--role-label-tracking);
-  font-size: 1.05em;
 }
 .md-typeset table:not([class]) td {
   border-top: 1px solid var(--c-border);
@@ -328,157 +284,165 @@
 }
 
 /* ---- Code ----------------------------------------------------------------- */
-.md-typeset code {
-  border-radius: var(--radius-xs);
-}
-.md-typeset :not(pre) > code {
-  background-color: var(--c-code-inline-bg);
-}
 .md-typeset pre > code {
-  border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+/* Inline code stays light: it sits inside a sentence. */
+.md-typeset :not(pre) > code {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-xs);
+  background-color: var(--c-surface-inset);
+  color: var(--c-text);
+}
+.md-typeset .highlight :is(.gd, .err) {
+  color: var(--c-code-del);
+}
+.md-typeset .highlight .gi {
+  color: var(--c-code-str);
+}
+.md-typeset .md-clipboard {
+  color: var(--c-code-comment);
 }
 .md-typeset .highlight span.filename {
-  border: 1px solid var(--c-border);
-  border-bottom: none;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background-color: var(--c-surface-raised);
-  font-family: var(--md-code-font-family);
-  font-weight: 500;
+  background-color: var(--c-code-bg);
+  color: var(--c-code-comment);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
 }
 .md-typeset .highlight span.filename + pre > code {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-/* Content tabs (=== "Tab"): the dashboard's tab bar. */
+/* Content tabs (=== "Tab"): the dashboard's segmented labels. */
 .md-typeset .tabbed-labels {
   border-bottom: 1px solid var(--c-border);
   box-shadow: none;
 }
 .md-typeset .tabbed-labels > label {
-  color: var(--c-text-3);
-  font-weight: 500;
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
 }
 .md-typeset .tabbed-labels > label:hover,
 .md-typeset .tabbed-set > input:checked + label {
-  color: var(--c-accent);
+  color: var(--c-text);
 }
 .js .md-typeset .tabbed-labels::before {
   background: var(--c-accent);
 }
 
-/* ---- Admonitions: a card with a status edge and a small caps title --------
+/* ---- Admonitions: a card with a status edge and a tinted title row ---------
    Material colours each type in rules of specificity (0,3,0); the doubled
-   .md-typeset lifts the shared rules above them without !important. */
+   .md-typeset lifts the shared rules above them. --pacto-tone is the edge and
+   the dot, --pacto-tone-ink the title text: the pair is one the contrast test
+   checks (a tone on its own tint, or ink on the accent and neutral tints). */
 .md-typeset :is(.admonition, details):is(.note, .info, .abstract, .summary, .tldr, .todo) {
   --pacto-tone: var(--c-info);
+  --pacto-tone-ink: var(--c-info);
   --pacto-tone-bg: var(--c-info-bg);
 }
 .md-typeset :is(.admonition, details):is(.tip, .hint, .important, .success, .check, .done) {
   --pacto-tone: var(--c-ok);
+  --pacto-tone-ink: var(--c-ok);
   --pacto-tone-bg: var(--c-ok-bg);
 }
 .md-typeset :is(.admonition, details):is(.question, .help, .faq, .example) {
   --pacto-tone: var(--c-accent);
+  --pacto-tone-ink: var(--c-accent-ink);
   --pacto-tone-bg: var(--c-accent-bg);
 }
 .md-typeset :is(.admonition, details):is(.warning, .caution, .attention) {
   --pacto-tone: var(--c-warn);
+  --pacto-tone-ink: var(--c-warn);
   --pacto-tone-bg: var(--c-warn-bg);
 }
 .md-typeset :is(.admonition, details):is(.failure, .fail, .missing, .danger, .error, .bug) {
   --pacto-tone: var(--c-err);
+  --pacto-tone-ink: var(--c-err);
   --pacto-tone-bg: var(--c-err-bg);
 }
 .md-typeset :is(.admonition, details):is(.quote, .cite) {
   --pacto-tone: var(--c-neutral);
+  --pacto-tone-ink: var(--c-text);
   --pacto-tone-bg: var(--c-neutral-bg);
 }
 .md-typeset.md-typeset :is(.admonition, details) {
   border: 1px solid var(--c-border);
   border-left: 3px solid var(--pacto-tone, var(--c-info));
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background-color: var(--c-surface);
-  box-shadow: none;
-  font-size: 0.7rem;
+  box-shadow: var(--shadow-ink);
+  font-size: var(--text-base);
 }
 .md-typeset.md-typeset :is(.admonition, details) > :is(.admonition-title, summary) {
   background-color: var(--pacto-tone-bg, var(--c-info-bg));
   border: none;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-variant-caps: all-small-caps;
-  letter-spacing: var(--role-label-tracking);
-  font-size: 1.1em;
+  color: var(--pacto-tone-ink, var(--c-info));
+  font: var(--weight-medium) var(--text-xs) / var(--lh-ui) var(--font-ui);
+  letter-spacing: 0;
 }
+/* The pill dot in place of Material's icon. */
 .md-typeset.md-typeset :is(.admonition, details) > :is(.admonition-title, summary)::before {
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: var(--radius-pill);
   background-color: var(--pacto-tone, var(--c-info));
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
-/* ---- Buttons: the dashboard's .btn / .btn-primary ------------------------- */
-.md-typeset .md-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--c-surface);
-  color: var(--c-text);
-  font-size: 0.7rem;
-  font-weight: 500;
-  transition: background-color 90ms, border-color 90ms, color 90ms;
-}
+/* ---- Buttons: the shape is the dashboard's .btn, copied into tokens.css; these hold the hover and focus colours
+   against Material's own :hover and :focus rule */
 .md-typeset .md-button:is(:hover, :focus) {
   background-color: var(--c-surface-hover);
-  border-color: var(--c-text-3);
+  border-color: var(--c-field-line);
   color: var(--c-text);
 }
-.md-typeset .md-button--primary {
-  background-color: var(--c-accent);
-  border-color: var(--c-accent);
-  color: var(--c-on-accent);
-}
+.md-typeset .md-button--primary,
 .md-typeset .md-button--primary:is(:hover, :focus) {
-  background-color: var(--c-accent-hover);
-  border-color: var(--c-accent-hover);
-  color: var(--c-on-accent);
+  background-color: var(--c-primary-bg);
+  border-color: var(--c-primary-line);
+  color: var(--c-primary-ink);
 }
 
 /* ---- Landing (overrides/home.html) ----------------------------------------
-   The title page of the document: copy on the left, the contract graph of the
-   "Who breaks" example on the right, over a faint isometric grid; then the real
-   `pacto impact` output beside what it means, and a band of three facts. Sizes are px because the hero sits outside .md-typeset and Material's
-   rem is 20px. Widths follow Material's grid (61rem). Motion respects
-   prefers-reduced-motion. */
+   The title page: copy on the left, the contract graph of the "Who breaks"
+   example on the right, over the isometric grid; then the real `pacto impact`
+   output beside what it means, and a band of three facts. Sizes are px tokens
+   because the hero sits outside .md-typeset and Material's rem is 20px. Widths
+   follow Material's grid (61rem). */
 .pacto-home {
   color: var(--c-text-2);
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: var(--text-prose);
+  line-height: var(--lh-prose);
 }
 .pacto-wrap {
   max-width: 61rem;
   margin: 0 auto;
-  padding: 0 1.2rem;
+  padding: 0 var(--sp-5);
 }
 .pacto-home p {
   margin: 0;
 }
 .pacto-home :is(p, li, .pacto-install) code {
-  padding: 1px 5px;
+  padding: 1px var(--sp-1);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-xs);
-  background: var(--c-code-inline-bg);
+  background: var(--c-surface-inset);
   color: var(--c-text);
-  font: 0.86em var(--md-code-font-family);
+  font: 0.86em var(--font-mono);
   font-variant-ligatures: none;
 }
 .pacto-home a:not(.md-button) {
   color: var(--c-accent);
-}
-.pacto-home a:not(.md-button):hover {
-  color: var(--c-accent-hover);
 }
 
 .pacto-hero {
@@ -486,31 +450,20 @@
   overflow: hidden;
   border-bottom: 1px solid var(--c-border);
 }
-/* A 2:1 isometric grid, the plane the slabs sit on, with an accent glow behind the
-   art. Both fade out toward the copy so the text sits on the plain page. */
+/* The plane the blocks stand on: the shared iso ground, fading out toward the
+   copy so the text sits on the plain page. */
 .pacto-hero__grid {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(40% 55% at 76% 55%, var(--c-accent-glow), transparent 70%),
-    repeating-linear-gradient(26.565deg, var(--c-grid) 0 1px, transparent 1px 25px),
-    repeating-linear-gradient(-26.565deg, var(--c-grid) 0 1px, transparent 1px 25px);
-  -webkit-mask: radial-gradient(60% 85% at 75% 50%, #000 20%, transparent 75%);
-  mask: radial-gradient(60% 85% at 75% 50%, #000 20%, transparent 75%);
-}
-[data-md-color-scheme="default"] {
-  --c-grid: rgba(79, 70, 229, 0.1);
-  --c-accent-glow: rgba(79, 70, 229, 0.1);
-}
-[data-md-color-scheme="slate"] {
-  --c-grid: rgba(129, 140, 248, 0.09);
-  --c-accent-glow: rgba(129, 140, 248, 0.14);
+  background: var(--iso-ground) var(--c-canvas);
+  -webkit-mask: radial-gradient(60% 85% at 75% 50%, var(--c-text) 20%, transparent 75%);
+  mask: radial-gradient(60% 85% at 75% 50%, var(--c-text) 20%, transparent 75%);
 }
 .pacto-hero__inner {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 40px;
+  gap: var(--sp-8);
   align-items: center;
   padding-top: 64px;
   padding-bottom: 64px;
@@ -522,16 +475,13 @@
 .pacto-hero .pacto-hero__eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent);
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2);
   border-radius: var(--radius-pill);
   background: var(--c-accent-bg);
-  color: var(--c-accent);
-  font: 600 15px var(--font-display);
-  font-variant-caps: all-small-caps;
-  letter-spacing: var(--role-label-tracking);
-  animation: pacto-fade-up 0.6s ease both;
+  color: var(--c-accent-ink);
+  font: var(--weight-medium) var(--text-xs) var(--font-ui);
+  animation: pacto-fade-up var(--motion-reveal) both;
 }
 .pacto-hero .pacto-hero__logo {
   width: 18px;
@@ -539,15 +489,16 @@
   cursor: pointer;
 }
 .pacto-hero .pacto-hero__title {
-  margin: 22px 0 0;
+  margin: var(--sp-5) 0 0;
   font-family: var(--font-display);
-  font-size: clamp(36px, 4.4vw, 58px);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
+  font-size: clamp(30px, 3.4vw, 44px);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+  letter-spacing: var(--track-fig);
   color: var(--c-text);
   text-wrap: balance;
-  animation: pacto-fade-up 0.6s ease 0.06s both;
+  animation: pacto-fade-up var(--motion-reveal) both;
+  animation-delay: calc(var(--dur-1) * 0.5);
 }
 /* The one word the product is about: in the accent, on a highlighter stroke. */
 .pacto-hero__title em {
@@ -555,7 +506,7 @@
   display: inline-block;
   position: relative;
   z-index: 0;
-  font-style: italic;
+  font-style: normal;
   color: var(--c-accent);
 }
 .pacto-hero__title em::after {
@@ -566,53 +517,46 @@
   right: -4px;
   bottom: 0.08em;
   height: 0.22em;
-  border-radius: 3px;
+  border-radius: var(--radius-3);
   background: color-mix(in srgb, var(--c-accent) 20%, transparent);
   transform-origin: left;
-  animation: pacto-mark 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) 0.5s both;
+  animation: pacto-mark var(--motion-reveal) both;
+  animation-delay: calc(var(--dur-3) * 2);
 }
-/* The signed-document double rule, short, under the headline. */
 .pacto-hero .pacto-hero__tagline {
   max-width: 34em;
-  margin-top: 26px;
-  padding-top: 22px;
-  border-top: 3px double var(--c-border);
-  font-size: 18px;
-  line-height: 1.65;
+  margin-top: var(--sp-5);
+  font-size: var(--text-prose);
+  line-height: var(--lh-prose);
   color: var(--c-text-2);
-  animation: pacto-fade-up 0.6s ease 0.12s both;
+  animation: pacto-fade-up var(--motion-reveal) both;
+  animation-delay: var(--dur-1);
 }
 .pacto-hero__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 30px;
-  animation: pacto-fade-up 0.6s ease 0.18s both;
-}
-.pacto-hero__actions.md-typeset .md-button {
-  min-height: 44px;
-  padding: 10px 20px;
-  font-size: 15px;
-}
-.pacto-hero__actions.md-typeset .md-button--primary {
-  box-shadow: 0 10px 24px -12px var(--c-accent);
+  gap: var(--sp-3);
+  margin-top: var(--sp-6);
+  animation: pacto-fade-up var(--motion-reveal) both;
+  animation-delay: calc(var(--dur-1) * 1.5);
 }
 .pacto-install {
   display: inline-flex;
   max-width: 100%;
-  margin-top: 22px;
-  padding: 9px 14px;
-  border: 1px dashed var(--c-border);
-  border-radius: var(--radius);
-  background: var(--c-surface);
+  margin-top: var(--sp-5);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface-raised);
   color: var(--c-text-2);
-  font: 500 13px/1.55 var(--md-code-font-family);
-  animation: pacto-fade-up 0.6s ease 0.24s both;
+  font: var(--weight-medium) var(--text-sm) / 1.55 var(--font-mono);
+  animation: pacto-fade-up var(--motion-reveal) both;
+  animation-delay: calc(var(--dur-1) * 2);
 }
 .pacto-install b {
-  margin-right: 10px;
+  margin-right: var(--sp-2);
   color: var(--c-accent);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 /* Longer than the column at most widths: break after `main/` (the <wbr>) and keep
    `scripts/get-pacto.sh | bash` together, so the pipe stays visible. On a phone it
@@ -635,31 +579,22 @@
 }
 .pacto-hero .pacto-hero__note {
   text-wrap: pretty;
-  margin-top: 12px;
-  font-size: 13px;
-  line-height: 1.6;
+  margin-top: var(--sp-3);
+  font-size: var(--text-sm);
+  line-height: var(--lh-prose);
   color: var(--c-text-3);
-  animation: pacto-fade-up 0.6s ease 0.3s both;
+  animation: pacto-fade-up var(--motion-reveal) both;
+  animation-delay: calc(var(--dur-1) * 2.5);
 }
 .pacto-hero__note a {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-/* The art: the contract graph in one 2:1 isometric projection, with the impact
-   report lifted off the provider like a signed page. */
-[data-md-color-scheme="default"] {
-  --iso-face: #ffffff;
-  --iso-side: #e0e4fb;
-  --iso-side-2: #c7cdf6;
-  --iso-shadow: rgba(49, 46, 129, 0.22);
-}
-[data-md-color-scheme="slate"] {
-  --iso-face: #141b2d;
-  --iso-side: #1b2340;
-  --iso-side-2: #121933;
-  --iso-shadow: rgba(0, 0, 0, 0.55);
-}
+/* The art: the contract graph as dashboard blocks, pastel faces per kind and
+   per state with ink outlines, the impact report lifted off the provider like a
+   signed page. State never rides on face colour alone: the verdict line and its
+   ✕ or ✓ carry it. */
 .pacto-hero__art {
   display: flex;
   justify-content: center;
@@ -670,35 +605,39 @@
   max-width: 620px;
   height: auto;
   overflow: visible;
-  filter: drop-shadow(0 30px 40px var(--iso-shadow));
 }
 .pacto-iso .slab {
-  --tone: var(--c-accent);
+  --pacto-face-t: var(--k-svc-t);
+  --pacto-face-l: var(--k-svc-l);
+  --pacto-face-r: var(--k-svc-r);
 }
 .pacto-iso .slab.bad {
-  --tone: var(--c-err);
+  --pacto-face-t: var(--s-err-t);
+  --pacto-face-l: var(--s-err-l);
+  --pacto-face-r: var(--s-err-r);
 }
 .pacto-iso .slab.ok {
-  --tone: var(--c-ok);
+  --pacto-face-t: var(--s-ok-t);
+  --pacto-face-l: var(--s-ok-l);
+  --pacto-face-r: var(--s-ok-r);
 }
 .pacto-iso .top {
-  fill: var(--iso-face);
+  fill: var(--pacto-face-t);
 }
 .pacto-iso .side {
-  fill: color-mix(in srgb, var(--tone) 14%, var(--iso-side));
+  fill: var(--pacto-face-l);
 }
 .pacto-iso .side.dk {
-  fill: color-mix(in srgb, var(--tone) 14%, var(--iso-side-2));
+  fill: var(--pacto-face-r);
 }
 .pacto-iso .edge {
   fill: none;
-  stroke: var(--tone);
-  stroke-width: 2;
+  stroke: var(--iso-edge);
+  stroke-width: var(--iso-stroke-w);
   stroke-linejoin: round;
 }
 .pacto-iso .prev .edge {
   stroke-dasharray: 4 4;
-  opacity: 0.6;
 }
 .pacto-iso .glow {
   fill: var(--c-accent);
@@ -712,34 +651,32 @@
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: pacto-ring 2.4s ease-out 1.6s infinite;
+  animation: pacto-ring calc(var(--dur-3) * 10) var(--ease-in-place) infinite;
+  animation-delay: calc(var(--dur-2) * 10);
 }
 .pacto-iso .face {
   fill: var(--c-text);
-  font: 700 14px var(--font-display);
+  font: var(--weight-semibold) var(--text-base) var(--font-svg);
 }
 .pacto-iso .face--auth {
-  font-size: 19px;
+  font-size: var(--text-lg);
 }
 .pacto-iso .e {
   fill: none;
-  stroke-width: 2;
+  stroke: var(--c-edge);
+  stroke-width: 1.6;
+  stroke-linecap: round;
   stroke-dasharray: 5 6;
-  animation: pacto-flow 1.4s linear infinite;
+  animation: pacto-flow calc(var(--dur-3) * 6) linear infinite;
 }
-.pacto-iso .e--bad {
-  stroke: var(--c-err);
-}
-.pacto-iso .e--ok {
-  stroke: var(--c-ok);
-}
+/* Drawing label pills; the text keeps its verdict tone. */
 .pacto-iso .chip rect {
-  fill: var(--c-bg);
-  stroke: currentColor;
+  fill: var(--iso-label-bg);
+  stroke: var(--iso-label-line);
 }
 .pacto-iso .chip text {
   fill: currentColor;
-  font: 500 11.5px var(--md-code-font-family);
+  font: var(--weight-medium) var(--text-2xs) var(--font-svg);
 }
 .pacto-iso .chip--bad,
 .pacto-iso .verdict--bad {
@@ -751,28 +688,27 @@
 }
 .pacto-iso text {
   fill: var(--c-text-3);
-  font: 500 12px var(--md-code-font-family);
+  font: var(--weight-medium) var(--text-xs) var(--font-svg);
 }
 /* The drawing scales down with its column; keep its labels legible on a phone. */
 @media (max-width: 600px) {
   .pacto-iso text {
-    font-size: 15px;
+    font-size: var(--text-prose);
   }
 }
 .pacto-iso .em {
   fill: var(--c-text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .pacto-iso .verdict {
   fill: currentColor;
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
 }
 .pacto-iso :is(.ldr, .drop) {
   fill: none;
-  stroke: var(--c-text-3);
+  stroke: var(--c-edge);
   stroke-dasharray: 3 4;
-  opacity: 0.7;
 }
 .pacto-iso .drop {
   stroke: var(--c-accent);
@@ -781,38 +717,38 @@
   fill: var(--c-accent);
 }
 .pacto-iso .dot--dim {
-  opacity: 0.6;
+  fill: var(--c-edge);
 }
 .pacto-iso .lift {
-  filter: drop-shadow(0 18px 22px var(--iso-shadow));
-  animation: pacto-lift 1.3s cubic-bezier(0.2, 0.9, 0.25, 1.1) 0.2s both;
+  animation: pacto-lift calc(var(--dur-3) * 5) var(--ease-arrive) both;
+  animation-delay: var(--dur-2);
+}
+.pacto-iso :is(.paper, .fold) {
+  stroke: var(--iso-label-line);
+  stroke-width: var(--iso-stroke-w);
 }
 .pacto-iso .paper {
-  fill: var(--c-surface);
-  stroke: color-mix(in srgb, var(--c-accent) 35%, var(--c-border));
+  fill: var(--c-surface-raised);
 }
 .pacto-iso .fold {
   fill: var(--c-surface-hover);
-  stroke: color-mix(in srgb, var(--c-accent) 35%, var(--c-border));
 }
 .pacto-iso .rule {
-  stroke: var(--c-border);
+  stroke: var(--c-border-strong);
 }
 .pacto-iso .t {
   fill: var(--c-text);
-  font: 700 21px var(--font-display);
+  font: var(--weight-semibold) var(--text-lg) var(--font-svg);
 }
 .pacto-iso :is(.s, .k) {
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: var(--text-2xs);
 }
 .pacto-iso .v {
   fill: var(--c-text);
-  font-size: 12.5px;
+  font-size: var(--text-xs);
 }
 .pacto-iso .stamp rect {
-  fill: color-mix(in srgb, var(--c-surface) 85%, transparent);
+  fill: color-mix(in srgb, var(--c-surface-raised) 85%, transparent);
   stroke: var(--c-err);
   stroke-width: 2.2;
 }
@@ -822,8 +758,7 @@
 }
 .pacto-iso .stamp text {
   fill: var(--c-err);
-  font: 700 15px var(--md-code-font-family);
-  letter-spacing: 0.12em;
+  font: var(--weight-semibold) var(--text-base) var(--font-svg);
 }
 
 /* See it run: real `pacto impact` output next to what each line means. */
@@ -843,52 +778,46 @@
 }
 .pacto-eyebrow {
   color: var(--c-accent);
-  font: 500 12.5px var(--md-code-font-family);
-  letter-spacing: 0.04em;
+  font: var(--weight-medium) var(--text-xs) var(--font-mono);
 }
 .pacto-home .pacto-run h2 {
-  margin: 10px 0 0;
-  font: 700 32px/1.2 var(--font-display);
-  letter-spacing: -0.015em;
+  margin: var(--sp-2) 0 0;
+  font: var(--weight-semibold) var(--text-fig) / 1.2 var(--font-display);
+  letter-spacing: var(--track-fig);
   color: var(--c-text);
   text-wrap: balance;
 }
-/* Dark in both schemes, like every terminal. */
+/* The terminal takes the Code view: dark in both schemes, the code tokens. */
 .pacto-term {
   margin: 0;
   overflow: hidden;
-  border: 1px solid #1e293b;
-  border-radius: 14px;
-  background: #0b1120;
-  box-shadow: 0 30px 60px -30px rgba(10, 14, 23, 0.6),
-    0 0 0 6px color-mix(in srgb, var(--c-accent) 8%, transparent);
-  color: #cbd5e1;
-  font: 13px/1.75 var(--md-code-font-family);
-}
-[data-md-color-scheme="slate"] .pacto-term {
-  background: #060a12;
+  border-radius: var(--radius-lg);
+  background: var(--c-code-bg);
+  box-shadow: var(--shadow-md);
+  color: var(--c-code-fg);
+  font: var(--text-sm) / 1.75 var(--font-mono);
 }
 .pacto-term__bar {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 11px 14px;
-  border-bottom: 1px solid #1e293b;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--c-code-comment) 25%, transparent);
 }
 .pacto-term__bar i {
   width: 10px;
   height: 10px;
-  border-radius: 50%;
-  background: #273244;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--c-code-comment) 45%, transparent);
 }
 .pacto-term__bar span {
-  margin-left: 10px;
-  color: #8b98ab;
-  font-size: 12px;
+  margin-left: var(--sp-2);
+  color: var(--c-code-comment);
+  font-size: var(--text-xs);
 }
 .pacto-term pre {
   margin: 0;
-  padding: 18px 20px 20px;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
   font: inherit;
   font-variant-ligatures: none;
   white-space: pre-wrap;
@@ -902,57 +831,57 @@
   }
 }
 .pacto-term .g {
-  color: #6ee7b7;
+  color: var(--c-code-str);
 }
 .pacto-term .pr {
-  color: #a5b4fc;
+  color: var(--c-code-key);
 }
 .pacto-term .w {
-  color: #f1f5f9;
-  font-weight: 600;
+  color: var(--c-code-fg);
+  font-weight: var(--weight-semibold);
 }
 .pacto-term .r {
-  color: #fca5a5;
-  font-weight: 600;
+  color: var(--c-code-del);
+  font-weight: var(--weight-semibold);
 }
 .pacto-term .y {
-  color: #fcd34d;
+  color: var(--c-code-num);
 }
 .pacto-term .d {
-  color: #8b98ab;
+  color: var(--c-code-comment);
 }
 .pacto-term .hit {
+  --pacto-hit: var(--c-code-str);
   display: block;
-  margin: 2px -20px;
-  padding: 2px 20px 2px 17px;
-  border-left: 3px solid #34d399;
-  background: rgba(52, 211, 153, 0.07);
+  margin: 2px calc(var(--sp-5) * -1);
+  padding: 2px var(--sp-5) 2px calc(var(--sp-5) - 3px);
+  border-left: 3px solid var(--pacto-hit);
+  background: color-mix(in srgb, var(--pacto-hit) 9%, transparent);
 }
 .pacto-term .hit--bad {
-  border-left-color: #f87171;
-  background: rgba(248, 113, 113, 0.09);
+  --pacto-hit: var(--c-code-del);
 }
 .pacto-term .cur {
   display: inline-block;
   width: 8px;
   height: 15px;
-  margin-left: 6px;
-  background: #a5b4fc;
+  margin-left: var(--sp-1);
+  background: var(--c-code-key);
   vertical-align: -3px;
-  animation: pacto-blink 1.1s steps(1) infinite;
+  animation: pacto-blink calc(var(--dur-3) * 4.5) steps(1) infinite;
 }
 .pacto-run__explain ol {
-  margin: 26px 0 0;
+  margin: var(--sp-5) 0 0;
   padding: 0;
   list-style: none;
   counter-reset: pacto-step;
 }
 .pacto-run__explain li {
   position: relative;
-  padding: 13px 0 13px 42px;
+  padding: var(--sp-3) 0 var(--sp-3) 42px;
   border-top: 1px solid var(--c-border);
   counter-increment: pacto-step;
-  font-size: 15.5px;
+  font-size: var(--text-prose);
 }
 .pacto-run__explain li:last-child {
   border-bottom: 1px solid var(--c-border);
@@ -960,14 +889,14 @@
 .pacto-run__explain li::before {
   content: counter(pacto-step);
   position: absolute;
-  top: 13px;
+  top: var(--sp-3);
   left: 0;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   background: var(--c-accent-bg);
-  color: var(--c-accent);
-  font: 600 12.5px/26px var(--md-code-font-family);
+  color: var(--c-accent-ink);
+  font: var(--weight-semibold) var(--text-xs) / 26px var(--font-mono);
   text-align: center;
 }
 .pacto-run__explain b {
@@ -977,8 +906,8 @@
   white-space: nowrap;
 }
 .pacto-home .pacto-run__more {
-  margin-top: 18px;
-  font-size: 15px;
+  margin-top: var(--sp-4);
+  font-size: var(--text-base);
 }
 .pacto-run__more a {
   text-decoration: underline;
@@ -988,7 +917,7 @@
   content: " →";
 }
 
-/* Facts band. */
+/* Facts band: three panel cards. */
 .pacto-facts {
   border-bottom: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -996,30 +925,29 @@
 .pacto-facts__inner {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  padding-top: 36px;
-  padding-bottom: 36px;
+  gap: var(--sp-5);
+  padding-top: var(--sp-6);
+  padding-bottom: var(--sp-6);
 }
 .pacto-fact {
-  padding: 20px 22px 22px;
+  padding: var(--sp-5);
   border: 1px solid var(--c-border);
-  border-radius: var(--radius);
-  background: var(--c-bg);
-  transition: border-color 120ms, transform 120ms;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface-raised);
+  box-shadow: var(--shadow-ink);
+  transition: border-color var(--motion-feedback);
 }
 .pacto-fact:hover {
-  border-color: color-mix(in srgb, var(--c-accent) 45%, var(--c-border));
+  border-color: var(--c-accent-border);
 }
 .pacto-home .pacto-fact__k {
-  color: var(--c-accent);
-  font: 500 12px var(--md-code-font-family);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--c-text-3);
+  font: var(--weight-medium) var(--text-xs) var(--font-ui);
 }
 .pacto-home .pacto-fact__title {
-  margin: 8px 0 6px;
-  font: 700 20px/1.25 var(--font-display);
-  letter-spacing: -0.01em;
+  margin: var(--sp-2) 0 var(--sp-1);
+  font: var(--weight-semibold) var(--text-md) / var(--lh-ui) var(--font-display);
+  letter-spacing: var(--track-title);
 }
 .pacto-home .pacto-fact__title a {
   color: var(--c-text);
@@ -1033,8 +961,8 @@
   color: var(--c-accent);
 }
 .pacto-fact p:last-child {
-  font-size: 14.5px;
-  line-height: 1.55;
+  font-size: var(--text-base);
+  line-height: var(--lh-prose);
   color: var(--c-text-3);
 }
 
@@ -1046,12 +974,12 @@
     padding-bottom: 56px;
   }
   .pacto-hero__grid {
-    -webkit-mask: radial-gradient(80% 45% at 50% 78%, #000 20%, transparent 75%);
-    mask: radial-gradient(80% 45% at 50% 78%, #000 20%, transparent 75%);
+    -webkit-mask: radial-gradient(80% 45% at 50% 78%, var(--c-text) 20%, transparent 75%);
+    mask: radial-gradient(80% 45% at 50% 78%, var(--c-text) 20%, transparent 75%);
   }
   .pacto-run__inner {
     grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
+    gap: var(--sp-8);
     padding-top: 56px;
     padding-bottom: 56px;
   }
@@ -1063,19 +991,16 @@
 @media (max-width: 820px) {
   .pacto-facts__inner {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: var(--sp-3);
   }
 }
 @media (max-width: 560px) {
   .pacto-wrap {
-    padding-right: 18px;
-    padding-left: 18px;
+    padding-right: var(--sp-4);
+    padding-left: var(--sp-4);
   }
   .pacto-hero__inner {
     padding-top: 36px;
-  }
-  .pacto-hero .pacto-hero__tagline {
-    font-size: 16.5px;
   }
   .pacto-hero__actions.md-typeset .md-button {
     flex: 1 1 auto;
@@ -1083,29 +1008,32 @@
   }
   .pacto-install {
     display: flex;
-    font-size: 11.5px;
+    font-size: var(--text-2xs);
   }
   .pacto-hero__art {
-    margin: 0 -10px;
+    margin: 0 calc(var(--sp-2) * -1);
   }
   .pacto-term {
-    font-size: 11.5px;
+    font-size: var(--text-2xs);
     line-height: 1.7;
   }
   .pacto-term pre {
-    padding: 14px 14px 16px;
+    padding: var(--sp-3) var(--sp-3) var(--sp-4);
   }
   .pacto-term .hit {
-    margin-right: -14px;
-    margin-left: -14px;
-    padding-right: 14px;
-    padding-left: 11px;
+    margin-right: calc(var(--sp-3) * -1);
+    margin-left: calc(var(--sp-3) * -1);
+    padding-right: var(--sp-3);
+    padding-left: calc(var(--sp-3) - 3px);
   }
   .pacto-home .pacto-run h2 {
-    font-size: 26px;
+    font-size: var(--text-3xl);
   }
 }
 
+/* Motion: every duration is a token, and the generated reduced-motion rule
+   zeroes --dur-* on :root, so a reader who asked for less motion gets the end
+   state at once, loops included, as in the dashboard. */
 @keyframes pacto-fade-up {
   from {
     opacity: 0;
@@ -1155,13 +1083,6 @@
     transform: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .pacto-home *,
-  .pacto-home *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
 
 /* Drop the near-empty footer-meta bar (generator removed, no copyright). The
    header already links the repo, so the footer is just prev/next navigation. */
@@ -1209,7 +1130,7 @@
   transform-origin: 50% 50%;
 }
 .pacto-spin {
-  animation: pacto-logo-spin 0.6s ease;
+  animation: pacto-logo-spin calc(var(--dur-3) * 2.5) var(--ease-in-place);
 }
 @keyframes pacto-logo-spin {
   from {
@@ -1219,100 +1140,28 @@
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .pacto-spin {
-    animation: none;
-  }
-}
 
-/* ---------------------------------------------------------------------------
-   Mermaid diagram contrast fixes for the dark (slate) color scheme.
-
-   Material's built-in mermaid integration sets theme variables, but in dark
-   mode the default node fills and edge strokes can lack contrast against
-   the dark background. The overrides below pin nodes/labels/edges to
-   Material's own CSS variables so contrast follows the theme.
-   --------------------------------------------------------------------------- */
-
-[data-md-color-scheme="slate"] .mermaid {
-    background: transparent;
-}
-
-/* Node shapes (rectangles, circles, diamonds, etc.) */
-[data-md-color-scheme="slate"] .mermaid .node rect,
-[data-md-color-scheme="slate"] .mermaid .node circle,
-[data-md-color-scheme="slate"] .mermaid .node ellipse,
-[data-md-color-scheme="slate"] .mermaid .node polygon,
-[data-md-color-scheme="slate"] .mermaid .node path {
-    fill: var(--md-code-bg-color) !important;
-    stroke: var(--md-default-fg-color--lighter) !important;
-    stroke-width: 1px !important;
-}
-
-/* Node and edge text labels */
-[data-md-color-scheme="slate"] .mermaid .nodeLabel,
-[data-md-color-scheme="slate"] .mermaid .edgeLabel,
-[data-md-color-scheme="slate"] .mermaid .label,
-[data-md-color-scheme="slate"] .mermaid foreignObject div {
-    color: var(--md-default-fg-color) !important;
-    background: transparent !important;
-}
-
-/* Edge label backgrounds (the small chip behind labels on links) */
-[data-md-color-scheme="slate"] .mermaid .edgeLabel rect {
-    fill: var(--md-default-bg-color) !important;
-}
-
-/* Connector lines and arrowheads */
-[data-md-color-scheme="slate"] .mermaid .edgePath .path,
-[data-md-color-scheme="slate"] .mermaid .flowchart-link,
-[data-md-color-scheme="slate"] .mermaid .messageLine0,
-[data-md-color-scheme="slate"] .mermaid .messageLine1 {
-    stroke: var(--md-default-fg-color--light) !important;
-}
-
-[data-md-color-scheme="slate"] .mermaid .arrowheadPath,
-[data-md-color-scheme="slate"] .mermaid marker path {
-    fill: var(--md-default-fg-color--light) !important;
-    stroke: var(--md-default-fg-color--light) !important;
-}
-
-/* Subgraph (cluster) backgrounds and borders */
-[data-md-color-scheme="slate"] .mermaid .cluster rect {
-    fill: rgba(255, 255, 255, 0.03) !important;
-    stroke: var(--md-default-fg-color--lightest) !important;
-    stroke-width: 1px !important;
-}
-
-[data-md-color-scheme="slate"] .mermaid .cluster .nodeLabel,
-[data-md-color-scheme="slate"] .mermaid .cluster .label {
-    color: var(--md-default-fg-color) !important;
-    font-weight: 600;
-}
-
-/* Sequence diagram actor boxes */
-[data-md-color-scheme="slate"] .mermaid .actor {
-    fill: var(--md-code-bg-color) !important;
-    stroke: var(--md-default-fg-color--lighter) !important;
-}
-
-[data-md-color-scheme="slate"] .mermaid text.actor {
-    fill: var(--md-default-fg-color) !important;
+/* ---- Diagrams --------------------------------------------------------------
+   The colours come from the --md-mermaid-* mapping above. The diagram sits in a
+   card on the drawing ground, the same iso grid as the dashboard scene. */
+.md-typeset .mermaid {
+  padding: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  background: var(--iso-ground) var(--c-canvas);
 }
 
 /* ---- Page-navigation motion ------------------------------------------------
-   navigation.instant (mkdocs.yml) swaps pages client-side with no full reload; these
-   add a clean, subtle transition on top. The main content gently fades/rises in on each
-   page render, and — where the browser + Material support the View Transitions API — the
-   root cross-fade is tuned. Both are disabled under prefers-reduced-motion. */
-@media (prefers-reduced-motion: no-preference) {
-  .md-content__inner {
-    animation: pacto-page-in 0.28s ease both;
-  }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: 0.28s;
-  }
+   navigation.instant (mkdocs.yml) swaps pages client-side with no full reload; the
+   main content fades and rises in on each page render, and where the browser and
+   Material support the View Transitions API the root cross-fade takes the same
+   duration. Both collapse to nothing under prefers-reduced-motion. */
+.md-content__inner {
+  animation: pacto-page-in var(--motion-reveal) both;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-3);
 }
 @keyframes pacto-page-in {
   from { opacity: 0; transform: translateY(0.5rem); }
@@ -1327,7 +1176,7 @@
    shows. Keep the site-name topic (and its version selector) visible and drop
    the page-title-in-header swap; the page title still shows as the content H1. */
 .md-header__title--active .md-header__ellipsis > .md-header__topic:first-child {
-  z-index: 1;
+  z-index: var(--z-base);
   opacity: 1;
   pointer-events: auto;
   transform: none;
@@ -1379,7 +1228,7 @@
    where the keyboard was. One accent outline for everything, on :focus-visible
    only, so pointer users never see it. */
 :focus-visible {
-  outline: 2px solid var(--c-accent);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 /* Material gives the search result list an explicit `tabindex="0"` so it can be
@@ -1398,18 +1247,16 @@
    label instead — the one that is not `hidden` belongs to the checked radio,
    which is the only one in the tab order. */
 .md-option:focus-visible + label:not([hidden]) {
-  outline: 2px solid var(--c-accent);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* Inline links are told apart from the text around them by colour alone, and no
-   indigo can carry that on its own: to clear 3:1 against #212121 body text a
-   link needs a relative luminance of at least 0.143, and to clear 4.5:1 against
-   a white page it needs at most 0.183 -- a window too thin to sit in safely,
-   and the dark scheme measures worse (1.83:1). Underline links that sit inside
-   a block of text, which is the only place the rule is about; buttons, nav,
-   tabs, heading anchors and the hero are untouched because nothing surrounds
-   them to be confused with. Image links keep their clean edge. */
+/* Inline links are told apart from the text around them by colour alone unless
+   they carry a mark: a link needs 3:1 against the body text and 4.5:1 against
+   the page at once, a window too thin to sit in safely. Underline links that sit
+   inside a block of text, which is the only place the rule is about; buttons,
+   nav, tabs, heading anchors and the hero are untouched because nothing
+   surrounds them to be confused with. Image links keep their clean edge. */
 .md-typeset p > a:not(.md-button),
 .md-typeset li > a:not(.md-button),
 .md-typeset td > a:not(.md-button),

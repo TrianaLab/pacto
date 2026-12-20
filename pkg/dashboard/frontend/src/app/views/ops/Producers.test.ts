@@ -114,8 +114,8 @@ for (const code of ['BlockRefNotPinned', 'ProducerNeedsPerson', 'ProducerNotInst
     g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
     const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     q<HTMLButtonElement>('[data-prplan]').click(); await settle();
-    // the one refusal renderer: words for the person, the code kept in data-code (builder round 10 C22)
-    expect(q(`.callout.err[data-code="${code}"]`).textContent).toMatch(new RegExp(`^refused ${code}\\.`));
+    // the one refusal renderer (kit/Refusal): words for the person, the code kept in data-code (flow audit B6, builder round 10 C22)
+    expect(q('.callout.err[data-refusal]').getAttribute('data-code')).toBe(code);
     expect(document.querySelector('[role=dialog] [data-prpub]')).toBeNull();
   });
 }

@@ -9,7 +9,7 @@ const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]
 test.describe('UC-INTERFACES', () => {
   test("[UC-INTERFACES] happy: the catalog labels and filters offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
-    await expect(view(page).locator('.offcards [data-cat="database · relational"]').first(), 'each card names its interface category').toBeVisible();
+    await expect(view(page).locator('.offcards [data-cat="database"]').first(), 'each card names its interface category, never its family (flow audit C15)').toBeVisible();
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
     await expect(view(page).locator('.offcards [data-cat]:not([data-cat^="database"])'), 'the category filter keeps its own cards').toHaveCount(0);
     await expect(view(page).locator('.off-filt .off-fam').getByRole('link', { name: 'relational' }), 'and offers its families').toBeVisible();
@@ -20,7 +20,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('#off-impl [data-bind-edit], #off-impl [data-canon]'), 'teams read how it is built; Build changes it').toHaveCount(0);
     await view(page).locator('[data-edit-build="postgresql"]').click();
     await expect(page).toHaveURL(/#\/build\/offer\/postgresql/);
-    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' }); // team platform changes how it is built
+    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' }); // team platform changes a binding (flow audit C1)
     const impl = view(page).locator('#off-impl');
     await expect(impl).toContainText('How it is built');
     const b = impl.locator('[data-impl-adapters]');

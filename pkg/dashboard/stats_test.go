@@ -786,6 +786,17 @@ func TestStatsRecordsOfOneService(t *testing.T) {
 	}
 }
 
+// TestStatsRecordsOfServices: a team, domain or cluster page counts the records of its own services (flow audit C11).
+func TestStatsRecordsOfServices(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(blockedRec("orders", sha('a'), sha('b'), ago(1)), blockedRec("billing", sha('c'), sha('d'), ago(2)), blockedRec("ledger", sha('e'), sha('f'), ago(3))))})
+	if r, _ := getRecords(t, srv, "?metric=blocked&services=orders,ledger"); r.Total != 2 {
+		t.Fatalf("orders,ledger = %+v", r.Items)
+	}
+	if r, _ := getRecords(t, srv, "?metric=blocked&services=nope"); r.Total != 0 {
+		t.Fatalf("nope = %+v", r.Items)
+	}
+}
+
 func TestStatsRecordsLimitCapped(t *testing.T) {
 	var recs []runrecord.Record
 	for i := range 30 {

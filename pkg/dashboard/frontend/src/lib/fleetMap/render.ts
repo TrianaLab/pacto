@@ -53,7 +53,7 @@ export function readPalette(el: Element = document.documentElement): Palette {
     ok: g('--c-ok'), warn: g('--c-warn'), err: g('--c-err'), info: g('--c-info'), neutral: g('--c-neutral'),
     accent: g('--c-accent'), errBg: g('--c-err-border'),
     sans: g('--font-sans') || 'sans-serif', display: g('--font-display') || 'serif',
-    dark: document.documentElement.dataset.theme !== 'light',
+    dark: document.documentElement.dataset.theme === 'dark',
   };
 }
 
@@ -177,6 +177,18 @@ function edgeFloor(c: string, bg: string): number {
 }
 
 const widths = new Map<string, number>();
+/**
+ * onFontsLoaded asks for the faces the canvas draws with (a canvas never starts a web font download itself) and calls
+ * redraw each time a face arrives, after it forgets every width measured in the fallback face. It returns the unsubscribe.
+ */
+export function onFontsLoaded(families: readonly string[], redraw: () => void): () => void {
+  const f = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!f?.addEventListener) return () => {};
+  const on = () => { widths.clear(); redraw(); };
+  f.addEventListener('loadingdone', on);
+  for (const fam of families) if (fam) f.load(`500 12px ${fam}`).catch(() => {});
+  return () => f.removeEventListener('loadingdone', on);
+}
 function textW(ctx: CanvasRenderingContext2D, s: string, font: string): number {
   const k = `${font}|${s}`;
   let w = widths.get(k);
@@ -690,7 +702,8 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
     if (w) px += w + 3;
   }
   const fs = Math.max(MIN_FONT, Math.min(19, R * 0.3)), cs = Math.max(MIN_FONT, Math.round(fs * 0.7));
-  const tf = `600 ${fs}px ${P.display}`, cf = `400 ${cs}px ${P.sans}`;
+  // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
+  const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
   const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
   const pct = gr.match.percent;

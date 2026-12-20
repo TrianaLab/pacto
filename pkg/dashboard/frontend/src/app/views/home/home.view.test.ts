@@ -79,12 +79,18 @@ describe('Home', () => {
   it('fills the tiles, the answer and the rail from the server', () => {
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
-    expect(document.querySelector('#kpi-v')?.textContent).toBe('87%of what Pacto can observe');
-    expect(document.querySelector('#svc-v')?.textContent).toBe('15');
-    expect(document.querySelector('#tiles > :nth-child(2)')?.id).toBe('cmp-tile');
-    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toBe('40%of judged services fully described');
-    expect(document.querySelector('#cmp-tile .tile-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
-    expect(document.querySelector('#svc-sub')?.textContent).toBe('10 declared, 2 inferred, 3 external');
+    // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
+    const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
+    expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
+      ['15', 'services: 10 declared, 2 inferred, 3 external'],
+      ['87%', 'of what Pacto can observe matches its contract'],
+      ['40%', 'of judged services fully described'],
+    ]);
+    expect(document.querySelector('#cmp-tile .kf-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
+    // a figure is one step from what lies behind it, and that page offers the way back to Home
+    const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
+    expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
+    expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
     expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings are open/);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
@@ -93,7 +99,7 @@ describe('Home', () => {
   it('says unknown when nothing is observable and never all clear on a partial view', () => {
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
     expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
-    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#cmp-tile .kf-n')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });
@@ -105,7 +111,7 @@ describe('Home', () => {
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
-  it('leads with the headline, the to do list beside the drawing and the installations, and closes on one line', async () => {
+  it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
@@ -114,15 +120,17 @@ describe('Home', () => {
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
     for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
     expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();
-    expect(document.querySelector('#me-queue .mq-acts [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
-    expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
+    // the rail links to the decision page, where Approve is (flow audit C2, D7)
+    expect(document.querySelector('#me-queue .mq-acts [data-mq-review]')?.getAttribute('href')).toBe('#/delivery/decisions/pacto-delivery/payments-promote-2');
+    expect(document.querySelector('.home-grid > #mapwrap > .fv-rail > #tiles + #me-queue'), 'the key figures top the to do rail (feedback 6)').not.toBeNull();
+    expect(document.querySelector('#mapwrap > .fv-rail + .fv-main .graph'), 'the drawing beside the rail').not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
     expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: 2 breaking changes stopped before prod. Open Delivery');
   });
 
   it('draws the controls over the drawing, never above the to do list (home-11)', () => {
     show(mapAnswer(), attention(), '#/?show=payments', full);
-    expect(document.querySelector('#mapwrap > #me-queue')).not.toBeNull();
+    expect(document.querySelector('#mapwrap > .fv-rail > #me-queue')).not.toBeNull();
     expect(document.querySelector('#mapwrap .fv-main > .bar #seg-group')).not.toBeNull();
     expect(document.querySelector('#mapwrap ~ .bar, .page > .bar')).toBeNull();
   });
@@ -334,6 +342,20 @@ describe('Home', () => {
       expect(r?.querySelector('.mq-t')?.textContent).toBe('Add the CI step to 1 repository with a contract');
       expect(r?.querySelector('a.mq-main')?.getAttribute('href')).toBe('#/?rf=gap');
     } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
+  });
+
+  it('reads one service\'s findings for its own page and never the scope\'s CI gap (flow audit C6)', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { resetCore } = await import('../../data/core.ts');
+    resetCore();
+    try {
+      const ents = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [], meta: meta('complete') } as never);
+      const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [], total: 0 } as never);
+      const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team', 'service:payments-service');
+      expect(att).toHaveBeenCalledWith({ service: 'service:payments-service', limit: 500 });
+      expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
+      expect(i.ciGap).toBeNull();
+    } finally { resetCore(); vi.restoreAllMocks(); }
   });
 
   it('folds what the signed-in person did today under the queue', () => {

@@ -17,7 +17,7 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   await p.go('&as=pat#/sources/connect?kind=argocd&step=2');
   ok(/Choices/.test(await p.textContent('#app .pipe [aria-current="step"]')), `${T} Connect: Choices for Argo CD`);
   const ep = p.locator('#app input[data-f="ep"]'); await ep.fill('ftp://nope'); await ep.press('Enter'); await p.settle();
-  ok(/ParameterOutOfRange/.test(await p.textContent('#app')) && (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
+  ok((await p.locator('#app .ferr[data-code="ParameterOutOfRange"]').count()) > 0 && /\S/.test(await p.textContent('#app .ferr[data-code]')) && /* the code rides on the message, which says it in plain words (raw-code) */ (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
   await p.locator('#app input[data-f="ep"]').fill('https://argocd.acme.example'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle(); // under the demo's sources.allowedHosts (*.acme.example)
   ok((await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === null, `${T} a valid endpoint unblocks Next`);
   await p.click('#app .flow-nav [data-next]'); await p.settle(); ok(/What changes/.test(await p.textContent('#app')), `${T} Preview the impact`);

@@ -18,13 +18,15 @@ const visible = (sel) => p.evaluate((s) => { const r = document.querySelector(s)
 const budget = () => p.evaluate(() => [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form a[href], .cf-form summary')].filter((el) => el.offsetParent !== null && !el.closest('.cf-cards') && !el.closest('.st-grp') && !(el.closest('details:not([open])') && el.tagName !== 'SUMMARY') && !el.closest('.ap') && !el.closest('.pe-chips li:not(:first-child)')).length); /* a labelled toggle group (where it is available) is one choice */
 const railIn = () => p.evaluate(() => { const r = (h) => [...document.querySelectorAll('.cf-p')].find((s) => s.querySelector('h2')?.textContent === h)?.getBoundingClientRect(); const a = r('Teams will see'), c = r('Checks'); return !!a && !!c && a.top >= 0 && c.bottom <= innerHeight; });
 const firstIn = () => p.evaluate(() => { const el = [...document.querySelectorAll('.cf-form input, .cf-form select, .cf-form button, .cf-form [role=tab]')].find((x) => x.offsetParent !== null); return !!el && el.getBoundingClientRect().top < innerHeight; });
-const prompt = () => p.locator('.cf-rail [data-ap-prev]').first().getAttribute('title').catch(() => '');
+// the one Ask an agent sits in the page header and asks for the whole draft on every step (flow audit C4); its name is
+// its name alone and its goal is its description (title)
+const prompt = () => p.locator('#app .ph [data-ap-prev]').first().getAttribute('title').catch(() => '');
 
-// oneMenuOfDoors: Create on Home names Build's three doors, then Change settings (cold test 8 minor 16)
+// oneMenuOfDoors: Create on Home names Build's three doors and nothing that leaves Build (cold test 8 minor 16, flow audit C2)
 await fresh('#/?scope=fleet'); await p.waitForSelector('.view.on [data-createm]', { timeout: 30000 }).catch(() => {}); await p.click('.view.on [data-createm]'); await p.waitForTimeout(200);
 const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.querySelector('b')?.textContent.trim(), a.querySelector('.more')?.textContent.trim()]));
-const sep = await p.locator('.menu-pop [role=separator]').count(); await p.keyboard.press('Escape');
-ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog|Change settings' && sep >= 1 && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors, then Change settings (${menu.map((m) => m[0]).join(', ')})`);
+await p.keyboard.press('Escape');
+ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog' && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors (${menu.map((m) => m[0]).join(', ')})`);
 
 // p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): the
 // card opens it, the owner, Plan it, then sign, as the demo signs as a person
@@ -48,7 +50,7 @@ const checks = async (n) => { budgets.push(await budget()); rails.push(await rai
 await fresh('#/build/new?goal=offer&step=1'); await p.waitForSelector('[data-cfpick^="run|"]', { timeout: 15000 }).catch(() => {}); await checks(1);
 // the first running release whose name the catalog does not hold already (one it holds is refused with NameTaken)
 let pickId = ''; for (const id of await p.locator('[data-cfpick^="run|"]').evaluateAll((E) => E.map((e) => e.dataset.cfpick))) {
-  await p.locator(`[data-cfpick="${id}"]`).first().click(); await p.waitForTimeout(250); await p.evaluate(() => scrollTo(0, 400)); await p.click('[data-cfnext="1"]'); await step(2);
+  await p.locator(`[data-cfpick="${id}"]`).first().click(); await p.waitForTimeout(250); await p.evaluate(() => scrollTo(0, 400)); if (await p.locator('[data-cfnext="1"]').isDisabled()) continue; /* Continue waits, disabled, on a name the catalog holds */ await p.click('[data-cfnext="1"]'); await step(2);
   if (/step=2/.test(await p.evaluate(() => location.hash))) { pickId = id.split('|')[1]; break; } }
 const s2 = await p.evaluate(() => [scrollY, document.activeElement?.id, document.getElementById('cf-live')?.textContent]);
 ok(s2[0] === 0 && s2[1] === 'cf-h' && /Step 2 of 4/.test(s2[2] || ''), `nextResetsScrollAndFocus: scrollY ${s2[0]}, focus ${s2[1]}, live "${s2[2]}"`);
@@ -78,9 +80,9 @@ await fresh('#/build/new?goal=golden-path&step=3'); await p.waitForSelector('.cf
 
 // refusalSentenceFirst
 await fresh('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="starter"]').catch(() => {}); await p.locator('[data-cfpick$="|postgresql"]').first().click(); await p.waitForTimeout(150);
-await p.fill('[data-cff="name"]', 'Bad Name'); await p.click('[data-cfnext="1"]'); await p.waitForTimeout(250);
-const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && e.lastElementChild?.classList.contains('cf-code'); });
-ok(rf, 'refusalSentenceFirst: a plain sentence, then the code, at the field');
+await p.fill('[data-cff="name"]', 'Bad Name'); await p.press('[data-cff="name"]', 'Tab'); await p.waitForTimeout(250); // Continue waits, disabled; the field says why
+const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); return !!e && !e.hidden && /^[A-Z][^.]*\./.test(e.textContent.trim()) && !!e.dataset.code && !e.textContent.includes(e.dataset.code); });
+ok(rf, 'refusalSentenceFirst: a plain sentence at the field, the code kept off the label (flow audit B6)');
 
 // an unknown goal, or one whose kind is edited on its own page now, opens Build (#600 M16 phase 9)
 await p.go('#/build/new?goal=nope'); ok(/^#\/build(\/path)?$/.test(await p.hash()), `unknownKindNotFallback: an unknown goal opens Build (${await p.hash()})`);

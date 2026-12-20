@@ -11,6 +11,8 @@
   import AgentLine from './AgentLine.svelte';
   import OpsCard from './OpsCard.svelte';
   import Drawer from '../../kit/Drawer.svelte';
+  import ShareCatalog from './ShareCatalog.svelte';
+  import type { Route } from '../../router.ts';
   import { kindWord } from '../../data/api/audit.ts';
   import type { DelItem } from '../../kit/del.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
@@ -18,7 +20,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { cfHref, repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/api/arrives.ts';
 
-  let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null, catalogs = [] }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null; catalogs?: string[] } = $props();
+  let { registry = null, repos = [], cur = null, events = null, ver = null, refs = null, runs = null, cat = null, catalogs = [], route = null }: { route?: Route | null; registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents; ver?: string | null; refs?: RepoEvents; runs?: Runs; cat?: Catalog | null; catalogs?: string[] } = $props();
   // delItems for build/registry: remove each catalog a block was imported from; the kernel answers what
   // from it is in use (CatalogInUse), the same plan pacto block plan catalog/<name> --action delete makes. The catalogs are
   // the catalog blocks, every one, and any other an offering names; what uses one is listed from the offerings read only when that read holds every
@@ -40,7 +42,7 @@
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
 
-<Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined} ask={spec} {dels}>{#snippet actions()}<a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a>{/snippet}</PageHeader>
+<Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined} ask={spec} {dels}>{#snippet actions()}<a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><ShareCatalog auto={route?.query.get('share') === '1'} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What is in your registry?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}

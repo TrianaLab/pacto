@@ -1,0 +1,266 @@
+// path-graph (unified audit plan, amendments 2026-12-17 and 2026-12-18: every path is covered, as EDGE coverage). A
+// state-machine walker generated from the DOM over every wizard, drawer and builder flow: it takes every transition a
+// reader has, once. A transition (an edge) is a control of a state: every tab, radio and pick card, mode switch, select
+// (another value), fold, primary (also with nothing chosen), secondary action and link, and a fill of the empty fields.
+// A state's signature is its route plus the set of kinds of the chosen controls, never their values: picking one card or
+// another of a group lands on the same state, so alike picks collapse while each card is still an edge of its own.
+// Every edge is taken once in each mode: ?live=0 and live, after the data settled (the whole graph) and before it settled
+// (the first screen's edges, on a fresh document each, the only moment a click can race the load). An edge is replayed
+// from its seed along the path that first reached its state. Every leaf is judged: a next step (a new or a known state,
+// or a page outside the flow), done, a view that changed in place, or a disabled control that says why. A leaf fails when
+// a click shows an error, does nothing, raises a page error, or lands on a state with a raw refusal code or a dead-end
+// notice (vqa-detect.js raw-code and dead-end, read after every interaction).
+// No caps: an edge that could not be taken (its replay lost the control, or the part ran out of PG_DEADLINE minutes) is
+// an unvisited edge, listed in paths.txt, and the job fails while any is left ("# unvisited edges: 0" is the pass).
+// Seeds: the starts of wizard-walk.mjs, the flow routes of route-map.yaml and extra-routes.yaml, and every flow link the
+// Build, Offerings and Data sources pages draw. Two seeds of one flow (a golden path or offering by another name) share
+// their states (ROUTE folds the name), so the second walks only what the first did not reach.
+// A part takes every n-th (flow, mode) pair (SHARD=i/n) and walks each on PG_WALKERS pages that share its queue of edges.
+// A flow too big for one part (a (flow, mode) of path-graph-seed.json.gz, its known state graph) is shared by every part
+// instead: a part takes the seed's edges whose hash falls in its slice (hash % n == i), replays the shortest known path
+// to each edge's state from a clean seed and takes the edge; the other parts' edges are theirs, never counted here. A
+// state the seed does not know (the product changed) is walked whole by the part that reached it, so nothing drops.
+// Output: ART/paths.txt (paths-<i>of<n>.txt per part): every transition and its outcome, the unvisited edges and the
+// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:); ART/paths-graph*.json:
+// the states and edges the part reached, which PG_MERGE folds into the seed.
+// Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
+//        PG_MERGE=<dir of a run's artifacts> node e2e-functional/path-graph.mjs   the seed: its own graph and every paths-graph*.json
+//        under dir, each state by its shortest path, the (flow, mode) pairs of PG_SEED_MIN (150) edges or more (PG_MERGE_FRESH=1: without the old seed)
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import zlib from 'zlib';
+import * as ENV from './env.mjs';
+import { browser, pool, finish, routes, shardOf, FLOW, KD } from './paths-lib.mjs';
+
+const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
+const [SH, SN] = shardOf();
+const DEADLINE = Date.now() + (+process.env.PG_DEADLINE || 50) * 60000; // a part's wall clock: what is left then stays unvisited, and fails
+// a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
+// (a declare walk is done once it declared: Declare's signed write comes back to its page with declared=, and what that page
+// shows then is the service's or the catalog's, with its own view toggles, not the flow's)
+const DONE_H = /step=done|step=[5-7]\b|js=|[?&](signed|declared)=/i;
+// a state's route: the hash path with an entity's name folded where a flow is the same for every entity (a golden path's or
+// offering's create flow, a service's builder: its Other services open the same builder on each of 120 services), and the query's keys with the values of the keys that pick a screen (step, goal, tab, mode,
+// view, lens); every other value (a pick, a name, a cluster) is the reader's choice, not another screen
+const ROUTE = (h) => { const [p, q = ''] = h.replace(/^#/, '').split('?'); const keep = /^(step|goal|tab|mode|view|lens|focus)$/;
+  const qs = q.split('&').filter(Boolean).map((kv) => { const [k, v = ''] = kv.split('='); return k === 'n' ? '' : keep.test(k) ? `${k}=${k === 'focus' ? decodeURIComponent(v).split(/[:%]/)[0] : v}` : k; }).filter(Boolean).sort();
+  return p.replace(/^\/(golden-paths|offerings)\/[^/]+\//, '/$1/*/').replace(/^\/(services|build\/service)\/[^/]+/, '/$1/*') + (qs.length ? '?' + qs.join('&') : ''); };
+
+// ---- the seed graph: (flow, mode) -> { paths: [[seed, path]], edges: [[sig, action, path index]] }: each edge with the
+// shortest path that reached it (a control inside a fold is reached through the fold, so a state's own path is not enough) ----
+const SEED_F = path.join(ENV.HERE, 'path-graph-seed.json.gz'); // gzipped: thousands of edges, each with its path
+const SEEDG = fs.existsSync(SEED_F) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(SEED_F)).toString('utf8')) : {};
+const mini = (a) => ({ kind: a.kind, key: a.key, nth: a.nth || 0, dk: a.dk || '', label: a.label || '', ...(a.opt ? { opt: a.opt } : {}) });
+const mineOf = (s) => parseInt(crypto.createHash('sha1').update(s).digest('hex').slice(0, 8), 16) % SN === SH;
+const GRAPH = {}; // what this part reached, as the seed holds it: (flow, mode) -> {edges: {k: [sig, action, seed, path]}}
+if (process.env.PG_MERGE) { const D = process.env.PG_MERGE; const all = {};
+  const add = (k, es) => { const o = all[k] ??= {}; for (const x of es) { const ek = `${x[0]} :: ${x[1].key}`; if (!o[ek] || o[ek][3].length > x[3].length) o[ek] = x; } };
+  if (!process.env.PG_MERGE_FRESH) for (const [k, g] of Object.entries(SEEDG)) add(k, g.edges.map(([sig, a, i]) => [sig, a, ...g.paths[i]]));
+  const files = fs.readdirSync(D, { recursive: true }).filter((f) => /paths-graph[^/]*\.json$/.test(f));
+  for (const f of files) for (const [k, g] of Object.entries(JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')))) add(k, Object.values(g.edges));
+  const out = []; const MIN = +(process.env.PG_SEED_MIN || 150);
+  for (const k of Object.keys(all).sort()) { const es = Object.values(all[k]).sort((x, y) => (x[0] + x[1].key < y[0] + y[1].key ? -1 : 1));
+    console.log(`${es.length >= MIN ? 'seed' : 'skip'} ${k}: ${new Set(es.map((x) => x[0])).size} states, ${es.length} edges`); if (es.length < MIN) continue;
+    const ps = new Map(); for (const x of es) { const pk = JSON.stringify([x[2], x[3]]); if (!ps.has(pk)) ps.set(pk, ps.size); }
+    out.push(`${JSON.stringify(k)}: {"paths": [\n${[...ps.keys()].map((pk) => '  ' + pk).join(',\n')}\n], "edges": [\n${es.map((x) => '  ' + JSON.stringify([x[0], x[1], ps.get(JSON.stringify([x[2], x[3]]))])).join(',\n')}\n]}`); }
+  fs.writeFileSync(SEED_F, zlib.gzipSync(`{\n${out.join(',\n')}\n}\n`, { level: 9 })); console.log(`${SEED_F}: ${out.length} (flow, mode) pairs from ${files.length} files`); process.exit(0); }
+
+// ---- seeds ----
+const ww = fs.readFileSync(path.join(ENV.HERE, 'wizard-walk.mjs'), 'utf8');
+const seeds = new Map(); const addSeed = (h, from) => { h = h.replace(/[?&]n=[a-z0-9]+/, ''); if (!seeds.has(h)) seeds.set(h, from); };
+for (const m of ww.matchAll(/'(#\/[^']+)'/g)) if (FLOW.test(m[1]) || /\/build\/(offer|path)/.test(m[1])) addSeed(m[1], 'wizard-walk W[]');
+for (const r of routes()) if (FLOW.test(r.hash)) addSeed(r.hash, `route ${r.id}`);
+
+// ---- in-page: the state and its actions (serialised into the page) ----
+const SENSE = () => {
+  const vis = (x) => x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
+  const sign = document.querySelector('#pacto-signin'); const signOn = sign && vis(sign.querySelector('button.primary') || sign);
+  const dlg = [...document.querySelectorAll('#dlg-root .dlg, #dlg-root [role=dialog], dialog[open], .drawer.on, .drw.on, [role=dialog]:not([hidden])')].filter((d) => vis(d) && !d.closest('#pacto-signin')).pop();
+  const root = dlg || document.querySelector('main .view.on') || document.querySelector('main') || document.querySelector('#app');
+  const SKIP = '.ph, .crumb, nav[aria-label=Breadcrumb], .crumbs, #side, header.topbar, [data-code], .code-btn, .apb, .ap, .agent-prompt, [download], .mt-map, canvas, svg, .cv, pre, .dd-native, #toast';
+  const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.textContent || x.getAttribute('title') || x.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+  const data = (x) => [...x.attributes].filter((a) => a.name.startsWith('data-') && !/^data-(v|vqa|tip|sweep|dd)/.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
+  const kindOf = (x) => {
+    if (x.tagName === 'SELECT') return 'select';
+    if (x.tagName === 'SUMMARY') return 'fold';
+    if (x.getAttribute('role') === 'tab') return 'tab';
+    if (x.matches('[role=radio], input[type=radio], input[type=checkbox], [role=checkbox], [role=switch], [aria-pressed], [data-cfpick], [data-cftab], .dcard.pick, .cf-card-b, [role=radiogroup] button, [role=option]')) return 'choice';
+    if (x.matches('.primary, [data-cfnext], [data-cfpublish], [data-next], [data-cinext]')) return 'primary';
+    if (x.tagName === 'A' && !x.classList.contains('btn')) return 'link';
+    return 'secondary';
+  };
+  const on = (x) => x.getAttribute('aria-selected') === 'true' || x.getAttribute('aria-checked') === 'true' || x.getAttribute('aria-pressed') === 'true' || x.checked === true || x.classList.contains('on') || !!x.closest('.cf-card.on');
+  const dis = (x) => x.disabled || x.getAttribute('aria-disabled') === 'true' || !!x.closest('fieldset:disabled');
+  // why a disabled control is disabled: its described-by text, its title, or a reason line in the same form
+  const why = (x) => { const ids = (x.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean); const t = ids.map((i) => document.getElementById(i)).filter((e) => e && (vis(e) || e.closest('[role=tooltip]'))).map((e) => e.textContent.trim()).join(' ').trim();
+    if (t) return t; if ((x.getAttribute('title') || '').trim()) return x.getAttribute('title').trim();
+    const host = x.closest('.actions, .cf-nav, .flow-nav, form, section, .dlg') || x.parentElement; const near = host && [...host.querySelectorAll('.why, .blocked, .reason, .cf-gatenote, [role=status], .more, small')].find((e) => vis(e) && e.textContent.trim().length > 8 && !e.contains(x));
+    return near ? near.textContent.trim() : ''; };
+  const els = [...root.querySelectorAll('button, a[href], select, summary, input[type=radio], input[type=checkbox], [role=tab], [role=radio], [role=checkbox], [role=switch], [role=option]')].filter((x) => vis(x) && !x.closest(SKIP) && !(x.tagName === 'A' && /^(https?:|mailto:)/.test(x.getAttribute('href') || '')) && !(x.tagName === 'A' && (x.getAttribute('aria-current') && x.getAttribute('aria-current') !== 'false' || x.getAttribute('href') === location.hash)) /* the step or tab the reader is on */ && !/^(Copy|Download|Fit|Zoom|Show the|Hide the|Ask an agent)/i.test(label(x)));
+  const seen = new Map(); const acts = []; const gids = new Map();
+  for (const x of els) { const k = kindOf(x); const key = (k + '|' + label(x) + '|' + data(x)).replace(/\d+/g, '#'); /* counts load late: a key never holds one */ const nth = seen.get(key) || 0; seen.set(key, nth + 1);
+    // a group of alike choices: the same parent and the same tag and class
+    const grp = k === 'choice' || k === 'tab' ? (x.closest('[role=radiogroup], [role=tablist], ul, .cf-cards, .cf-own2, fieldset') || x.parentElement) : null;
+    acts.push({ key, nth, dk: data(x) ? k + '|' + data(x) : '', kind: k, label: label(x), dis: dis(x), on: on(x), why: dis(x) ? why(x) : '', href: x.getAttribute('href') || '', grp: grp ? (gids.get(grp) ?? gids.set(grp, gids.size).get(grp)) : -1, opts: k === 'select' ? [...x.options].filter((o) => o.value && !o.disabled).map((o) => o.value) : null, val: k === 'select' ? x.value : '' }); }
+  const keep = acts; const dropped = 0;
+  const fields = [...root.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=search]), textarea')].filter((x) => vis(x) && !x.readOnly && !x.disabled && !x.closest(SKIP) && !x.value);
+  const errSel = '.ferr:not([hidden]), .cf-block, [role=alert], .callout.err, .err-msg, .fld-err';
+  const errors = [...document.querySelectorAll(errSel)].filter((e) => vis(e) && e.textContent.trim()).map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120));
+  const head = (dlg?.querySelector('h1, h2, h3, header, .dlg-h') || document.querySelector('#cf-h, main h2, main h1'))?.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) || '';
+  // the kinds of the chosen controls, never their values (amendment 2026-12-18): picking one card or another of a group is
+  // the same state; a select counts once it holds a value, a field once it holds text
+  const kinds = new Set(acts.filter((a) => a.on).map((a) => a.kind)); if (acts.some((a) => a.kind === 'select' && a.val)) kinds.add('select');
+  if ([...root.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=search]), textarea')].some((x) => vis(x) && !x.readOnly && !x.disabled && x.value)) kinds.add('field');
+  const hash = location.hash.replace(/([?&])n=[a-z0-9]+&?/, '$1').replace(/[?&]$/, '');
+  const done = DONE(hash) || !!document.querySelector('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done');
+  // fp: the whole concrete state (every control, on or not, and the empty fields), so a soft reset that kept a choice the
+  // flow holds in memory is told from a fresh start
+  const fp = [hash, ...acts.map((a) => a.key + (a.on ? '*' : '') + (a.dis ? '!' : '') + (a.val ? '=' + a.val : '')), fields.length].join('|');
+  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, done, text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
+};
+const DONE_SRC = `const DONE = (h) => ${DONE_H}.test(h); const ROUTE = ${ROUTE.toString()};`;
+// ---- one action on a page: true when it was applied ----
+async function apply(p, a) {
+  if (a.kind === 'fill') { await p.evaluate(() => { const vis = (x) => x.checkVisibility?.() && x.getBoundingClientRect().width > 0;
+    const V = { name: 'walk-pg', version: '9.9.9', owner: 'payments', ownRef: 'bitnami/redis:19.0.1' };
+    for (const x of document.querySelectorAll('main input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=search]), main textarea, #dlg-root input:not([type=hidden]):not([type=radio]):not([type=checkbox]), #dlg-root textarea')) {
+      if (!vis(x) || x.readOnly || x.disabled || x.value) continue; const k = x.dataset.cff || x.name || ''; const v = V[k] || (x.type === 'number' ? '1' : x.type === 'email' ? 'walk@acme.example' : x.type === 'url' ? 'https://example.com' : 'walk-x');
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(x), 'value').set; set.call(x, v); x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); x.dispatchEvent(new Event('blur', { bubbles: true })); } }); return true; }
+  if (a.kind === 'signin') { await p.locator('#pacto-signin button.primary').first().click({ timeout: 4000 }); return true; }
+  // by its key; else by its data-* identity, when its label names a state that changed since (a pick "Already in your catalog")
+  const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
+  const el = h.asElement(); if (!el) return false;
+  if (a.kind === 'select') { await el.evaluate((s, v) => { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, a.opt); return true; }
+  await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+  await el.click({ timeout: 4000 }).catch(async () => { await el.evaluate((x) => x.click()); });
+  return true;
+}
+// the sense with the elements it saw kept in the page (window.__pgLast), so apply() finds the nth of a key
+const senseKeep = (p) => p.evaluate(`(() => { ${DONE_SRC} const S = (${SENSE.toString().replace('acts.push({ key, nth,', 'window.__pgLast.push({ k: key, dk: data(x) ? k + "|" + data(x) : "", el: x }); acts.push({ key, nth,').replace('const seen = new Map(); const acts = [];', 'const seen = new Map(); const acts = []; window.__pgLast = [];')}); return S(); })()`);
+
+// ---- the walk: every edge of every state a seed reaches, in one mode ----
+const lines = []; if (process.env.PG_TRACE) { const push = lines.push.bind(lines); lines.push = (...x) => { for (const l of x) process.stderr.write(l + '\n'); return push(...x); }; } /* PG_TRACE=1: every transition as it happens */
+const FAILS = new Map(); let transitions = 0;
+// the edges of each mode, shared by the seeds of this part: the walker that first sees an edge owns it and takes it
+const EDGES = new Map(); const edgesOf = (mode) => EDGES.get(mode) || EDGES.set(mode, new Map()).get(mode);
+const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin' ? 'sign in' : `${a.kind} "${a.label}"${a.opt ? ' = ' + a.opt : ''}${a.nth ? ' #' + (a.nth + 1) : ''}`;
+// the actions of a state: a sign-in alone; else every control (a select: another value than it holds), and one fill when
+// fields are empty. A choice or tab already on is no transition.
+// a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn
+const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
+  const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
+  if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
+// pre: this part's slice of a seeded flow's edges (the seed's states and paths); null walks the flow from its seed
+async function walk(B, seed, mode, pre = null) {
+  const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
+  const E = edgesOf(mode); const mine = pre ? [...pre] : []; let states = 0; let softMiss = 0; let softHit = 0;
+  const G = GRAPH[`${ROUTE(seed)}|${mode}`] ??= { edges: {} };
+  const rec = (s, pth) => { if (!s || s.done) return; for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (!G.edges[k] || G.edges[k][3].length > pth.length) G.edges[k] = [s.sig, mini(a), seed, pth.map(mini)]; } };
+  const F = (where, what) => { const [pth, hash = ''] = where.split(' @ '); const own = /^(raw-code|dead-end): /.test(what); const k = `${tag} | ${ROUTE(hash)} | ${own ? '' : pth.split(' > ').pop() + ' | '}${what}`;
+    if (!FAILS.has(k)) FAILS.set(k, `${k} | via ${seed} ${pth}`); };
+  const SOFT = !early; // before the data settles is a cold start: a fresh document every time
+  // a walker: one page with its own start state; PG_WALKERS of them take the walk's edges from one queue, so a big flow
+  // runs on as many pages as the part gives it
+  const walker = async () => { const p = await B.page({ live }); let start = null;
+  const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT;
+    if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
+    if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
+    // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
+    // replay never loses its way on a control that was only still drawing
+    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); } return true; };
+  // register the edges of a state reached along pth that no walker of this mode owns yet
+  const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
+    for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
+    if (s.done) return; rec(s, pth); let n = 0;
+    for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++; }
+    if (n) states++; };
+  return { p, replay, seen }; };
+  const w0 = await walker();
+  try {
+    if (!(await w0.replay([]))) throw new Error('the seed did not open');
+    { const s0 = await senseKeep(w0.p); rec(s0, []); await w0.seen(s0, []); }
+    const step = async ({ p, replay, seen }, e) => { let { a } = e; const pth = e.path; let w2 = [...pth, a].map(desc).join(' > ');
+      if (Date.now() > DEADLINE) { e.st = 'unvisited'; e.why = 'the part ran out of time'; return; }
+      transitions++;
+      const disabled = () => { e.st = 'taken'; // a disabled control is a leaf: it says why, or it fails
+        if (a.why) lines.push(`${seed} | ${tag} | ${w2} | disabled, says why: ${a.why.slice(0, 80)}`); else { lines.push(`${seed} | ${tag} | ${w2} | FAIL disabled, says nothing`); F(`${w2} @ ${e.hash}`, `${a.kind} "${a.label}" is disabled and says nothing about why`); } };
+      if (a.dis && !e.seeded) return disabled(); /* a seeded edge reads its control on the page it replays to */
+      // replay to the edge's state; a soft reset that lands elsewhere, or a control the replay lost, gets one fresh document
+      let b = null; const offers = (s) => (e.seeded ? actsOf(s).some((x) => x.key === a.key || (a.dk && x.dk === a.dk)) : has(s, a));
+      // a replay that lost a control on its path gets a fresh document once; then the edge is unvisited, never left todo
+      for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (offers(s)) b = s; }
+      if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
+      rec(b, pth);
+      if (e.seeded) { const now = actsOf(b); e.a = a = now.find((x) => x.key === a.key) || now.find((x) => x.dk === a.dk); e.hash = b.hash; w2 = [...pth, a].map(desc).join(' > '); if (a.dis) return disabled(); }
+      const e0 = p.errs.length; const url0 = p.url();
+      let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
+      if (ok === null) return;
+      if (!ok) { e.st = 'unvisited'; e.why = 'the control went away before the click'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the control went away before the click`); return; }
+      e.st = 'taken';
+      await p.waitForTimeout(early ? 60 : 120); await p.quick();
+      { const cf = p.locator('#dlg-root [data-confirm], #dlg-root [data-cfconfirm]').filter({ visible: true }).first(); if (await cf.count().catch(() => 0)) lines.push(`${seed} | ${tag} | ${w2} | opens a confirm`); }
+      const s2 = await senseKeep(p).catch(() => null); if (!s2) { lines.push(`${seed} | ${tag} | ${w2} | FAIL the page went away`); F(w2, 'the page went away'); return; }
+      const newErr = s2.errors.filter((x) => !b.errors.includes(x));
+      const outs = [];
+      if (p.errs.length > e0) { outs.push('FAIL page error ' + p.errs.slice(e0).join(' | ').slice(0, 100)); F(`${w2} @ ${b.hash}`, `page error: ${p.errs.slice(e0).join(' | ').slice(0, 100)}`); }
+      if (newErr.length && a.kind === 'fill') outs.push(`validates the filled values: ${newErr[0].slice(0, 80)}`); /* the walker's own values may be refused; a raw code there still fails below */
+      else if (newErr.length) { outs.push(`FAIL shows an error: ${newErr[0]}`); F(`${w2} @ ${b.hash}`, `${a.kind === 'primary' && !b.acts.some((x) => x.on) ? 'primary with nothing chosen ' : ''}shows an error after the click: "${newErr.join(' / ').slice(0, 140)}"`); }
+      const left = s2.hash !== b.hash && !FLOW.test(s2.hash);
+      if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); await seen((await senseKeep(p).catch(() => null)) || s2, [...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign) /* fp: a control pressed or chosen in place */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
+      lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); };
+    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) - 1) }, walker)))]; let next = 0, busy = 0;
+    await Promise.all(ws.map(async (w) => { for (;;) { if (next < mine.length) { const e = mine[next++]; busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); } }));
+    for (const w of ws) await w.p.close2();
+  } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
+  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead)`);
+  await w0.p.close2().catch(() => {});
+}
+
+// ---- discovery: flow links on the hubs and on every seed's first screen ----
+const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
+if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', ...seeds.keys()];
+  await Promise.all(hubs.map((h) => slot(async () => { const p = await B.page(); try { await p.open(h); const hs = await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #app a[href^="#/"]')].map((a) => a.getAttribute('href'))); for (const x of hs) if (FLOW.test(x)) addSeed(x, `link on ${h}`); } catch { /* a hub that does not draw is the route jobs' finding */ } await p.close2(); }))); }
+const SEEDS = [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes(process.env.PG_ONLY)).sort();
+if (!SEEDS.length) { console.log('FAIL path-graph: no seed to walk (a walk of nothing proves nothing)'); process.exit(1); }
+if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
+// a part takes every SN-th (flow, mode) pair: the seeds of one flow (ROUTE) walk a mode in one part, so they share that
+// mode's edges. The pairs run mode by mode, so each part holds flows of every mode: walked flow-first with SN a multiple of
+// the four modes, every part had one mode only, and the settled ones (the whole graph) carried all the work
+const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
+const pairs = MODES.flatMap((m) => flows.map((f) => [f, m])).filter(([f, m]) => !SEEDG[`${f}|${m}`]);
+const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m, null]));
+// every seeded (flow, mode): this part's slice of its edges, by the seed each state's path starts from; the rest are the
+// other parts' (st 'other': registered so no walker here takes them again, counted by the part that owns them)
+for (const m of MODES) for (const f of flows) { const g = SEEDG[`${f}|${m}`]; if (!g) continue; const E = edgesOf(m); const by = new Map();
+  for (const [sig, a, i] of g.edges) { const k = `${sig} :: ${a.key}`; const [sd, pth] = g.paths[i]; if (E.has(k) || /[?&]declared(&|$)/.test(sig.split(' # ')[0])) continue; /* a declared state is done (DONE_H): the seed's edges out of it are not the flow's */
+    const e = { k, sig, hash: '', path: pth, a, st: 'other', seed: sd, seeded: true }; E.set(k, e);
+    if (mineOf(`${f}|${m}|${k}`)) { e.st = 'todo'; (by.get(sd) || by.set(sd, []).get(sd)).push(e); } }
+  for (const [s, pre] of by) units.push([s, m, pre]); }
+let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
+await Promise.all(units.map(([s, m, pre]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}${pre ? ` (${pre.length} seeded edges)` : ''}\n`); return walk(B, s, m, pre).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
+clearInterval(beat);
+await B.close();
+const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].filter((e) => e.st !== 'other').map((e) => ({ ...e, m })));
+fs.writeFileSync(path.join(ENV.ART, SN > 1 ? `paths-graph-${SH}of${SN}.json` : 'paths-graph.json'), JSON.stringify(GRAPH));
+for (const e of all) if (e.st === 'todo') e.why ??= 'never taken (its walker ended first)';
+const unvisited = all.filter((e) => e.st !== 'taken');
+// the states another PR owns (known-defects.yaml jobs: path-graph owned:, a regex over a state's route): an edge left there
+// is one of that job's counted findings, not a hard failure; every other state's edges must all be taken
+const OWNED = new RegExp((KD.jobs || []).find((j) => j.job === 'path-graph')?.owned || '(?!)');
+const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const hardU = unvisited.filter((e) => !ownedU.includes(e));
+const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
+const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
+fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,
+  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
+  '# unvisited edges (mode | state | control | why | seed path)', ...unvisited.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why} | ${e.seed} ${e.path.map(desc).join(' > ')}`), '',
+  '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
+console.log(`paths: ${out} (${all.length} edges, ${transitions} transitions, ${unvisited.length} unvisited)`);
+if (hardU.length) { for (const e of hardU.slice(0, 40)) console.log(`FAIL unvisited edge: ${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why}`); console.log(`FAIL path-graph: ${hardU.length} unvisited edges (coverage is whole at 0)`); }
+for (const f of hardL) console.log(`FAIL failing leaf outside the owned states: ${f}`);
+finish('path-graph', [...ownedL, ...ownedU.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | unvisited: ${e.why}`)], `${units.length} seed walks, ${all.length} edges, ${transitions} transitions, ${hardU.length} unvisited (${ownedU.length} in owned states), ${hardL.length} failing leaves outside them`, SH, hardU.length > 0 || hardL.length > 0);

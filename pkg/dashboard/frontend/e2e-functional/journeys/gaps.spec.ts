@@ -53,7 +53,7 @@ test.describe('UC-DAY2-OP', () => {
       await expect(d, `${op}: who approves and how it runs`).toContainText(/who approves[\s\S]*how it runs/i, { timeout: 3000 });
       // the button says what happens: the operation itself, or Send for approval where a person always approves (cold test 3, C6)
       { await expect(d).not.toContainText('does not run this operation yet', { timeout: 3000 }); const go = btn(d, op === 'Emergency access' ? 'Send for approval' : new RegExp(`^(${op}|Send for approval|Ask for restore)$`)); await expect(go, `${op}: its button is enabled`).toBeEnabled({ timeout: 3000 }); }
-      await expect(d.getByRole('button', { name: 'Agent prompt', exact: true }).and(d.locator(`[title^="A prompt for your coding agent: ${op} ${svc} in "]`)), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
+      await expect(d.getByRole('button', { name: 'Ask an agent', exact: true }).and(d.locator(`[title^="A prompt for your coding agent: ${op} ${svc} in "]`)), `${op}: the dialog offers its agent prompt`).toBeVisible({ timeout: 3000 });
       await expect(btn(d, 'Cancel'), `${op}: the dialog can be cancelled`).toBeVisible();
       await btn(d, 'Cancel').click();
       await expect(dlg(page)).toHaveCount(0);
@@ -347,8 +347,13 @@ test.describe('UC-SETTINGS', () => {
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*\d+ events about the installation settings/, { timeout: 3000 });
     await open(page, '#/settings/agents', { as: 'pat' });
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
-    await open(page, '#/settings/agents');
+    // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
+    await open(page, '#/settings/agents', { as: 'alice' });
+    await expect(view(page).getByRole('link', { name: /Add agent/ })).toHaveCount(0);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only/gi) ?? []).length, 'one permission sentence').toBe(1);
+    await open(page, '#/settings/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
+    await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');
     const bg = view(page).locator('#breakglass');
@@ -402,7 +407,8 @@ test.describe('UC-SECURITY-LENS', () => {
   test('[UC-SECURITY-LENS] happy: an advisory lists who it affects and offers plan, VEX, exception and notify', async ({ page }) => {
     await draws(page, CVE);
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
-    await expect(view(page), 'the affected services with their verdicts').toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 });
+    // the verdicts read in words; each keeps its refusal code in data-code, as every refusal does since refusals in words
+    await expect(view(page).locator('[data-code=VulnerabilityBlocksPromotion], [data-code=SbomMissing]').first(), 'the affected services with their verdicts').toBeVisible({ timeout: 3000 });
     await navigates(page, () => view(page).getByRole('link', { name: 'Plan the upgrade' }).first().click({ timeout: 3000 }));
     await open(page, CVE);
     await navigates(page, () => view(page).getByRole('link', { name: 'Download a VEX document' }).first().click({ timeout: 3000 }));
@@ -523,7 +529,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
     await selects(vis('Services that follow it'));
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
-    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toContainText('LadderInUse', { timeout: 3000 }); }
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 3000 }); }
     // '+' between two steps opens the environment panel's create mode, named and placed there
     { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
     await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });
@@ -542,7 +548,7 @@ test.describe('UC-SHARE-CATALOG', () => {
     await expect(view(page)).toContainText('What is in your registry?');
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     await expect(dlg(page), 'the confirm lists the blocks from it in use').toContainText(/Blocks from it in use/, { timeout: 3000 });
-    await expect(dlg(page), 'removal is refused with CatalogInUse').toContainText('CatalogInUse', { timeout: 10000 });
+    await expect(dlg(page).locator('[data-refusal]').first(), 'removal is refused with CatalogInUse, the code kept for tools and never shown (flow audit B6)').toHaveAttribute('data-code', 'CatalogInUse', { timeout: 10000 });
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {

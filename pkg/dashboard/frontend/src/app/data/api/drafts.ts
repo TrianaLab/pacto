@@ -9,14 +9,17 @@ import type { ActionPlan } from '../../kit/prompts.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { toast } from '../../ui.svelte.ts';
 import { forget } from '../core.ts';
+import { actorWord } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { untilServed } from '../blockFlow.svelte.ts';
 import { resultOf, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
-import { personLine } from '../errors.ts';
+import { personLine, refusalOf } from '../errors.ts';
 import { draftTitle, draftCredit } from '../draftWords.ts';
 import type { AskedRow } from './delivery.ts';
+// the refusal table loads when a refusal arrives: this module is in the first load
+const said = () => import('../refusal.ts');
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 export { draftTitle, draftCredit };
@@ -51,7 +54,8 @@ export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
   const ds = all.filter((d) => !d.notPublishable);
   return ds.map((d, i) => ({
     key: `draft:${d.id}`, title: `${draftTitle(d)}: ${d.actorClass === 'agent' ? "an agent's draft" : 'a draft'} to review`, held: false, href: hrefOf(d),
-    ev: `${up(draftCredit(d))} and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
+    // an agent's service account reads in words (actorWord)
+    ev: `${up(draftCredit(d.actorClass === 'agent' ? { ...d, author: actorWord(d.author) } : d))} and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
       (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
   }));
@@ -74,7 +78,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
     const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
     const r = bp?.refusals?.[0];
     return { title: `Publish: ${named(id)}`, plan: [], impact: '', why: whyOf(id), signed: true, done: 'Published',
-      refused: r ? `${r.code}: ${r.message}` : (e as Error).message, facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
+      refused: (await said()).refusalLine(r ?? refusalOf(e)), facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
   }
   plans.set(id, p);
   const d = listed.get(id);
@@ -91,7 +95,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
     why: whyOf(id), signed: true, done: 'Published',
     facts: [['Intent digest', p.intentDigest ?? ''], ...(personLine(p) ? [['Needs a person', personLine(p)] as [string, string]] : [])],
     // the one permission check (cold test 12 B8): what the server refuses is refused here, the reason in words
-    refused: d?.notPublishable || (r ? `${r.code}: ${r.message}` : undefined),
+    refused: d?.notPublishable || (r ? (await said()).refusalLine(r) : undefined),
   };
 }
 

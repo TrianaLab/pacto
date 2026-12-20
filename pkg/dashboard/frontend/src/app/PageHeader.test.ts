@@ -14,6 +14,16 @@ describe('PageHeader', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
+  it('titles the tab "<h1> - Pacto", never the product name twice (maintainer 2026-12-17 12:45)', async () => {
+    const { tabTitle } = await import('./ui.svelte.ts');
+    expect(tabTitle('Pacto')).toBe('Pacto');
+    expect(tabTitle('  ')).toBe('Pacto');
+    expect(tabTitle('payments\n 2.1.0')).toBe('payments 2.1.0 - Pacto');
+    document.title = 'Pacto - Pacto';
+    app = mount(PageHeader, { target: document.body, props: { title: 'Home' } });
+    await vi.waitFor(() => { flushSync(); expect(document.title).toBe('Home - Pacto'); });
+  });
+
   it('Show me how opens help for this page in place, and the guided demo only on request (cold test minor 8)', async () => {
     const { nav } = await import('./ui.svelte.ts');
     const host = vi.fn();

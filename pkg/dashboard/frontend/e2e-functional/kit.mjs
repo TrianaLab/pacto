@@ -11,11 +11,12 @@ export async function pageKit() {
   const DET = fs.readFileSync(ENV.DET, 'utf8');
   const b = await chromium.launch(); const out = []; const errs = [];
   const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
-  async function open(w = 1440, h = 900, theme = 'light') {
+  // as: the demo person the page opens as (pat is team platform: Settings and Build edits are theirs, flow audit C1)
+  async function open(w = 1440, h = 900, theme = 'light', as = '') {
     const c = await b.newContext({ viewport: { width: w, height: h }, acceptDownloads: true }); await memServe(c); await c.addInitScript(DET);
     const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errs.push(e.message));
     p.go = async (hash) => {
-      await p.goto(`${ENV.PAGE}?live=0&theme=${theme}${hash}`, { timeout: 30000 });
+      await p.goto(`${ENV.PAGE}?live=0&theme=${theme}${as ? '&as=' + as : ''}${hash}`, { timeout: 30000 });
       await p.waitForFunction((h) => location.hash === h && document.querySelector('main h1') && !document.querySelector('main [aria-busy="true"]'), hash.replace(/^[^#]*/, ''), { timeout: 30000 }).catch(() => {});
       await p.waitForTimeout(500);
     };

@@ -18,6 +18,4 @@
   .bk-lvhelp { display: inline; }
   .bk-lvhelp summary { display: inline; cursor: pointer; list-style: none; }
   .bk-lvhelp summary::-webkit-details-marker { display: none; }
-  /* in the flow, never over the header: an open help that floated covered the controls beside it */
-  .bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }
 </style>

@@ -113,6 +113,13 @@ describe('a service\'s Changes', () => {
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
   });
 
+  it('flow audit B1: the callers sentence reads the server\'s direct consumers by outcome, never one page of them', () => {
+    // TODO PR #680: ProductImpact.consumers.directByOutcome[] comes from the server; this answer lists 3 and counts 19 of 58
+    const base = impact();
+    const body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, direct: 58, total: 58, directByOutcome: [{ key: 'incompatible', count: 19 }, { key: 'unknown', count: 39 }] } } });
+    expect(body.querySelector('.gate b')!.textContent).toContain('19 of 58 callers are incompatible');
+  });
+
   it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
     const base = impact();
     const body = draw(ViewChanges, { ...props, page: 2, imp: { ...base, consumers: { ...base.consumers, matching: 120, total: 120 } } });
@@ -125,7 +132,7 @@ describe('a service\'s Changes', () => {
 
   it('shows the answer\'s asOf and says a partial answer is partial', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ meta: { ...meta, completeness: 'partial' } }) });
-    expect(body.querySelector('.asof-t')!.textContent).toMatch(/Nov 30, 2026/);
+    expect(body.querySelector('.asof-t')!.textContent).toMatch(/^2026-11-30 \d\d:\d\d$/);
     expect(body.querySelector('.gate .more')!.textContent).toContain('Partial answer');
   });
 
@@ -156,6 +163,14 @@ describe('a service\'s Changes', () => {
     const box = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     expect([...box.querySelectorAll(':scope > ul .mono')].map((x) => x.textContent)).toEqual(['A', 'B']);
     expect(box.querySelector(':scope > details > summary')!.textContent).toBe('More details (2)');
+  });
+
+  it('flow audit B6: a limitation names its keys in words outside its Details fold', () => {
+    const items = [{ code: 'EVIDENCE_STALE', message: 'evidence older than 24h before asOf' }];
+    const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 1, count: 1, truncated: false, items } }) });
+    const s = body.querySelector('[aria-labelledby="chg-lim-h"] li > .s')!;
+    expect(s.textContent).toContain('before as of');
+    expect(s.textContent).not.toContain('asOf');
   });
 
   it('asks an offering\'s question of every provider and offers no compare', () => {
@@ -217,7 +232,10 @@ describe('the changes data', () => {
     let body = draw(ViewChanges, { ...props, imp: impact({ refusals, refusalsTotal: 2 }) });
     const box = body.querySelector('.chg-ref')!;
     expect(box.querySelector('b')!.textContent).toBe('Refused.');
-    expect([...box.querySelectorAll('.t1')].map((x) => x.textContent)).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    // each refusal reads as its cause and one next step (flow audit B6): the code stays on data-code, never as text
+    expect([...box.querySelectorAll('[data-refusal]')].map((x) => x.getAttribute('data-code'))).toEqual(['DependencyRangeBroken', 'DependencyRangeBroken']);
+    expect(box.textContent).not.toContain('DependencyRangeBroken');
+    expect(box.textContent).toContain('Checkout accepts ^1.0.');
     expect(box.querySelector('code')!.textContent).toBe('pacto impact a b');
     expect(box.textContent).not.toContain('Nothing applied');
     unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -395,5 +413,8 @@ describe('pathWords', () => {
     expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
     expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
     expect(pathWords('service.version')).toBe('service.version');
+    // flow audit B6: a contract key never reads as a label
+    expect(pathWords('pactoVersion')).toBe('contract format');
+    expect(pathWords('configurations.db.values.backupBucket')).toBe('configurations.db.values.backup bucket');
   });
 });

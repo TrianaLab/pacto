@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget } from './palette.ts';
+import { paletteGroups, marks, PAL_ACTIONS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
 
 const items = [
   { k: 'Service', t: 'payments-service', h: '#/services/payments-service', mine: true },
   { k: 'Service', t: 'billing', h: '#/services/billing' },
-  { k: 'Owner', t: 'payments-team', h: '#/teams/payments-team' },
+  { k: 'Team', t: 'payments-team', h: '#/teams/payments-team' },
   { k: 'Action', t: 'Check impact', s: 'impact', h: '#/changes' },
 ];
 
@@ -91,16 +91,16 @@ describe('palette answers (#600 M16 phase 3)', () => {
     const v = paletteGroups('rung', PAL_TERMS, [], () => []);
     expect(v.groups[0].list[0]).toMatchObject({ k: 'Term', t: 'Step', h: 'gloss:step' });
   });
-  it('answers who changed prod with the Audit log filtered to Where prod', () => {
-    expect(auditAnswer('who changed prod')).toMatchObject({ t: 'Audit log: who changed, Where prod', h: '#/audit?env=prod' });
+  it('answers who changed prod with the Audit log filtered to prod', () => {
+    expect(auditAnswer('who changed prod')).toMatchObject({ t: 'Audit log: who changed, in prod', h: '#/audit?env=prod' });
     expect(auditAnswer('Who approved payments-service yesterday?')?.h).toBe('#/audit?range=yesterday&q=payments-service');
-    expect(auditAnswer('who changed prod yesterday')).toMatchObject({ t: 'Audit log: who changed, Where prod, yesterday', h: '#/audit?env=prod&range=yesterday' });
+    expect(auditAnswer('who changed prod yesterday')).toMatchObject({ t: 'Audit log: who changed, in prod, yesterday', h: '#/audit?env=prod&range=yesterday' });
     expect(auditAnswer('payments')).toBeNull();
     expect(paletteGroups('who changed prod', PAL_ACTIONS, [], () => []).groups[0].list[0].h).toBe('#/audit?env=prod');
   });
   it('keeps a team and a domain that share a name as two results, and never pulls a word in by its sentence', () => {
-    const v = paletteGroups('payments', [{ k: 'Owner', t: 'payments', h: '#/teams/payments' }, { k: 'Domain', t: 'payments', h: '#/domains/payments' }, ...PAL_TERMS], [], () => []);
-    expect(v.groups[0].list.map((r) => r.k)).toEqual(['Owner', 'Domain']);
+    const v = paletteGroups('payments', [{ k: 'Team', t: 'payments', h: '#/teams/payments' }, { k: 'Domain', t: 'payments', h: '#/domains/payments' }, ...PAL_TERMS], [], () => []);
+    expect(v.groups[0].list.map((r) => r.k)).toEqual(['Team', 'Domain']);
     // an exact name comes before your own services that only start with it
     const ex = paletteGroups('payments', [{ k: 'Service', t: 'payments-batch', h: '#/services/payments-batch', mine: true }, { k: 'Domain', t: 'payments', h: '#/domains/payments' }], [], () => []);
     expect(ex.groups[0].list[0].h).toBe('#/domains/payments');
@@ -154,5 +154,24 @@ describe('svcCommands and restoreTarget', () => {
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
     expect(restoreTarget('back up orders')).toBe('orders');
+  });
+});
+
+describe('flow audit C10 and M5', () => {
+  it('shows one row per object, even when two searches reach it', () => {
+    const v = paletteGroups('stripe', [{ k: 'External system', t: 'stripe', h: '#/externals/stripe' }, { k: 'External system', t: 'Stripe', h: '#/fleet/externals/stripe' }], [], () => []);
+    expect(v.groups[0].list.length + v.more.length).toBe(1);
+  });
+  it('finds the words people search with: build a service, add environment, break glass, restart, share, data box', () => {
+    const first = (q: string) => paletteGroups(q, PAL_ACTIONS, [], () => [])['groups'][0]?.list[0]?.h;
+    expect(first('build a service')).toBe('#/build/service');
+    expect(first('add environment')).toBe('#/build/path?focus=new:env');
+    expect(first('break glass')).toBe('#/settings');
+    expect(first('restart')).toBe('#/delivery');
+    expect(first('share')).toBe('#/build/registry?share=1'); // flow audit B12: sharing the catalog has its own path
+    expect(asksRestore('data box'), 'a data box search lists the backed-up boxes').toBe(true);
+  });
+  it('names every kind in the right column in the lexicon\'s words', () => {
+    expect([kindLabel('Team'), kindLabel('Action'), kindLabel('Inferred service'), kindLabel('Advisory')]).toEqual(['Team', '', 'Found running', 'Vulnerability']);
   });
 });

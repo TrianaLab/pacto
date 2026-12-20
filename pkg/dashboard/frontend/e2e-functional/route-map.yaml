@@ -42,7 +42,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Domain
       - Team
       - Both
@@ -66,7 +66,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Domain
       - Team
       - Both
@@ -90,7 +90,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Domain
       - Team
       - Both
@@ -109,12 +109,12 @@ routes:
       - id: platform-blocks-built
         heading: h2:Your platform blocks built
         aboveFold: true
+      # the security lens leads with what it is about: its advisories open at the fold, the To do list under them
       - id: needs-you
         heading: h2:To do
-        aboveFold: true
+        aboveFold: false
       - id: open-advisories
         heading: h2:Open advisories advisories in the running revisions
-        aboveFold: false
       - id: exceptions
         heading: h2:Exceptions in force exception
         aboveFold: false
@@ -128,8 +128,7 @@ routes:
         heading: h2:What the contracts give you
         aboveFold: false
     actions:
-      - Agent prompt
-      - Approve
+      - Ask an agent
       - Domain
       - Team
       - Environment
@@ -153,7 +152,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Domain
       - Team
       - Both
@@ -177,7 +176,7 @@ routes:
         heading: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Domain
       - Team
       - Both
@@ -229,7 +228,7 @@ routes:
       - id: all-findings
         heading: h2:All findings…
     actions:
-      - Agent prompt
+      - Ask an agent
       - Deprecate service
       - Remove request postgresql
       - Remove request objectstore
@@ -254,15 +253,11 @@ routes:
         heading: h2:Audit log about legacy-billing
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Declare
       - Accept
       - Describe it in a contract
-      - Restart
-      - Scale
-      - Rotate secret
-      - Roll back
   - id: service-declare
     dashboard: '#/services/legacy-billing?declare=1&drafts=1'
     landmarks:
@@ -279,16 +274,12 @@ routes:
         heading: h2:Audit log about legacy-billing
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Withdraw draft
       - '{ } Code'
       - Declare
       - Accept
       - Describe it in a contract
-      - Restart
-      - Scale
-      - Rotate secret
-      - Roll back
   - id: service-changes
     dashboard: '#/services/postgresql/changes?compare=17.0.1..17.1.0'
     landmarks:
@@ -320,7 +311,6 @@ routes:
         aboveFold: true
       - id: around
         heading: h2:What is around payments-reconciler
-        aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -331,7 +321,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -350,7 +340,6 @@ routes:
         aboveFold: true
       - id: around
         heading: h2:What is around payments-reconciler
-        aboveFold: false
       - id: version-history
         heading: h2:How has this contract changed over time?
         aboveFold: false
@@ -361,7 +350,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Copy sha256:…
       - Compare
@@ -395,7 +384,7 @@ routes:
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Compare
       - ‹ keys
@@ -423,8 +412,11 @@ routes:
       - id: depends-pacto-see
         heading: h2:Who depends on Stripe, and how does Pacto see it?
         aboveFold: true
+      - id: audit-log
+        heading: h2:Audit log about Stripe
+        aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
   - id: external-changes
     dashboard: '#/externals/stripe/changes'
@@ -446,7 +438,7 @@ routes:
         heading: h2:What does orders-service publish, and for whom?
         aboveFold: true
     actions:
-      - Agent prompt
+      - Ask an agent
   - id: owner
     dashboard: '#/teams/payments'
     landmarks:
@@ -468,11 +460,13 @@ routes:
       - id: every-service-owns
         heading: h2:Every service it owns
         aboveFold: false
+      - id: metrics
+        heading: h2:Metrics last days
       - id: audit-log
         heading: h2:Audit log events about payments, newest
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Why?
       - Details
@@ -498,6 +492,10 @@ routes:
       - id: pacto-see
         heading: h2:What does Pacto see in eu-prod?
         aboveFold: true
+      - id: services
+        heading: h2:Services that run here
+      - id: metrics
+        heading: h2:Metrics last days
       - id: audit-log
         heading: h2:Audit log events about eu-prod, newest
     actions:
@@ -511,6 +509,8 @@ routes:
       - id: domains-serve-rely
         heading: h2:Which domains does payments serve and rely on?
         aboveFold: true
+      - id: metrics
+        heading: h2:Metrics last days
       - id: audit-log
         heading: h2:Audit log events about payments, newest
     actions:
@@ -548,7 +548,7 @@ routes:
         heading: h2:Who uses postgresql, and where do its resources run?
         aboveFold: true
       - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+        heading: h2:Cost last days · from OpenCost · as of…
         aboveFold: false
     actions:
       - Request
@@ -565,10 +565,9 @@ routes:
         heading: h2:Who uses postgresql, and where do its resources run?
         aboveFold: true
       - id: cost
-        heading: h2:Cost last days · from OpenCost · as of {mon}
+        heading: h2:Cost last days · from OpenCost · as of…
         aboveFold: false
     actions:
-      - Change owner
       - Copy reference
       - '{ } Code'
   - id: offering-accept
@@ -584,8 +583,7 @@ routes:
         heading: h2:Who uses s3-bucket, and where do its resources run?
         aboveFold: true
     actions:
-      - Agent prompt
-      - Declare
+      - Ask an agent
       - '{ } Code'
   - id: offering-create
     dashboard: '#/offerings/postgresql/request'
@@ -617,7 +615,7 @@ routes:
         heading: h2:History and what Pacto writes golden-path/http-service
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Start from it
       - '{ } Code'
       - Copy
@@ -644,8 +642,7 @@ routes:
         heading: h2:History and what Pacto writes golden-path/http-service
         aboveFold: false
     actions:
-      - Agent prompt
-      - Change owner
+      - Ask an agent
       - '{ } Code'
       - Copy
       - History
@@ -659,7 +656,7 @@ routes:
         heading: h2:What will exist after you publish?
         aboveFold: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Download zip
   - id: build
@@ -668,6 +665,8 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: metrics
+        heading: h2:Metrics last days
     actions:
       - A service…
       - The platform…
@@ -684,7 +683,7 @@ routes:
     actions:
       - + New environment
       - + New ladder
-      - Agent prompt
+      - Ask an agent
   - id: build-service
     dashboard: '#/build/service?env=dev'
     landmarks:
@@ -774,7 +773,7 @@ routes:
       - id: code
         heading: h2:Code
     actions:
-      - Agent prompt
+      - Ask an agent
   - id: build-goal-offer
     dashboard: '#/build/new?goal=offer&step=2'
     landmarks:
@@ -799,7 +798,7 @@ routes:
     relations:
       - want-offer left-of one-request-creates
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Your own
       - Continue with this release
@@ -820,7 +819,7 @@ routes:
         heading: h2:From GitOps to OCIOps for platform engineers
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - Remove imported catalog
   - id: delivery
     dashboard: '#/delivery'
@@ -841,15 +840,14 @@ routes:
         heading: h2:Moving now
         optional: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - test
       - prod
       - prod-eu
       - prod-us
       - Temporary
-      - Reject
-      - Approve
+      - Review
   - id: delivery-stages
     dashboard: '#/delivery/stages'
     landmarks:
@@ -869,7 +867,7 @@ routes:
         heading: h2:Moving now
         optional: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - test
       - prod
@@ -877,8 +875,7 @@ routes:
       - prod-us
       - edge-cluster/staging
       - Temporary
-      - Reject
-      - Approve
+      - Review
   - id: delivery-autonomy
     dashboard: '#/delivery/autonomy'
     landmarks:
@@ -898,7 +895,7 @@ routes:
         heading: h2:Moving now
         optional: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - test
       - prod
@@ -906,8 +903,7 @@ routes:
       - prod-us
       - edge-cluster/staging
       - Temporary
-      - Reject
-      - Approve
+      - Review
   - id: delivery-history
     dashboard: '#/delivery/history'
     landmarks:
@@ -948,7 +944,7 @@ routes:
       - id: after-approve
         heading: h2:After Approve
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Reject
       - Approve
@@ -970,11 +966,14 @@ routes:
       - id: gates-into
         heading: h2:Gates on the way into prod…
         optional: true
+      - id: metrics
+        heading: h2:Metrics…
+        optional: true
       - id: audit-log
         heading: h2:Audit log …
         aboveFold: false
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
   - id: metrics
     dashboard: '#/metrics'
@@ -1051,49 +1050,22 @@ routes:
       - clusters left-of registry
       - registry left-of portals
     actions:
-      - Agent prompt
+      - Ask an agent
       - Connect a data source
       - Connect it
       - hub-eu-westcontrol plane
   - id: sources-connect
+    # flow audit C2: ?connect=1 opens the one connect page (#/sources/connect?step=1), never a second drawer
     dashboard: '#/sources?connect=1'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: clusters
-        heading: h2:Clusters
+      - id: every-kind
+        heading: h2:Every kind
         aboveFold: true
-      - id: delivery
-        heading: h2:Delivery
-        aboveFold: true
-      - id: provisioning
-        heading: h2:Provisioning
-      - id: registry
-        heading: h2:Registry
-        aboveFold: true
-      - id: ci
-        heading: h2:CI
-        aboveFold: false
-      - id: portals
-        heading: h2:Portals
-        aboveFold: true
-      - id: inventory
-        heading: h2:Inventory
-        aboveFold: true
-      - id: observability
-        heading: h2:Observability
-      - id: pacto-installations
-        heading: h2:Pacto installations
-        aboveFold: false
-    relations:
-      - clusters left-of registry
-      - registry left-of portals
     actions:
-      - Agent prompt
-      - Connect a data source
-      - Connect it
-      - hub-eu-westcontrol plane
+      - Ask an agent
   - id: source
     dashboard: '#/sources/k8s-production-mesh'
     landmarks:
@@ -1104,7 +1076,7 @@ routes:
         heading: h2:What does tell Pacto?
         aboveFold: true
       - id: audit-log
-        heading: h2:Audit log events about
+        heading: h2:Audit log events about…
         aboveFold: false
     actions:
       - '{ } Code'
@@ -1123,9 +1095,8 @@ routes:
         heading: h2:Pacto dashboard
         aboveFold: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
-      - Add to default approvers
   - id: audit
     dashboard: '#/audit'
     landmarks:
@@ -1139,7 +1110,7 @@ routes:
         heading: h2:events newest first
         aboveFold: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - Save this view
       - '{ } Code'
       - NDJSON
@@ -1159,7 +1130,7 @@ routes:
         heading: h2:chain…
         aboveFold: true
     actions:
-      - Agent prompt
+      - Ask an agent
       - Save this view
       - '{ } Code'
       - NDJSON
@@ -1186,7 +1157,7 @@ routes:
       - id: audit-log
         heading: h2:Audit log events about…
     actions:
-      - Agent prompt
+      - Ask an agent
       - '{ } Code'
       - Plan the upgrade
       - Download a VEX document

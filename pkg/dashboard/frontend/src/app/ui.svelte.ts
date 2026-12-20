@@ -8,8 +8,9 @@ export type CodeFile = { name: string; kind: string; text: string; diff?: [strin
 export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
+// state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
 // signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string; signs?: boolean };
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
@@ -45,6 +46,8 @@ export const palette = $state<{
   examples: { service?: string; team?: string; version?: string };
   pending: boolean;
   failed: boolean;
+  // what was typed from the moment the palette opens, before its chunk drew (flow audit B3, cold test 11 B1): the palette
+  // starts from it, so no keystroke is lost; enter: an Enter typed before it drew, run once its results settle
   typed: string;
   enter: boolean;
 }>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, typed: '', enter: false });
@@ -131,10 +134,24 @@ export async function copyText(text: string, msg = 'Prompt copied') {
   toast((await copyRaw(text)) ? msg : 'Copy failed: open Preview and copy the text');
 }
 
+// The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
+// too), else the system's light or dark setting, followed live until they pick. public/theme.js applies the same rule
+// before first paint.
+export const THEME_KEY = 'pacto-theme';
+export const themeOf = (saved: string | null, asked: string | null, osDark: boolean): 'light' | 'dark' =>
+  asked === 'light' || asked === 'dark' ? asked : saved === 'light' || saved === 'dark' ? saved : osDark ? 'dark' : 'light';
+
 export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
 addEventListener('hashchange', () => (nav.hash = location.hash));
+// The tab title (maintainer 2026-12-17 12:45): the page's visible h1 followed by " - Pacto" (Home: "Home - Pacto"), never
+// the product name twice. PageHeader sets it from its own h1; the shell calls titleFromPage for a page drawn without one.
+export const tabTitle = (h1: string | null | undefined) => { const t = (h1 ?? '').replace(/\s+/g, ' ').trim(); return !t || t === 'Pacto' ? 'Pacto' : `${t} - Pacto`; };
+export function titleFromPage() {
+  const h = [...document.querySelectorAll<HTMLElement>('#app h1, body > h1')].find((e) => e.checkVisibility?.() ?? true);
+  if (h) document.title = tabTitle(h.innerText ?? h.textContent);
+}
 
 // Which sidebar entry a route belongs to: a detail page lights its section (a service, team or person is under Home, a
 // Stage under Delivery, a golden path under Offerings, a cluster or repository under Data sources).

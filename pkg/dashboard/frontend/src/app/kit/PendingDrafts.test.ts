@@ -34,6 +34,15 @@ it('draws nothing when nothing is pending or the drafts cannot be read', async (
   expect(a.querySelector('.pend-drafts')).toBeNull();
 });
 
+it('names an agent author as the agent, never its raw service account', async () => {
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [{ ...d('d1', 'service', 'pay'), author: 'system:serviceaccount:agents:pay-agent' }] } as never);
+  const a = document.createElement('div'); document.body.append(a);
+  apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
+  await settle();
+  expect(a.textContent).toContain('planned by pay-agent (agent)');
+  expect(a.textContent).not.toContain('system:serviceaccount');
+});
+
 // cold test 14 B1: the proposer opens their own draft (Review and publish is not theirs) and reads what it changes against
 // the published revision, field by field, through the same planDeltas the reviewer's dialog shows
 it('opens what a draft changes, field by field, for the person who proposed it', async () => {

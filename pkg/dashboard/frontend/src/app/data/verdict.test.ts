@@ -25,6 +25,11 @@ describe('the verdict source', () => {
     expect([stateTri('clear'), stateTri('holding'), stateTri('unknown')]).toEqual(['OK', 'Problem', "Can't tell"]);
     for (const c of checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.impact', result: 'Fail' }])) expect(c.tri).toBe('Problem');
   });
+  it('marks a known error budget below its gate a problem a person may approve past, as pkg/delivery Verdict.Refuses reads it', () => {
+    const [low, impact] = checklistOf([{ gate: 'pacto.errorBudget', result: 'Fail', citation: { code: 'ErrorBudgetLow' } }, { gate: 'pacto.impact', result: 'Fail' }]);
+    expect([low.tri, low.held]).toEqual(['Problem', true]);
+    expect(impact.held).toBeUndefined();
+  });
 
   it('names a readiness check by this Stage\'s threshold and says why a check cannot tell', () => {
     const [r, u] = checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.health', result: 'Unknown' }]);
@@ -136,6 +141,9 @@ describe('the gates that apply to a change', () => {
     expect(cs[3].wait, 'a person\'s approval waits, never a problem').toBe(true);
     expect(cs.length).toBe(checkCount(STEP).platform + checkCount(STEP).services);
     expect(gatesTone(cs)).toBe('wait');
+    // a gate the step holds with no verdict of this change reads the step's state, marked as the step's
+    const [b] = changeGates([{ type: 'budget', state: 'holding', rule: 'At least 25% of the error budget remains', stages: 2 }] as never);
+    expect([b.tri, b.step]).toEqual(['Problem', true]);
     expect(gatesTone(changeGates(STEP.slice(0, 2)))).toBe('ok');
     expect(gatesTone(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }]))).toBe('warn');
     expect(changeGates(STEP, [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 75 } }])[2].text).toBe('Readiness 50 of 75: Problem');
@@ -297,5 +305,13 @@ describe('cold test 14 C8: operation checks in plain sentences', () => {
     expect(opCheckLine({ gate: 'pacto.restore', result: 'Pass' })).toEqual({ text: 'It can be restored as asked.', tone: 'ok' });
     expect(opCheckLine({ gate: 'pacto.backup', result: 'Fail', message: 'not in 1.7.0', citation: { next: 'deliver 1.9.0 first' } })).toEqual({ text: 'It cannot be backed up as asked: not in 1.7.0. To fix: deliver 1.9.0 first.', tone: 'err' });
     expect(opCheckLine({ gate: 'pacto.provisionTarget', result: 'Unknown', message: 'no report' }).text).toBe("Provision target: can't tell, no report.");
+  });
+});
+
+describe('a server message reads in words (flow audit B6)', () => {
+  it('turns a camelCase key into words in the gate line', () => {
+    const [c] = changeGates([], [{ gate: 'pacto.readiness', result: 'Pass', message: 'declared readiness 100 meets minScore 90' }]);
+    expect(c.text).toContain('meets min score 90');
+    expect(c.text).not.toMatch(/minScore/);
   });
 });

@@ -12,6 +12,17 @@ const fx = fixtures as Record<string, { hash: string; width: number; spec: Focus
 const ids = (s: string) => s.replace(/\bf\d+\b/g, 'fX');
 const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
+// RECORD=1 writes what this build draws back into focus.fixtures.json (a deliberate change of the drawing), then fails
+if (typeof process !== 'undefined' && process.env.RECORD === '1') describe('record', () => it('writes the fixtures', async () => {
+  const { writeFileSync } = await import('node:fs');
+  measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6;
+  const out: typeof fx = {};
+  for (const [id, c] of Object.entries(fx)) { history.replaceState(null, '', c.hash); const host = document.createElement('div'); document.body.append(host);
+    const a = mount(Focus, { target: host, props: { spec: c.spec, width: c.width } }); flushSync(); out[id] = { ...c, html: host.innerHTML.replace(/<!---->/g, '') }; unmount(a); document.body.innerHTML = ''; }
+  writeFileSync(process.cwd() + '/src/app/kit/focus.fixtures.json', JSON.stringify(out, null, 1) + '\n');
+  throw new Error('recorded: run again without RECORD');
+}));
+
 describe('Focus renders the recorded focus diagram', () => {
   beforeAll(() => { measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6; });
   let app: ReturnType<typeof mount> | undefined;

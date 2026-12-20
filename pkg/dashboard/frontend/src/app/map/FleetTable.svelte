@@ -31,7 +31,7 @@
 {#snippet nameCell(r: Row)}{#if r.href}<a href={r.href}>{r.name}</a>{:else}{r.name}{/if}{/snippet}
 <section class="fleet-table" aria-label="Table view">
   <label class="fld"><span>Search the table</span><input type="search" data-tq value={text} placeholder="a service or external system" autocomplete="off" spellcheck="false" onchange={(e) => search(e.currentTarget.value)}></label>
-  {#if !near && ans === undefined}<p class="more">Reading the fleet…</p>
+  {#if !near && ans === undefined}<p class="more" role="status" aria-busy="true">Reading the fleet…</p>
   {:else if !near && ans === null}<p class="empty" role="alert">Pacto could not read the fleet, so the table is unknown.</p>
   {:else}<p class="more" data-total>{fmt(total ?? shown.length)} {(total ?? shown.length) === 1 ? 'row' : 'rows'}{ans?.hidden ? `, ${fmt(ans.hidden)} outside your view` : ''}</p>
     <Table {cols} rows={shown} {total} page={page} pageKey="tp" per={PER} label="Fleet table" />{/if}

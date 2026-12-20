@@ -19,6 +19,8 @@ exports[`lexicon lint > bans exactly these terms 1`] = `
   "cli /\\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\\b/",
   "tool /\\bpacto_[a-z_]+/",
   "code /\\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\\b/",
+  "refusal-code /\\b[A-Z][a-z]+(?:[A-Z][a-z]+)*(?:Required|NotAllowed|NotFound|Taken|NotConformant|TooOld|Low|Stale|Unverified|Denied|Unreadable|OutOfRange|Mismatch)\\b|\\b(?:Non|Not)Compliant\\b/",
+  "raw-key /\\b[a-z][a-z0-9]*[A-Z][a-z]+[A-Za-z0-9]*\\b/",
   "gate-id /(?<![\\w.\\/-])pacto\\.(?!(?:ya?ml|lock|json|run)\\b)([a-z][a-zA-Z]*)\\b(?!\\.[a-z])/",
 ]
 `;

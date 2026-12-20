@@ -516,8 +516,8 @@ not to the route; a public route with no gateway takes a certificate on the
 route, edit.attach [{attachable: tls, target: web}]; an internal route is
 reached inside the cluster only and takes no certificate. An installation
 that imported the starter catalog offers agent-sandbox, backup, bucket,
-cache, certificate, dns-record, gateway, grpc-route, http-route, model,
-observability, oidc-auth, pacto, postgresql, queue, secrets-store and
+cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm,
+model, observability, oidc-auth, pacto, postgresql, queue, secrets-store and
 vcluster. Read an offering's parameters, their enums and defaults with
 pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
 input_schema); a value with no default and no enum, such as a backup's

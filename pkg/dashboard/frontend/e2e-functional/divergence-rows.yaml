@@ -1,0 +1,168 @@
+# The 27 divergent paths of the unified audit plan, section 3 (docs/superpowers/plans/2026-12-16-unified-audit-plan.md),
+# as rows goal-divergence.mjs drives on the demo. Each action has one home, one component and one flow.
+#   id, action    the section 3 row
+#   home          a regex over the hash of the one path (optional): a place that lands there holds
+#   places[]      where the action can be started:
+#                   at       the hash the place is on (the demo's names)
+#                   find     a regex over the accessible name of a visible link or button there (absent: the place is
+#                            the address itself, a redirect or a door)
+#                   menu     open the page's More actions menu first
+#                   key      a key to press instead of a click (the palette's Control+k)
+#                   want     link (default): the control opens the shared component; absent: the action must not be
+#                            offered there (the row's verify)
+#   na            why the row is not driven here (the audit's testers own it); a row with na has no places
+# A place holds when it lands on home, or when what it opens has the same shape (route kind, dialog, step heading,
+# fields, stepper) as every other place of the row. A place whose control is not drawn is reported as uncovered.
+rows:
+  - id: D1
+    action: Add an offering to a service
+    home: '^#/(build/service|services/[^/?]+\?(.*&)?edit=1)'
+    places:
+      - { at: '#/offerings', find: '^Request$' }
+      - { at: '#/offerings/postgresql', find: '^Request' }
+      - { at: '#/build', find: '^Build a service' }
+      - { at: '#/services/payments-service', find: '^Change$' }
+  - id: D2
+    action: Start a new service
+    home: '^#/build/service'
+    places:
+      - { at: '#/offerings?tab=start', find: '^Start from it$' }
+      - { at: '#/golden-paths/http-service', find: '^Start from it$' }
+      - { at: '#/build', find: '^Build a service' }
+      - { at: '#/build?goal=service' }
+  - id: D3
+    action: Declare a found running service
+    home: '[?&]declare=1'
+    places:
+      - { at: '#/services/legacy-billing', find: '^Describe it in a contract$' }
+      - { at: '#/build/service', find: 'running|workload' }
+  - id: D4
+    action: Back up now and Restore
+    home: '^#/services/[^/]+/data/'
+    places:
+      - { at: '#/services/subscriptions/data/database', find: '^Back up now$' }
+      - { at: '#/stages/payments/prod', find: '^(Restore|Back up)', want: absent }
+      - { at: '#/delivery/decisions/pay-agent-promote-22', find: '^(Restore|Back up)', want: absent }
+  - id: D5
+    action: Try a change in a temporary environment
+    home: '[?&]edit=1|^#/build/service/'
+    places:
+      - { at: '#/services/payments-service', find: '^Try in a temporary environment$' }
+      - { at: '#/build/service/payments-webhooks?env=test', find: '^Try' }
+  - id: D6
+    action: Publish
+    na: every publish site ends in the Review and publish drawer and the fresh sign-in; path-graph.mjs walks each flow to its publish leaf
+  - id: D7
+    action: Approve or Reject a promotion
+    home: '^#/delivery/decisions/'
+    places:
+      - { at: '#/', find: '^Approve$' }
+      - { at: '#/delivery', find: '^Approve$' }
+      - { at: '#/services/payments-service', find: '^Approve$' }
+      - { at: '#/delivery/decisions/pay-agent-promote-22', find: '^Approve$' }
+  - id: D8
+    action: Freeze and Unfreeze
+    home: '^#/stages/'
+    places:
+      - { at: '#/delivery', find: '^Unfreeze$' }
+      - { at: '#/stages/payments/prod', find: '^Freeze$' }
+      - { at: '#/services/legacy-billing', find: '^Freeze$', want: absent }
+  - id: D9
+    action: Day-2 operations (restart, scale, rotate, pause, resume, roll back)
+    home: '^#/stages/'
+    places:
+      - { at: '#/stages/payments/prod', find: '^Restart$' }
+      - { at: '#/services/legacy-billing', find: '^(Restart|Scale|Rotate secret|Roll back)$', want: absent }
+      - { at: '#/services/payments-service', find: '^(Restart|Scale|Rotate secret|Roll back)$', want: absent }
+  - id: D10
+    action: Change owner
+    places:
+      - { at: '#/services/payments-service', menu: true, find: '^Change owner' }
+      - { at: '#/build/offer/postgresql', menu: true, find: '^Change owner' }
+      - { at: '#/offerings/postgresql', menu: true, find: '^Change owner', want: absent }
+  - id: D11
+    action: Create an environment
+    home: 'focus=new(%3A|:)env'
+    places:
+      - { at: '#/build/path', find: '^\+ New environment$' }
+      - { at: '#/build?goal=environment' }
+      - { at: '#/delivery', find: 'New environment|Add an environment' }
+    # An environment inserted into a ladder between two steps (#/build/path?focus=ins:<ladder>:<i>, 0 < i < its length)
+    # splits the step there, so its draft alone offers "Move them to the step into <new>" for the checks on that step.
+    # Inserted before the first environment or after the last, it splits no step and has no checks to move: the field
+    # would be meaningless there. goal-divergence.mjs (insAt) compares the two inserts apart, a legitimate difference.
+  - id: D12
+    action: Edit a release check
+    na: two objects with two names (a platform release check and a Stage rule); the naming is the testers' read
+  - id: D13
+    action: Review an agent's draft
+    places:
+      - { at: '#/', find: '^Review and publish$' }
+      - { at: '#/settings/agents', find: '^Review' }
+  - id: D14
+    action: Connect a data source
+    home: '^#/sources/connect'
+    places:
+      - { at: '#/sources', find: '^Connect a data source$' }
+      - { at: '#/sources?connect=1' }
+      - { at: '#/build?goal=source' }
+  - id: D15
+    action: Add a cluster
+    home: '^#/sources/add-cluster'
+    places:
+      - { at: '#/sources', find: 'more clusters? found' }
+      - { at: '#/clusters', find: '^Add a cluster$' } # the Clusters list offers it; a Crossplane producer (?goal=producer) is no cluster
+  - id: D16
+    action: Accept a found offering or catalog
+    home: '^#/build/offer/[^/?]+\?(.*&)?accept=1'
+    places:
+      - { at: '#/build/offer/s3-bucket?accept=1' }
+      - { at: '#/offerings/s3-bucket?accept=1' }
+      - { at: '#/build/offer', find: '^Bring in' }
+  - id: D17
+    action: Read events
+    na: the shared Timeline component has no marker the demo draws on every place yet; the testers read each place
+  - id: D18
+    action: Read figures
+    na: one figure component (.tile plus LineChart) is a visual read; the testers and route-rules own it
+  - id: D19
+    action: Explain a problem
+    places:
+      - { at: '#/', find: '^Why\?$' }
+      - { at: '#/delivery', find: '^Why waiting\?$' }
+  - id: D20
+    action: To-dos
+    na: the counts come from one selector; the figures differ by scope (team, service) and the testers compare them
+  - id: D21
+    action: Code view
+    places:
+      - { at: '#/delivery', find: 'Code$' }
+      - { at: '#/stages/payments/prod', find: 'Code$' }
+      - { at: '#/settings', find: 'Code$' }
+      - { at: '#/build/offer/postgresql', find: 'Code$' }
+      - { at: '#/build/service/payments-webhooks?env=test', find: 'Code$' }
+  - id: D22
+    action: Ask an agent
+    places:
+      - { at: '#/settings', find: '^Ask an agent$' }
+      - { at: '#/', find: '^Ask an agent$' }
+      - { at: '#/stages/payments/prod', find: '^Ask an agent$' }
+  - id: D23
+    action: Search and go
+    places:
+      - { at: '#/', key: 'Control+k' }
+      - { at: '#/', find: '^Search' }
+  - id: D24
+    action: Remove or deprecate a service
+    places:
+      - { at: '#/build/service/payments-webhooks?env=test', find: '^Remove service' }
+      - { at: '#/services/payments-service', menu: true, find: '^(Deprecate|Retire|Remove)' }
+  - id: D25
+    action: Times, counts, empty and no-match states, toasts
+    na: every view; dead-end.mjs and raw-code.mjs read the empty and refusal states, the testers the rest
+  - id: D26
+    action: Read an environment's preview from an agent
+    na: CLI and MCP only; the parity journeys (PACTO_BIN) own the agent surfaces
+  - id: D27
+    action: 'Composable: fill a slot'
+    na: the scene sheet and the field picker need a composable draft the demo does not open by address yet

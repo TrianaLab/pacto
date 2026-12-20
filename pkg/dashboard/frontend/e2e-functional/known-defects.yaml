@@ -12,7 +12,19 @@
 #   console[]    defect + finding; match: a regex over a journey's page or console error.
 #   lint[]       defect + finding; match: a regex over "<hash path> lint:<rule>" where a journey ends (the guard in
 #                journeys/lib.ts runs copy-lint.mjs there); got: optional regex over the sample. Never a use case.
+#   jobs[]       a whole job that is expected red (paths-lib.mjs finish): job, baseline (the file that lists its findings,
+#                grouped by root cause) and findings (its count today; a sharded job's count holds for each of its parts). The job prints each
+#                finding as a `red` line and passes while it finds no more than that; one more fails it. The fix batch
+#                lowers the count with every fix and deletes the entry at 0. Never a list of the findings themselves.
 crawler:
+  # ---- preview-1 baseline refresh: controls the flow audit took away on purpose, each asserted by its journey ----
+  # an inferred service has no Stage, so it offers no operation (flow audit B5): its Scale, Rotate secret and Emergency
+  # access fields are gone
+  - { spec: UC-DAY2-OP, asserts: 'no operation on an undeclared service', match: '^(service-declare|service-inferred)@(1440|390) button:(Scale|Rotate secret|Emergency access) > (select|text|toggle):.+$', got: 'missing' }
+  # the accept of an inferred offering is for team platform (flow audit C1); the crawler reads as alice of team payments
+  - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept@(1440|390) text:(Owner|Version)$', got: 'missing' }
+  # the team page draws its to do rail beside its drawing (M16 13d/13e) and no owner dialog of its own
+  - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner@(1440|390) button:Change owner > text:.+$', got: 'missing' }
   # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
   # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
   - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-conn', match: '^(service-edit|build-service-one)@(1440|390) button:Connection: .+$', got: 'covered by' }
@@ -25,6 +37,9 @@ crawler:
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^offering@(1440|390) button:Change owner > .+$', got: 'missing' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path@(1440|390) button:Change owner > .+$', got: 'missing' }
   - { spec: UC-OFFER-AUTHOR, asserts: 'no editor on any #/offerings or #/golden-paths route', match: '^golden-path@(1440|390) button:Fit$' }
+  # flow audit C1: the settings are read-only to a person outside team platform (the crawler signs in as alice of team
+  # payments); team platform edits them (platform.spec.ts walks it as pat)
+  - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass)@(1440|390) (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$', got: 'missing' }
   # ---- #600 M15l (the product DRY audit): an environment's zoom borrows no moving change's service for Operations; each
   # Stage holds its own (delivery.spec.ts walks it) ----
   - { spec: UC-PROMOTE, asserts: 'borrows no service for Operations', match: '^x-delivery-env@(1440|390) button:(\*|Restore|Rotate secret|Scale) > (select|text|toggle):.+$', got: 'missing' }
@@ -51,6 +66,11 @@ crawler:
 
   # ---- M12c: the sibling-card check and the signed end of an overlay confirm ----
 asymmetry:
+  # ---- preview-1 baseline refresh: the same controls taken away on purpose (see crawler: above) ----
+  - { spec: UC-DAY2-OP, asserts: 'no operation on an undeclared service', match: '^(service-declare|service-inferred) missing button:(Scale|Rotate secret|Emergency access) > .+$' }
+  - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept missing text:(Owner|Version)$' }
+  - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner missing button:Change owner > .+$' }
+  - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass) missing (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$' }
   # ---- Build's three doors (maintainer, 2026-12-17): Build lists A service, The platform and The catalog instead of the
   # Create menu and the old Path to production and Offer cards; create flows name The catalog or The platform in their
   # crumb; the platform page links Connect a data source and Agent permissions ----
@@ -145,7 +165,7 @@ asymmetry:
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout \(waves and error budget\)|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Ask an agent$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(cluster|x-sources-cluster) extra (button:<agent prompts>|button:Remove from the fleet( > .+)?|button:\* > button:(\* and sign|Cancel|Or run it yourself)|link:<env>)$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(x-add-cluster|x-add-cluster-found) (missing button:Remove from the fleet( > .+)?|extra link:Open in Data sources)$' }
   # ---- M13c2 (CRUD matrix, internal/cli/testdata/model_parity.yaml crud:): the maintainer's CRUD cells a page serves past the
@@ -166,7 +186,7 @@ asymmetry:
   - { spec: UC-CONNECT-SOURCE, asserts: 'publishes only the plan reviewed', match: '^x-sources-crossplane effect button:Upgrade > button:Upgrade \* from v# \(baseline [^,]+, real disabled\)$' }
   # each producer's cluster opens what installing it there takes (the kernel's install detail per member: its state, the
   # manifests at the govern level, the agent's prompt and Install it where it is missing); the baseline's names are sw words
-  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Agent prompt|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
+  - { spec: UC-CONNECT-SOURCE, asserts: 'data-prcl', match: '^x-sources-crossplane (extra button:(\*|<env>)( > button:(Ask an agent|Close|Code|Install it))?|effect button:<data rows> \(baseline [^,]+, real open[^)]*\))$' }
   # an upgrade names the package it moves to: the baseline's dialog upgrades to a version its seeded catalog knows, the kernel
   # reads no catalog of package versions, so the person names it by reference
   - { spec: UC-CONNECT-SOURCE, asserts: 'New package, by reference', match: '^x-sources-crossplane extra button:Upgrade > (text:New package, by reference.*|button:digest)$' }
@@ -225,6 +245,9 @@ asymmetry:
   # eu-prod's newest Audit log objects are the demo's data: since the starter catalog seed (13b-2) its newest is no publish,
   # so its section draws no Chain (no published versions, no ghost) and a digest row copies its digest (a toast)
   - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^(cluster|x-sources-cluster) (missing button:(<published versions>|subject hidden by the filters)|effect button:<data rows> \(baseline nav\+text\+ctl\+scroll\+focus, real toast\))$' }
+  # Build's newest Audit log objects are the demo's data: since its history names only services with a service page (#678)
+  # the newest chain has no referrer whose subject the filter leaves out, so it draws no ghost
+  - { spec: UC-AUDIT, asserts: "draws its newest object's chain", match: '^build missing button:subject hidden by the filters$' }
   # a ladder zoomed on Build stands in isometric (M15e): its model, zoom, Fit and Models list
   - { spec: UC-ENVIRONMENTS, asserts: 'the ladder model is named as the platform map', match: '^x-build-ladder extra button:(Fit|Models|Zoom in|Zoom out|Platform map \(\* in promotion order\) main.*)$' }
   # Build builds, Offerings consumes (#600 M16 phase 13b-2): an offering's Build page (#/build/offer/<name>) is new, so the
@@ -324,3 +347,23 @@ asymmetry:
 console:
 lint:
   # ---- M12c: generated from one full journey run (copy lint where each journey ends); one entry per rule ----
+# ---- the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), red on their first
+# run: the fix batch works from the baseline file, which lists every finding by root cause ----
+jobs:
+  # each part's findings in the builder's states (owned:, a regex over a state's route: ServiceBuilder, BuildPath, CfView,
+  # BuildGolden, views/arrives, owned by PR #671), by part index: its failing leaves and its edges left unvisited there.
+  # Every other state must have every edge taken and no failing leaf, or the part fails whatever its count. Measured on CI
+  # runs 50308179985, 50343432462, 50353077599, 50364839287, 50378635020 and 50395483759 (96 parts, every seeded flow's edges split
+  # between all of them by hash), the largest per part (a builder walk's replays find more or fewer leaves with the runner's timing), the edges out of a
+  # declared state left out (a declare walk is done once it declared). Since the builder's Reading placeholder says it is
+  # busy, its walks reach the whole builder: the parts that hold /build/service and /services/*?edit count hundreds, most
+  # of them leaves and edges the part ran out of time for
+  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, owned: '^/(services/\*\?(.*&)?edit(&|$)|build/(service|path|new|golden)|(offerings|golden-paths)/\*/create)', findings: [9, 14, 9, 28, 16, 12, 13, 29, 14, 11, 6, 9, 2, 2, 13, 89, 80, 601, 87, 10, 10, 3, 141, 5, 11, 3, 10, 5, 8, 8, 17, 6, 9, 14, 17, 10, 11, 17, 9, 19, 18, 6, 13, 14, 7, 12, 26, 9, 3, 15, 88, 195, 84, 14, 20, 10, 17, 2, 19, 7, 10, 1, 7, 15, 7, 15, 9, 6, 13, 20, 7, 4, 13, 13, 12, 4, 7, 20, 23, 17, 8, 4, 7, 3, 21, 11, 6, 18, 13, 5, 26, 10, 5, 4, 21, 8] }
+  # measured 2026-12-18 after the preview-1 fixes: D2 twice (Start from it opens the golden path's own create flow: the
+  # builder's, PR #671); an insert at a ladder's end against one between two steps is a legitimate difference (D11). Since
+  # the builder's Reading placeholder says it is busy, the job reads the loaded builder: D3 once (its From a running
+  # workload opens the builder, not the declare flow: the builder's, PR #671), measured on CI run 50353077599
+  - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 3 }
+  # the builder's scene (ServiceBuilder, PR #671) paints its connections' hit paths over its blocks' labels: 6 labels on
+  # build-service-one and service-edit, read since the builder's Reading placeholder says it is busy (CI run 50353077599)
+  - { job: label-occlusion, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 6 }

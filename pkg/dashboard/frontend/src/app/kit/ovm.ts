@@ -11,10 +11,13 @@ export function installOvm() {
     const l = (d._l || d.querySelector<HTMLElement>('.ovm-l')) as L | null; if (!l) return;
     if (!d.hasAttribute('open')) { if (d._l) { l.removeAttribute('style'); btn(d).after(l); d._l = null; } return; }
     if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); btn(d).scrollIntoView?.({ block: 'nearest' }); } // opened from a button partly off screen: the button comes into view first, so its list does too
-    const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, h = l.offsetHeight;
-    // under its button; above it when the window has no room below, so every item stays on screen
-    const top = r.bottom + 4 + h <= vh - 8 || r.top - 4 - h < 8 ? Math.max(8, Math.min(r.bottom + 4, vh - 8 - h)) : r.top - 4 - h;
-    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', top: `${top}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
+    const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth;
+    // under its button, or above it when the room under it is too short for the list (a button near the window's foot)
+    // and a list taller than either room, or opened on a button out of the window, stays inside the window and scrolls
+    // the window's room starts under the top bar (the page's scroll-padding-top), which a list never slides under
+    const t0 = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 8;
+    const h = Math.min(l.offsetHeight, innerHeight - 8 - t0), below = r.bottom + 4 + h <= innerHeight - 8 || r.top - 4 - h < t0;
+    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', maxBlockSize: `${innerHeight - 8 - t0}px`, overflowY: 'auto', top: `${Math.max(t0, Math.min(below ? r.bottom + 4 : r.top - 4 - h, innerHeight - 8 - h))}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
   };
   const shut = (d: D) => { d.removeAttribute('open'); place(d); };
   const closeAll = (except?: D) => { document.querySelectorAll<D>('.ovm[open]').forEach((d) => { if (d !== except) shut(d); }); document.querySelectorAll<L>('body > .ovm-l').forEach((l) => { if (l._d && l._d !== except) shut(l._d); }); };

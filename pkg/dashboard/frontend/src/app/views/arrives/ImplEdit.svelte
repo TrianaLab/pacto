@@ -1,6 +1,7 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf } from '../../data/errors.ts';
+  import RefusalNote from '../../kit/Refusal.svelte';
   import Impl from '../offerings/Impl.svelte';
   // Build's How it is built of one offering (#600 M16 phase 13b-2): the read-only drawing (offerings/Impl) with its editors.
   // Change adapter plans the binding of one environment through POST /api/block/plan with the offering edit paths
@@ -28,7 +29,7 @@
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, type AdapterChoice, type Binding, type Implementation } from '../../data/api/canonical.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
-  import SchemaForm, { flat, valuesOf, plainRefusal, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import SchemaForm, { flat, valuesOf, labelOf, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import { planFields, filled, unfielded, refusalsOf } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
 
@@ -65,7 +66,7 @@
   const drawn = $derived(mode === 'accounts' ? ['allowedAccounts'] : [env ? `adapters.${env}.ref` : 'adapter', ...Object.keys(schema?.properties ?? {}).map((k) => at + k)]);
   const fields = $derived(planFields(refusals, drawn, extra));
   // a refusal at one of the form's fields shows there (SchemaForm given, an item's index read as its list); the rest above,
-  // in words through the one refusal renderer (plainRefusal), the code kept in data-code
+  // in words through the one refusal renderer (kit/Refusal), the code kept in data-code
   const fpaths = $derived(Object.keys(form?.properties ?? {}).map((k) => (mode === 'accounts' ? '' : at) + k));
   const strip = (p?: string) => (p ?? '').replace(/\[\d+\]$/, '');
   const given = $derived(refusals.filter((r) => fpaths.includes(strip(r.path))).map((r) => ({ code: r.code, path: strip(r.path), message: r.message })));
@@ -151,7 +152,7 @@
   {#if done}{:else if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
   {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
   {#if !done}<PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />{/if}
-  {#each loose as r, i (i)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
+  {#each loose as r, i (i)}<RefusalNote {r} />{/each}
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop} <a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
   {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">{c.message.replace(/\.?$/, '.')}</span><span class="s">{c.path ? `${fieldWords(c.path)} (${c.path})` : ''}{c.path && c.next ? ' · ' : ''}{c.next ? `Next: ${c.next}` : ''}</span></li>{/each}</ul>{/if}

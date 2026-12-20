@@ -415,7 +415,7 @@ describe('the entity pages', () => {
     expect(text('.cost-sec .s')).toContain('from OpenCost on eu-prod');
   });
 
-  it('inferred: what a contract would say, the ranges nobody proposed kept unknown', () => {
+  it('inferred: what a contract would say, the ranges nobody proposed kept unknown', async () => {
     const d = { meta, entity: { kind: 'service', key: `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`, label: 'k8s:5b0c6c3e/shop/Deployment/legacy-billing', declaration: 'inferred' }, service: { sources: { items: [{ key: 'cluster-detection', status: 'available' }] } } };
     const declare = { plan: { version: '0.1.0', ranges: [{ dependency: 'payments-service', compatibility: '', proposed: '^2.0.0', observed: '2.1.0' }, { dependency: 'ledger', compatibility: '', proposed: '' }], contract: { text: 'service: {}' } }, signing: { mode: 'none', reason: 'no login' }, write: { available: false }, drafts: [], draftsTotal: 0 };
     const m = inferredModel(d as never, 'legacy-billing', undefined, declare as never, code);
@@ -436,7 +436,9 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('legacy-billing');
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
-    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8); // Restore and Back up now live on a data box's page
+    // an undeclared service has no Stage, so it offers no operation (flow audit B5); Restore and Back up live on a data box
+    await vi.waitFor(() => expect(document.querySelector('.ops [data-ops-none]')).not.toBeNull());
+    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(0);
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;

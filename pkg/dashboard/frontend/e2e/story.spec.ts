@@ -224,6 +224,9 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-bar')).toBeVisible();
     // the story takes no key while a dialog is still open, so the arrow waits for the Fix dialog to be gone
     await expect(page.locator('[aria-modal="true"], dialog[open]')).toHaveCount(0, { timeout: T });
+    // Escape closed only the dialog: the frame stays detected, so Next is offered and the arrow takes it
+    await expect(page.getByTestId('story-detected')).toBeVisible();
+    await expect(next(page)).toBeEnabled();
     await narration(page).focus();
     await page.keyboard.press('ArrowRight');
     await at(page, 'publish');
@@ -324,7 +327,7 @@ for (const theme of ['dark', 'light'] as const) {
   test(`axe finds nothing on any frame (${theme})`, async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'one browser is enough for the rules');
     test.setTimeout(600_000);
-    if (theme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
+    await page.addInitScript((t) => { try { localStorage.setItem('pacto-theme', t); } catch { /* private mode */ } }, theme);
     const problems: string[] = [];
     for (const id of FRAMES) {
       await page.goto(`/?frame=${id}`);

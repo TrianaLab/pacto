@@ -250,15 +250,17 @@ export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
 
 // readInput reads everything the attention query needs for one scope; every read is cached per snapshot and shared with
 // Home and Delivery, so they draw from the same answers.
-export async function readInput(sq: Sq, label: string): Promise<AttInput> {
+// service: one service's part of that scope (its page's to-do list): its findings are read for it alone, never filtered
+// out of a team's first page, and the scope's CI gap (a Home line) is not read
+export async function readInput(sq: Sq, label: string, service?: string): Promise<AttInput> {
   const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
   const [{ readRaw, readCaller }, { draftHref }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts')]);
   const [caller, att, raw, drafts, gap] = await Promise.all([
     readCaller(),
-    soft(cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
+    soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
-    soft(cached(`attention:ci:${sk}`, () => api.fleetEntities({ kinds: ['repository'], viewScope: sq.scope, teams: sq.teams, noCi: true, limit: 8 }))),
+    service ? null : soft(cached(`attention:ci:${sk}`, () => api.fleetEntities({ kinds: ['repository'], viewScope: sq.scope, teams: sq.teams, noCi: true, limit: 8 }))),
   ]);
   // the preview to-dos load only once a preview runs, so the first load carries none of them
   const temp = raw?.env?.temporary ?? [];

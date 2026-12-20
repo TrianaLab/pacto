@@ -47,7 +47,7 @@ ok(walked === new Set(items.map((x) => x.k)).size && !bad.length, `schema-mirror
 const decl = Object.keys(params).filter((o) => params[o].length).slice(0, 8); const pb = [];
 for (const o of decl) {
   await p.go(`#/offerings/${encodeURIComponent(o)}`);
-  const t = await p.evaluate(() => { const a = document.querySelector('#app')?.cloneNode(true); a?.querySelectorAll('.aud-mini').forEach((x) => x.remove()); return a?.innerText || ''; });
+  const t = await p.evaluate(() => { const a = document.querySelector('#app')?.cloneNode(true); a?.querySelectorAll('.aud-mini').forEach((x) => x.remove()); return (a?.innerText || '') + ' ' + [...(a?.querySelectorAll('[title]') ?? [])].map((x) => x.getAttribute('title')).join(' '); }); // a parameter reads by its schema title and keeps its key in the hover title (flow audit B6)
   const miss = params[o].filter((x) => !t.includes(x) && !t.includes(x.split('.').pop())); if (miss.length) pb.push(`${o} never names ${miss.join(', ')}`);
   const l = leaks(t, o); if (l.length) pb.push(`${o} names ${l.join(', ')}`);
 }

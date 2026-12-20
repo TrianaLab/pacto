@@ -21,6 +21,7 @@
   import { runSignedWrite, resumeSignedWrite } from '../data/signedWrite.ts';
   import { forget } from '../data/core.ts';
   import { whyText } from '../data/errors.ts';
+  import Refusal from './Refusal.svelte';
   import { scope } from './scope.ts';
   import { q, pathOf, withQ } from './kit.ts';
   import { W } from './words.ts';
@@ -103,7 +104,7 @@
 {#snippet dlg()}
   <h2 tabindex="-1">{label} <span class="more">{name}</span></h2><ol class="del-steps">{#each ['Fields', 'Plan', signs || !ans ? 'Sign' : 'Draft'] as s2, i (s2)}<li aria-current={i === (done ? 2 : ans ? 1 : 0) ? 'step' : undefined}>{s2}</li>{/each}</ol>
   {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={reset} autocomplete="off" spellcheck="false"></label>{/if}{#if takesOwner}<label class="fld"><span>Owner</span><input data-declf="owner" bind:value={owner} oninput={reset} autocomplete="off" spellcheck="false" placeholder="the team that owns it"></label>{/if}</div>{/if}
-  {#if refusal}<p class="callout warn" role="alert">{#if refusal.code}<b class="mono">{refusal.code}</b> {/if}{refusal.message ?? ''}</p>{/if}
+  {#if refusal}<Refusal r={refusal} tone="warn" />{/if}
   {#if stop}<p class="callout warn" role="alert">{stop}</p>{/if}
   {#if done}<p class="callout ok" role="status" data-declare-done="1"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.tag || 'a draft'}: a person signs it before it publishes.${note}` : `Published ${done.published ?? name}${done.signed ? ', signed by you' : ''}.`}</p>
   {:else if p}<h3 class="h4">What will happen</h3><ul class="rows"><li><span class="t1">Publish {p.service} {p.version}{p.bundleRepo ? ` to ${p.bundleRepo}` : ''}{p.owner ? `, owned by ${p.owner}` : ''}</span></li>{#each p.notes ?? [] as n, i (i)}<li><span class="t1">{n}</span></li>{/each}<li><span class="more">{signs ? `Pacto signs it as you after a fresh sign-in${drafts ? '; Save draft leaves it for a person who may update it instead' : ''}.` : `This dashboard cannot sign for you${ans?.signing.reason ? ` (${ans.signing.reason})` : ''}: declaring saves a draft a person accepts.`}</span></li></ul>

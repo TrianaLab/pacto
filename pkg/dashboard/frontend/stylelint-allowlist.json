@@ -1,9 +1,21 @@
 {
+  "docs/stylesheets/extra.css": {
+    "scale-unlimited/declaration-strict-value": 63
+  },
   "src/app/kit/Focus.svelte": {
     "scale-unlimited/declaration-strict-value": 3
   },
-  "src/app/styles.css": {
-    "scale-unlimited/declaration-strict-value": 760
+  "src/app/styles/iso.css": {
+    "scale-unlimited/declaration-strict-value": 6
+  },
+  "src/app/styles/kit.css": {
+    "scale-unlimited/declaration-strict-value": 136
+  },
+  "src/app/styles/shell.css": {
+    "scale-unlimited/declaration-strict-value": 58
+  },
+  "src/app/styles/views.css": {
+    "scale-unlimited/declaration-strict-value": 667
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1
@@ -15,6 +27,27 @@
     "scale-unlimited/declaration-strict-value": 2
   },
   "src/app/views/entity/ViewInferred.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/story/Coach.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/story/DemoBar.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/story/Ending.svelte": {
+    "scale-unlimited/declaration-strict-value": 1
+  },
+  "src/story/Opening.svelte": {
+    "scale-unlimited/declaration-strict-value": 6
+  },
+  "src/story/Spotlight.svelte": {
+    "scale-unlimited/declaration-strict-value": 3
+  },
+  "src/story/StoryApp.svelte": {
+    "scale-unlimited/declaration-strict-value": 2
+  },
+  "src/story/ThumbBar.svelte": {
     "scale-unlimited/declaration-strict-value": 1
   }
 }

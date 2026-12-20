@@ -20,12 +20,13 @@ export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.sl
 // orList: the same list as alternatives, 'retire, deprecate or remove'
 export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
 const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-// an ownership conflict in plain words: 'Two teams say they own this offering: platform and data. Ask them to agree.' A claim
+// an ownership conflict in plain words: 'Two teams say they own this offering:', then each team as a link to its page (OwnerLine, flow audit M10). A claim
 // that is no team (a DRI key, a contacts-only owner) makes them owners.
-// decider: the team that decides its changes until they agree (cold test 12 C19: one ownership story, the one every
-// control and the propose rule read), with why it is that team (cold test 13 C28)
-export const claimSaid = (claims: string[], what = 'it', decider = '') =>
-  `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every((c) => !c.includes(':') && !c.includes('@')) ? 'teams' : 'owners'} say they own ${what}: ${andList(claims)}. Ask them to agree.${decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: its published contract names that team as owner.` : ''}`;
+export const isTeamClaim = (c: string) => !c.includes(':') && !c.includes('@');
+export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.length] ?? fmt(claims.length)} ${claims.every(isTeamClaim) ? 'teams' : 'owners'} say they own ${what}:`;
+// the team that decides its changes until the claimants agree (cold test 12 C19: one ownership story, the one every
+// control and the propose rule read), with why it is that team (cold test 13 C28); said after 'Ask them to agree.'
+export const deciderSaid = (decider = '') => (decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: its published contract names that team as owner.` : '');
 // the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
 export const ownerOnlySaid = (team: string) => `Owned by team ${team.replace(/^team-/, '')}. Your changes go to them as drafts they review.`;
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
@@ -36,16 +37,18 @@ export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
 const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
 export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
-// asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-// A time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on 24 hours, like the header's as-of: the one way every page
-// writes a time (cold test 5 B3, M10: the builder, Delivery and the Audit log); what is no time comes back as is.
+// The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
+// 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
+// as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
 // the reader's time zone, named once beside a list of times (cold test 11 C9): every time the dashboard writes is on the
 // reader's clock (localStamp), so one label names the zone of them all
 export const tzLabel = () => { try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; const s = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value; return tz ? `${tz}${s && s !== tz ? ` (${s})` : ''}` : 'your time zone'; } catch { return 'your time zone'; } };
 // hh:mm on the reader's clock
 export const localTime = (t: number) => localStamp(new Date(t).toISOString()).slice(11, 16);
 export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+export const when = localStamp;
+// asOfText for a server asOf: the same format; no asOf, no text.
+export const asOfText = (iso?: string) => (iso ? localStamp(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));

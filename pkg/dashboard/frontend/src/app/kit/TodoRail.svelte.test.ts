@@ -54,9 +54,10 @@ describe('TodoRail', () => {
     unmount(app);
   });
 
-  // #600 M16 phase 6: each item leads with its action and offers Why? and its one primary verb; a Fix says which release
+  // #600 M16 phase 6: each item leads with its action and offers one small button (direction A: a decision its verb, since
+  // its row already opens it, and only the first row's is primary); a Fix says which release
   // it keeps waiting, in text and never only in a tooltip; the first three of Fix show and the rest fold under Show all
-  it('leads each item with its action, offers Why? and the primary verb, and folds Fix after three', () => {
+  it('leads each item with its action, offers one small button, the first row\'s primary, and folds Fix after three', () => {
     const svcs = ['a', 'b', 'c', 'd', 'e'];
     const findings = svcs.map((s) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
     const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50 of 80: Problem', href: '#/stages/e/prod' }];
@@ -77,7 +78,12 @@ describe('TodoRail', () => {
     // no text lives only in a tooltip
     for (const el of document.querySelectorAll('#me-queue [title]')) expect(document.querySelector('#me-queue')!.textContent).toContain(el.getAttribute('title'));
     const dec = document.querySelector('#mq-decide ~ ol .mq-i')!;
-    expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?', 'Approve']);
+    // a decision is made on its own page (flow audit C2, D7): the rail's button is Review, a link to it, never Approve
+    expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Review']);
+    expect(dec.querySelector('[data-mq-review]')!.getAttribute('href')).toBe('#/delivery/decisions/op');
+    expect(dec.querySelector('[data-act]'), 'no Approve dialog opens over the rail').toBeNull();
+    expect(dec.querySelector('.mq-acts .btn')!.classList.contains('primary'), 'the first row\'s button is the primary').toBe(true);
+    expect(dec.querySelector('a.mq-main')!.getAttribute('href'), 'the row opens the decision a Why? would have opened').toBe('#/delivery/decisions/op');
     (document.querySelector('#mq-fix ~ .mq-more button') as HTMLButtonElement).click();
     flushSync();
     expect(document.querySelectorAll('#mq-fix ~ ol .mq-i').length).toBe(5);

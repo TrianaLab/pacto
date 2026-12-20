@@ -17,6 +17,8 @@ import { readTeams } from '../../data/api/fleet.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 import { scope, showTeams } from '../../kit/scope.ts';
+import { fleetMapRead } from '../../data/api/map.ts';
+import { scopeQuery } from '../../data/api/home.ts';
 
 // A host without a run records repository answers no Metrics: the page says so instead of asking.
 const statsOn = () => frame.caps?.stats !== false;
@@ -46,7 +48,7 @@ export const pages = [
       const wk = p.get('week');
       const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
       if (!statsOn()) return { runs: null, metric, weekLabel: '' };
-      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined }), week != null ? readStats(window) : null]);
+      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined }), week != null ? readStats(window) : null]);
       return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
     },
   }),
@@ -62,11 +64,16 @@ export const pages = [
         // an unread team list offers no other team, never a crash (ShowChip filters it)
         return { stats: null, cost, teams: teams ?? [] };
       }
-      if (!statsOn()) return { stats: null };
+      // the Home figures in depth (maintainer feedback 12): the fleet map Home reads, in the scope Home reads it, grouped
+      // three ways; a grouping that does not answer is unknown, never empty
+      const sq = scopeQuery();
+      const grp = (groupBy: string) => fleetMapRead({ groupBy, ...sq }).catch(() => null);
+      const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
+      if (!statsOn()) return { stats: null, figs: await figsP };
       // the promotions the Audit log counts over the same window, so Metrics and the Audit log histogram say one number
       const days = { '7d': 7, '30d': 30, '90d': 90 }[windowOf(p.get('window'))] ?? 90;
       const [stats, teams, promoted] = await Promise.all([readStats(windowOf(p.get('window'))), readTeams(), readAudit(auditQuery(new URLSearchParams({ act: 'promoted', range: `${days}d` })), undefined, 1).then((a) => a.total, () => null)]);
-      return { stats, teams: teams ?? [], promoted };
+      return { stats, teams: teams ?? [], promoted, figs: await figsP };
     },
   }),
   page({
