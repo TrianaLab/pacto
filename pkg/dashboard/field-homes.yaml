@@ -705,6 +705,18 @@ api:
     "routesBehind": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
     "routesBehind[].route": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
     "routesBehind[].service": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
+    "sendsHere": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].admitted": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].cluster": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].environment": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].serves": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].service": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].tenant": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].via": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "parts": {container: its fields have their own entries}
+    "parts.head": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
+    "parts.shared": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
+    "parts.empty": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
   ProductRevisionDetail:
     "breaks": {container: its fields have their own entries}
     "breaks.count": {today: "RevisionEntity / Announced breaks", home: {page: revision, section: breaks}}
