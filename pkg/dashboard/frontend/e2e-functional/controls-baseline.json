@@ -13445,13 +13445,13 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Approve and publish: offering *, the agent's dra",
+    "title": "Approve and publish: Change add configuration re",
     "buttons": [
      "Approve and publish",
      "Cancel"
     ],
     "headings": [
-     "Approve and publish: offering *, the agent's dra",
+     "Approve and publish: Change add configuration re",
      "Intent digest",
      "What changes",
      "What will happen"
@@ -13911,13 +13911,13 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Approve and publish: offering *, the agent's dra",
+    "title": "Approve and publish: Change add configuration re",
     "buttons": [
      "Approve and publish",
      "Cancel"
     ],
     "headings": [
-     "Approve and publish: offering *, the agent's dra",
+     "Approve and publish: Change add configuration re",
      "Intent digest",
      "What changes",
      "What will happen"
@@ -40409,6 +40409,10 @@
   "button:Copy sha#b#d#b#b#bab#d#fb#c#e#db#cdd#a#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:Combine blocks into one offering": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build@390": {
@@ -40592,6 +40596,10 @@
   "button:Copy sha#b#d#b#b#bab#d#fb#c#e#db#cdd#a#a": {
    "kind": "button",
    "eff": "toast"
+  },
+  "link:Combine blocks into one offering": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build-path@1440": {

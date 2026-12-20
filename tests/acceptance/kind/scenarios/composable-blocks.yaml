@@ -1068,14 +1068,16 @@ steps:
       - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
       - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
         save: VIEWER_TOKEN
-      - run: [npm, ci, --ignore-scripts]
-        dir: ${ROOT}/pkg/dashboard/frontend
+      # Run from e2e-live, so only a change to the live journeys selects this
+      # scenario: the rest of the frontend is operational-graph's to prove.
+      - run: [npm, ci, --ignore-scripts, --prefix, ..]
+        dir: ${ROOT}/pkg/dashboard/frontend/e2e-live
         because: the frontend dependencies install
       - run: [npx, playwright, install, --with-deps, chromium]
-        dir: ${ROOT}/pkg/dashboard/frontend
+        dir: ${ROOT}/pkg/dashboard/frontend/e2e-live
         because: Chromium installs
-      - run: [npx, playwright, test, --config, playwright.live.config.ts, e2e-live/product-journeys.spec.ts, --grep, '[JK]: a stack ']
-        dir: ${ROOT}/pkg/dashboard/frontend
+      - run: [npx, playwright, test, --config, ../playwright.live.config.ts, product-journeys.spec.ts, --grep, '[JK]: a stack ']
+        dir: ${ROOT}/pkg/dashboard/frontend/e2e-live
         env: {PW_BASE_URL: "http://localhost:${LOCAL_DASH_PORT}/", PW_TOKEN: "${VIEWER_TOKEN}", PW_FIXTURE: '{"stackName":"${STACK}","collectorName":"checkout"}'}
         because: the live journeys J and K pass on obs-platform and checkout
       - pass: the live dashboard folds obs-platform's parts under one box and lists checkout under Sends here
