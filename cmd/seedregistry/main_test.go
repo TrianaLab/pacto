@@ -197,3 +197,11 @@ func TestSeedRefusesAKeysFile(t *testing.T) {
 		t.Fatal("seeded into a file")
 	}
 }
+
+// TestPushServicesNeedsTheRegistry: with no registry to read, no service
+// is published.
+func TestPushServicesNeedsTheRegistry(t *testing.T) {
+	if err := pushServices(t.Context(), "127.0.0.1:1/acme", t.TempDir()+"/k", t.TempDir()); err == nil {
+		t.Fatal("published to no registry")
+	}
+}

@@ -51,6 +51,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/plugin"
@@ -240,23 +241,20 @@ paths:
 // example plans against. Their folders are written under dir.
 func pushServices(ctx context.Context, registry, installKey, dir string) error {
 	var list bytes.Buffer
-	if err := pacto(ctx, &list, "block", "list", "--registry", registry, "--kind", "golden-path"); err != nil {
-		return err
-	}
-	var gpRef string
+	err := pacto(ctx, &list, "block", "list", "--registry", registry, "--kind", "golden-path")
+	gpRef := ""
 	for _, line := range strings.Split(list.String(), "\n") {
 		if f := strings.Fields(line); len(f) == 3 && f[1] == block.GatewayGoldenPath {
 			gpRef = f[2]
 		}
 	}
-	if gpRef == "" {
-		return fmt.Errorf("no %s golden path under %s", block.GatewayGoldenPath, registry)
-	}
-	c := oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
-	gp, err := c.Pull(ctx, gpRef)
 	var gw []byte
 	if err == nil {
-		gw, err = gp.Raw()
+		c := oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
+		var gp *contract.Bundle
+		if gp, err = c.Pull(ctx, gpRef); err == nil { // no shared-gateway golden path names no ref, which pulls nothing
+			gw, err = gp.Raw()
+		}
 	}
 	for _, set := range []struct {
 		path []string
