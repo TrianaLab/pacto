@@ -1,1 +1,0 @@
-import{Ci as e,Cs as t,Ec as n,Ks as r,Tc as i,Us as a,Ws as o,dc as s,ic as c}from"./index-DHPfj-7k.js";var l=r(`<dfn class="term" tabindex="0"> </dfn>`);function u(r,u){n(u,!0);var d=l(),f=s(d,!0);c(()=>{t(d,`data-term`,u.k),a(f,u.text||e[u.k][0])}),o(r,d),i()}export{u as t};
