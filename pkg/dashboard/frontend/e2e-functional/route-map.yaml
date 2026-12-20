@@ -651,6 +651,8 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      - id: recent
+        heading: h2:Recently in your team…
       - id: metrics
         heading: h2:Metrics last days
     actions:
@@ -984,6 +986,27 @@ routes:
         aboveFold: false
       - id: changes-stopped-before
         heading: h2:Changes stopped before they reached consumers
+        aboveFold: false
+      - id: fig-services
+        heading: h2:Services
+        aboveFold: false
+      - id: fig-by-team
+        heading: h2:By team
+        aboveFold: false
+      - id: fig-by-environment
+        heading: h2:By environment
+        aboveFold: false
+      - id: fig-by-domain
+        heading: h2:By domain
+        aboveFold: false
+      - id: fig-over-time
+        heading: h2:Over time
+        aboveFold: false
+      - id: fig-match
+        heading: h2:Match
+        aboveFold: false
+      - id: fig-completeness
+        heading: h2:Completeness
         aboveFold: false
     relations:
       - long-does-change left-of each-change-newest
