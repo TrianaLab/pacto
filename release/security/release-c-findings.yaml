@@ -2717,14 +2717,13 @@
   source: p12-independent
   severity: low
   actor: A5
-  scenario: The dashboard Create service plan dropped CreatePlan.Sensitive and cut the preview at 64 sorted files -> a golden path's workflow was signed with nothing marking it sensitive, or hidden past the cap (F9).
+  scenario: The dashboard Create service plan dropped CreatePlan.Sensitive and cut the preview at 64 sorted files -> a golden path's workflow was signed with nothing marking it sensitive, or hidden past the cap (F9).  # the dashboard page is gone since #681: a golden path create address opens the service builder
   owner: 515-S8
-  files: [internal/cli/dashboard_create_service.go, pkg/dashboard/create_service.go, pkg/dashboard/frontend/src/app/views/offerings/ViewCreateService.svelte]
+  files: [internal/cli/dashboard_create_service.go, pkg/dashboard/create_service.go]
   status: fixed
   fix: "#648"
   tests:
     - internal/cli.TestCreatePlanViewListsSensitiveFirst
-    - frontend:src/app/views/offerings/offerings.test.ts#lists the sensitive files a person reviews, ahead of the preview
   mutation: the sensitive-first ordering in createFiles removed; TestCreatePlanViewListsSensitiveFirst went red (.github/workflows/x.yml fell past 64 padding files), restored green.
 - id: SEC-C-236
   source: p12-independent

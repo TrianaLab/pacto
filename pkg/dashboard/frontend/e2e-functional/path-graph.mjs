@@ -15,21 +15,15 @@
 // Seeds: the starts of wizard-walk.mjs, the flow routes of route-map.yaml and extra-routes.yaml, and every flow link the
 // Build, Offerings and Data sources pages draw. Two seeds of one flow (a golden path or offering by another name) share
 // their states (ROUTE folds the name), so the second walks only what the first did not reach.
-// A part takes every n-th (flow, mode) pair (SHARD=i/n) and walks each on PG_WALKERS pages that share its queue of edges.
-// A flow too big for one part (a (flow, mode) of path-graph-seed.json.gz, its known state graph) is shared by every part
-// instead: a part takes the seed's edges whose hash falls in its slice (hash % n == i), replays the shortest known path
-// to each edge's state from a clean seed and takes the edge; the other parts' edges are theirs, never counted here. A
-// state the seed does not know (the product changed) is walked whole by the part that reached it, so nothing drops.
+// A part takes every n-th (flow, mode) pair (SHARD=i/n) and walks each whole on PG_WALKERS pages that share its queue of
+// edges: no seed and no hash slices, so a part takes the same edges on every run and a product change never leaves a stale
+// slice behind. A control's key folds the item it acts on (named() in SENSE), so a flow's edges stay bounded by its
+// controls, not by the catalog it lists, and the biggest flow fits a part.
 // Output: ART/paths.txt (paths-<i>of<n>.txt per part): every transition and its outcome, the unvisited edges and the
-// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:); ART/paths-graph*.json:
-// the states and edges the part reached, which PG_MERGE folds into the seed.
+// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:).
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
-//        PG_MERGE=<dir of a run's artifacts> node e2e-functional/path-graph.mjs   the seed: its own graph and every paths-graph*.json
-//        under dir, each state by its shortest path, the (flow, mode) pairs of PG_SEED_MIN (150) edges or more (PG_MERGE_FRESH=1: without the old seed)
-import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import zlib from 'zlib';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, FLOW, KD } from './paths-lib.mjs';
 
@@ -47,25 +41,6 @@ const ROUTE = (h) => { const [p, q = ''] = h.replace(/^#/, '').split('?'); const
   const qs = q.split('&').filter(Boolean).map((kv) => { const [k, v = ''] = kv.split('='); return k === 'n' ? '' : keep.test(k) ? `${k}=${k === 'focus' ? decodeURIComponent(v).split(/[:%]/)[0] : v}` : k; }).filter(Boolean).sort();
   return p.replace(/^\/(golden-paths|offerings)\/[^/]+\//, '/$1/*/').replace(/^\/(services|build\/service)\/[^/]+/, '/$1/*') + (qs.length ? '?' + qs.join('&') : ''); };
 
-// ---- the seed graph: (flow, mode) -> { paths: [[seed, path]], edges: [[sig, action, path index]] }: each edge with the
-// shortest path that reached it (a control inside a fold is reached through the fold, so a state's own path is not enough) ----
-const SEED_F = path.join(ENV.HERE, 'path-graph-seed.json.gz'); // gzipped: thousands of edges, each with its path
-const SEEDG = fs.existsSync(SEED_F) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(SEED_F)).toString('utf8')) : {};
-const mini = (a) => ({ kind: a.kind, key: a.key, nth: a.nth || 0, dk: a.dk || '', label: a.label || '', ...(a.opt ? { opt: a.opt } : {}) });
-const mineOf = (s) => parseInt(crypto.createHash('sha1').update(s).digest('hex').slice(0, 8), 16) % SN === SH;
-const GRAPH = {}; // what this part reached, as the seed holds it: (flow, mode) -> {edges: {k: [sig, action, seed, path]}}
-if (process.env.PG_MERGE) { const D = process.env.PG_MERGE; const all = {};
-  const add = (k, es) => { const o = all[k] ??= {}; for (const x of es) { const ek = `${x[0]} :: ${x[1].key}`; if (!o[ek] || o[ek][3].length > x[3].length) o[ek] = x; } };
-  if (!process.env.PG_MERGE_FRESH) for (const [k, g] of Object.entries(SEEDG)) add(k, g.edges.map(([sig, a, i]) => [sig, a, ...g.paths[i]]));
-  const files = fs.readdirSync(D, { recursive: true }).filter((f) => /paths-graph[^/]*\.json$/.test(f));
-  for (const f of files) for (const [k, g] of Object.entries(JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')))) add(k, Object.values(g.edges));
-  const out = []; const MIN = +(process.env.PG_SEED_MIN || 150);
-  for (const k of Object.keys(all).sort()) { const es = Object.values(all[k]).sort((x, y) => (x[0] + x[1].key < y[0] + y[1].key ? -1 : 1));
-    console.log(`${es.length >= MIN ? 'seed' : 'skip'} ${k}: ${new Set(es.map((x) => x[0])).size} states, ${es.length} edges`); if (es.length < MIN) continue;
-    const ps = new Map(); for (const x of es) { const pk = JSON.stringify([x[2], x[3]]); if (!ps.has(pk)) ps.set(pk, ps.size); }
-    out.push(`${JSON.stringify(k)}: {"paths": [\n${[...ps.keys()].map((pk) => '  ' + pk).join(',\n')}\n], "edges": [\n${es.map((x) => '  ' + JSON.stringify([x[0], x[1], ps.get(JSON.stringify([x[2], x[3]]))])).join(',\n')}\n]}`); }
-  fs.writeFileSync(SEED_F, zlib.gzipSync(`{\n${out.join(',\n')}\n}\n`, { level: 9 })); console.log(`${SEED_F}: ${out.length} (flow, mode) pairs from ${files.length} files`); process.exit(0); }
-
 // ---- seeds ----
 const ww = fs.readFileSync(path.join(ENV.HERE, 'wizard-walk.mjs'), 'utf8');
 const seeds = new Map(); const addSeed = (h, from) => { h = h.replace(/[?&]n=[a-z0-9]+/, ''); if (!seeds.has(h)) seeds.set(h, from); };
@@ -76,7 +51,9 @@ for (const r of routes()) if (FLOW.test(r.hash)) addSeed(r.hash, `route ${r.id}`
 const SENSE = () => {
   const vis = (x) => x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
   const sign = document.querySelector('#pacto-signin'); const signOn = sign && vis(sign.querySelector('button.primary') || sign);
-  const dlg = [...document.querySelectorAll('#dlg-root .dlg, #dlg-root [role=dialog], dialog[open], .drawer.on, .drw.on, [role=dialog]:not([hidden])')].filter((d) => vis(d) && !d.closest('#pacto-signin')).pop();
+  // the dialog on top: the one that holds the focus (a leave guard opens over a review), else the last one drawn
+  const dlgs = [...document.querySelectorAll('#dlg-root .dlg, #dlg-root [role=dialog], dialog[open], .drawer.on, .drw.on, [role=dialog]:not([hidden])')].filter((d) => vis(d) && !d.closest('#pacto-signin'));
+  const dlg = dlgs.find((d) => d.contains(document.activeElement)) || dlgs.pop();
   const root = dlg || document.querySelector('main .view.on') || document.querySelector('main') || document.querySelector('#app');
   const SKIP = '.ph, .crumb, nav[aria-label=Breadcrumb], .crumbs, #side, header.topbar, [data-code], .code-btn, .apb, .ap, .agent-prompt, [download], .mt-map, canvas, svg, .cv, pre, .dd-native, #toast';
   const label = (x) => (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || x.textContent || x.getAttribute('title') || x.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
@@ -132,6 +109,7 @@ const SENSE = () => {
 const DONE_SRC = `const DONE = (h) => ${DONE_H}.test(h); const ROUTE = ${ROUTE.toString()};`;
 // ---- one action on a page: true when it was applied ----
 async function apply(p, a) {
+  p.lastEl = null;
   if (a.kind === 'fill') { await p.evaluate(() => { const vis = (x) => x.checkVisibility?.() && x.getBoundingClientRect().width > 0;
     const V = { name: 'walk-pg', version: '9.9.9', owner: 'payments', ownRef: 'bitnami/redis:19.0.1' };
     for (const x of document.querySelectorAll('main input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=search]), main textarea, #dlg-root input:not([type=hidden]):not([type=radio]):not([type=checkbox]), #dlg-root textarea')) {
@@ -140,7 +118,7 @@ async function apply(p, a) {
   if (a.kind === 'signin') { await p.locator('#pacto-signin button.primary').first().click({ timeout: 4000 }); return true; }
   // by its key; else by its data-* identity, when its label names a state that changed since (a pick "Already in your catalog")
   const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
-  const el = h.asElement(); if (!el) return false;
+  const el = h.asElement(); if (!el) return false; p.lastEl = el;
   if (a.kind === 'select') { await el.evaluate((s, v) => { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, a.opt); return true; }
   await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
   await el.click({ timeout: 4000 }).catch(async () => { await el.evaluate((x) => x.click()); });
@@ -162,12 +140,9 @@ const has = (s, a) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter(
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
-// pre: this part's slice of a seeded flow's edges (the seed's states and paths); null walks the flow from its seed
-async function walk(B, seed, mode, pre = null) {
+async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
-  const E = edgesOf(mode); const mine = pre ? [...pre] : []; let states = 0; let softMiss = 0; let softHit = 0;
-  const G = GRAPH[`${ROUTE(seed)}|${mode}`] ??= { edges: {} };
-  const rec = (s, pth) => { if (!s || s.done) return; for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (!G.edges[k] || G.edges[k][3].length > pth.length) G.edges[k] = [s.sig, mini(a), seed, pth.map(mini)]; } };
+  const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0;
   const F = (where, what) => { const [pth, hash = ''] = where.split(' @ '); const own = /^(raw-code|dead-end): /.test(what); const k = `${tag} | ${ROUTE(hash)} | ${own ? '' : pth.split(' > ').pop() + ' | '}${what}`;
     if (!FAILS.has(k)) FAILS.set(k, `${k} | via ${seed} ${pth}`); };
   const SOFT = !early; // before the data settles is a cold start: a fresh document every time
@@ -184,34 +159,34 @@ async function walk(B, seed, mode, pre = null) {
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
-    if (s.done) return; rec(s, pth); let n = 0;
+    if (s.done) return; let n = 0;
     for (const a of actsOf(s)) { const k = `${s.sig} :: ${a.key}`; if (E.has(k)) continue; const e = { k, sig: s.sig, hash: s.hash, path: pth, a, st: 'todo', seed }; E.set(k, e); mine.push(e); n++; }
     if (n) states++; };
   return { p, replay, seen }; };
   const w0 = await walker();
   try {
     if (!(await w0.replay([]))) throw new Error('the seed did not open');
-    { const s0 = await senseKeep(w0.p); rec(s0, []); await w0.seen(s0, []); }
+    await w0.seen(await senseKeep(w0.p), []);
     const step = async ({ p, replay, seen }, e) => { let { a } = e; const pth = e.path; let w2 = [...pth, a].map(desc).join(' > ');
       if (Date.now() > DEADLINE) { e.st = 'unvisited'; e.why = 'the part ran out of time'; return; }
       transitions++;
       const disabled = () => { e.st = 'taken'; // a disabled control is a leaf: it says why, or it fails
         if (a.why) lines.push(`${seed} | ${tag} | ${w2} | disabled, says why: ${a.why.slice(0, 80)}`); else { lines.push(`${seed} | ${tag} | ${w2} | FAIL disabled, says nothing`); F(`${w2} @ ${e.hash}`, `${a.kind} "${a.label}" is disabled and says nothing about why`); } };
-      if (a.dis && !e.seeded) return disabled(); /* a seeded edge reads its control on the page it replays to */
+      if (a.dis) return disabled();
       // replay to the edge's state; a soft reset that lands elsewhere, or a control the replay lost, gets one fresh document
-      let b = null; const offers = (s) => (e.seeded ? actsOf(s).some((x) => x.key === a.key || (a.dk && x.dk === a.dk)) : has(s, a));
+      let b = null; const offers = (s) => has(s, a);
       // a replay that lost a control on its path gets a fresh document once; then the edge is unvisited, never left todo
       for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (offers(s)) b = s; }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
-      rec(b, pth);
-      if (e.seeded) { const now = actsOf(b); e.a = a = now.find((x) => x.key === a.key) || now.find((x) => x.dk === a.dk); e.hash = b.hash; w2 = [...pth, a].map(desc).join(' > '); if (a.dis) return disabled(); }
-      const e0 = p.errs.length; const url0 = p.url();
+      const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
       if (ok === null) return;
       if (!ok) { e.st = 'unvisited'; e.why = 'the control went away before the click'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the control went away before the click`); return; }
       e.st = 'taken';
       await p.waitForTimeout(early ? 60 : 120); await p.quick();
       { const cf = p.locator('#dlg-root [data-confirm], #dlg-root [data-cfconfirm]').filter({ visible: true }).first(); if (await cf.count().catch(() => 0)) lines.push(`${seed} | ${tag} | ${w2} | opens a confirm`); }
+      // the focus left the clicked control for another one (Fill in …, Change it): the control acted
+      const moved = a.kind === 'fill' || !p.lastEl ? false : await p.lastEl.evaluate((x) => { const f = document.activeElement; return !!f && f !== document.body && f !== x && !x.contains(f) && !f.contains(x); }).catch(() => false);
       const s2 = await senseKeep(p).catch(() => null); if (!s2) { lines.push(`${seed} | ${tag} | ${w2} | FAIL the page went away`); F(w2, 'the page went away'); return; }
       const newErr = s2.errors.filter((x) => !b.errors.includes(x));
       const outs = [];
@@ -222,7 +197,8 @@ async function walk(B, seed, mode, pre = null) {
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); await seen((await senseKeep(p).catch(() => null)) || s2, [...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
-      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign) /* fp: a control pressed or chosen in place */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (p.popups > pop0) outs.push('next: opens a new tab');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) - 1) }, walker)))]; let next = 0, busy = 0;
@@ -235,7 +211,7 @@ async function walk(B, seed, mode, pre = null) {
 
 // ---- discovery: flow links on the hubs and on every seed's first screen ----
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
-if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', ...seeds.keys()];
+if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', '#/services/legacy-billing' /* a found service: its Describe it in a contract is the builder's adopt door */, ...seeds.keys()];
   await Promise.all(hubs.map((h) => slot(async () => { const p = await B.page(); try { await p.open(h); const hs = await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #app a[href^="#/"]')].map((a) => a.getAttribute('href'))); for (const x of hs) if (FLOW.test(x)) addSeed(x, `link on ${h}`); } catch { /* a hub that does not draw is the route jobs' finding */ } await p.close2(); }))); }
 const SEEDS = [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes(process.env.PG_ONLY)).sort();
 if (!SEEDS.length) { console.log('FAIL path-graph: no seed to walk (a walk of nothing proves nothing)'); process.exit(1); }
@@ -244,21 +220,13 @@ if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).j
 // mode's edges. The pairs run mode by mode, so each part holds flows of every mode: walked flow-first with SN a multiple of
 // the four modes, every part had one mode only, and the settled ones (the whole graph) carried all the work
 const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
-const pairs = MODES.flatMap((m) => flows.map((f) => [f, m])).filter(([f, m]) => !SEEDG[`${f}|${m}`]);
-const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m, null]));
-// every seeded (flow, mode): this part's slice of its edges, by the seed each state's path starts from; the rest are the
-// other parts' (st 'other': registered so no walker here takes them again, counted by the part that owns them)
-for (const m of MODES) for (const f of flows) { const g = SEEDG[`${f}|${m}`]; if (!g) continue; const E = edgesOf(m); const by = new Map();
-  for (const [sig, a, i] of g.edges) { const k = `${sig} :: ${a.key}`; const [sd, pth] = g.paths[i]; if (E.has(k) || /[?&]declared(&|$)/.test(sig.split(' # ')[0])) continue; /* a declared state is done (DONE_H): the seed's edges out of it are not the flow's */
-    const e = { k, sig, hash: '', path: pth, a, st: 'other', seed: sd, seeded: true }; E.set(k, e);
-    if (mineOf(`${f}|${m}|${k}`)) { e.st = 'todo'; (by.get(sd) || by.set(sd, []).get(sd)).push(e); } }
-  for (const [s, pre] of by) units.push([s, m, pre]); }
+const pairs = MODES.flatMap((m) => flows.map((f) => [f, m]));
+const units = pairs.filter((_, i) => i % SN === SH).flatMap(([f, m]) => SEEDS.filter((s) => ROUTE(s) === f).map((s) => [s, m]));
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
-await Promise.all(units.map(([s, m, pre]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}${pre ? ` (${pre.length} seeded edges)` : ''}\n`); return walk(B, s, m, pre).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
+await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
 clearInterval(beat);
 await B.close();
-const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].filter((e) => e.st !== 'other').map((e) => ({ ...e, m })));
-fs.writeFileSync(path.join(ENV.ART, SN > 1 ? `paths-graph-${SH}of${SN}.json` : 'paths-graph.json'), JSON.stringify(GRAPH));
+const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].map((e) => ({ ...e, m })));
 for (const e of all) if (e.st === 'todo') e.why ??= 'never taken (its walker ended first)';
 const unvisited = all.filter((e) => e.st !== 'taken');
 // the states another PR owns (known-defects.yaml jobs: path-graph owned:, a regex over a state's route): an edge left there

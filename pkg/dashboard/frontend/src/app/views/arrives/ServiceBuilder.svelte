@@ -378,7 +378,13 @@
   // a required value the block's panel already asks for (Fill in …, data-cb-missing) and the changes name (blocked): the
   // plan's refusal of the same value says it again with no way forward, so it shows only where the builder cannot see it
   const missKeys = $derived(new Set(missingOf(c, offs, true).flatMap((x) => x.keys)));
-  const saidHere = (r: Refusal) => r.code === 'ParameterRequired' && [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`));
+  // a block's form names its missing required values the moment it opens only when its panel says nothing about them:
+  // Fill in … (data-cb-missing) says them with the way forward, so the form marks them until the person types (eager)
+  const missKeysOf = (n: CNode) => missingOf(c, offs, true).find((x) => x.node.id === n.id)?.keys ?? [];
+  const saidHere = (r: Refusal) => r.code === 'ParameterRequired' && (!!blocked && (r.message === blocked.message || r.message.endsWith(': ' + blocked.message)) || [...missKeys].some((k) => (r.path ?? '').endsWith(k) || r.message.includes(`values.${k} is required`)));
+  // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
+  const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
+    const v = p.match(/^values\.(.+)$/); return v ? `[name="p.${CSS.escape(v[1])}"]` : ''; };
   const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => (n.kind === 'service' || r.message.includes(n.name) || !!r.path?.startsWith(`configurations.${n.name}.`)) && !saidHere(r));
 
   const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
@@ -557,7 +563,7 @@
   let dragOff = $state(''); // the offering of a palette item being dragged
   let msg = $state('');
   // the status wraps in full, never cut (cold test 7 C8)
-  const say = (m: string) => { msg = m; need = ''; };
+  const say = (m: string) => { msg = m; need = ''; fixSel = ''; };
   // cold test 8 C12: a section opened in the details panel scrolls itself into view, never opening below the fold
   $effect(() => { const el = sideEl; if (!el) return; const f = (e: Event) => { const d = e.target as HTMLDetailsElement; if (d.open && el.contains(d)) requestAnimationFrame(() => d.scrollIntoView({ block: 'nearest' })); }; el.addEventListener('toggle', f, true); return () => el.removeEventListener('toggle', f, true); });
   // what lights while something is dragged or connected: an attachable's compatible targets, else every other block
@@ -574,6 +580,8 @@
   let choices = $state<{ from: string; ids: string[]; fold?: boolean } | null>(null);
   // what a placed block needs before it can connect, when nothing on the drawing takes it: the status line finds it
   let need = $state('');
+  // the block whose panel holds the way forward for what msg says (a service with no interface to route): Select it
+  let fixSel = $state('');
   // a choice's words: a block by its name and what it is, the environment by its own
   const choiceName = (id: string) => { const n = node(c, id); return id === 'env' ? `the ${env} environment` : n ? titled(n.name, kindOf(n), true) : id; };
   // the picker takes the focus on its most likely choice, so Enter attaches there and Tab walks the others (cold test 12 C1)
@@ -594,7 +602,7 @@
     if (!a) return;
     const before = JSON.stringify($state.snapshot(c));
     const r = connect(c, a, to, P, port);
-    if ('why' in r) { say(r.why); if (r.options) choices = { from: a, ids: r.options }; return; }
+    if ('why' in r) { say(r.why); if (r.fix) fixSel = r.fix; if (r.options) choices = { from: a, ids: r.options }; return; }
     const was = node(c, r.from)?.name ?? '';
     if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); }
     // cold test 13 C1: a rename the attach makes is said, never silent
@@ -681,7 +689,8 @@
     if (!o) return;
     // a service uses an offering once: the one it has is selected, to change its settings
     const has = me && !attachable(o.n, P) ? c.nodes.find((n) => n.kind === 'offering' && n.offering === o.n && ownerOf(c, n.id) === me.id) : undefined;
-    if (has && !onto) { sel = has.id; tab = 'settings'; say(`${scope} already uses ${o.n} as ${has.name}. Its settings are on the right.`); return; }
+    // the settings it points at take the focus, so the reader lands on them however often they ask
+    if (has && !onto) { sel = has.id; tab = 'settings'; say(`${scope} already uses ${o.n} as ${has.name}. Its settings are on the right.`); setTimeout(() => sideEl?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus(), 50); return; }
     let n: CNode | undefined;
     // a storage location is written as the form shows it, so a restored draft holds it too (cold test 6, B1 and C19)
     const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)), vs = defaultsIn(o, accepts[o.n]);
@@ -717,6 +726,8 @@
   // configurations, written by the golden path's start, never planned again here)
   function startFrom(g: { n: string; key: string }) {
     const n = addService({ k: 'golden-path', ref: gpRef(g), gp: g.n }, templateName(c, g.n, actor().teams[0] ?? ''), g.n.includes('gateway'));
+    // its interfaces are the golden path's, so a gateway can route it before it is published
+    void portsOf(g.n).then((ps) => { const x = node(c, n.id); if (x && ps?.length && !x.ports?.length) { x.ports = ps; keep(); } });
     void boxesOf(g.n).then((cfgs) => {
       for (const cfg of cfgs ?? []) {
         const nid = `tmpl:${n.id}:${cfg.name}`;
@@ -914,6 +925,8 @@
   // M8: whether the preview runs the change as it is planned now (the same blocks with the same edits)
   const bodyOf = (x: object) => JSON.stringify({ ...x, intentDigest: undefined });
   // read off the draft itself, never off a review's plans, which exist only once Review and publish opens (r4 M19)
+  // Try runs the service changes of the drawing (preview): a drawing with none, such as a service a golden path starts, says so
+  const tryable = $derived.by(() => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return true; } return !Array.isArray(cs) || cs.some((x) => x.kind === 'service'); });
   const draftNow = $derived.by((): string[] => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return []; } return Array.isArray(cs) ? cs.filter((x) => x.kind === 'service').map(bodyOf).sort() : []; });
   const sameAsPv = $derived.by(() => { const now = draftNow, was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
   // C7: one ship action: the review offers what the preview runs as the other thing to publish, never a button of its own
@@ -1112,7 +1125,7 @@
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={sentences.length}>
       {#snippet bar()}<p class="bk-n"><b class="visually-hidden">{plural(sentences.length, 'change')}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
         <Act class="btn sm" data-cb-undo="1" why={undoable ? '' : sentences.length ? 'Nothing to undo.' : 'Add or change something first.'} whyId={!sentences.length && !actor().agent ? 'cf-why' : ''} whyShared={!sentences.length && !actor().agent} onclick={back}>Undo</Act>
-        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {phase?.word ?? 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
+        {#if pv}<span class="cb-pvbadge" role="status" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {phase?.word ?? 'requested'}</span>{:else}<Act class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!sentences.length, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : 'Try in a temporary environment'}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join(' ')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={[...routeNotes, ...workloadSteps(c)]} {after} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
@@ -1120,7 +1133,7 @@
         {#if asking}{@const a = node(c, asking?.from ?? '')}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each asking?.ids ?? [] as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : ''); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}</p>
-        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}</p>{/if}
+        {:else}{#if tryDoor && !pv && scope && sentences.length && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}{#if fixSel && node(c, fixSel)}{' '}<button type="button" class="btn sm" data-cb-fixsel={node(c, fixSel)?.name} onclick={() => { sel = fixSel; fixSel = ''; }}>Select {node(c, fixSel)?.name}</button>{/if}</p>{/if}
       </div>
     </div>
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}
@@ -1184,7 +1197,7 @@
         {:else if selN.pub && selOff}<p class="more" data-cb-runs>{boxRuns(selN)}.{selOff.tune.length ? ' Changing a value writes it again when you publish.' : ''}</p>
           {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}.</p>{@const own = node(c, ownerOf(c, selN.id) ?? '')?.name}{#if own}<p><a class="linkb more" href={boxHref(own, selN.name)} data-cb-mark title="Its backups, back up now and restore are on its own page">{marks[selN.id]?.text ?? 'Its backups'}</a></p>{/if}
           {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
-          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." eager />{/if}
+          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." eager={!missKeysOf(selN).length} />{/if}
         {:else if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}.</p>
         {:else}<label class="cb-f">Name <input value={selN.name} data-cb-name-input aria-invalid={nameErr ? 'true' : undefined} aria-describedby="cb-name-err" oninput={(e) => { nameErr = nameWhy(e.currentTarget.value); }} onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
@@ -1198,11 +1211,11 @@
             {:else if backupKind(selN) && can}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
             {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && !selN.values?.host && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code></span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use this host</button></p>{/if}
-            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager addable={(dep) => can && !!selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
+            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={!missKeysOf(selN).length} addable={(dep) => can && !!selN && !selN.values?.gateway && palette.some((p) => p.offering === dep && !p.muted)} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
         {/if}
-        {#each refusedOf(selN) as r (r.code + r.message)}{@const nx = r.next}{#if r.code === 'UseNotAllowed' && nx?.draft && nx.set}<AskAccess next={nx} />{:else}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/if}{/each}
+        {#each refusedOf(selN) as r (r.code + r.message)}{@const fld = fieldOf(r)}{@const nx = r.next}{#if r.code === 'UseNotAllowed' && nx?.draft && nx.set}<AskAccess next={nx} />{:else}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld} <button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{/if}{/each}
       {:else if tab === 'produces' && renderOf(selN).length}
         <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}

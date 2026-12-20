@@ -96,12 +96,13 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       const ps = s.plans;
       if (!ps.length || ps.some((p) => !p.plan?.intentDigest)) return false;
       s.busy = true; const out: BlockPublished[] = [];
+      // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
+      if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan), ps.every((p) => p.c.action === 'delete' || p.c.action === 'retire') ? 'this removal' : 'this revision'), () => false))) return (s.busy = false);
+      // who is off the owning team sends it to them as a draft (kit/propose.ts), read once the sign-in says who they are
       if (o.propose?.()) {
         try { s.joined = await (await import('../kit/propose.ts')).propose(ps.map((p) => p.c)); s.published = ps.map((p) => ({ ref: p.c.name ?? p.c.kind, draft: true }) as BlockPublished); return true; }
         catch (e) { s.refused = refusalOf(e); s.error = e; return false; } finally { s.busy = false; }
       }
-      // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
-      if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan), ps.every((p) => p.c.action === 'delete' || p.c.action === 'retire') ? 'this removal' : 'this revision'), () => false))) return (s.busy = false);
       // the ordered publish loads with the one page that uses it (the service builder), never on first load
       if (o.set) return import('./blockSet.ts').then((m) => m.publishSet(s, ps, o.then), (e) => { s.refused = refusalOf(e); s.error = e; s.busy = false; return false; }).then((ok) => { if (ok) { mine(s.published); if (ui.tx.act) clearToast(); } return ok; });
       try {

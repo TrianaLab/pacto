@@ -1,9 +1,9 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"path"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -14,10 +14,11 @@ import (
 
 // demoNewService is the first draft of a new service the canvas places
 // (#452 Lane M), as the tab plans it: from scratch or as an external
-// system with the interfaces named inline, or from a golden path, at
-// 0.1.0 with its owner team. ok says c is such a start; a workload or a
-// repository folder needs a cluster or a folder the tab has none of, so it
-// is refused with the code a live host answers for a start it cannot read.
+// system with the interfaces named inline, from a golden path, or adopting
+// a workload the demo found, at 0.1.0 with its owner team. ok says c is such
+// a start; a workload the demo did not find or a repository folder needs a
+// cluster or a folder the tab has none of, so it is refused with the code a
+// live host answers for a start it cannot read.
 // A golden path start pins the origin to the revision of q's fleet it names,
 // as pacto init --from does.
 func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err error) {
@@ -72,8 +73,12 @@ func ownerField(fields, owner string) (string, error) {
 // service fields it names, or why the tab cannot read it.
 func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineInterface, string, error) {
 	switch {
+	case s.Workload != nil && *s.Workload == "":
+		return nil, "", refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+	case s.Workload != nil && !foundWorkload(q, *s.Workload):
+		return nil, "", refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo found no running "+*s.Workload+": adopt one of the workloads it found, as namespace/kind/name")
 	case s.Workload != nil:
-		return nil, "", refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo reads no cluster to adopt "+cmp.Or(*s.Workload, "a workload")+" from; a live dashboard reads the workload's ports and callers")
+		return nil, fields, nil
 	case s.Scratch != nil && s.Scratch.Dir != "":
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "the demo reads no repository folder; a live dashboard describes what "+s.Scratch.Dir+" holds")
 	case s.Scratch != nil && s.Scratch.Domain != "" && !contract.ValidSlug(s.Scratch.Domain):
@@ -93,6 +98,25 @@ func startFields(s *block.Start, fields string, q *fleet.Query) ([]block.InlineI
 	}
 	origin := fmt.Sprintf(", origin: {ref: %q, digest: %q}", rev.RequestedRef, rev.Digest)
 	return []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}, fields + origin, nil
+}
+
+// foundWorkload says q's fleet holds a running workload at w (namespace/kind/name):
+// a target, or a service Pacto found running that no contract describes (its
+// k8s:<cluster>/<namespace>/<Kind>/<name> key), which a workload start adopts
+// as it runs.
+func foundWorkload(q *fleet.Query, w string) bool {
+	snap := q.SnapshotForSerialization()
+	for k := range snap.Targets {
+		if strings.HasSuffix(string(k), "/"+w) {
+			return true
+		}
+	}
+	for _, s := range snap.Services {
+		if strings.HasPrefix(s.Name, "k8s:") && strings.HasSuffix(s.Name, "/"+w) {
+			return true
+		}
+	}
+	return false
 }
 
 // goldenPathRevision is the revision of the golden path r names in q's
@@ -119,8 +143,8 @@ func goldenPathRevision(q *fleet.Query, r block.Ref) *fleet.ContractRevision {
 }
 
 // newService says c creates a service the tab folds as its first revision:
-// a scratch, external or golden path start the tab planned.
+// a scratch, external, golden path or workload start the tab planned.
 func newService(c block.Change) bool {
 	s := c.Start
-	return s != nil && (s.Scratch != nil || s.External != nil || s.GoldenPath != nil) && (c.Kind == block.KindService || c.Kind == block.KindGoldenPath)
+	return s != nil && (s.Scratch != nil || s.External != nil || s.GoldenPath != nil || s.Workload != nil) && (c.Kind == block.KindService || c.Kind == block.KindGoldenPath)
 }

@@ -111,23 +111,22 @@ func (q *Query) ContentID() string { return q.content() }
 // [AmbiguousError] listing the qualified keys, so unrelated same-named services
 // are never silently conflated.
 func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
-	var matches, published []*ServiceRecord
+	// A published revision outranks a local folder of the same name (cold
+	// test r14 C19): the bare key a checkout gets never hides the one
+	// published service so named. The exact key answers at once otherwise.
+	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
+		if q.onlyLocal(s) {
+			if p := q.onePublished(identifier); p != nil {
+				return p, nil
+			}
+		}
+		return s, nil
+	}
+	var matches []*ServiceRecord
 	for _, s := range q.snap.Services {
 		if s.Name == identifier {
 			matches = append(matches, s)
-			if !q.onlyLocal(s) {
-				published = append(published, s)
-			}
 		}
-	}
-	// A published revision outranks a local folder of the same name (cold
-	// test r14 C19): the bare key a checkout gets never hides the one
-	// published service so named.
-	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
-		if len(published) == 1 && q.onlyLocal(s) {
-			return published[0], nil
-		}
-		return s, nil
 	}
 	switch len(matches) {
 	case 0:
@@ -142,6 +141,22 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 		sort.Strings(keys)
 		return nil, &AmbiguousError{Kind: "service", ID: identifier, Matches: keys}
 	}
+}
+
+// onePublished is the one service named name that is not only a local
+// folder; nil when there is none or more than one.
+func (q *Query) onePublished(name string) *ServiceRecord {
+	var found *ServiceRecord
+	for _, s := range q.snap.Services {
+		if s.Name != name || q.onlyLocal(s) {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = s
+	}
+	return found
 }
 
 // ReadsOnlyFolders reports whether every source of the snapshot reads

@@ -25,6 +25,9 @@ crawler:
   - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept@(1440|390) text:(Owner|Version)$', got: 'missing' }
   # the team page draws its to do rail beside its drawing (M16 13d/13e) and no owner dialog of its own
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner@(1440|390) button:Change owner > text:.+$', got: 'missing' }
+  # a restore into another namespace is the rare option, folded under Restore into another namespace instead (r14 C8): the
+  # crawler opens the dialog and never the fold, so the field it calls New namespace stays out of its reach
+  - { spec: UC-BACKUP, asserts: 'the rare option starts folded', match: '^service-data-box@(1440|390) button:Restore… > text:Into namespace.*$', got: 'missing' }
   # a connection that runs behind a box in the builder's drawing is selected from Connections beside it, the list every
   # connection is in (service-builder.spec.ts UC-SERVICE-BUILD selects them there)
   - { spec: UC-SERVICE-BUILD, asserts: 'data-cb-conn', match: '^(service-edit|build-service-one)@(1440|390) button:Connection: .+$', got: 'covered by' }
@@ -70,6 +73,7 @@ asymmetry:
   - { spec: UC-DAY2-OP, asserts: 'no operation on an undeclared service', match: '^(service-declare|service-inferred) missing button:(Scale|Rotate secret|Emergency access) > .+$' }
   - { spec: UC-OFFER-ACCEPT, asserts: 'team platform offers it (flow audit C1)', match: '^offering-accept missing text:(Owner|Version)$' }
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner missing button:Change owner > .+$' }
+  - { spec: UC-BACKUP, asserts: 'the rare option starts folded', match: '^service-data-box missing button:Restore… > text:Into namespace.*$' }
   - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass) missing (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$' }
   # ---- Build's three doors (maintainer, 2026-12-17): Build lists A service, The platform and The catalog instead of the
   # Create menu and the old Path to production and Offer cards; create flows name The catalog or The platform in their
@@ -350,12 +354,3 @@ lint:
 # ---- the path-coverage detectors (unified audit plan, amendment 2026-12-17: every path is covered), red on their first
 # run: the fix batch works from the baseline file, which lists every finding by root cause ----
 jobs:
-  # each part's findings in the builder's states (owned:, a regex over a state's route: ServiceBuilder, BuildPath, CfView,
-  # BuildGolden, views/arrives, owned by PR #671), by part index: its failing leaves and its edges left unvisited there.
-  # Every other state must have every edge taken and no failing leaf, or the part fails whatever its count. Measured on CI
-  # runs 50308179985, 50343432462, 50353077599, 50364839287, 50378635020 and 50395483759 (96 parts, every seeded flow's edges split
-  # between all of them by hash), the largest per part (a builder walk's replays find more or fewer leaves with the runner's timing), the edges out of a
-  # declared state left out (a declare walk is done once it declared). Since the builder's Reading placeholder says it is
-  # busy, its walks reach the whole builder: the parts that hold /build/service and /services/*?edit count hundreds, most
-  # of them leaves and edges the part ran out of time for
-  - { job: path-graph, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, owned: '^/(services/\*\?(.*&)?edit(&|$)|build/(service|path|new|golden)|(offerings|golden-paths)/\*/create)', findings: [9, 14, 9, 28, 16, 12, 13, 29, 14, 11, 6, 9, 2, 2, 13, 89, 80, 601, 87, 10, 10, 3, 141, 5, 11, 3, 10, 5, 8, 8, 17, 6, 9, 14, 17, 10, 11, 17, 9, 19, 18, 6, 13, 14, 7, 12, 26, 9, 3, 15, 88, 195, 84, 14, 20, 10, 17, 2, 19, 7, 10, 1, 7, 15, 7, 15, 9, 6, 13, 20, 7, 4, 13, 13, 12, 4, 7, 20, 23, 17, 8, 4, 7, 3, 21, 11, 6, 18, 13, 5, 26, 10, 5, 4, 21, 8] }

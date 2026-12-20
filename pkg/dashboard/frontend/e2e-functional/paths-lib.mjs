@@ -29,6 +29,8 @@ export async function browser() {
     const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c);
     await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET); await c.addInitScript(WRITES);
     const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
+    // a control that opens a new tab (Open app, a docs link) acted: the tab is counted and closed
+    p.popups = 0; c.on('page', (np) => { if (np !== p) { p.popups++; np.close().catch(() => {}); } });
     p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
     // a fresh document every time (the n= query): the flows keep their draft in sessionStorage and a remembered pick in
     // localStorage, both cleared first
