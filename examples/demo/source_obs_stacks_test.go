@@ -12,67 +12,77 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
-// TestDemoObsStacks (#452 composable blocks): obs-platform folds its ten
-// parts under its lgtm head with no need left empty and every part Ready;
-// cart and refunds send to it through their collectors, cart admitted
-// with its tenant and refunds not yet; obs-payments reads behind the
-// golden path it came from.
-func TestDemoObsStacks(t *testing.T) {
-	h := createDemo(t)
-	type consumer struct {
-		Service, Via, Tenant string
-		Admitted             *bool
-	}
+// obsDetail decodes the service detail of the demo service name into out.
+func obsDetail(t *testing.T, h http.Handler, name string, out any) {
+	t.Helper()
 	var key struct {
 		Entities []struct{ Key, Label string } `json:"entities"`
 	}
-	detail := func(name string, out any) {
-		t.Helper()
-		if code := call(t, h, "GET", "/api/fleet/entities?kinds=service&name="+name, "", &key); code != 200 || len(key.Entities) != 1 {
-			t.Fatalf("%s: %d %+v", name, code, key.Entities)
-		}
-		if code := call(t, h, "GET", "/api/fleet/entities/service?key="+url.QueryEscape(key.Entities[0].Key), "", out); code != 200 {
-			t.Fatalf("%s detail: %d", name, code)
-		}
+	if code := call(t, h, "GET", "/api/fleet/entities?kinds=service&name="+name, "", &key); code != 200 || len(key.Entities) != 1 {
+		t.Fatalf("%s: %d %+v", name, code, key.Entities)
 	}
+	if code := call(t, h, "GET", "/api/fleet/entities/service?key="+url.QueryEscape(key.Entities[0].Key), "", out); code != 200 {
+		t.Fatalf("%s detail: %d", name, code)
+	}
+}
+
+type obsCfg struct {
+	Name    string
+	Content struct{ Title string } `json:"content"`
+}
+
+// TestDemoObsStacks (#452 composable blocks): obs-platform folds its ten
+// parts under its lgtm head with no need left empty, the head titled from
+// its offering's schema.
+func TestDemoObsStacks(t *testing.T) {
 	var plat struct {
 		Service struct {
 			Parts struct {
 				Head  map[string]string `json:"head"`
 				Empty []any             `json:"empty"`
 			} `json:"parts"`
-			SendsHere      []consumer `json:"sendsHere"`
 			Configurations struct {
-				Items []struct {
-					Name    string
-					Content struct{ Title string } `json:"content"`
-				} `json:"items"`
+				Items []obsCfg `json:"items"`
 			} `json:"configurations"`
 		} `json:"service"`
 	}
-	detail(obsPlatform, &plat)
+	obsDetail(t, createDemo(t), obsPlatform, &plat)
 	s := plat.Service
-	parts := []string{}
-	for p, head := range s.Parts.Head {
+	parts := 0
+	for _, head := range s.Parts.Head {
 		if head == obsHead {
-			parts = append(parts, p)
+			parts++
 		}
 	}
-	if len(parts) != len(obsParts) || len(s.Parts.Head) != len(obsParts) || len(s.Parts.Empty) != 0 {
+	if parts != len(obsParts) || len(s.Parts.Head) != len(obsParts) || len(s.Parts.Empty) != 0 {
 		t.Fatalf("parts %v, empty %v", s.Parts.Head, s.Parts.Empty)
 	}
-	i := slices.IndexFunc(s.Configurations.Items, func(c struct {
-		Name    string
-		Content struct{ Title string } `json:"content"`
-	}) bool {
-		return c.Name == obsHead
-	})
+	i := slices.IndexFunc(s.Configurations.Items, func(c obsCfg) bool { return c.Name == obsHead })
 	if i < 0 || s.Configurations.Items[i].Content.Title != "LGTM stack" {
 		t.Errorf("head title %+v", s.Configurations.Items)
 	}
-	if len(s.SendsHere) != 2 || s.SendsHere[0].Service != obsAdmitted || s.SendsHere[0].Admitted == nil || !*s.SendsHere[0].Admitted ||
-		s.SendsHere[0].Tenant != "payments."+obsAdmitted || s.SendsHere[1].Service != obsAsking || s.SendsHere[1].Admitted == nil || *s.SendsHere[1].Admitted {
-		t.Errorf("sends here %+v", s.SendsHere)
+}
+
+// TestDemoObsSendsHere: cart and refunds send to obs-platform through
+// their collectors, cart admitted with its tenant and refunds not yet;
+// obs-payments reads behind the golden path it came from.
+func TestDemoObsSendsHere(t *testing.T) {
+	h := createDemo(t)
+	type consumer struct {
+		Service, Via, Tenant string
+		Admitted             *bool
+	}
+	var plat struct {
+		Service struct {
+			SendsHere []consumer `json:"sendsHere"`
+		} `json:"service"`
+	}
+	obsDetail(t, h, obsPlatform, &plat)
+	sh := plat.Service.SendsHere
+	admitted := func(c consumer) bool { return c.Admitted != nil && *c.Admitted }
+	if len(sh) != 2 || sh[0].Service != obsAdmitted || !admitted(sh[0]) || sh[0].Tenant != "payments."+obsAdmitted ||
+		sh[1].Service != obsAsking || sh[1].Admitted == nil || admitted(sh[1]) {
+		t.Errorf("sends here %+v", sh)
 	}
 	var pay struct {
 		Service struct {
@@ -81,7 +91,7 @@ func TestDemoObsStacks(t *testing.T) {
 			} `json:"origin"`
 		} `json:"service"`
 	}
-	detail(obsPayments, &pay)
+	obsDetail(t, h, obsPayments, &pay)
 	if pay.Service.Origin.Behind == nil || pay.Service.Origin.Behind.Newest != "1.1.0" {
 		t.Errorf("obs-payments origin %+v", pay.Service.Origin)
 	}

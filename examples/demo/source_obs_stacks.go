@@ -179,7 +179,7 @@ func (s *demoDrafts) seedAccess(w demoBlockWriter, byRef map[string]*contract.Bu
 	if err != nil || p.IntentDigest == "" {
 		return
 	}
-	at := demoNow().Add(-25 * time.Minute)
+	at := demoNow().Add(-55 * time.Minute) // older than the agent's draft, which Home keeps first
 	exp := at.Add(7 * 24 * time.Hour)
 	s.mu.Lock()
 	defer s.mu.Unlock()

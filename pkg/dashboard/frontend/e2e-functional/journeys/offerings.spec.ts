@@ -297,7 +297,7 @@ test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
 // palette land on one flow, Offer to teams at From blocks you combined.
 test.describe('UC-OFFER-AUTHOR: combine blocks', () => {
   const COMBINED = '#/build/new?goal=offer&step=1&tab=combined';
-  const at = (page: import('@playwright/test').Page) => expect(page).toHaveURL(new RegExp(COMBINED.replace(/[?&]/g, '\\$&') + '$'));
+  const at = (page: import('@playwright/test').Page) => expect(page).toHaveURL(new RegExp(COMBINED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
   test('[UC-OFFER-AUTHOR] happy: Build home shows Combine blocks into one offering and it opens the combined flow', async ({ page }) => {
     await open(page, '#/build', { as: 'pat' });
     const q = view(page).locator('[data-bk-qs="catalog"] li').filter({ hasText: 'Combine blocks into one offering' });

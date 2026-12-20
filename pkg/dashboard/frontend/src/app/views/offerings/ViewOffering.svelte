@@ -98,7 +98,7 @@
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
-    {#each rows as r (r)}<p class="more" data-block-row>{r}</p>{/each}
+    {#each rows as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => labelOf(t.k)).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
