@@ -55,6 +55,18 @@ func mayPublish(r *http.Request, w any, c block.Change) error {
 	return nil
 }
 
+// notPublishable is the permission check's answer in words, "" when the
+// caller may publish: what a draft's listing and a plan both say.
+func notPublishable(err error) string {
+	if r, ok := refusal.As(err); ok {
+		return r.Message
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 // publishChecked publishes p through w once the permission check lets the
 // caller: the one publish path the routes take.
 func publishChecked(r *http.Request, w BlockWriter, subject *DeclareWorkload, p block.Plan, set string) (block.Ref, bool, error) {
@@ -395,12 +407,7 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 	for _, d := range page {
 		v := draftView(d)
 		if s.opts.BlockWrites != nil {
-			if err := s.mayPublishDraft(ctx, d); err != nil {
-				v.NotPublishable = err.Error()
-				if r, ok := refusal.As(err); ok {
-					v.NotPublishable = r.Message
-				}
-			}
+			v.NotPublishable = notPublishable(s.mayPublishDraft(ctx, d))
 		}
 		out.Drafts = append(out.Drafts, v)
 	}

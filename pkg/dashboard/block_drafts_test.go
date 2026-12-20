@@ -389,6 +389,10 @@ func TestPlainPublishPermission(t *testing.T) {
 	o.BlockWrites = permWriter{w}
 	base := serveOptions(t, o)
 	off := BlockChangeInput{Kind: "offering", Name: "pg", Edit: map[string]any{"summary": "x"}}
+	// the plan reads the same check, so the page disables what the server refuses
+	var pl BlockPlan
+	postJSON(t, base+"/api/block/plan", off, http.StatusOK, &pl)
+	expect(t, pl.NotPublishable == "only team platform publishes a offering", "plan = %+v", pl)
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: off, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
 	var set BlockPublishedSet
 	postJSON(t, base+"/api/block/publish/set", BlockPublishSetInput{Changes: []BlockPublishInput{{BlockChangeInput: off, IntentDigest: "sha256:i"}}}, http.StatusOK, &set)
@@ -399,4 +403,16 @@ func TestPlainPublishPermission(t *testing.T) {
 	expect(t, len(w.got) == 1, "the service was not published: %+v", w.got)
 	_, _, err := publishChecked(nil, w, nil, block.Plan{Change: block.Change{Kind: block.KindOffering}}, "")
 	expect(t, err == nil, "a writer that checks nothing refused: %v", err)
+}
+
+// TestPlanChecksOncePerCheck: a plan's checks list each note once by code
+// and path, then each code only a person clears that no note explains, in
+// the catalog's words (cold test 12 C22: one line per check).
+func TestPlanChecksOncePerCheck(t *testing.T) {
+	e, _ := refusal.Lookup(refusal.NotAllowed)
+	got := planChecks(block.Plan{
+		Notes:       []block.Note{{Code: refusal.AdapterNotConformant, Path: "adapter", Message: "m"}, {Code: refusal.AdapterNotConformant, Path: "adapter", Message: "m"}, {Code: refusal.AdapterNotConformant, Path: "adapters.prod.ref", Message: "m2"}},
+		NeedsPerson: []refusal.Code{refusal.AdapterNotConformant, refusal.NotAllowed, refusal.NotAllowed, "NoSuchCode"},
+	})
+	expect(t, len(got) == 4 && got[1].Path == "adapters.prod.ref" && got[2].Message == e.Meaning && got[2].Next == e.Next && got[3].Message == "NoSuchCode", "checks = %+v", got)
 }

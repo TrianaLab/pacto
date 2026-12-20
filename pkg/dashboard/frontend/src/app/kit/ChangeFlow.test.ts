@@ -70,6 +70,17 @@ describe('ChangeFlow', () => {
     expect(removed).toHaveBeenCalled();
   });
 
+  it('cold test 12 B8: disables Publish with the server\'s permission answer, read from the plan, as visible text', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'pg', declarations: 'x: 1\n', intentDigest: 'sha256:o', notPublishable: 'only team platform publishes an offering' } as never);
+    const pub = vi.spyOn(api, 'blockPublish');
+    const { q } = put({ sentences: [{ text: 'Summary: x' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
+    expect(q('[data-cf-publish] + [data-act-why]')!.textContent).toBe('only team platform publishes an offering');
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    expect(pub).not.toHaveBeenCalled();
+  });
+
   it('never says Published for a publish that waits for a second signature, and links to the Audit log and the home', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true } as never);

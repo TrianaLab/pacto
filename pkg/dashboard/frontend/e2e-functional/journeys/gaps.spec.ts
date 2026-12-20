@@ -468,7 +468,8 @@ test.describe('UC-BUILD-WRITE', () => {
     });
     let refreshed = false, netReads = 0;
     page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
-    await open(page, '#/build/new?goal=agent&step=1');
+    // who grants agents access is team platform (cold test 12 B8: the server refuses anyone else's publish)
+    await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' });
     await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
     await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);

@@ -482,13 +482,19 @@ const demoPlatformTeam = "team-platform"
 // publishes a change (cold test 12 B8): a person who is not on the platform
 // team publishes no platform object (every kind but a service), as the
 // dashboard turns those controls into a proposal for them (canChange); a
-// publish forged past the page is refused here too. An agent's change stays
-// a draft a person publishes, and a test's writer (no groups) checks no team.
+// publish forged past the page is refused here too. A new service from a
+// golden path (kind golden-path with its start) is a service. An agent's
+// change stays a draft a person publishes, and a test's writer (no groups)
+// checks no team.
 func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
-	if w.groups == nil || c.Kind == block.KindService || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
+	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
 		return nil
 	}
-	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes a "+string(c.Kind)+": your change goes to them as a draft they review")
+	a := "a "
+	if strings.ContainsAny(string(c.Kind)[:1], "aeiou") {
+		a = "an "
+	}
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+a+strings.ReplaceAll(string(c.Kind), "-", " ")+": your change goes to them as a draft they review")
 }
 
 // mayRemove is MayPublish for a delete or retire, checked when it is

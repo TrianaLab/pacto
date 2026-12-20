@@ -2999,6 +2999,8 @@ export interface components {
             };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
+            /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
+            checks?: components["schemas"]["Block.Note"][] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
             /** @description The draft's other files, by path */
@@ -3024,6 +3026,8 @@ export interface components {
             needsPerson?: string[] | null;
             /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
             needsPersonWhy?: string;
+            /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it */
+            notPublishable?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
@@ -5681,6 +5685,8 @@ export interface components {
             };
             /** @description For a document kind such as settings: the dotted keys the change changes */
             changed?: string[] | null;
+            /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
+            checks?: components["schemas"]["Block.Note"][] | null;
             cli: string;
             closest?: string;
             code: string;
@@ -5715,6 +5721,8 @@ export interface components {
             needsPerson?: string[] | null;
             /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
             needsPersonWhy?: string;
+            /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it */
+            notPublishable?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */

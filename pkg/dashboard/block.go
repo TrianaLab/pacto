@@ -326,6 +326,8 @@ type BlockPlan struct {
 	Render         []map[string]any  `json:"render,omitempty" doc:"The objects the draft writes at its defaults, every secret value scrubbed"`
 	Refusals       []refusal.Refusal `json:"refusals,omitempty"`
 	Notes          []block.Note      `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
+	NotPublishable string            `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it"`
+	Checks         []block.Note      `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
 	Grade          string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
 	Base           string            `json:"base,omitempty" doc:"For a pending draft that edits a published block (POST /api/block/drafts/plan): the declarations of the revision the draft was planned on, what its review diffs declarations against"`
 	BaseFiles      map[string]string `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
@@ -473,6 +475,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		out := planView(p, ticket)
+		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
 		if err != nil {
 			return nil, planError(err, &out)
 		}
@@ -539,6 +542,32 @@ func (s *Server) decodeSet(ctx context.Context, changes []BlockPublishInput, set
 	return subjects, plans, nil
 }
 
+// planChecks is each check of plan p a person reads, once (cold test 12
+// C22): its notes, de-duplicated by code and path, then each code only a
+// person clears that no note explains, in the refusal catalog's words.
+func planChecks(p block.Plan) []block.Note {
+	var out []block.Note
+	seen := map[string]bool{}
+	for _, n := range p.Notes {
+		if k := string(n.Code) + "\x00" + n.Path; !seen[k] {
+			seen[k], seen[string(n.Code)] = true, true
+			out = append(out, n)
+		}
+	}
+	for _, code := range p.NeedsPerson {
+		if seen[string(code)] {
+			continue
+		}
+		seen[string(code)] = true
+		n := block.Note{Code: code, Message: string(code)}
+		if e, ok := refusal.Lookup(code); ok {
+			n.Message, n.Next = e.Meaning, e.Next
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
@@ -552,6 +581,7 @@ func planView(p block.Plan, ticket string) BlockPlan {
 		}
 	}
 	out.NeedsPersonWhy = strings.Join(why, "; ")
+	out.Checks = planChecks(p)
 	for path, data := range p.Files {
 		if out.Files == nil {
 			out.Files = map[string]string{}

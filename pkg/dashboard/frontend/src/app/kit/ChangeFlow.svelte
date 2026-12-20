@@ -50,6 +50,8 @@
   // the result never links to the page the person is on
   const away = (h: string) => h.split('?')[0] !== location.hash.split('?')[0];
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
+  // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
+  const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
   const person = $derived({ agent: actor().agent, plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
@@ -86,7 +88,7 @@
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
   <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !proposal}<p class="more" data-cf-signs>{verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
-  <div class="actions">{#if n && !commit}<Act class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops, 'Fix the problems above first.'], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</Act>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
+  <div class="actions">{#if n && !commit}<Act class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops, 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={() => (useFrom && from ? from.publish() : flow.publish())}>{verb}{what ? ` ${what}` : n > 1 ? ` ${n} changes` : ''}</Act>{/if}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button></div>
 {/snippet}
 
 <ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>
