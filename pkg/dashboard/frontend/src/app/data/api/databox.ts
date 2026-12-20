@@ -139,7 +139,7 @@ export function restoreChoices(box: string, runs: readonly { status?: string }[]
   if (!runs) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
   const rv = recoveryOf(range, now);
   const backup = runs.some((r) => r.status === 'succeeded'), pit = rv.kind === 'moments' && !rv.empty;
-  const why = rv.kind === 'moments' ? `There is no backup to restore from yet, and ${rv.words.charAt(0).toLowerCase()}${rv.words.slice(1)}` : `There is no backup to restore from: ${box} has no backup yet and keeps no write-ahead log to return to a moment. Back it up first.`;
+  const why = rv.kind === 'moments' ? `There is no backup to restore from yet, and ${rv.words.charAt(0).toLowerCase()}${rv.words.slice(1)}` : `There is no backup to restore from: ${box} has no backup yet, and returning to a moment needs a backup bucket. Back it up first.`;
   return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : why };
 }
 // The one recovery record as every surface reads it (cold test 12 B1): the data page's card, the store summary and the
@@ -156,23 +156,34 @@ export type RecoveryView = {
   min?: string; max?: string; words: string; summary: string; pitWhy: string;
   refusal: (at: Date) => string;
 };
+// why a database without a backup bucket cannot return to a moment, said the same way on every surface
+export const NO_PIT = 'it returns to a moment only once a backup bucket is set';
+// What a restore will allow once a change is delivered (cold test 13 C14), from the same facts the recovery record reads:
+// a backup policy gives its backups, a backup bucket gives any moment. The review, the canvas and the data page say it so.
+export function restoreAllows(o: { backup: boolean; bucket: boolean }): string {
+  if (o.backup && o.bucket) return 'a restore can return to one of its backups or to any moment since the bucket was set';
+  if (o.backup) return 'a restore can return to one of its backups; returning to any moment also needs a backup bucket';
+  return o.bucket ? 'a restore can return to any moment from then on' : '';
+}
 export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const MIN = 6e4;
 const stampOf = (d: Date) => localStamp(d.toISOString());
 export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date()): RecoveryView {
   const tz = timeZone();
-  if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: 'it keeps no write-ahead log, so it cannot return to a moment', refusal: () => 'There is nothing to restore from: no backup and no write-ahead log.' };
+  if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: NO_PIT, refusal: () => 'There is nothing to restore from: no backup yet, and returning to a moment needs a backup bucket.' };
   const from = r.from ? new Date(r.from) : null, to = r.to ? new Date(r.to) : null;
   if (!r.continuous) {
     return { kind: 'backups', first: from, last: to, empty: !from, tz, words: `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
-      summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: 'it keeps no write-ahead log, so it can return only to one of its backups', refusal: () => 'It keeps no write-ahead log, so it can return only to one of its backups.' };
+      summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: `it returns only to one of its backups: ${NO_PIT.replace(/^it /, '')}`, refusal: () => `It returns only to one of its backups: returning to a moment needs a backup bucket.` };
   }
   const end = new Date(Math.max(+now, to ? +to : 0)); // a continuous log reaches now
   const first = from ? new Date(Math.ceil(+from / MIN) * MIN) : null, last = new Date(Math.floor(+end / MIN) * MIN);
   const empty = !first || +first > +last;
-  const since = r.since === 'created' ? 'when it was created' : `${plural(r.days ?? 0, 'day')} ago, as far back as its write-ahead log keeps`;
-  const why = r.since === 'created' ? 'the database did not exist before then' : `its write-ahead log keeps ${plural(r.days ?? 0, 'day')}`;
-  const nothing = `Nothing to return to yet: it was created at ${from ? stampOf(from) : 'a moment Pacto does not know'}, and the first whole minute it can return to is ${first ? stampOf(first) : 'unknown'} (${tz}).`;
+  // cold test 13 C14: the earliest moment is when it started recording changes (the bucket was set), which may be later
+  // than when the database was created, so the words never call it "when it was created"
+  const since = r.since === 'created' ? 'when it started recording changes' : `${plural(r.days ?? 0, 'day')} ago, as far back as it keeps changes`;
+  const why = r.since === 'created' ? 'it recorded no changes before then' : `it keeps changes for ${plural(r.days ?? 0, 'day')}`;
+  const nothing = `Nothing to return to yet: it started recording changes at ${from ? stampOf(from) : 'a moment Pacto does not know'}, and the first whole minute it can return to is ${first ? stampOf(first) : 'unknown'} (${tz}).`;
   return {
     kind: 'moments', first, last, empty, tz, min: first ? stampOf(first).replace(' ', 'T') : undefined, max: stampOf(last).replace(' ', 'T'),
     words: empty ? nothing : `You can return to any moment from ${stampOf(first!)} (${since}) to now, ${stampOf(last)} (${tz}).`,
@@ -198,7 +209,8 @@ export const recoveryWords = (r: Recovery | null | undefined, now?: Date) => rec
 // pick: a point in time is chosen and no valid moment is typed yet, so it says "the moment you pick", never a backup or
 // a moment the record refuses (cold test 12 C11)
 export function restoreImpact(o: { box: string; svc: string; ns: string; tns?: string; snapshot?: string; at?: string; consumers?: string; pick?: boolean }): string {
-  const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the newest backup';
+  // cold test 13 C14: nothing picked yet reads "the backup you pick", never a newest backup that may not exist
+  const from = o.snapshot ? `backup ${o.snapshot}` : o.at ? `the moment ${localStamp(o.at)}` : o.pick ? 'the moment you pick' : 'the backup you pick';
   const box = o.box || 'the data';
   if (o.tns && o.tns !== o.ns) return `A copy of ${box} from ${from} is restored into the new namespace ${o.tns}; what ${o.svc} reads in ${o.ns || 'its namespace'} is not touched.`;
   const sees = o.consumers ? `, so ${o.svc} and its ${o.consumers.replace(/^its /, '')} see the data as it was then` : '';
@@ -234,6 +246,8 @@ export const showsBackups = (b: Backups | null) => !!b?.restore?.length && (!!b.
 export const boxHref = (service: string, name: string) => `#/services/${encodeURIComponent(service)}/data/${encodeURIComponent(name)}`;
 export const restoreHref = (service: string, name: string) => `${boxHref(service, name)}?op=restore`;
 export const addBackupHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name });
+// cold test 13 C13: a disabled reason's fix opens the builder on the box with its backup bucket field focused
+export const bucketHref = (service: string, name: string, env = '') => withQ(`#/services/${encodeURIComponent(service)}`, { edit: '1', env, focus: name, field: 'backupBucket' });
 
 // The backup commands of a service's data stores (cold test 2, B4; #452 Lane M item 9): a box with a backup it can
 // restore from offers its Backups and its Restore, which opens the restore on the box's page; a box with no backup offers
@@ -255,7 +269,9 @@ const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // reports it (Ready, Creating, Problem), '' when no report names it (r4 C12); kind: what it is in words, from its
 // offering's family (the postgresql database, the cache bucket), the one word every label of it uses (cold test 12 C9);
 // envs: where it stands in each environment it runs in (cold test 12 C7), one status per environment
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone'] }[] };
+// arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
+// done yet in any environment (cold test 13 M4)
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'err' | 'wait'; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string }[]; asked?: number };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -283,9 +299,15 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     const b = per.find((x) => x?.policy) ?? per[0] ?? null;
     const bs = backupStatus(per.map((x, i) => [envs[i] ?? '', x] as const));
     const toneOf = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' ? 'err' : s.status ? s.tone : lw === 'Ready' ? 'ok' : 'wait');
-    const byEnv = envs.map((e, i) => { const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]); return { env: e, status: [lw, s.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(lw, s) }; });
+    const byEnv = envs.map((e, i) => {
+      const nd = per[i]?.notDelivered;
+      if (nd) return { env: e, status: '', tone: 'wait' as const, arrives: nd.version };
+      const lw = liveWord(phases.filter((p) => !p.environment || p.environment === e).map((p) => p.phase)), s = storeStatus(per[i]);
+      return { env: e, status: [lw, s.status].filter(Boolean).join(', ') || 'no report yet', tone: toneOf(lw, s) };
+    });
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
-      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(live, bs), envs: byEnv };
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: toneOf(live, bs), envs: byEnv,
+      asked: per.flatMap((x) => x?.pending ?? []).filter((x) => x.type !== 'backup').length };
   }));
 }
 // The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
@@ -298,11 +320,23 @@ export function backupStatus(per: readonly (readonly [string, Backups | null])[]
 }
 // The data and backup status a service's header says (cold test 10 C12), from the same stores its Data section lists:
 // each store with where it stands and its backup, worst tone first; null while unread or with no store.
-export function dataSummary(stores: readonly Store[] | null): { text: string; tone: Store['tone'] } | null {
+// order: the service's environments in ladder order (its Where it runs), so every list reads test before prod
+export function dataSummary(stores: readonly Store[] | null, order: readonly string[] = []): { text: string; tone: Store['tone'] } | null {
   if (!stores?.length) return null;
   const rank = { err: 0, wait: 1, ok: 2 } as const, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
-  const shown = worst.slice(0, 3).map((s) => `${s.name} ${s.status}`), more = stores.length - shown.length;
+  const shown = worst.slice(0, 3).map((s) => `${s.name}: ${statusLine(s, order)}`), more = stores.length - shown.length;
   return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
+}
+// Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the
+// version it first arrives in where that version does not run yet ("Ready in test, not in prod yet (it arrives with
+// 1.9.0)"). The header and the Data section both say it this way, so they never disagree.
+export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly string[] = []): string {
+  const at = (e: string) => { const i = order.indexOf(e); return i < 0 ? order.length : i; };
+  const es = [...(s.envs ?? [])].sort((a, b) => at(a.env) - at(b.env));
+  if (!es.length) return s.status;
+  const nd = es.find((e) => e.arrives);
+  const words = es.map((e) => (e.arrives ? `not in ${e.env} yet` : e.status === 'no report yet' ? `no report yet from ${e.env}` : `${e.status} in ${e.env}`));
+  return `${words.join(', ')}${nd ? ` (it arrives with ${nd.arrives})` : ''}`;
 }
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 export const dataOfferings = (stores: readonly Store[]) => new Set(stores.flatMap((s) => [s.offering, ...(s.backup ? [s.backup.offering] : []), ...(s.attached ?? []).map((a) => a.offering)]));
@@ -317,7 +351,7 @@ export function liveWord(phases: readonly string[]): string {
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
   const r = b.runs?.[0];
-  if (b.notDelivered) return { status: `in ${b.notDelivered.version}, not delivered to ${b.environment} yet`, tone: 'wait' };
+  if (b.notDelivered) return { status: `not in ${b.environment} yet (it arrives with ${b.notDelivered.version})`, tone: 'wait' };
   // the recovery record speaks first (cold test 11 B3): a box with its own write-ahead log is never "no backup"
   // cold test 12 C7: "no backup" only for a box whose offering says it keeps backups (x-pacto-restore); a cache that keeps
   // none says nothing about backups

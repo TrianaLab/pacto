@@ -844,6 +844,8 @@ export const api = {
     })),
   deliveryDay2Facts: (namespace: string, stage: string) =>
     unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),
+  deliveryLogs: (namespace: string, service: string, tail?: number) =>
+    unwrap(client.GET('/api/delivery/logs', { params: { query: { namespace, service, ...(tail ? { tail } : {}) } } })),
   deliveryLadderConfirm: (proposalDigest: string): Promise<CreatedResponse<'/api/delivery/ladder/confirmation'>> =>
     unwrap(client.POST('/api/delivery/ladder/confirmation', { body: { proposalDigest } })),
   fleetClusterApprove: (uid: string, keyID: string, name?: string): Promise<CreatedResponse<'/api/fleet/clusters/{uid}/approval'>> =>

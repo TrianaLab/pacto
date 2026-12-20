@@ -162,7 +162,7 @@ func TestDemoDataStagesPlanBackupAndRestore(t *testing.T) {
 		p, err := d.Plan(t.Context(), delivery.Request{Namespace: st[0], Stage: st[1], Type: delivery.TypeRestore,
 			Restore: &delivery.RestoreParams{Configuration: "database", PointInTime: at}})
 		if st[1] == "bookings-api" {
-			if err != nil || p.Predicted != delivery.PredictRejected || !strings.Contains(fmt.Sprint(p.Verdicts), "no backup and no continuous log") {
+			if err != nil || p.Predicted != delivery.PredictRejected || !strings.Contains(fmt.Sprint(p.Verdicts), "no backup yet, and returning to a moment needs a backup bucket") {
 				t.Errorf("%s restore: %s %+v %v", st[1], p.Predicted, p.Verdicts, err)
 			}
 		} else if err != nil || p.Predicted != delivery.PredictHeld || !verdictCode(p.Plan, refusal.DestructiveNeedsPerson) {

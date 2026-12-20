@@ -64,6 +64,9 @@ type DeliveryRegistry = delivery.OfferingRegistry
 // the promoter will do with the same cluster and registry state.
 type Delivery struct {
 	Dynamic dynamic.Interface
+	// PodLog reads the newest tail lines of pod in ns as the caller (the
+	// pod's log subresource); nil reads none.
+	PodLog func(ctx context.Context, ns, pod string, tail int) (string, error)
 	// Registry returns a registry client that reaches insecureHosts over HTTP.
 	Registry func(insecureHosts ...string) DeliveryRegistry
 	// Policy classifies the caller when the promoter's policy is not

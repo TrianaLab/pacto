@@ -17,7 +17,7 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
       await open(page, '#/services/subscriptions/data/database');
       await view(page).locator('[data-db-backups] [data-db-restore]').click();
       const d = page.locator('[role=dialog]');
-      await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+      await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
       await d.locator('input[data-opf=from][value=pitr]').check();
       const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
       const pad = (n: number) => String(n).padStart(2, '0');

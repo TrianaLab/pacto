@@ -344,6 +344,22 @@ describe('the starter catalog in the schema form', () => {
       }
     });
   }
+  it('cold test 13 C13: a reference field offers "Add a <kind>" in its own list, which adds one instead of setting a value', () => {
+    const schema: JsonSchema = { type: 'object', properties: { backupBucket: { type: 'string', 'x-pacto-dependency': 'bucket' } } };
+    const added: string[] = [];
+    const vals = held({});
+    const el = show({ schema, vals, check: null, unchecked: '', addable: (d: string) => d === 'bucket', adddep: (k: string, d: string) => added.push(`${k}:${d}`) });
+    const sel = el.querySelector<HTMLSelectElement>('select[name="p.backupBucket"]')!;
+    const add = sel.querySelector<HTMLOptionElement>('[data-sf-adddep=bucket]')!;
+    expect(add.textContent).toBe('Add a bucket…');
+    sel.value = add.value; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(added).toEqual(['backupBucket:bucket']);
+    expect(vals.backupBucket ?? '', 'the option is no value').toBe('');
+    expect(sel.value, 'the list goes back to what it held').toBe('');
+    // a kind that cannot be added here offers no such option
+    const none = show({ schema, vals: held({}), check: null, unchecked: '', addable: () => false, adddep: () => {} });
+    expect(none.querySelector('[data-sf-adddep]')).toBeNull();
+  });
 });
 
 // vite's import.meta.glob, typed for this file only

@@ -224,6 +224,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		return resultOrError(explanationIn(ctx, api, reads, a))
 	})
 	registerHistoryReads(server, api, reads)
+	registerDeliveryLogs(server, api)
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_record_verify",
 		Annotations: readOnly(true),

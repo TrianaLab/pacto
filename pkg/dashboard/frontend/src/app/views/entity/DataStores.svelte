@@ -4,12 +4,12 @@
   // holding state, with its backup status, linking to the box's own page, where backups are read, run and restored. The
   // section always shows: a service with none says so and offers Add. It has no Restore of its own: the box's page holds it.
   import { untrack } from 'svelte';
-  import { storesOf, boxHref, type Store } from '../../data/api/databox.ts';
-  import { addDataHref } from '../../kit/kit.ts';
+  import { storesOf, boxHref, statusLine, type Store } from '../../data/api/databox.ts';
+  import { addDataHref, plural } from '../../kit/kit.ts';
 
   // add: may the person change the service (Add opens its builder); given: the stores the page already read (null: still
-  // reading, 'unread': Pacto could not read them, undefined: read them here)
-  let { svc, add = false, given }: { svc: string; add?: boolean; given?: Store[] | 'unread' | null } = $props();
+  // reading, 'unread': Pacto could not read them, undefined: read them here); order: its environments in ladder order
+  let { svc, add = false, given, order = [] }: { svc: string; add?: boolean; given?: Store[] | 'unread' | null; order?: readonly string[] } = $props();
   // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
   let read = $state<Store[] | 'unread' | null>(null);
   $effect(() => { if (given !== undefined) return; const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) read = r ?? 'unread'; })); });
@@ -22,5 +22,5 @@
   {#if rows === null}<p class="more" role="status">Reading what {svc} stores…</p>
   {:else if rows === 'unread'}<p class="more" data-svc-data-unread>Pacto could not read the current revision of {svc}, so what it stores is unknown.</p>
   {:else if !rows.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add} Add one, and its backup, with Add data.{/if}</p>
-  {:else}<ul class="rows">{#each rows as r (r.name)}{@const on = [...new Set([...(r.attached ?? []).map((x) => x.name), ...(r.backup ? [r.backup.name] : [])])]}<li data-svc-box={r.name}><a class="t1" href={boxHref(svc, r.name)}>{r.name}</a><span class="s">{#if r.offering}<a href="#/offerings/{encodeURIComponent(r.offering)}" title="The offering it comes from">the {r.offering} offering</a>{/if}{on.length ? ` · with ${on.join(', ')}` : ''}</span><span class="r">{#if (r.envs ?? []).length > 1}{#each r.envs ?? [] as e, i (e.env)}{i ? ' · ' : ''}<span data-svc-box-env={e.env}><span class="g g-{e.tone}" aria-hidden="true">{glyph(e.tone)}</span> {e.env}: {e.status}</span>{/each}{:else}<span class="g g-{r.tone}" aria-hidden="true">{glyph(r.tone)}</span> {r.envs?.[0] ? `${r.envs[0].env}: ` : ''}{r.status}{/if}</span></li>{/each}</ul>{/if}
+  {:else}<ul class="rows">{#each rows as r (r.name)}{@const on = [...new Set([...(r.attached ?? []).map((x) => x.name), ...(r.backup ? [r.backup.name] : [])])]}<li data-svc-box={r.name}><a class="t1" href={boxHref(svc, r.name)}>{r.name}</a><span class="s">{#if r.offering}<a href="#/offerings/{encodeURIComponent(r.offering)}" title="The offering it comes from">the {r.offering} offering</a>{/if}{on.length ? ` · with ${on.join(', ')}` : ''}</span><span class="r" data-svc-box-status><span class="g g-{r.tone}" aria-hidden="true">{glyph(r.tone)}</span> {statusLine(r, order)}</span>{#if r.asked}<a class="s" href={boxHref(svc, r.name)} data-svc-box-asked>{plural(r.asked, 'restore')} asked for, not done yet</a>{/if}</li>{/each}</ul>{/if}
 </section>

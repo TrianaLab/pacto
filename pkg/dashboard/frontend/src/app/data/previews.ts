@@ -44,13 +44,16 @@ export function dropPreview(environment: string): void {
 
 // previewsOf is the running previews of service for its page's Where it runs, each read again from the fleet: one that
 // ended or was discarded elsewhere is dropped. A read that fails keeps it (unknown, never gone).
-export async function previewsOf(service: string, now = Date.now()): Promise<(KeptPreview & { ready: boolean | null })[]> {
+// cold test 13 C19: phase is the one preview phase (previewPhase) every surface says, read with the service's newest
+// published version, so the service page never says ready for a temporary environment whose changes are published
+export async function previewsOf(service: string, now = Date.now(), newest?: string): Promise<(KeptPreview & { ready: boolean | null; phase?: PreviewPhase })[]> {
   const p = keptPreview(service, now);
   if (!p) return [];
   try {
     const st = await api.blockPreviewState(p.environment);
     if (!st) { dropPreview(p.environment); return []; }
-    return [{ ...p, expires: st.expires || p.expires, ready: previewStatus(st).state === 'ready' }];
+    const status = previewStatus(st);
+    return [{ ...p, expires: st.expires || p.expires, ready: status.state === 'ready', phase: previewPhase(p.environment, status, previewPublished(st, service, newest)) }];
   } catch (e) {
     const code = refusalOf(e).code;
     if (code === 'NotFound' || code === 'NoRegistry' || code === '404') { dropPreview(p.environment); return []; }

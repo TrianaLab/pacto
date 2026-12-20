@@ -372,4 +372,5 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 		Summary: "Cancel a change", Description: "Cancel an operation that has not moved the pointer yet."}), s.deliveryCancel)
 	s.registerLadderConfirm(api, reg)
 	s.registerDay2Facts(api, reg)
+	s.registerDeliveryLogs(api, reg)
 }

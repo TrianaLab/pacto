@@ -744,6 +744,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the newest log lines of a service
+         * @description The newest lines each pod of a service writes in a namespace (the pods labelled app.kubernetes.io/name=<service>), read as the caller, so a temporary environment or an environment is tried from the dashboard. Unread pods say why.
+         */
+        get: operations["delivery-logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/operations": {
         parameters: {
             query?: never;
@@ -5052,6 +5072,14 @@ export interface components {
             verdicts?: components["schemas"]["Delivery.Verdict"][] | null;
             waves?: components["schemas"]["Delivery.WavePlan"];
         };
+        "Delivery.PodLog": {
+            /** @description Its newest lines, oldest first */
+            lines: string[] | null;
+            /** @description The pod's name */
+            pod: string;
+            /** @description Why its lines could not be read */
+            why?: string;
+        };
         "Delivery.PointerChange": {
             after?: string;
             before?: string;
@@ -5770,6 +5798,16 @@ export interface components {
             /** @description The environments in promotion order */
             stations: string[] | null;
         };
+        DeliveryLogsOutputBody: {
+            /** @description The namespace read */
+            namespace: string;
+            /** @description Each pod of the service with its newest lines; none when no pod runs */
+            pods: components["schemas"]["Delivery.PodLog"][] | null;
+            /** @description The service read */
+            service: string;
+            /** @description Why no pod could be read */
+            why?: string;
+        };
         DependencyInfo: {
             compatibility?: string;
             compatibilityUnknown?: boolean;
@@ -6396,7 +6434,7 @@ export interface components {
         "Fleet.BackupsNotDelivered": {
             /** @description The version running in the environment, which does not have it */
             running: string;
-            /** @description The newest version, which adds the data box */
+            /** @description The oldest version newer than what runs that has the data box: the version it first arrived in */
             version: string;
         };
         "Fleet.BackupsView": {
@@ -17480,6 +17518,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LifecycleOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-logs": {
+        parameters: {
+            query: {
+                /** @description The namespace the service runs in: a temporary environment's or an environment's, as its target reports it */
+                namespace: string;
+                /** @description The service, the app.kubernetes.io/name label of its pods */
+                service: string;
+                /** @description How many of each pod's newest lines to read, 100 when absent */
+                tail?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryLogsOutputBody"];
                 };
             };
             /** @description Unauthorized */

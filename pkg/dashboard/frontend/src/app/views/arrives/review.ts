@@ -2,6 +2,7 @@
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
 import { andList } from '../../kit/kit.ts';
+import { restoreAllows } from '../../data/api/databox.ts';
 import type { Check } from '../../kit/readiness.ts';
 import type { Off } from '../../data/api/offerings.ts';
 import { defaultsOf, missingOf, node, ownerOf, type Canvas } from './canvas.ts';
@@ -87,8 +88,9 @@ export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
 }
 
 // ── the next step after publishing (r5 C2): delivering the version is what makes the service use its new blocks ──
-export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean }): string {
-  const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start and restore becomes available' : ''].filter(Boolean).join(', ');
+// cold test 13 C14: what a restore will allow comes from the one rule the recovery record reads (restoreAllows)
+export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean; bucket?: boolean }): string {
+  const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start' : '', restoreAllows({ backup: o.backup, bucket: !!o.bucket })].filter(Boolean).join(', ');
   // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
   if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
   return `After publishing, deliver ${o.ver} to ${andList([...o.envs])}${then ? `; then ${then}` : ''}.`;
@@ -101,7 +103,9 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
   // a backup is the catalog's backup family (data, never a block name)
   const isBackup = (n: { offering?: string }) => offs.find((x) => x.n === n.offering)?.fam === 'backup';
   const backup = added.some(isBackup);
+  // a database with a backup bucket set returns to any moment (the rule the recovery record reads)
+  const bucket = c.nodes.some((n) => n.kind === 'offering' && typeof n.values?.backupBucket === 'string' && !!n.values.backupBucket);
   // what goes on another block (a certificate on the database) is no block the service uses (cold test 11 C2)
   const onBlock = (n: { id: string }) => c.edges.some((e) => e.kind === 'attach' && e.from === n.id);
-  return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup }) }];
+  return [{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: afterPublish({ ...o, uses: added.filter((n) => !isBackup(n) && !onBlock(n)).map((n) => n.name), backup, bucket }) }];
 }

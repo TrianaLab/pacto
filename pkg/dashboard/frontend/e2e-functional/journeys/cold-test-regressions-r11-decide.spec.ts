@@ -37,13 +37,13 @@ test.describe('cold test round 11, decisions, people and counts', () => {
   test('[UC-BACKUP] edge: r11 B4 the restore names who must approve before sending, that person can approve it and Ask them copies the link', async ({ page }) => {
     await open(page, '#/services/subscriptions/data/database?op=restore');
     const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+    await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     // the approval rule is evaluated before anything is sent, and the approver is someone Switch person reaches
     const must = d.locator('[data-must-approve]');
     await expect(must).toContainText('Before it runs, someone in team billing other than you approves', { timeout: 20_000 });
     await expect(must).toContainText('Who can approve: Lena.');
-    // cold test 12 C23: the button keeps the operation's name; who approves is said above it
-    await d.getByRole('button', { name: 'Restore', exact: true }).click();
+    // cold test 13 C11: a restore someone else approves says it asks; who approves is said above it
+    await d.getByRole('button', { name: 'Ask for restore', exact: true }).click();
     // the toast links the written record
     await expect(page.locator('#toast')).toContainText(/waits until someone in team billing other than you approves/, { timeout: 25_000 });
     const href = await page.locator('#toast a').first().getAttribute('href');

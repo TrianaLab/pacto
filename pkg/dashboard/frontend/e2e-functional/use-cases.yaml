@@ -425,9 +425,9 @@ usecases:
     routes: [service, target]
     actions: [Copy platform]
     sections: ['Services:', 'Service page', 'Detail pages']
-    ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs]
+    ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs, delivery-logs]
     cli: [pacto fleet get, pacto fleet entity, pacto fleet explain]
-    mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain]
+    mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain, pacto_delivery_logs]
     stories: [458, 514-S7]
     docs: [See who a change affects]
   - id: UC-CONTRACT

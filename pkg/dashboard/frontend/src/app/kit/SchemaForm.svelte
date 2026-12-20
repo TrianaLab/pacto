@@ -240,6 +240,10 @@
     unchecked?: string;
     // what follows each field (Request's 'Different value in prod?')
     after?: Snippet<[string, JsonSchema]>;
+    // cold test 13 C13: a field that names another block (x-pacto-dependency) offers "Add a <kind>" in its own list when
+    // addable says the kind can be added here; adddep adds one and selects it (one rule for every reference field)
+    addable?: (dep: string) => boolean;
+    adddep?: (k: string, dep: string) => void;
     // a form for something that exists already (a block opened in the builder): a required value it lacks is refused at
     // once, never only after an edit (cold test 5 C17)
     eager?: boolean;
@@ -250,7 +254,8 @@
     // the refusals a plan answered, for a form that runs no check of its own (check null)
     given?: Refusal[] | null;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, proposed = false, at: atPath, given = null }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, proposed = false, at: atPath, given = null, addable, adddep }: Props = $props();
+  const ADD = ':add'; // the "Add a <kind>" option's value: a colon is never in a block name
   const all = $derived(leaves(schema));
   const keyNames = $derived(all.map((l) => l.k));
   // required fields first, then the fields naming another block and the optional ones that hold a value of their own;
@@ -312,7 +317,7 @@
     <div class="sf-f">
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {labelOf(l.k)}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean' || s['x-pacto-dependency']}{@const opts = t === 'boolean' && !s.enum?.length ? ['true', 'false'] : choicesOf(s)}{@const rec = s['x-pacto-recommended']}{@const v = vals[l.k] ?? ''}
-      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => set(l.k, (e.target as HTMLSelectElement).value)}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined}><span>{labelOf(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement, dep = s['x-pacto-dependency']; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if s['x-pacto-dependency'] && adddep && addable?.(s['x-pacto-dependency'])}<option value={ADD} data-sf-adddep={s['x-pacto-dependency']}>Add a {s['x-pacto-dependency']}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpOf(l, tier, keyNames)}</small></label>
     {:else if isList(s)}{@const items = listOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const cnt = touched && vals[l.k] != null ? listError(l.k, s, vals[l.k] ?? '') : ''}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
       <fieldset class="fld sf-list" name={name(l.k)} data-sf-list={l.k} aria-describedby={eid(l.k)}><legend>{labelOf(l.k)}{l.required ? ' *' : ''}</legend>
         {#each rows as x, i (i)}{@const bad = inlineError(s.items ?? {}, x)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{labelOf(l.k)} {i + 1}" value={x} placeholder={exampleOf(l.k, s.items ?? {})} autocomplete="off" spellcheck="false" aria-invalid={bad || er.length ? 'true' : undefined} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(labelOf(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button>{#if bad}<p class="ferr" role="alert" data-sf-live={l.k}>{bad}</p>{/if}</div>{/each}

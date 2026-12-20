@@ -307,6 +307,8 @@ test.describe('UC-SERVICE-BUILD', () => {
       await view(page).locator('[data-cb-openstatus]').click();
       await expect(view(page).locator('[data-cb-pvstatus] [data-cb-pvres]').first(), 'each resource with its state').toBeVisible();
       await expect(view(page).locator('[data-cb-noapp]'), 'and why it has no address').toBeVisible();
+      // cold test 13 C16: it is tried from its logs, read in the panel, never only through kubectl
+      await expect(view(page).locator('[data-logs-pod]').first(), 'its newest log lines').toContainText('GET /healthz 200', { timeout: 20_000 });
       await view(page).locator('[data-cb-openstatus]').click();
     }
     expect(await geometry(page), 'a clean drawing in preview').toEqual([]);
@@ -321,6 +323,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const before = await mins();
     await view(page).locator('[data-cb-extend]').dblclick();
     await expect(view(page).locator('[data-cb-pvsaid]'), 'the new end is confirmed').toContainText('Extended: it now ends at', { timeout: 20_000 });
+    // cold test 13 C18: the confirmation sits beside the control that caused it, never below the fold
+    expect(await page.evaluate(() => { const b = document.querySelector('[data-cb-extend]')!.getBoundingClientRect(), r = document.querySelector('[data-cb-pvsaid]')!.getBoundingClientRect(); return r.top - b.bottom < 80 && r.bottom <= innerHeight; }), 'the result is next to Extend').toBe(true);
     await expect.poll(mins, { timeout: 20_000, message: 'two more hours, once for a double click' }).toBeGreaterThanOrEqual(before + 110);
     expect(await mins(), 'a double click extends once').toBeLessThan(before + 240);
     await expect(bar, 'still running after the extend').toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
@@ -712,7 +716,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     // M11: the database and its backup are listed once, together, under Data; Uses lists neither
     await open(page, `#/services/${SVC}`);
     const row = view(page).locator('[data-svc-box="postgresql"]');
-    await expect(row, 'the Data row says the version is not delivered').toContainText(/with \S*backup.*not delivered to \w+ yet/, { timeout: 20_000 });
+    await expect(row, 'the Data row says the version is not delivered').toContainText(/with \S*backup.*not in \w+ yet \(it arrives with /, { timeout: 20_000 });
     await expect(view(page).locator('#svc-infra a[href="#/offerings/postgresql"], #svc-infra a[href="#/offerings/backup"]'), 'Uses lists no data store or backup').toHaveCount(0);
     // B3: no Back up now or Restore on a database nothing runs yet; the page names the version to deliver and links to its Stage
     await row.locator('a.t1').click();

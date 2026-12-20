@@ -21,6 +21,7 @@ pacto_delivery_get
 pacto_delivery_history
 pacto_delivery_inbox
 pacto_delivery_lifecycle
+pacto_delivery_logs
 pacto_delivery_operation_plan
 pacto_delivery_operation_propose
 pacto_delivery_operation_types
