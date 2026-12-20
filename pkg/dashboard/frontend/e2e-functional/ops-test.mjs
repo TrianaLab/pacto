@@ -1,5 +1,5 @@
 // ops-test (#600 M15f): the governed day-2 operations of a service that a Stage delivers
-// (payments-worker in prod), in a fixed order; Scale names its bounds, its mandatory revert, who may run it and
+// (payments-worker in prod), in a fixed order; Scale names its bounds, its mandatory revert, who approves and
 // its CLI, refuses a missing replica count and reason at their fields, and lands on the Stage as a signed operation; the
 // Delivery zoom carries the same group; Settings holds one write scale (observe, govern, platform) and a separate
 // Scope, and the sidebar names the level.
@@ -14,7 +14,7 @@ const labels = (await p.locator('main [data-op]').allTextContents()).map((x) => 
 ok(labels.join() === OPS.join(), `a Stage shows its operations in their order (${labels.join(', ')})`);
 await p.click('main [data-op^="scale-override|"]'); await p.waitForTimeout(800);
 const d = await p.textContent('#dlg-root');
-ok(/reverts after/.test(d) && /who may run it/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who may run it and the Stage it acts on');
+ok(/reverts after/.test(d) && /who approves/.test(d) && /prod\/payments-worker/.test(d), 'Scale: a mandatory revert, who approves and the Stage it acts on');
 ok(/pacto delivery propose --stage payments-worker --type delivery\.pacto\.trianalab\.io\/scale-override --replicas/.test(d) && !/kubectl/.test(d), 'Scale: its Code is the delivery operation, never kubectl');
 await p.click('#dlg-root .actions .btn.primary'); await p.waitForTimeout(400);
 // a refusal keeps its code as data (data-code) and says it in words
