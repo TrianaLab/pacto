@@ -149,13 +149,13 @@ async function walk(B, seed, mode) {
   // a walker: one page with its own start state; PG_WALKERS of them take the walk's edges from one queue, so a big flow
   // runs on as many pages as the part gives it
   const walker = async () => { const p = await B.page({ live }); let start = null;
-  const replay = async (pth, fresh0 = false) => { let fresh = fresh0 || !start || !SOFT;
+  const replay = async (pth, fresh0 = false, slow = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh && (await p.writes())) { fresh = true; softMiss++; } /* the last walk wrote to the engine: its registry is no longer the seed's */
     if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await senseKeep(p).catch(() => null); } if (!s0 || s0.fp !== start) { fresh = true; softMiss++; } else softHit++; }
     if (fresh) { await p.open(seed, { early }); if (!early && (!start || (await senseKeep(p).catch(() => null))?.fp !== start)) await p.settle(); /* open() settled already: a start that matches needs no second wait */ if (!start) start = (await senseKeep(p)).fp; }
     // each step of the path waits for its control as the edge's own does (a control a late read draws), so a heavy flow's
     // replay never loses its way on a control that was only still drawing
-    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); } return true; };
+    for (const a of pth) { let s = await senseKeep(p).catch(() => null); for (let w = 0; w < 8 && !(s && has(s, a)); w++) { await p.waitForTimeout(400); s = await senseKeep(p).catch(() => null); } if (!(await apply(p, a))) return false; await p.quick(); if (slow) await p.settle(); } return true; }; /* slow: the last try lets every step's reads settle, for a runner under load */
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
@@ -175,8 +175,9 @@ async function walk(B, seed, mode) {
       if (a.dis) return disabled();
       // replay to the edge's state; a soft reset that lands elsewhere, or a control the replay lost, gets one fresh document
       let b = null; const offers = (s) => has(s, a);
-      // a replay that lost a control on its path gets a fresh document once; then the edge is unvisited, never left todo
-      for (let t = 0; t < 2 && !b; t++) { if (!(await replay(pth, t > 0))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (offers(s)) b = s; }
+      // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
+      // edge is unvisited, never left todo
+      for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < 8 && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws */ if (offers(s)) b = s; }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }

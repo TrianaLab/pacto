@@ -398,7 +398,7 @@ window.__vqaPathCats = function (add, vis, srOnly) {
     const fwd = (r) => [...r.querySelectorAll('a[href], button, [role=button], [role=link], summary, input, select, textarea')].some((x) => vis(x) && !x.disabled && x.getAttribute('aria-disabled') !== 'true' && (x.tagName !== 'A' || !/^(#|javascript:)?$/.test(x.getAttribute('href') || '')));
     const seen = []; for (const el of document.querySelectorAll(NOTE)) { if (!vis(el) || srOnly(el) || el.closest('[data-vqa-overlay], #pacto-signin, #toast, svg, [aria-busy=true], [hidden]') || seen.some((s) => s.contains(el))) continue;
       const t = (el.innerText || '').trim().replace(/\s+/g, ' '); if (t.length < 8 || /…$|\.\.\.$/.test(t) || el.matches('.ok, .callout.ok, .g-ok') || !!el.querySelector('.g-ok') || /^✓/.test(t) || !NEG.test(t)) continue; seen.push(el);
-      const next = el.nextElementSibling; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
+      const next = el.nextElementSibling; const prev = el.previousElementSibling; /* a field's own error: its field is the way forward */ if (el.matches('.ferr') && prev && vis(prev) && [...(prev.matches('input, select, textarea') ? [prev] : prev.querySelectorAll('input, select, textarea'))].some((x) => !x.disabled && !x.readOnly)) continue; if (fwd(el) || (next && vis(next) && next.matches('.actions, .cf-nav, .ph-act, .btns, .row-act') && fwd(next))) continue;
       add('dead-end', el, `a notice with no way forward: "${t.slice(0, 110)}"`); } }
   return out;
 };
