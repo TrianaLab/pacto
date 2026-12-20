@@ -220,7 +220,7 @@ describe('the Delivery data layer', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('plans a decision from the inbox and writes it only after the undo window', async () => {
+  it('plans a decision from the inbox and sends it at once, held on the server for the undo window', async () => {
     vi.useFakeTimers();
     try {
       setHeld(INBOX.held!);
@@ -243,22 +243,16 @@ describe('the Delivery data layer', () => {
       const cancel = vi.fn(async () => ({}));
       const undo = vi.fn(async () => ({}));
       const read = vi.fn(async () => null);
+      // cold test 13 B1: the decision is sent at once and the server holds it for the window (kit/acting.test.ts)
       const undone = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo, read });
-      await undone.undo!();
-      vi.advanceTimersByTime(11000);
-      expect(write).not.toHaveBeenCalled();
-      const late = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo, read });
-      vi.advanceTimersByTime(11000);
       expect(write).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject');
-      // Undo once it is written asks the server for the undo and proposes it
-      await late.undo!();
+      // a write no server held is written already: Undo asks the server for the undo and proposes it
+      await undone.undo!();
       expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-2');
       confirmOf('withdraw:pay/payments-promote-2', { decide: write, cancel, undo, read });
-      vi.advanceTimersByTime(11000);
       expect(cancel).toHaveBeenCalledWith('pay', 'payments-promote-2');
-      // undoing a done change proposes the server's undo after the window
+      // undoing a done change proposes the server's undo
       confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo, read });
-      vi.advanceTimersByTime(11000);
       expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-1');
     } finally { vi.useRealTimers(); }
   });
@@ -603,7 +597,7 @@ describe('Delivery pages', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
-    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, or as soon as you leave, with Undo until then. 1 service calls it: orders-service. See in Audit log');
+    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. 1 service calls it: orders-service. See in Audit log');
     unmount(app);
     app = mount(DlvDecision, { target: document.body, props: { D: { ...D, st: 'done', acts: [], next: { text: 'Prod is done; live now needs your approval', href: '#/delivery/decisions/x' } }, id: 'payments-promote-2' } });
     await settle();

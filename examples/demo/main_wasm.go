@@ -346,8 +346,9 @@ func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
 // serve answers a single API request in memory. JS calls it as
 // __pactoServe(method, path, body?, headers?) and receives { status, body,
 // contentType }. Of the headers only x-pacto-at, the time the write was made
-// (atWrite), and x-pacto-name, the name its operation got first (writeName),
-// are read: the simulated sign-in is the tab's current persona.
+// (atWrite), x-pacto-name, the name its operation got first (writeName), and
+// x-pacto-hold, a write the Undo window holds, are read: the simulated sign-in
+// is the tab's current persona.
 func serve(_ js.Value, args []js.Value) any {
 	method := args[0].String()
 	path := args[1].String()
@@ -366,6 +367,11 @@ func serve(_ js.Value, args []js.Value) any {
 	var at int64
 	if len(args) > 3 && args[3].Type() == js.TypeObject {
 		at, _ = strconv.ParseInt(args[3].Get("x-pacto-at").String(), 10, 64)
+		// x-pacto-hold: a write the Undo window holds (dashboard.Holding); its window counts from x-pacto-at
+		if h := args[3].Get("x-pacto-hold"); h.Type() == js.TypeString {
+			req.Header.Set("X-Pacto-Hold", h.String())
+			req.Header.Set("X-Pacto-At", strconv.FormatInt(at, 10))
+		}
 		// x-pacto-name: on a replay, the name the operation this write proposed got the first time
 		if n := args[3].Get("x-pacto-name"); n.Type() == js.TypeString {
 			writeName = n.String()

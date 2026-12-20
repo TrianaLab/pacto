@@ -1,7 +1,7 @@
 <script lang="ts">
   // toastAct: the action just done, with Undo until it is sent. Every held action says the one window sentence (cold
-  // test 10 C14): it sends when the window ends or as soon as the person leaves the tab (kit/acting.ts commitOnLeave),
-  // counting down so the toast never reads a number the window has already passed.
+  // test 13 B1): the server holds it and sends it when the window ends, whether the person stays or leaves
+  // (kit/acting.ts windowed), counting down so the toast never reads a number the window has already passed.
   import { undoAct } from './acting.ts';
   let { msg, id }: { msg: string; id: string } = $props();
   let left = $state(10);
@@ -11,7 +11,7 @@
     const t = setInterval(() => (left = Math.max(0, left - 1)), 1000);
     return () => clearInterval(t);
   });
-  const shown = $derived(`${msg.replace(/\.$/, '')}. ${left ? `Sends in ${left} s, or as soon as you leave.` : 'Sending now.'}`);
+  const shown = $derived(`${msg.replace(/\.$/, '')}. ${left ? `Sends in ${left} s, even if you leave.` : 'Sending now.'}`);
 </script>
 
 {shown} <button type="button" class="btn sm" data-undo={id} onclick={undoAct}>Undo</button>

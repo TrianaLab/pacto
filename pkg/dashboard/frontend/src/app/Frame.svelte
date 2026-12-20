@@ -7,7 +7,6 @@
   import { ui, palette, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
-  import { commitOnLeave, commitOnHide } from './kit/acting.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -228,8 +227,8 @@
   // a link away from a page with work that is not published asks first (router.ts guardLeave, cold test 5 M14)
   let leave = $state({ why: '', to: '' });
   // a reload or closing the tab asks the same guard, in the browser's own words (cold test 5 B1)
-  // a submitted action still in its Undo window commits as the tab goes, and the browser asks first (cold test 9 B5)
-  const unloading = (e: BeforeUnloadEvent) => { if (commitOnLeave(e) || leaveAsk('')) e.preventDefault(); };
+  // a submitted action in its Undo window is held on the server already: leaving asks nothing for it (cold test 13 B1)
+  const unloading = (e: BeforeUnloadEvent) => { if (leaveAsk('')) e.preventDefault(); };
   function onclick(e: MouseEvent) {
     const t = e.target as HTMLElement;
     const a = t.closest<HTMLAnchorElement>('a[href^="#/"]');
@@ -257,7 +256,7 @@
 {#snippet leaveDlg()}<p data-leave-why>{leave.why}</p>
   <p class="actions"><button type="button" class="btn" data-dclose data-leave-stay>Stay</button><button type="button" class="btn primary" data-leave-go onclick={() => { closeDialog(); location.hash = leave.to; }}>Leave</button></p>{/snippet}
 
-<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} onpagehide={commitOnHide} />
+<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} />
 
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>

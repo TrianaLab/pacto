@@ -5,7 +5,7 @@
 // and confirming says it cannot be done here.
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
-import { leaving } from '../../lib/transport.ts';
+import { holding, cancelHold } from '../../lib/transport.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -23,52 +23,29 @@ export async function openAct(id: string) {
   try { openDialog({ kind: 'act', id, plan: await actionSpec(id) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
 }
 
-// windowed: a write the undo window holds back. It runs once the window ends; Undo inside it writes nothing (undoHeld puts
-// back what the page showed early), and Undo after it asks undoWritten to take it back. Every action of the app with an
-// Undo is written this way, whichever page proposes it (Approve, Restore, a rollback, a raise, the ladder's confirm).
-// cold test 9 B5: the commit store owns each held write, never the page or its toast. It lives as long as the tab, so
-// moving to another page keeps the clock running; leaving the tab (a reload, a new address, closing it) commits every held
-// write at once and the browser asks first while they are on their way (commitOnLeave, installed by Frame).
+// windowed: a write with an Undo window (cold test 13 B1). It is sent at once and the server holds it for the window
+// (lib/transport.ts holding, dashboard.Holding), so moving to another page, reloading or closing the tab loses nothing
+// and needs no flush. Undo inside the window cancels it on the server (undoHeld puts back what the page showed early);
+// Undo after it asks undoWritten to take the written action back. Every action of the app with an Undo is written this
+// way, whichever page proposes it (Approve, Restore, a rollback, a raise, a discard, the ladder's confirm).
 export const WINDOW = 10000;
-const held = new Map<number, () => void>();
-let seq = 0, inFlight = 0;
-// whether a submitted action is still held or on its way: leaving the tab now would lose it unless it commits
-export const unsettled = () => held.size + inFlight;
-// commitHeld writes every held action now, as if its window ended (a person leaves the tab)
-export const commitHeld = () => { for (const fire of [...held.values()]) fire(); };
+const cancelled = (e: unknown) => (e as { code?: string })?.code === 'HoldCancelled';
 export function windowed<R>(write: () => Promise<R>, o: { undoWritten?: (r: R) => Promise<unknown>; undoHeld?: () => void; done?: (r: R) => void; fail?: (e: Error) => void } = {}): Done {
-  let undone = false, written: Promise<R> | null = null;
-  const id = ++seq;
-  const fire = () => {
-    if (!held.delete(id) || undone) return;
-    clearTimeout(t); inFlight++;
-    written = write();
-    written.then((r) => { inFlight--; o.done?.(r); }, (e: Error) => { inFlight--; o.fail?.(e); });
-  };
-  held.set(id, fire);
-  const t = setTimeout(fire, WINDOW);
+  let idOf!: (id: string | null) => void;
+  const hold = new Promise<string | null>((r) => (idOf = r));
+  const mine = (id: string) => idOf(id);
+  holding.next = mine;
+  let written: Promise<R>;
+  try { written = write(); } catch (e) { written = Promise.reject(e); }
+  // a write that sent nothing held (refused before its request, a static export) frees the hook for the next one
+  const settle = () => { if (holding.next === mine) holding.next = null; idOf(null); };
+  written.then((r) => { settle(); o.done?.(r); }, (e: Error) => { settle(); if (!cancelled(e)) o.fail?.(e); });
   return { undo: async () => {
-    undone = true; clearTimeout(t); held.delete(id);
-    if (!written) { o.undoHeld?.(); return; }
+    const id = await hold;
+    if (id && await cancelHold(id)) { o.undoHeld?.(); return; }
     if (o.undoWritten) await o.undoWritten(await written);
   } };
 }
-// commitOnLeave is the browser's beforeunload: every held action is written now, and while any is unsettled the browser
-// asks before the tab goes, so a submitted action is never dropped in silence
-export function commitOnLeave(e: Pick<Event, 'preventDefault'>): boolean {
-  if (!unsettled()) return false;
-  leave(); e.preventDefault();
-  return true;
-}
-// commitOnHide is the browser's pagehide (cold test 12 C14): a tab closed with no beforeunload (a closed window, a
-// script, a phone that drops the page) still writes every held action, as keepalive requests the browser finishes after
-// the page is gone. The same rule covers every write with an Undo window.
-export function commitOnHide(): void {
-  if (held.size) leave();
-}
-// leave commits every held write as keepalive requests; a person who stays (who cancels the browser's question) sends
-// plain requests again once those are on their way
-const leave = () => { leaving.now = true; commitHeld(); setTimeout(() => (leaving.now = false), 0); };
 
 let undoFn: Done['undo'];
 let actT: ReturnType<typeof setTimeout> | undefined;

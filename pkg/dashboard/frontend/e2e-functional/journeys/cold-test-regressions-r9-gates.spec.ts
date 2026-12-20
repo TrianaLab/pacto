@@ -1,36 +1,42 @@
 // Cold test round 9 (docs/superpowers/plans/2026-12-18-builder-cold-test-9.md), gates, delivery and undo: each test
 // reproduces what a tester hit and passes now. Pinned without a browser as well:
 // B1: src/app/data/verdict.test.ts (one gate record, budgetRecord, gatesSaid) and src/app/kit/Checklist.test.ts
-// B5: src/app/kit/acting.test.ts (the commit store) and src/app/frame.test.ts (leaving the tab commits and asks)
+// r13 B1: src/app/kit/acting.test.ts (the one undo window), pkg/dashboard/hold_test.go (the server holds it) and
+// src/app/frame.test.ts (leaving asks nothing)
 // B2: src/app/data/previews.test.ts (previewStatus)
 import { test, expect, view, open, settled, LIVE } from './lib';
 
 test.describe('cold test round 9: gates, delivery and undo', () => {
   test.skip(LIVE, 'the demo keeps a write in this browser as it is sent; a live dashboard writes it to the cluster');
 
-  test('[UC-BACKUP] edge: r9 B5 a restore submitted and left within its Undo window is never dropped: the tab asks, commits it, and the record is there after a reload', async ({ page }) => {
-    test.setTimeout(240_000);
-    await open(page, '#/services/subscriptions/data/database');
-    await view(page).locator('[data-db-backups] [data-db-restore]').click();
-    const d = page.locator('[role=dialog]');
-    await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
-    await d.locator('input[data-opf=from][value=pitr]').check();
-    const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
-    const pad = (n: number) => String(n).padStart(2, '0');
-    await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
-    await d.getByRole('button', { name: /^(Restore|Send for approval)$/ }).click();
-    await expect(page.locator('#toast'), 'the Undo window is open').toContainText('Sends in 10 s, or as soon as you leave', { timeout: 20_000 });
-    // the tester left the page at once: leaving the tab now commits the restore, and the browser asks first
-    const asked = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
-    expect(asked, 'the tab asks before it goes').toBe(true);
-    // the restore went out at once, not 10 s later: its record is linked from the toast
-    const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
-    await expect(link).toBeVisible({ timeout: 8_000 });
-    const href = (await link.getAttribute('href'))!;
-    await page.reload(); await settled(page);
-    await page.evaluate((h) => { location.hash = h; }, href); await settled(page);
-    await expect(view(page).locator('h1'), 'the record is there after the reload').toHaveText('Restore subscriptions in production', { timeout: 30_000 });
-  });
+  // cold test 13 B1: the one undo window is held on the server, so the request is sent the moment it is asked; a real tab
+  // close (page.close, not context.close) or a navigation away inside the window loses nothing, and the tab asks nothing
+  for (const leave of ['closes the tab', 'navigates away'] as const) {
+    test(`[UC-BACKUP] edge: r13 B1 a restore asked for and left within its Undo window when the person ${leave} is there afterwards`, async ({ page, context }) => {
+      test.setTimeout(240_000);
+      await open(page, '#/services/subscriptions/data/database');
+      await view(page).locator('[data-db-backups] [data-db-restore]').click();
+      const d = page.locator('[role=dialog]');
+      await expect(d).toContainText('Restore subscriptions in', { timeout: 20_000 });
+      await d.locator('input[data-opf=from][value=pitr]').check();
+      const t = new Date((await page.evaluate(() => Date.now())) - 864e5); t.setMinutes(0, 0, 0); // the demo runs on its own fixed clock
+      const pad = (n: number) => String(n).padStart(2, '0');
+      await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
+      await d.getByRole('button', { name: /^(Restore|Send for approval|Ask for restore)$/ }).click();
+      await expect(page.locator('#toast'), 'the Undo window is open and says leaving is safe').toContainText('Sends in 10 s, even if you leave', { timeout: 20_000 });
+      const asked = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+      expect(asked, 'nothing is left to send: the tab asks nothing').toBe(false);
+      let next = page;
+      if (leave === 'closes the tab') { await page.close(); next = await context.newPage(); }
+      else await page.goto('about:blank');
+      await next.waitForTimeout(11_000); // past the window, with no page of the dashboard open
+      await open(next, '#/services/subscriptions/data/database');
+      const rec = view(next).locator('[data-db-asked-op="restore"]').first();
+      await expect(rec, 'the restore was asked for though the person left').toContainText(/Restore asked for by/, { timeout: 30_000 });
+      await rec.locator('a').click();
+      await expect(view(next).locator('h1'), 'its record is there').toHaveText('Restore subscriptions in production', { timeout: 30_000 });
+    });
+  }
 
   test('[UC-PROMOTE] edge: r9 B1 a decision says each gate from its one record: no other Stage\'s budget holds it, and the strip and the decision count the same gates', async ({ page }) => {
     test.setTimeout(180_000);

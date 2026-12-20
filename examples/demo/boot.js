@@ -87,7 +87,8 @@
     return start;
   }
   // A write is kept as it is sent and settled once the engine answers (cold test 9 B5): a person who leaves the tab while
-  // a write is on its way (the dashboard commits a held Undo window as the tab goes) finds it again after the reload. The
+  // a write is on its way, or inside its Undo window, finds it again after the reload: a held write replayed after its
+  // window runs at once (dashboard.Holding reads x-pacto-at), so closing the tab never drops it (cold test 13 B1). The
   // answer adds what names it (x-pacto-name); a refused write is taken out again. keepWrite returns the kept write's id.
   var keptSeq = 0;
   function keepWrite(w) {
@@ -100,6 +101,25 @@
     if (!id) { return; }
     try {
       var v = keptWrites().flatMap(function (x) { return x.id !== id ? [x] : w ? [Object.assign(w, { id: id })] : []; });
+      window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v }));
+    } catch (e) { /* storage off or full: a reload starts over */ }
+  }
+  // settleHold follows a held write kept here (cold test 13 B1): Undo inside its window (DELETE, 200) takes it out; once
+  // sent, a refusal takes it out and an operation it proposed names its replay (x-pacto-name), as settleWrite does.
+  function settleHold(id, method, res) {
+    var h = null;
+    try { h = JSON.parse(res.body); } catch (e) { return; }
+    var gone = method === "DELETE" ? res.status === 200 : h && h.state === "sent" && !(h.status >= 200 && h.status < 300);
+    var op = null;
+    try { op = h.state === "sent" && JSON.parse(h.body).operation.metadata.name; } catch (e) { /* no operation in the answer */ }
+    if (!gone && !op) { return; }
+    try {
+      var v = keptWrites().flatMap(function (x) {
+        if (!x.headers || x.headers["x-pacto-hold-id"] !== id) { return [x]; }
+        if (gone) { return []; }
+        x.headers["x-pacto-name"] = op;
+        return [x];
+      });
       window.localStorage.setItem(KEPT, JSON.stringify({ build: keptBuild(), start: keptStart(), real: firstOpen, writes: v }));
     } catch (e) { /* storage off or full: a reload starts over */ }
   }
@@ -318,7 +338,13 @@
         var b = body && body.length ? body : null;
         var keptId = known ? keptNow : keep(b);
         return Promise.resolve(window.__pactoServe(method, u.pathname + u.search, b, headers)).then(function (res) {
-          if (write && res && res.status >= 200 && res.status < 300) {
+          var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
+          if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
+          if (write && res && res.status === 202 && headers["x-pacto-hold"]) {
+            // held by the Undo window (dashboard.Holding): kept with its hold id, so Undo can take it out again
+            try { headers["x-pacto-hold-id"] = JSON.parse(res.body).hold.id; } catch (e) { /* no hold in the answer */ }
+            settleWrite(keptId, { as: window.__pactoAs || "", method: method, path: u.pathname + u.search, body: b, headers: headers });
+          } else if (write && res && res.status >= 200 && res.status < 300) {
             // x-pacto-name: the operation it proposed, so its replay names it the same (cold test 7 B1: a link to it, its
             // decision and the address a person reloads keep working)
             var op = null;

@@ -68,7 +68,7 @@ describe('declaring what Pacto inferred (P3)', () => {
 });
 
 describe('going back and deciding (P4, P5, P17)', () => {
-  it('proposes an operation only after the acting kit\'s undo window, and keeps one promote flow', () => {
+  it('proposes an operation through the acting kit\'s undo window, and keeps one promote flow', () => {
     const ops = src('views/entity/OpsGroup.svelte');
     expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
     expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);

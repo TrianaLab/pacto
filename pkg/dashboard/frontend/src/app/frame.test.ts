@@ -350,16 +350,17 @@ describe('Frame', () => {
     off();
   });
 
-  // cold test 9 B5: a submitted action inside its Undo window is never dropped by a reload: it commits, and the tab asks
-  it('commits a held action as the tab goes and asks first (cold test 9 B5)', async () => {
+  // cold test 13 B1: a submitted action inside its Undo window is held on the server, sent the moment it is asked: leaving
+  // the tab asks nothing for it and sends nothing more
+  it('asks nothing for a held action as the tab goes: the server keeps it (cold test 13 B1)', async () => {
     app = mount(Frame, { target: document.body, props });
     flushSync();
     const unload = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
     const write = vi.fn(async () => ({}));
     windowed(write);
-    expect(unload(), 'a restore still in its Undo window').toBe(true);
+    expect(write, 'sent at once').toHaveBeenCalledTimes(1);
+    expect(unload(), 'nothing to lose').toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
     expect(write).toHaveBeenCalledTimes(1);
-    await Promise.resolve(); await Promise.resolve();
-    expect(unload(), 'written: nothing left to lose').toBe(false);
   });
 });

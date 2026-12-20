@@ -98,28 +98,22 @@ describe('previewPublished', () => {
   });
 });
 
-describe('cold test 11 m9: Discard reuses the 10 s Undo window', () => {
-  it('ends nothing before the window closes, and Undo keeps it running', async () => {
+describe('cold test 13 B1: Discard takes the one Undo window, held on the server', () => {
+  it('sends the discard at once as a held write, and says it with Undo', async () => {
     const { discardHeld } = await import('./previews.ts');
-    const { undoAct } = await import('../kit/acting.ts');
     const { api } = await import('../../lib/api.ts');
     const { ui } = await import('../ui.svelte.ts');
-    vi.useFakeTimers();
+    const { holding } = await import('../../lib/transport.ts');
     try {
-      const gone = vi.spyOn(api, 'blockPreviewDiscard').mockResolvedValue({} as never);
-      const done = vi.fn(), undone = vi.fn();
-      discardHeld('preview-a', ['oci://r/a@sha256:1'], '', { done, undone });
-      expect(ui.act?.msg).toBe('Discarded the temporary environment preview-a');
-      await undoAct();
-      vi.advanceTimersByTime(11_000);
-      expect(gone).not.toHaveBeenCalled();
-      expect(undone).toHaveBeenCalled();
+      let held = false;
+      const gone = vi.spyOn(api, 'blockPreviewDiscard').mockImplementation(async () => { held = holding.next !== null; return {} as never; });
+      const done = vi.fn();
       discardHeld('preview-a', ['oci://r/a@sha256:1'], '', { done });
-      vi.advanceTimersByTime(11_000);
-      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(ui.act?.msg).toBe('Discarded the temporary environment preview-a');
+      await vi.waitFor(() => expect(done).toHaveBeenCalled());
       expect(gone).toHaveBeenCalledWith(['oci://r/a@sha256:1'], undefined);
-      expect(done).toHaveBeenCalled();
-    } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+      expect(held, 'its request carries the hold').toBe(true);
+    } finally { vi.restoreAllMocks(); }
   });
 });
 
