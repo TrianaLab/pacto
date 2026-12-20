@@ -1,1 +1,0 @@
-import{sc as e}from"./index-W_xMwiu4.js";import{t}from"./NotFound-tfl_onlA.js";var n=e({default:()=>r});function r(e){t(e,{kind:`Page`})}export{n,r as t};

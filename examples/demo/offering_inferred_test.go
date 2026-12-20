@@ -227,18 +227,14 @@ func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
 	}
 }
 
-// TestDemoOfferingPlanNamesItsStart: a running release the create flow
-// picked is refused in words about that start, never with the inferred
-// offering's refusal about an inferred start the reader just did
-// (wizard-walk).
-func TestDemoOfferingPlanNamesItsStart(t *testing.T) {
-	for st, want := range map[*block.Start]string{
-		{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}: "wrapping postgres-legacy",
-	} {
-		_, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid || !strings.Contains(r.Message, want) || !strings.Contains(r.Message, "on a live host") {
-			t.Errorf("start %+v: err = %v", st, err)
-		}
+// TestDemoOfferingPlanWrapsARelease: a running release the create flow
+// picked is drafted as a live host drafts it (pkg/wrapgen), so the flow's
+// review shows a plan instead of a refusal about the host (path-graph).
+func TestDemoOfferingPlanWrapsARelease(t *testing.T) {
+	st := &block.Start{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}
+	p, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+	if err != nil || p.IntentDigest == "" || len(p.Declarations) == 0 {
+		t.Fatalf("wrap: plan = %+v, err = %v", p, err)
 	}
 }
 

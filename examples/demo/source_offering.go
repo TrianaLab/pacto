@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/lock"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
 
 // This file holds the inferred offerings the production cluster's operator
@@ -302,7 +303,36 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	case startsFromStarter(c):
 		return planStarter(c)
 	}
+	if c.Start != nil && c.Start.Wrap != nil {
+		return planWrap(c)
+	}
 	return planInferred(c)
+}
+
+// planWrap drafts an offering from the running release c's wrap start names,
+// as a live host's planner does (pkg/wrapgen), from the values the start
+// carries: the tab reads no release's values itself, so a wrap that carries
+// none drafts the parameters it can close without them, or says which.
+func planWrap(c block.Change) (block.Plan, error) {
+	w := c.Start.Wrap
+	choices := make([]wrapgen.Choice, len(w.Choices))
+	for i, x := range w.Choices {
+		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
+	}
+	d, findings := wrapgen.Generate(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+	p := block.Plan{Name: cmp.Or(c.Name, w.Name)}
+	for _, f := range findings {
+		p.Refusals = append(p.Refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Path, f.Message))
+	}
+	if d.Files == nil {
+		return p, &p.Refusals[0]
+	}
+	p.Declarations, p.Files, p.IntentDigest = d.Files[contractFile], d.Files, filesDigest(d.Files)
+	if len(p.Refusals) > 0 {
+		return p, &p.Refusals[0]
+	}
+	return p, nil
 }
 
 // planInferred is the declared offering c accepts from an inferred
@@ -324,7 +354,7 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case verr != nil || v.Prerelease() != "":
 		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
-		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", noInferredStart(c)).WithCLI(wrapCLI(c))
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", "the demo plans an offering only from one Pacto found running, as start inferred, from a running release, or from the starter catalog")
 	case !ok:
 		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", from+" is no inferred offering this tab read")
 	case c.Name != x.slug:
@@ -359,26 +389,6 @@ func inferredStart(c block.Change) string {
 		return c.Start.Inferred.String()
 	}
 	return ""
-}
-
-// noInferredStart is why the tab plans no offering from c's start, in words
-// about the start the reader picked: the tab reads no running release's
-// values, so a live host plans wrapping one.
-func noInferredStart(c block.Change) string {
-	switch {
-	case c.Start != nil && c.Start.Wrap != nil:
-		return "the tab reads no values of a running release, so it plans wrapping " + c.Start.Wrap.Name + " on a live host only, where Pacto reads them"
-	}
-	return "the demo plans an offering only from one Pacto found running, as start inferred, or from the starter catalog"
-}
-
-// wrapCLI is the command that plans c's wrap on a live host, "" for any other
-// start.
-func wrapCLI(c block.Change) string {
-	if c.Start == nil || c.Start.Wrap == nil {
-		return ""
-	}
-	return "pacto block plan offering/" + c.Name + " --start wrap"
 }
 
 // Publish writes nothing: the tab signs nothing, and a retire is published

@@ -219,7 +219,7 @@
           <p class="more cf-ask">Not sure? Ask an agent <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
         <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
-        <label class="fld"><span>Where the template lives</span><input data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
+        <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-e-own"></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><Act class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => pick(cfOwnPick(d.ownRef.trim()))}>Continue with this template</Act></div>
         <p class="more" data-cfgpcombine="1"><a href={COMBINE.h}>Start from what you built</a>: the blocks one of your services uses, as one golden path new services start from.</p>
