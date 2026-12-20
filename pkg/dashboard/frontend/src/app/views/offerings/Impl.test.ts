@@ -153,6 +153,23 @@ it('draws the picked adapter\'s platform fields, sends them at the binding paths
   expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': null } });
 });
 
+// cold test 12 C22, 13 C24: the plan's checks read one line each, with the field and the next step, never one paragraph
+it('lists each check the plan could not pass alone on its own line, with its field path and next step', async () => {
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', intentDigest: 'sha256:b', refusals: [], files: {},
+    checks: [{ code: 'AdapterNotConformant', path: 'adapters.prod.ref', message: 'Pacto could not prove aws-rds conforms', next: 'pacto adapter prove aws-rds' }, { code: 'SensitiveEdit', message: 'only a person changes how an offering is built' }],
+    notes: [{ code: 'ParameterNotDeclared', path: 'adapters.prod.values.subnetGroup', message: 'm' }] } as never);
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  const t = at(ImplEdit as never, { impl, name: 'postgresql' });
+  t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle(); await settle();
+  document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+  const rows = [...document.querySelectorAll('[role=dialog] [data-plan-check]')];
+  expect(rows.map((r) => r.getAttribute('data-plan-check'))).toEqual(['AdapterNotConformant', 'SensitiveEdit']);
+  expect(rows[0].querySelector('.s')!.textContent).toBe('Adapter in prod (adapters.prod.ref) · Next: pacto adapter prove aws-rds');
+  expect(rows[1].querySelector('.t1')!.textContent).toBe('only a person changes how an offering is built.');
+  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 2 checks alone: a person decides them\./);
+});
+
 // builder round 10 B7: Allowed cloud accounts beside Change adapter, a list editor planned at allowedAccounts
 it('plans the cloud accounts the offering\'s claims may reach, beside Change adapter', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code: 'ParameterOutOfRange', path: 'allowedAccounts[0]', message: '"x" is no cloud account' }] } as never);

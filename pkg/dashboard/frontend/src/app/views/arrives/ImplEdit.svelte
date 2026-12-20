@@ -1,6 +1,6 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
-  import { refusalOf, personLine } from '../../data/errors.ts';
+  import { refusalOf } from '../../data/errors.ts';
   import Impl from '../offerings/Impl.svelte';
   // Build's How it is built of one offering (#600 M16 phase 13b-2): the read-only drawing (offerings/Impl) with its editors.
   // Change adapter plans the binding of one environment through POST /api/block/plan with the offering edit paths
@@ -64,6 +64,11 @@
   const given = $derived(refusals.filter((r) => fpaths.includes(strip(r.path))).map((r) => ({ code: r.code, path: strip(r.path), message: r.message })));
   const loose = $derived(unfielded(refusals, fields).filter((r) => !fpaths.includes(strip(r.path))));
   const removed = $derived((plan?.notes ?? []).filter((n) => n.code === 'ParameterNotDeclared' && n.path));
+  // cold test 12 C22 and 13 C24: one line per check the plan could not pass alone, with its field and next step (the
+  // server's plan.checks, once each), never one paragraph of every reason; a removed value has its own list below
+  const checks = $derived((plan?.checks ?? []).filter((c) => c.code !== 'ParameterNotDeclared'));
+  // a binding path in words: 'Adapter in prod' for adapters.prod.ref, a value's label with its environment otherwise
+  const fieldWords = (path: string) => { const e = /^adapters\.([^.]+)\./.exec(path)?.[1]; return `${/(^|\.)(ref|adapter)$/.test(path) ? 'Adapter' : labelOf(path)}${e ? ` in ${e}` : ''}`; };
   let busy = $state(false);
   let done = $state<{ ref: string; draft: boolean; joined?: string } | null>(null);
   const edit = $derived.by((): Record<string, unknown> => {
@@ -139,7 +144,8 @@
   {#each loose as r, i (i)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</p>{/each}
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}</p>
-  {:else if plan}<p class="more" role="status">Pacto found no problem with it.{personLine(plan) ? ` ${personLine(plan)}` : ''}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft ${mine}, so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${prop.team}'s Review.` : `Sending it puts it in team ${prop.team}'s Review; they publish it.`) : 'Publishing signs it as you.'}</p>
+  {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <span class="t1">{c.message.replace(/\.?$/, '.')}</span><span class="s">{c.path ? `${fieldWords(c.path)} (${c.path})` : ''}{c.path && c.next ? ' · ' : ''}{c.next ? `Next: ${c.next}` : ''}</span></li>{/each}</ul>{/if}
+    <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : `these ${checks.length} checks`} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` It reaches ${plural(plan.impact.length, 'consumer')}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft ${mine}, so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${prop.team}'s Review.` : `Sending it puts it in team ${prop.team}'s Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     <details class="md"><summary>The producers file</summary><pre class="code">{plan.files?.['producers.yaml'] ?? plan.declarations}</pre></details>{/if}
