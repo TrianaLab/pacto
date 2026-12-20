@@ -27,7 +27,7 @@
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import type { Implementation } from '../../data/api/canonical.ts';
+  import { settingsWords, type Implementation } from '../../data/api/canonical.ts';
   import { plural, withQ, detailHref, asOfText, complianceTone, money, pageParam } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import { offeringCode, offeringOwner, requestHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage } from '../../data/api/offerings.ts';
@@ -94,7 +94,7 @@
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => t.k).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
-      <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), `${o.fixed.length} fixed, ${o.tune.length} tunable`].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
+      <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
     </Fig>{/snippet}
     <!-- Build's page lays its owner's to do rail beside the drawing; the Offerings page draws the drawing alone -->
     {#if edit?.todo && !inferred}{@render edit.todo(fig)}{:else}{@render fig()}{/if}
