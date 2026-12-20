@@ -76,10 +76,12 @@ describe('the port router', () => {
     expect(route('#/offerings?tab=start')).toMatchObject({ kind: 'area', key: '/offerings' });
     expect(route('#/offerings/postgresql/request')).toEqual({ kind: 'redirect', to: '#/build/service?add=postgresql' });
     expect(route('#/offerings/requests/payments-service.postgresql')).toMatchObject({ kind: 'area' });
-    expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
+    // a golden path's create page is Build a service with it picked (D2), the address's own query kept
+    expect(route('#/golden-paths/http-service/create')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service' });
+    expect(route('#/golden-paths/http-service/create?env=test&gp=x')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service&env=test' });
     expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
     expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=start' });
-    expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/golden-paths/http-service/create?x=1' });
+    expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/build/service?gp=http-service&x=1' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
     expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
   });

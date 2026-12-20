@@ -30,6 +30,7 @@ rows:
       - { at: '#/golden-paths/http-service', find: '^Start from it$' }
       - { at: '#/build', find: '^Build a service' }
       - { at: '#/build?goal=service' }
+      - { at: '#/golden-paths/http-service/create' }
   - id: D3
     action: Declare a found running service
     home: '[?&]declare=1'

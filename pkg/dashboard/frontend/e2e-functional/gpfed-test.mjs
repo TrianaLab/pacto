@@ -33,5 +33,5 @@ await p.go('#/sources/connect?step=1'); ok(/Pacto installation/.test(await p.loc
 
 const svc = kids[0];
 for (const th of ['light', 'dark']) for (const [w, h] of [[1440, 1000], [390, 844]]) { const q = await open(w, h, th);
-  for (const r of [`#/golden-paths/${GP}`, `#/golden-paths/${GP}/create`, ...(svc ? [`#/services/${encodeURIComponent(svc)}`] : []), '#/sources']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
+  for (const r of [`#/golden-paths/${GP}`, ...(svc ? [`#/services/${encodeURIComponent(svc)}`] : []), '#/sources']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
 await done('gpfed');

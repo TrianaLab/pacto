@@ -75,8 +75,8 @@ usecases:
   - id: UC-GP-CREATE
     title: Create a service from a golden path, review the generated files and get refusals for a bad name
     kind: write
-    routes: [golden-paths, golden-path, build-golden-path, golden-path-create]
-    actions: [Start from it, Download zip, Copy]
+    routes: [golden-paths, golden-path, build-golden-path, build-service]
+    actions: [Start from it, Copy]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]

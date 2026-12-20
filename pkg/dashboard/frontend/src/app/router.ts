@@ -53,6 +53,8 @@ export const REDIRECTS: [RegExp, string][] = [
   // a service has one editor (cold test 5 M14): its page in Edit, whichever door opens it, so its title, its exit, the
   // highlighted section and its environment are the same from Build and from the service page
   [/^\/build\/service\/([^/]+)\/?$/, '/services/$1?edit=1'],
+  // a golden path's create page is Build a service with the golden path picked (D2, maintainer 2026-12-17): one place starts a service
+  [/^\/golden-paths\/([^/]+)\/create\/?$/, '/build/service?gp=$1'],
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 

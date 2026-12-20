@@ -18,7 +18,7 @@ const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a 
     for (const r of ['provider-aws|Instance', 'provider-aws|SubnetGroup']) { await p.click(`[data-cfres="${r}"]`); await p.waitForTimeout(250); } await p.click('.cf-hosted > summary'); await p.waitForTimeout(250); await p.click('[data-hppub]'); await p.waitForTimeout(3500); await p.click('[data-cfbuild]'); }],
   ['offering from what Pacto found', '#/build/new?goal=offer&use=kafka-topic&step=2', null, null],
   ['offering wrapping a running release', '#/build/new?goal=offer&use=run:postgres-legacy&step=2', null, null],
-  ['golden path create service', '#/golden-paths/go-http-postgres/create', null, null],
+  // a golden path's create opens Build a service with it picked (D2), which the UC-GP-CREATE journeys walk
   ['ladder', '#/build/path?focus=ladder:test%3Eprod', null, null],
 ];
 // the real build walks the same wizards on the demo's names: each create flow source by its pick, the golden path and
@@ -33,8 +33,6 @@ if (ENV.REAL) W.splice(0, W.length,
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
   ['offering from an interface', PAT + '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
-  // a golden path asks the new service's name before it publishes
-  ['golden path create service', real('#/golden-paths/go-http-postgres/create'), null, async (p) => { const n = p.locator('#app input[aria-required="true"]').first(); await n.fill('walk-gp-svc'); await n.press('Tab'); }],
   // Path to production as alice, who may not publish the platform map: a rename on a ladder, then Ask for this change
   ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-name]').first().fill('web-x'); await p.locator('.mt-card [data-ld-name]').first().press('Tab'); }],
   ['gate', '#/build/path?focus=env%3Aprod%2Fgate%3Atest%3Eprod%3Atest%3Eprod', null, async (p) => { const s = p.locator('.mt-card [data-gsel]').first(); await s.evaluate((e) => { e.value = [...e.options].find((o) => o.value && !o.disabled)?.value; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.locator('.mt-card [data-gadd]').first().click(); }],
@@ -49,8 +47,8 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
   try {
   await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   // a flow is done at its last step, a status or (the real build) its publish answer, in the words the demo answers with
-  // (a golden path's create ends on the new service's page, or signed= while it opens it; a request on its result page)
-  const isDone = async (h) => /step=done|step=[5-7]\b|js=|created|ready|[?&]signed=/i.test(h) || (/\/golden-paths\/[^/]+\/create/.test(start) && /^#\/services\/[^/?]+$/.test(h)) || /^#\/offerings\/requests\//.test(h) || (await p.locator('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested|joined · |on a live host only|Asked\. It waits/.test(await p.locator('#app').innerText()));
+  // (signed= while a signed write opens its result; a request on its result page)
+  const isDone = async (h) => /step=done|step=[5-7]\b|js=|created|ready|[?&]signed=/i.test(h) || /^#\/offerings\/requests\//.test(h) || (await p.locator('#app .peak, #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested|joined · |on a live host only|Asked\. It waits/.test(await p.locator('#app').innerText()));
   const path = [await p.evaluate(() => location.hash)]; let stuck = '';
   if (first) { if (typeof first === 'function') await first(p); else await p.locator(first).first().click(); await p.waitForTimeout(600); path.push(await p.evaluate(() => location.hash)); }
   for (let i = 0; i < 12; i++) { const h0 = await p.evaluate(() => location.hash); const sig0 = await p.evaluate(() => document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || ''));

@@ -55,7 +55,7 @@ var formElsewhere = map[string]string{
 	"extension owner mismatch":                     offeringForm,
 	"extension not portable":                       "the offering's portability lines name the code on each consumer that sets an extension (src/app/views/offerings/Impl.test.ts)",
 	"applier overlap":                              "the Connect flow's plan of the source block (src/app/views/ops/ViewConnect.test.ts): a source has no parameter form the check reads",
-	"template variable out of range":               "Create service's plan with the template variables typed under Template variables (src/app/views/offerings/ViewCreateService.test.ts)",
+	"template variable out of range":               "the server's create plan (internal/app create_service.go): Build a service starts from a golden path with no template variables form, so no form code answers it",
 	"restore over a non-empty namespace":           restoreForm,
 	"restore into another namespace":               restoreForm,
 	"placement in a system namespace":              "the platform map's Review and publish, which plans the environment create flow's placement (src/app/views/arrives/BuildEnvironments.test.ts)",

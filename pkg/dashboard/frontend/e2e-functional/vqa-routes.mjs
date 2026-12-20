@@ -64,7 +64,6 @@ export const MOCK_ROUTES = `#/
 #/offerings/kafka-topic?accept=1
 #/offerings/postgresql/create?step=1
 #/golden-paths/go-http-postgres
-#/golden-paths/go-http-postgres/create
 #/delivery?ladder=regulated #/services/invoices/changes #/services/invoices/changes?compare=0.3.0..1.0.0 #/externals/stripe/changes #/offerings/dns-record #/offerings/dns-record/create?step=1 #/services?ctx=cl%3Aeu-prod
 #/delivery
 #/delivery/stages

@@ -193,41 +193,16 @@ test.describe('UC-GP-CREATE', () => {
     await expect(view(page).locator('h1')).toHaveText(name);
     expect(n, 'in 5 clicks or fewer').toBeLessThanOrEqual(5);
   });
-  test('[UC-GP-CREATE] edge: the form reads in plain words, marks what is required and shows what the service comes with (cold test 2, C11)', async ({ page }) => {
-    await open(page, `#/golden-paths/${GP}/create`);
-    await expect(view(page).locator('h1')).toHaveText(`Start from ${GP}`);
-    for (const w of ['signature Unknown', 'ladder ', 'rules on the platform map', 'right to create']) await expect(view(page).locator('.card').first(), w).not.toContainText(w);
-    await expect(view(page).getByLabel('Name (required)')).toBeVisible();
-    await expect(view(page).getByLabel('Repository (optional)')).toHaveAttribute('placeholder', /registry\.example\.com\//);
-    await expect(view(page).locator('[data-gp-comes]')).toBeVisible();
-  });
-  test('[UC-GP-CREATE] edge: M24 the golden paths heading sits on its sentence, the name starts empty with an example, the repository example fits and the environments note is no fourth column', async ({ page }) => {
+  test('[UC-GP-CREATE] edge: M24 the golden paths heading sits on its sentence, and the old create address opens Build a service', async ({ page }) => {
     await open(page, '#/offerings?tab=start');
     const gap = await view(page).locator('.gp-h').evaluate((h) => h.querySelector('p')!.getBoundingClientRect().top - h.querySelector('h2')!.getBoundingClientRect().bottom);
     expect(gap, 'no large gap under the heading').toBeLessThan(12);
-    await open(page, `#/golden-paths/${GP}/create`);
-    const nm = view(page).getByLabel('Name (required)');
-    await expect(nm).toHaveValue('');
-    await expect(nm).toHaveAttribute('placeholder', 'e.g. orders-api');
-    const repo = view(page).getByLabel('Repository (optional)');
-    const fits = await repo.evaluate((i: HTMLInputElement) => { const c = document.createElement('canvas').getContext('2d')!; const st = getComputedStyle(i); c.font = `${st.fontSize} ${st.fontFamily}`; return c.measureText(i.placeholder).width <= i.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight); });
-    expect(fits, 'the repository example is shown whole').toBe(true);
-    const note = view(page).locator('.gp-ladder');
-    await expect(note).toBeVisible();
-    const [nb, fb] = await Promise.all([note.boundingBox(), view(page).locator('.card .form').first().boundingBox()]);
-    expect(nb!.y, 'the environments note sits under the fields').toBeGreaterThanOrEqual(fb!.y + fb!.height - 1);
+    await open(page, `#/golden-paths/${GP}/create?env=test`);
+    await expect(page, 'the builder door, the address\'s other keys kept (D2)').toHaveURL(/#\/build\/service\?(.*&)?env=test/);
+    await expect(view(page).locator('.cb-side [name="svc.name"]')).toBeVisible({ timeout: 30_000 });
   });
-  test('[UC-GP-CREATE] happy: the golden path\'s database is an option, turned off before creating (cold test 2, C11)', async ({ page }) => {
-    await open(page, `#/golden-paths/${GP}/create`);
-    const keep = view(page).locator('[data-gp-comes] input[data-gp-keep="postgresql"]');
-    await expect(keep, 'on by default').toBeChecked();
-    await keep.uncheck();
-    await view(page).getByLabel(/^Name/).first().fill('e2e-no-db');
-    const owner = view(page).getByLabel(/^Owner/).first();
-    if (await owner.count()) await owner.fill('payments');
-    await view(page).locator('[data-gpub]').click();
-    await expect(page.locator('#pacto-signin'), 'planned with no refusal, ready to sign').toBeVisible({ timeout: 10_000 });
-    await expect(view(page).locator('[role=alert]')).toHaveCount(0);
+  test('[UC-GP-CREATE] happy: the golden path\'s database is an option the create plan leaves out (cold test 2, C11)', async ({ page }) => {
+    await open(page, `#/golden-paths/${GP}`);
     const off = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments', without: ['postgresql'] });
     const on = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'e2e-no-db', namespace: 'e2e-no-db', owner: 'payments' });
     expect(on.body?.plan?.contract?.text, 'it comes with the database').toContain('database');

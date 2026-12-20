@@ -646,19 +646,6 @@ routes:
       - '{ } Code'
       - Copy
       - History
-  - id: golden-path-create
-    dashboard: '#/golden-paths/http-service/create'
-    landmarks:
-      - id: title
-        heading: h1
-        aboveFold: true
-      - id: will-exist-after
-        heading: h2:What will exist after you publish?
-        aboveFold: true
-    actions:
-      - Ask an agent
-      - '{ } Code'
-      - Download zip
   - id: build
     dashboard: '#/build'
     landmarks:

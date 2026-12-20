@@ -143,19 +143,25 @@ test.describe('UC-OFFER-ACCEPT', () => {
 });
 
 test.describe('UC-GP-CREATE', () => {
-  test('[UC-GP-CREATE] happy: publish from the golden path, the new service downloads its zip and survives a reload (catalog-16, catalog-17)', async ({ page }) => {
+  // D2 (maintainer, 2026-12-17): the golden path's old create address opens Build a service with it picked, so publishing
+  // from it is that builder's Review and publish
+  test('[UC-GP-CREATE] happy: publish from the golden path: its old create address opens Build a service with it picked, and the new service survives a reload', async ({ page }) => {
     await open(page, '#/golden-paths/http-service/create');
-    const fill = async (l: RegExp, v: string) => { const f = view(page).getByLabel(l).first(); if (await f.count()) await f.fill(v); };
-    await fill(/^Name/, 'invoice-runs'); await fill(/^Owner/, 'billing'); await fill(/^Namespace/, 'team-billing');
-    await view(page).getByRole('button', { name: /^Publish/ }).first().click({ timeout: 3000 });
-    await signInAgain(page);
-    await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs/, { timeout: 8000 });
-    await expect(view(page).locator('[data-created] h2'), 'a confirmation (cold test 2, C12)').toContainText('Service created');
-    const dl = page.waitForEvent('download', { timeout: 5000 });
-    await view(page).getByRole('button', { name: 'Download zip' }).click();
-    await dl;
+    await expect(page, 'the old address is the builder door').toHaveURL(/#\/build\/service/);
+    const side = view(page).locator('.cb-side');
+    await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
+    await side.locator('[name="svc.name"]').fill('invoice-runs'); await side.locator('[name="svc.name"]').press('Tab');
+    const owner = side.locator('[name="svc.owner"]');
+    if (await owner.count() && !(await owner.inputValue())) { await owner.fill('billing'); await owner.press('Tab'); }
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
+    await publishes(page, d.locator('[data-cf-publish]'));
+    await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cf-home]').click();
+    await expect(page, 'the new service has its own page at once').toHaveURL(/#\/services\/invoice-runs$/, { timeout: 15_000 });
     await page.reload(); await settled(page);
-    await expect(view(page).locator('[data-created] h2'), 'it survives a reload').toContainText('Service created', { timeout: 5000 });
+    await expect(view(page).locator('h1'), 'it survives a reload').toHaveText('invoice-runs', { timeout: 15_000 });
   });
 });
 
