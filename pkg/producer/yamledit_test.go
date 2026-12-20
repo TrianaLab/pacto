@@ -7,16 +7,17 @@ import (
 )
 
 // TestSetYAML: a binding path is set where it is, added with the mappings
-// on its way, dropped by null, and the file keeps its comments; a path
-// through a scalar is refused.
+// on its way, dropped by null, and the file keeps its key comments but not
+// its head comment; a path through a scalar is refused.
 func TestSetYAML(t *testing.T) {
-	raw := []byte("# the default adapter\nadapter: oci://r/a@sha256:1\nadapters:\n  staging: {ref: oci://r/b@sha256:2}\n")
+	raw := []byte("# binds a in every environment\nadapter: oci://r/a@sha256:1\n# per environment\nadapters:\n  staging: {ref: oci://r/b@sha256:2}\n")
 	got, err := EditBinding(raw, map[string]any{"adapters.production.ref": "oci://r/c@sha256:3", "adapters.production.values.securityGroups": []any{"sg-1"},
 		"adapters.staging": nil, "adapterValues.region": "eu-west-1", "implements": "ignored"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "# the default adapter\nadapter: oci://r/a@sha256:1\nadapters:\n  production:\n    ref: oci://r/c@sha256:3\n    values:\n      securityGroups:\n        - sg-1\nadapterValues:\n  region: eu-west-1\n"
+	// the head comment summed up the file before the edit (cold test 12 C20): dropped; a key's comment stays
+	want := "adapter: oci://r/a@sha256:1\n# per environment\nadapters:\n  production:\n    ref: oci://r/c@sha256:3\n    values:\n      securityGroups:\n        - sg-1\nadapterValues:\n  region: eu-west-1\n"
 	if string(got) != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -51,6 +52,16 @@ func TestSetYAMLEdges(t *testing.T) {
 	}
 	if _, err := SetYAML(raw, []string{"\xff"}, "b"); err == nil {
 		t.Error("a key that is not UTF-8 was written")
+	}
+	// an edit with nothing to set keeps the file as it is
+	if got, err := EditBinding([]byte("# head\nadapter: a\n"), map[string]any{"implements": "x"}); err != nil || string(got) != "# head\nadapter: a\n" {
+		t.Errorf("no edit: %q %v", got, err)
+	}
+	if _, err := dropHeadComment([]byte("a: [")); err == nil {
+		t.Error("a document that does not parse lost its head")
+	}
+	if got, err := EditBinding([]byte("# head\nadapter: a\n"), map[string]any{"adapter": nil}); err != nil || string(got) != "{}\n" {
+		t.Errorf("every key dropped: %q %v", got, err)
 	}
 }
 

@@ -12,9 +12,13 @@ import (
 
 // EditBinding is producers with every binding path of set (an offering
 // edit path, block.OfferingEditPaths) set, in path order; a null value
-// drops the key. implements is the contract's path, so it is skipped.
+// drops the key. implements is the contract's path, so it is skipped. The
+// file's head comment says what it binds before the edit, so an edit drops
+// it rather than keep a stale summary (cold test 12 C20); comments on keys
+// stay.
 func EditBinding(producers []byte, set map[string]any) ([]byte, error) {
 	var err error
+	edited := false
 	for _, key := range slices.Sorted(maps.Keys(set)) {
 		if key == "implements" {
 			continue
@@ -22,8 +26,27 @@ func EditBinding(producers []byte, set map[string]any) ([]byte, error) {
 		if producers, err = SetYAML(producers, strings.Split(key, "."), set[key]); err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
 		}
+		edited = true
 	}
-	return producers, nil
+	if !edited {
+		return producers, nil
+	}
+	return dropHeadComment(producers)
+}
+
+// dropHeadComment is the YAML mapping document raw without its head comment.
+func dropHeadComment(raw []byte) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	// EditBinding hands a mapping document: the head comment sits on it or on its first key
+	m := doc.Content[0]
+	doc.HeadComment, m.HeadComment = "", ""
+	if len(m.Content) > 0 {
+		m.Content[0].HeadComment = ""
+	}
+	return encodeYAML(&doc)
 }
 
 // SetYAML is the YAML document raw with the dotted path segs set to v, its
@@ -51,13 +74,7 @@ func SetYAML(raw []byte, segs []string, v any) ([]byte, error) {
 		}
 		m = next
 	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return encodeYAML(&doc)
 }
 
 // setYAMLKey sets seg of the mapping m: the last segment to v (nil drops it),
@@ -96,4 +113,15 @@ func setYAMLKey(m *yaml.Node, seg string, last bool, v any) (*yaml.Node, error) 
 	child := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	m.Content = append(m.Content, key, child)
 	return child, nil
+}
+
+// encodeYAML writes doc as the files are written: two-space indents.
+func encodeYAML(doc *yaml.Node) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
