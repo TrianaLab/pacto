@@ -59,3 +59,25 @@ test.describe('UC-AGENT-DRAFTS ask for access', () => {
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeGreaterThanOrEqual(400);
   });
 });
+
+// A use the named service does not admit yet (UseNotAllowed) asks its owner for access from the builder: the observability
+// block's backend names obs-platform, which admits only payments/cart, and Ask for access keeps a person's draft on it.
+test.describe('UC-SERVICE-BUILD ask for access', () => {
+  test('[UC-SERVICE-BUILD] edge: a backend that does not admit the service says so in the builder, and Ask for access keeps a draft on it', async ({ page }) => {
+    const SVC = 'payments-service';
+    await open(page, `#/services/${SVC}?edit=1&add=observability`, { as: 'pat' });
+    // observability goes on something: the picker attaches it to the service
+    await view(page).locator(`[data-cb-picker] [data-cb-choice="${SVC}"]`).click({ timeout: 30_000 });
+    // the block, named after what it goes on, opens its settings
+    await view(page).locator('.cb-room .iso-n[data-name^="observability"]').last().click();
+    const side = view(page).locator('.cb-side');
+    const backend = side.locator('[name="p.backend"]');
+    await backend.fill(STACK, { timeout: 30_000 }); await backend.press('Tab');
+    const ask = side.locator(`[data-ask-access="${STACK}"]`).first();
+    await expect(ask, 'the plan is refused UseNotAllowed and says who has not allowed whom').toContainText(`${STACK} has not allowed ${SVC} yet`, { timeout: 30_000 });
+    await ask.locator('[data-ask-btn]').click();
+    await expect(ask.locator('[data-ask-sent]')).toContainText(`the owner of ${STACK} reviews it`);
+    const drafts = (await api(page, 'GET', '/api/block/drafts')).body?.drafts ?? [];
+    expect(drafts.filter((x: { kind: string; name?: string; actorClass: string }) => x.kind === 'service' && x.name === STACK && x.actorClass === 'person').length, 'a second person\'s draft on the stack').toBeGreaterThanOrEqual(2);
+  });
+});

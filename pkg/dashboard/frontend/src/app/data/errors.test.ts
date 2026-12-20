@@ -6,6 +6,9 @@ describe('refusalOf and whyText (frontend-16)', () => {
   it('reads an API refusal by its code, else its status', () => {
     expect(refusalOf(new ApiError(422, 'not allowed', 'NotAllowed'))).toEqual({ code: 'NotAllowed', message: 'not allowed' });
     expect(refusalOf(new ApiError(500, 'boom'))).toEqual({ code: '500', message: 'boom' });
+    // a refused plan's UseNotAllowed keeps its next call, which the builder's Ask for access stores as a draft
+    const e = Object.assign(new ApiError(422, 'obs-platform does not allow payments/web', 'UseNotAllowed'), { next: { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/web' } });
+    expect(refusalOf(e).next).toEqual({ draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/web' });
   });
   it('says a dashboard with no block routes has no registry, never a bare 404', () => {
     expect(refusalOf(new ApiError(404, 'not found')).code).toBe('NoRegistry');
