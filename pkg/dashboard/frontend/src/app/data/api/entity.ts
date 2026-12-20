@@ -24,7 +24,8 @@ import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
-import { offeringOfRef } from './databox.ts';
+// the offering a configuration reference names: its repository's last segment
+export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];

@@ -432,7 +432,7 @@
     const sid = me!.id; void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && !n.ports?.length) n.ports = ps; placeService(g); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } });
   }
   // ?combine=1 (the combine flow's Open the service builder): once a service is drawn, say how to select what to combine
-  $effect(() => { if (qp.get('combine') !== '1' || !me || once.has('combine')) return; untrack(() => { once.add('combine'); say('Shift-click two or more of the blocks this service uses, then choose Combine into one building block on the left.'); }); });
+  $effect(() => { if (qp.get('combine') !== '1' || !me || once.has('combine')) return; untrack(() => { once.add('combine'); say('Shift-click two or more of the blocks this service uses, then choose Combine into one offering on the left.'); }); });
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     untrack(() => { once.add('gp:' + g); drop('gp'); const gp = cat!.golden.find((x) => x.n === g); if (gp) startFrom(gp); else say(`No golden path is called ${g}.`); });
@@ -546,7 +546,7 @@
     const n = node(c, id);
     if (n?.kind !== 'offering') { say('Combine takes the blocks a service uses: Shift-click two or more of them.'); return; }
     multi = multi.includes(id) ? multi.filter((x) => x !== id) : [...multi, id];
-    say(multi.length >= 2 ? `${plural(multi.length, 'block')} selected: Combine into one building block, on the left, makes them one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'Nothing selected to combine.');
+    say(multi.length >= 2 ? `${plural(multi.length, 'block')} selected: Combine into one offering, on the left, makes them one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'Nothing selected to combine.');
   }
   function combine() {
     const team = me?.owner || actor().teams[0] || '';
@@ -1085,8 +1085,8 @@
   {#if palOpen && (me || scope)}<section class="cb-pal card" aria-label="What you can add">
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>
     {#if multi.length >= 2}<div class="cb-combine" role="group" aria-label="Combine" data-cb-combine-box><p class="more">Combine makes the {plural(multi.length, 'block')} you selected one block teams can request: what you set stays as its defaults, what you left open is what they fill.</p>
-      <button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one building block</button> <button type="button" class="linkb more" data-cb-combine-clear="1" onclick={() => { multi = []; say('Nothing selected to combine.'); }}>Clear</button></div>
-    {:else if me}<p class="more" data-cb-combine-hint>Shift-click two or more blocks to combine them into one building block teams can request.</p>{/if}
+      <button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button> <button type="button" class="linkb more" data-cb-combine-clear="1" onclick={() => { multi = []; say('Nothing selected to combine.'); }}>Clear</button></div>
+    {:else if me}<p class="more" data-cb-combine-hint>Shift-click two or more blocks to combine them into one offering teams can request.</p>{/if}
     <input type="search" class="cb-pq" placeholder="e.g. database" aria-label="Search what you can add" value={pq} bind:this={pqEl} data-cb-pq oninput={(e) => { pq = e.currentTarget.value; requestAnimationFrame(() => { if (plEl) plEl.scrollTop = 0; }); }} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
     {#if me}    <div class="cb-plist" bind:this={plEl}>{#each groups as g (g)}{@const items = palette.filter((p) => p.group === g && (showMuted || !p.muted) && paletteMatch(p, pq)).sort((a, b) => nameRank(a.label, pq) - nameRank(b.label, pq))}{#if items.length}<details class="cb-grp" style:order={pq.trim() ? Math.min(...items.map((x) => nameRank(x.label, pq))) : null} open={!!pq || openG === g} ontoggle={(e) => { if (e.currentTarget.open && !pq) { openG = g; shown(e.currentTarget); } }}><summary class="h4">{g} <span class="more">{items.length}</span></summary><ul class="cb-items">{#each items as it (it.key)}{@const o = offs.find((x) => x.n === it.offering)}<li class="cb-pc"><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} title={it.muted ? `${it.label} is ${it.muted}` : attachTip(it.offering, P) || it.sum}
@@ -1100,7 +1100,7 @@
       {#if me}<button type="button" class="btn sm cb-tg" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={() => (palOpen = !palOpen)}>Add</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
       {#if pv}<span class="cb-mode" role="group" aria-label="What the room shows"><button type="button" class="btn sm" aria-pressed={mode === 'draft'} data-cb-mode="draft" onclick={() => (mode = 'draft')}>Draft</button><button type="button" class="btn sm" aria-pressed={mode === 'preview'} data-cb-mode="preview" onclick={() => (mode = 'preview')}>Temporary environment</button></span>{/if}
-      {#if multi.length >= 2 && !palOpen}<button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one building block</button>{/if}
+      {#if multi.length >= 2 && !palOpen}<button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button>{/if}
       <span class="cb-hsp"></span>
       <button type="button" class="btn sm" data-cb-tidy="1" disabled={!untidy} title="Put every block back in its place" onclick={tidy}>Tidy up</button>
       <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>{#if sideOpen}<span aria-hidden="true">✓ </span>{/if}Details panel</button>

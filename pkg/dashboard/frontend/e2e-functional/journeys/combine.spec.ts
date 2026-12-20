@@ -1,6 +1,6 @@
-// Combine blocks into one building block (composable blocks Phase 11; maintainer, 2026-12-17: composing blocks from the
+// Combine blocks into one offering (composable blocks Phase 11; maintainer, 2026-12-17: composing blocks from the
 // dashboard, discoverable without help; use-cases.yaml UC-SERVICE-BUILD). In the service builder a person Shift-selects the
-// blocks a service uses, Combine into one building block opens Offer something to teams at From blocks you combined, and
+// blocks a service uses, Combine into one offering opens Offer something to teams at From blocks you combined, and
 // publishing makes one block teams start from: a new service with a copy of each block, offered as a golden path.
 import { type Page } from '@playwright/test';
 import { test, expect, open, view, LIVE, signInAgain, api } from './lib';
@@ -23,7 +23,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
   test.skip(LIVE, 'the combine journeys publish into the browser demo\'s tab');
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.removeItem('pacto-combine'); }); });
 
-  test('[UC-SERVICE-BUILD] happy: combine three blocks of a service into one building block and offer it to teams', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] happy: combine three blocks of a service into one offering and offer it to teams', async ({ page }) => {
     await open(page, `#/build/service/${SVC}?env=${ENV}`);
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     // the rail says how before anything is selected, so the gesture is found without help
@@ -64,7 +64,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await expect(page).toHaveURL(/#\/build\/service\?combine=1/);
     await open(page, `#/build/service/${SVC}?env=${ENV}&combine=1`);
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('then choose Combine into one building block');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('then choose Combine into one offering');
     const db = await pal(page, 'postgresql');
     await named(page, db).click({ modifiers: ['Shift'] });
     await expect(view(page).locator('[data-cb-combine-box]'), 'one block combines nothing').toHaveCount(0);

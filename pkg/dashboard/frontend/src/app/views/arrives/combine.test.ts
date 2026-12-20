@@ -26,7 +26,7 @@ function shop(): { c: Canvas; ids: string[] } {
   return { c, ids: [s.id, db.id, st.id, bk.id] };
 }
 
-describe('combine blocks into one building block', () => {
+describe('combine blocks into one offering', () => {
   beforeEach(() => sessionStorage.clear());
 
   it('makes a new service that claims a copy of each selected block, with its values and the attachments between them', () => {

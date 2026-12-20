@@ -1,6 +1,6 @@
 <script lang="ts">
   // From blocks you combined (maintainer, 2026-12-17: composing blocks from the dashboard, discoverable without help): the
-  // blocks a person selected in the service builder (Shift-click, then Combine into one building block) become one block
+  // blocks a person selected in the service builder (Shift-click, then Combine into one offering) become one block
   // teams can request. The selected boxes are its blocks, what one uses of another stays as it was drawn, the values set are
   // its defaults and the fields left open are what teams fill. Publishing is the same block plan and Review and publish as
   // any block: a new workload-less service with a copy of each block, which a golden path offers to teams (or a service of
@@ -48,9 +48,9 @@
 
 {#if !got}
   <section class="cf-own" aria-labelledby="cf-h" data-cmb-empty>
-    <h2 id="cf-h" tabindex="-1">Combine blocks into one building block</h2>
+    <h2 id="cf-h" tabindex="-1">Combine blocks into one offering</h2>
     <p>Teams get one thing to request, such as a monitoring stack with its database, bucket, routes and login.</p>
-    <ol class="more"><li>Open a service in the builder.</li><li>Shift-click two or more of the blocks it uses.</li><li>Choose <b>Combine into one building block</b>: they come back here as one block.</li></ol>
+    <ol class="more"><li>Open a service in the builder.</li><li>Shift-click two or more of the blocks it uses.</li><li>Choose <b>Combine into one offering</b>: they come back here as one block.</li></ol>
     <div class="actions"><a class="btn primary" href="#/build/service?combine=1" data-cmb-open="1">Open the service builder</a></div>
   </section>
 {:else}
