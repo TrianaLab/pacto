@@ -253,6 +253,20 @@ func (p Plan) Grade() string {
 	return p.Diff.Classification.String()
 }
 
+// GradeWhy is why the plan grades as Grade says: each change classified
+// as the plan is, as <path>: <reason>, each once and at most three, so a grade is never
+// given with no reason (cold test r13 M15).
+func (p Plan) GradeWhy() []string {
+	var out []string
+	for _, c := range p.Diff.Changes {
+		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String())
+		if c.Classification == p.Diff.Classification && len(out) < 3 && !slices.Contains(out, why) {
+			out = append(out, why)
+		}
+	}
+	return out
+}
+
 // Approval is who publishes a plan: a person signs, an agent writes a
 // draft on behalf of OnBehalfOf that a person accepts. ChangeSet, when
 // set, groups the publish with the others of one action (a canvas publish
@@ -544,6 +558,16 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
+	p, err := k.planChange(ctx, c)
+	if len(p.Refusals) > 0 || err != nil {
+		// A refused plan is nothing to publish, so it carries no intent
+		// digest a publish could name (cold test r13 B2).
+		p.IntentDigest, p.plannerIntent = "", ""
+	}
+	return p, err
+}
+
+func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	c = withOCIRefs(c)
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
@@ -587,6 +611,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	k.producerImpact(ctx, &planned)
 	k.routesBehind(ctx, &planned)
+	k.consumersMoved(ctx, &planned)
 	if !removes(c) {
 		gw := k.gateways(ctx, planned)
 		planned.Impact = append(planned.Impact, gw.impact...)
@@ -846,10 +871,12 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. An approval whose change set id is malformed
 // (CheckChangeSet) writes nothing. A plan with refusals, or with no intent
-// digest, writes nothing; an object its render writes without the block's
-// labels is ObjectNotLabeled; an offering's producers are checked again, a
-// delete or retire is checked for uses again, and a plan whose block head
-// moved since it was planned is PlanStale, so two plans from the same head cannot both publish.
+// digest, writes nothing. The change is planned again (PlanChange), so
+// every check runs on what would be written and a refusal of the fresh
+// plan writes nothing; an object its render writes without the block's
+// labels is ObjectNotLabeled, and a fresh plan that read another head or
+// other facts is PlanStale, so two plans from the same head cannot both
+// publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err := CheckChangeSet(a.ChangeSet); err != nil {
 		return Ref{}, err
@@ -859,6 +886,15 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	}
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
+	}
+	// The change is planned again and every check runs on what would be
+	// written: a plan file carries no refusals of its own, so a refused
+	// plan saved and passed back still writes nothing (cold test r13 B2).
+	again := p.Change
+	again.Kind = cmp.Or(again.Kind, p.Kind)
+	fresh, err := k.PlanChange(ctx, again)
+	if err != nil {
+		return Ref{}, err
 	}
 	if !removes(p.Change) {
 		// The scan runs again on what is written: a plan file can be
@@ -872,45 +908,28 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 			return Ref{}, &refused[0]
 		}
 	}
-	pl, spec, err := k.planner(p.Kind)
-	if err != nil {
+	pl, spec, _ := k.planner(again.Kind) // PlanChange found it
+	if err := k.recheck(ctx, spec, fresh); err != nil {
 		return Ref{}, err
 	}
-	if err := k.recheck(ctx, pl, spec, p); err != nil {
-		return Ref{}, err
-	}
-	if removes(p.Change) {
-		if r, _ := k.inUse(ctx, spec, p.Change); r != nil {
-			return Ref{}, r
-		}
-	}
-	if p, err = k.swap(ctx, pl, spec, p); err != nil {
+	if p, err = swap(p, fresh); err != nil {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)
 }
 
-// recheck refuses publishing p when the producers of an offering it drafts
-// no longer resolve, when the producer version it moves to drops a field
-// an offering binds or strands a stored version, or when an object its draft renders lacks the block's
-// labels. The draft is planned again, never read from p, so a plan cannot
-// carry a producers file or a render of its own; with no renderer nothing
-// is rendered.
-func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil && !draftsOffering(p.Change) && p.Kind != KindProducer || removes(p.Change) {
+// recheck refuses publishing fresh, the plan Publish planned again, when an
+// object its draft renders lacks the block's labels; with no renderer, or
+// for a removal, nothing is rendered. The draft is the one planned again,
+// never read from the plan passed, so a plan cannot carry a render of its
+// own.
+func (k *Kernel) recheck(ctx context.Context, spec KindSpec, fresh Plan) error {
+	if k.o.Renderer == nil || removes(fresh.Change) {
 		return nil
 	}
-	fresh, err := pl.Plan(ctx, p.Change)
-	if err != nil {
-		return err
-	}
-	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
-	refused := k.producerRules(ctx, &fresh)
-	if k.o.Renderer != nil {
-		draft := draftOf(fresh)
-		objs, r := k.render(ctx, draft)
-		refused = append(append(refused, r...), CheckLabels(written(spec, objs), blockLabels(draft))...)
-	}
+	draft := draftOf(fresh)
+	objs, refused := k.render(ctx, draft)
+	refused = append(refused, CheckLabels(written(spec, objs), blockLabels(draft))...)
 	if len(refused) > 0 {
 		return &refused[0]
 	}

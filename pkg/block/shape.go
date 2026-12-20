@@ -26,6 +26,9 @@ func shapeOf(spec KindSpec, c Change) *refusal.Refusal {
 		return refusal.New(refusal.ArgumentInvalid, "edit.reset", "a "+string(spec.Kind)+" block has no running values to reset: set its values instead")
 	}
 	for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
+		if key == previewEnvironmentsKey && c.Preview != "" {
+			continue // a preview's own environment is preview metadata, on every start a preview runs (cold test r13 B4)
+		}
 		if !slices.ContainsFunc(spec.EditPaths, func(p string) bool { return pathMatches(p, key) }) {
 			return refusal.New(refusal.ArgumentInvalid, "edit."+key, editPathsWhy(spec))
 		}

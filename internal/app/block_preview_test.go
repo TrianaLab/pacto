@@ -255,3 +255,37 @@ func TestServicePreviewOffering(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// TestPreviewRunsAGoldenPath (cold test r13 B4): a service created from a
+// golden path previews like every other start the help names: the
+// preview's environment is preview metadata, outside the golden path's
+// edit paths, so its plan is not refused and its revision declares the
+// environment; the reviewed plan planned again keeps its intent digest.
+func TestPreviewRunsAGoldenPath(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	e.at()
+	e.withOwnerPolicy(t)
+	legacy := e.createReq(t, OfferingPick{Offering: "postgresql", Values: map[string]any{"storageGi": 40}}, OfferingPick{Offering: "redis", Values: map[string]any{"memoryMi": 128}})
+	legacy.Create.Trust = e.signPath(t)
+	base := claimBase(e.declareEnv)
+	from := *legacy.Create
+	from.Path, from.Owner, from.Offerings = "", "", nil
+	base.Create = &from
+	c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing", Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path))},
+		Edit: &block.Edit{Values: map[string]any{"postgresql": map[string]any{"storageGi": 40}, "redis": map[string]any{"memoryMi": 128}}}}
+	ctx, k := kernelCtx(t.Context(), base), e.svc.BlockKernel()
+	e.login(personToken("admin@acme.com"))
+	reviewed, err := k.PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewed.Kind, reviewed.Change = c.Kind, c
+	pv := runPreview(t, ctx, k, reviewed, contract.EnvironmentOffering{Ref: "oci://r/vcluster@sha256:ab", Compatibility: "^2.0.0"})
+	ref := block.ParseRef(pv.Steps[0].Ref)
+	if env, _ := previewEnvironmentOf(t, e.svc, ref, pv.ID); env == nil || !strings.Contains(ref.Version, "-preview."+pv.ID) {
+		t.Fatalf("%+v %v", ref, env)
+	}
+	if again, err := k.PlanChange(ctx, c); err != nil || again.IntentDigest != reviewed.IntentDigest {
+		t.Fatalf("the reviewed plan moved: %v", err)
+	}
+}

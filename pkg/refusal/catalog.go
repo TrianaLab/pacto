@@ -493,6 +493,8 @@ const (
 	// keeps its data on purpose (deletionPolicy Orphan); the note lists
 	// what it keeps and the delete-data operation that removes it.
 	DataKept Code = "DATA_KEPT"
+	// GoldenPathRefNotPinned: a golden path named by no digest (cold test r13 C30).
+	GoldenPathRefNotPinned Code = "GoldenPathRefNotPinned"
 	// SecretInBlock: a building block carries what reads as a credential
 	// (a private key, a cloud key, a token, a password in a connection
 	// string or on a secret-named field). The refusal names the file, line,
@@ -582,6 +584,7 @@ var catalog = []Entry{
 	{Code: TemplateSourceUnverified, Family: FamilyWrite, Meaning: "Pacto checked where the golden path comes from and it is outside the catalog the installation configured", Next: "accept the golden path from the configured catalog", MCP: declareDryRun},
 	{Code: ServiceExists, Family: FamilyWrite, Meaning: "Pacto checked the registry for the service name and a service already holds it", Next: "pick another service name", MCP: createDryRun},
 	{Code: GoldenPathNotDeclared, Family: FamilyWrite, Meaning: "Pacto checked the golden paths your view declares and the one named is not among them", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
+	{Code: GoldenPathRefNotPinned, Family: FamilyWrite, Meaning: "Pacto checked the golden path reference and it names no digest, so what it resolves to may change: a service is created only from a golden path pinned by digest", Next: "pacto block list --kind golden-path lists each golden path with its pinned ref", MCP: `pacto_block_list {"kind":"golden-path"}`},
 	{Code: GoldenPathUnknown, Family: FamilyWrite, Meaning: "Pacto checked the golden path named and could not resolve it", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
 	{Code: RepositoryOutsideRegistry, Family: FamilyWrite, Meaning: "Pacto checked the repository of the created service and it is outside the installation registry", Next: nextCreate, MCP: createDryRun},
 	{Code: DraftNotOffered, Family: FamilyWrite, Meaning: "Pacto checked how a shared dashboard claims: it claims only with the person's own signature, so it offers no draft", Next: "pacto block publish service --start external:<identity> --owner <team> --draft", MCP: declareDryRun},
@@ -875,6 +878,6 @@ var catalog = []Entry{
 	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
 	{Code: VersionOutOfRange, Family: FamilyInfo, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
 	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
-	{Code: PlannedOnCheckout, Family: FamilyInfo, Meaning: "Pacto checked what the service ref names and it is a checkout: the change is planned on the folder, publishing the plan writes it there, and pacto publish pushes it", Next: "pacto publish <dir>", MCP: "pacto_block_publish"},
+	{Code: PlannedOnCheckout, Family: FamilyInfo, Meaning: "Pacto checked what the service ref names and it is a checkout: the change is planned on the folder, a person's publish of the plan writes it there (an agent, a key or an ambient token writes a draft outside it), and pacto publish pushes it", Next: "pacto publish <dir>", MCP: "pacto_block_publish"},
 	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
 }

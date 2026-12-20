@@ -371,4 +371,13 @@ func TestAllowedRefusalsJudgeEachConfiguration(t *testing.T) {
 	if rs := AllowedRefusals(ok, refsOf(ok), acme); rs != nil {
 		t.Errorf("an allowed host: %+v", rs)
 	}
+	// With no list read, each changed value a list closes is noted unread
+	// (cold test r13 M16); an unchanged one and a plain configuration are not.
+	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{"db": true, "plain": true}); len(ns) != 1 || ns[0].Code != refusal.AllowedListUnchecked ||
+		strings.Join(ns[0].Path, ".") != "configurations.db.values.host" {
+		t.Fatalf("%+v", ns)
+	}
+	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{}); ns != nil {
+		t.Errorf("an unchanged value: %+v", ns)
+	}
 }

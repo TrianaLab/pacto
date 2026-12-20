@@ -522,6 +522,12 @@ func TestPlanGrade(t *testing.T) {
 	if g := p.Grade(); g != "BREAKING" {
 		t.Errorf("grade %q", g)
 	}
+	// Every grade names why (cold test r13 M15): the changes of its class, at most three.
+	p.Diff.Changes = []diff.Change{{Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "b", Classification: diff.NonBreaking},
+		{Path: "c", Classification: diff.Breaking, Type: diff.Removed}, {Path: "d", Classification: diff.Breaking}, {Path: "e", Classification: diff.Breaking}}
+	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String() {
+		t.Errorf("%q", why)
+	}
 }
 
 // TestWithOCIRefs: a registry reference with no scheme, as pacto block
@@ -551,5 +557,32 @@ func TestWithOCIRefs(t *testing.T) {
 	}
 	if withOCIRefs(Change{}).Edit != nil {
 		t.Fatal("a change with no edit gained one")
+	}
+}
+
+// refusingPlanner plans a draft with an intent digest that carries a
+// refusal of its own, as a planner whose check refuses the draft does.
+type refusingPlanner struct{ fakePlanner }
+
+func (f *refusingPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	p, err := f.fakePlanner.Plan(ctx, c)
+	p.Refusals = []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "configurations.web.values.gateway", "no such gateway")}
+	return p, err
+}
+
+// TestRefusedPlanCarriesNoIntent (cold test r13 B2): a refused plan holds
+// no intent digest, and a publish of a plan file that drops the refusals
+// plans again and writes nothing.
+func TestRefusedPlanCarriesNoIntent(t *testing.T) {
+	pl := &refusingPlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}})
+	c := Change{Kind: KindService, Name: "pay"}
+	p, err := k.PlanChange(t.Context(), c)
+	if codeOf(err) != refusal.ParameterOutOfRange || p.IntentDigest != "" || len(p.Refusals) != 1 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	file := Plan{Kind: KindService, Name: "pay", Change: c, IntentDigest: "sha256:intent"}
+	if _, err := k.Publish(t.Context(), file, Approval{}); codeOf(err) != refusal.ParameterOutOfRange || len(pl.approvals) != 0 {
+		t.Fatalf("published a refused plan: %v", err)
 	}
 }

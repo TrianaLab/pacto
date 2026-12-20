@@ -180,8 +180,7 @@ func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, c
 	case err != nil:
 		return "", "", "", "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
 	case head == "":
-		return "", "", "", "", refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the "+GatewayGoldenPath+" golden path").
-			WithCLI("pacto block plan golden-path/" + name + " --start golden-path:<registry>/" + GatewayGoldenPath + " --registry " + registry)
+		return "", "", "", "", k.missingGateway(ctx, registry, name, at)
 	}
 	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
 	if r != nil {
@@ -197,6 +196,21 @@ func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, c
 		return cert, cfg.Name, head, gw.Service.Owner.Team, nil
 	}
 	return "", "", "", "", refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
+}
+
+// missingGateway refuses a route at at through gateway name, which
+// registry does not hold: its next step creates the gateway from the
+// shared-gateway golden path pinned at the digest registry holds, the ref
+// pacto block list --kind golden-path answers (cold test r13 C30), else
+// says to list them.
+func (k *Kernel) missingGateway(ctx context.Context, registry, name, at string) *refusal.Refusal {
+	gp := "<the " + GatewayGoldenPath + " ref pacto block list --kind golden-path answers>"
+	if d, err := k.o.Registry.Head(ctx, registry+"/"+GatewayGoldenPath); err == nil && d != "" {
+		gp = registry + "/" + GatewayGoldenPath + "@" + d
+	}
+	return refusal.New(refusal.ParameterOutOfRange, at, "the route names gateway "+name+", which "+registry+" does not hold: publish the gateway service first, from the "+GatewayGoldenPath+" golden path").
+		WithCLI("pacto block plan golden-path/" + name + " --start golden-path:" + gp + " --registry " + registry + " --owner <team>").
+		WithMCP(`pacto_block_plan {"kind":"golden-path","name":"` + name + `","registry":"` + registry + `","owner":"<team>","start":{"golden_path":"` + gp + `"}}`)
 }
 
 // gatewayConfiguration is the configuration of c whose ref resolves to the
@@ -257,4 +271,49 @@ func routesStillUse(uses []Use, name string) string {
 		return "1 route still uses " + name
 	}
 	return fmt.Sprintf("%d routes still use %s", n, name)
+}
+
+// RouteRefusals are the refusals the gateway check of a service plan
+// answers for declarations, the contract of service name published under
+// registry: the one check PlanChange runs, which pacto validate runs too,
+// so a route through a gateway the registry does not hold is flagged on
+// both (cold test r13 B2). A kernel that reads no registry judges nothing.
+func (k *Kernel) RouteRefusals(ctx context.Context, name, registry string, declarations []byte) []refusal.Refusal {
+	if k.o.Registry == nil {
+		return nil
+	}
+	return k.gateways(ctx, Plan{Kind: KindService, Name: name, Declarations: declarations,
+		Change: Change{Kind: KindService, Name: name, Registry: registry}}).refusals
+}
+
+// consumersMoved adds to p's impact every service that uses the published
+// offering p edits with no start (a binding: its adapter, adapter values,
+// per-environment adapters or allowed accounts): each runs on the new
+// binding at its next provision (cold test r13 C25). Hidden uses are
+// counted, never named; uses that could not be read add a gate saying so,
+// never "no consumer".
+func (k *Kernel) consumersMoved(ctx context.Context, p *Plan) {
+	if p.Kind != KindOffering || p.Change.Start != nil || removes(p.Change) || k.o.Uses == nil {
+		return
+	}
+	uses, err := k.o.Uses(ctx, KindOffering, Ref{Repo: path.Join(p.Change.Registry, p.Name)})
+	if err != nil {
+		p.Gates = append(p.Gates, GateResult{Gate: "impact", Verdict: "the services that use offering " + p.Name + " could not be read: " + err.Error()})
+		return
+	}
+	hidden := 0
+	for _, u := range uses {
+		if u.Hidden {
+			hidden++
+			continue
+		}
+		where := ""
+		if u.Environment != "" {
+			where = " in " + u.Environment
+		}
+		p.Impact = append(p.Impact, Affected{Service: u.Service, Why: u.Service + " uses offering " + p.Name + where + ": it runs on the new binding at its next provision"})
+	}
+	if hidden > 0 {
+		p.Impact = append(p.Impact, Affected{Service: fmt.Sprintf("%d you cannot see", hidden), Why: "they use offering " + p.Name + " too and run on the new binding at their next provision"})
+	}
 }

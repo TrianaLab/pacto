@@ -71,6 +71,9 @@ func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, 
 	if q.Cursor != "" && q.Registry == "" {
 		return block.ListPage{}, nil
 	}
+	if q.Cursor == "more" { // a page that matched nothing, with more to read
+		return block.ListPage{Next: "100"}, nil
+	}
 	if q.Cursor != "" { // the last page, read in part
 		return block.ListPage{Partial: "the index was partial"}, nil
 	}
@@ -277,7 +280,7 @@ func TestBlockCLIPlanRefused(t *testing.T) {
 	if out, _, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe"); !isCode(err, refusal.OwnerRequired) || strings.Contains(out, "nothing was written") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if _, stderr, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "yaml"); !isCode(err, refusal.OwnerRequired) || stderr != "intent: sha256:i\n" {
+	if _, stderr, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "-o", "yaml"); !isCode(err, refusal.OwnerRequired) || stderr != "" { // a refused plan carries no intent (cold test r13 B2)
 		t.Fatalf("%v %q", err, stderr)
 	}
 }
@@ -502,6 +505,13 @@ func TestBlockList(t *testing.T) {
 	}
 	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+	// A page that matched nothing says so (cold test r13 M18).
+	if out, _, err = w.run(t, "list", "--registry", "r", "--cursor", "more"); err != nil || out != "no block matched on this page; the index holds more entries, which the next page reads\nnext page: --cursor 100\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "list", "--registry", "r", "--cursor", "1"); err != nil || !strings.HasSuffix(out, "no block matches\n") {
+		t.Fatalf("%v %q", err, out)
 	}
 }
 

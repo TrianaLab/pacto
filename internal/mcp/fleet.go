@@ -15,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -520,7 +521,10 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
 			res, err = q.GetExternal(a.Service)
 		case a.Service != "":
-			res, err = serviceWithBudgets(ctx, q, a, budgets)
+			var v *fleet.ServiceView
+			if v, err = serviceWithBudgets(ctx, q, a, budgets); err == nil {
+				res = withCheckout(v)
+			}
 		default:
 			// Exactly one of the two is required, which no schema keyword the
 			// declared map can carry expresses, so the handler still checks it.
@@ -532,6 +536,35 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// localService is a service view read from a checkout: the folder and how
+// pacto_block_plan names it, since no registry holds it by name (cold test
+// r13 M19).
+type localService struct {
+	*fleet.ServiceView
+	Checkout string `json:"checkout"`
+	PlanAs   string `json:"planAs"`
+	Local    string `json:"local"`
+}
+
+// withCheckout is v marked local when a revision of it was read from a
+// folder (a file:// ref), else v.
+func withCheckout(v *fleet.ServiceView) any {
+	dir, ok := "", false
+	for _, r := range v.Revisions {
+		if d, local := strings.CutPrefix(r.RequestedRef, "file://"); local && !ok {
+			dir, ok = d, true
+		}
+	}
+	if !ok {
+		return v
+	}
+	if !block.NamesCheckout(dir) {
+		dir = "./" + dir
+	}
+	return localService{ServiceView: v, Checkout: dir, PlanAs: "service/" + dir,
+		Local: "read from the checkout " + dir + ", not a registry: pacto_block_plan names it by its folder, " + dir + ", until it is published"}
 }
 
 // serviceWithBudgets is the service a names, with its Stages' error budgets

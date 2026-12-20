@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"maps"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -52,6 +53,11 @@ var previewID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 // previewVersion matches the end of a version a preview published: its id,
 // the extend count n and the discard mark.
 var previewVersion = regexp.MustCompile(`-preview\.([a-z0-9]{1,16})(?:\.([1-9][0-9]{0,8}))?(\.discarded)?$`)
+
+// previewEnvironmentsKey is the edit field a preview adds its environment
+// with, on every change it runs: outside any kind's edit paths, since a
+// golden path's allow none of it (shapeOf).
+const previewEnvironmentsKey = "add_environments"
 
 // previewExpires is the edit field an extend sets.
 const previewExpires = "set_environment_expires"
@@ -142,8 +148,8 @@ func PreviewChanges(changes []Change, id string, entry map[string]any) ([]Change
 		if e.Set == nil {
 			e.Set = map[string]any{}
 		}
-		prior, _ := e.Set["add_environments"].([]any)
-		e.Set["add_environments"] = append(append([]any(nil), prior...), entry)
+		prior, _ := e.Set[previewEnvironmentsKey].([]any)
+		e.Set[previewEnvironmentsKey] = append(append([]any(nil), prior...), entry)
 		c.Edit, c.Preview = &e, id
 		out[i] = c
 	}
@@ -160,6 +166,13 @@ var previewStarts = []string{"scratch", "workload", "external"}
 // of; a delete or a retire runs nowhere to preview.
 func previewable(c Change, at string) error {
 	switch {
+	case NamesCheckout(c.Name):
+		// A preview publishes a prerelease to the registry and runs it in
+		// a cluster; a checkout is a folder on one machine, which neither
+		// reads, and a preview never writes it (cold test r13 B3).
+		return refusal.New(refusal.ArgumentInvalid, at, c.Name+" is a checkout, a folder on your machine: a preview runs a revision the registry holds in a temporary environment, "+
+			"so it cannot run a checkout's change, and it never writes the folder. Publish the checkout first (pacto publish "+c.Name+"), then preview service/<name>").
+			WithCLI("pacto publish " + c.Name)
 	case c.Action != "" && c.Action != ActionEdit:
 		return refusal.New(refusal.ArgumentInvalid, at, "a preview runs services as they would publish; a "+string(c.Action)+" of "+c.Name+" runs nowhere to preview")
 	case c.Kind == KindGoldenPath && c.Start.Name() == "golden-path":
@@ -172,6 +185,25 @@ func previewable(c Change, at string) error {
 	}
 	return refusal.New(refusal.ArgumentInvalid, at, "service "+c.Name+" is no change a preview runs: preview an edit of a published revision, "+
 		"or a new service from scratch, a workload, an external system or a golden path, with no accept")
+}
+
+// NamesCheckout says name is a checkout path (".", "./dir", "../dir" or an
+// absolute path), as service/<path> names a folder on the caller's machine.
+func NamesCheckout(name string) bool {
+	return name == "." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || filepath.IsAbs(name)
+}
+
+// CheckPreviewable refuses, before anything is read for the preview (its
+// environment offering), the first reviewed plan a preview cannot run, by
+// the rule PreviewChanges refuses by: a checkout is refused with its reason
+// first, never after an unrelated lookup (cold test r13 B3).
+func CheckPreviewable(reviewed []Plan) error {
+	for i, p := range reviewed {
+		if err := previewable(p.Change, "changes["+strconv.Itoa(i)+"]"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Previewable says a preview runs change c, the rule PreviewChanges

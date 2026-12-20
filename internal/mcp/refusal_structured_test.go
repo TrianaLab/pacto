@@ -330,10 +330,11 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // every tool repeats) brings it to 537.7 KB. The starter-catalog end-to-end
 // codes (DataKept and the delete-data arguments) add about 0.5 KB. Cold
 // test round 12 (IndexMissing and PlannedOnCheckout in the code enum every
-// tool repeats) brings it to 539.4 KB; the ceiling keeps about 0.5 KB of
-// headroom. Cold test round 13's pacto_delivery_logs (one more tool, with
-// the refusal schema every tool repeats) brings it to 547.4 KB.
-const toolsListCeiling = 548_000
+// tool repeats) brings it to 539.4 KB. Cold test round 13's
+// pacto_delivery_logs (one more tool, with the refusal schema every tool
+// repeats) and GoldenPathRefNotPinned (in the code enum every tool repeats)
+// bring it to 548.8 KB; the ceiling keeps about 0.5 KB of headroom.
+const toolsListCeiling = 549_300
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

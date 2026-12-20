@@ -996,11 +996,15 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 		plans.put(user, p)
 	}
 	var keep func(map[string]any) *restCall // a plan with no intent digest is kept nowhere
-	if p.IntentDigest != "" {
+	switch {
+	case refused != nil:
+		// A refused plan carries no intent digest (cold test r13 B2): the
+		// same call with detail full answers it whole.
+		keep = func(map[string]any) *restCall {
+			return &restCall{Tool: "pacto_block_plan", Arguments: rest(callArgs(req), map[string]any{"detail": detailFull}).Arguments}
+		}
+	case p.IntentDigest != "":
 		keep = func(whole map[string]any) *restCall {
-			if refused != nil {
-				whole["refusal"] = refused
-			}
 			plans.putView(user, p.IntentDigest, whole)
 			return &restCall{Tool: "pacto_block_plan", Arguments: map[string]any{"kind": a.Kind, "intent_digest": p.IntentDigest, "detail": detailFull}}
 		}
@@ -1081,10 +1085,6 @@ func planAgain(req *mcpsdk.CallToolRequest, plans *blockPlans, user, digest stri
 	answer := func(m map[string]any) *mcpsdk.CallToolResult {
 		r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
 		return r
-	}
-	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		delete(m, "refusal")
-		answer = func(m map[string]any) *mcpsdk.CallToolResult { return refusalResult(r, m) }
 	}
 	return planWithin(req, m, answer, func(map[string]any) *restCall {
 		return &restCall{Tool: "pacto_block_plan", Arguments: rest(callArgs(req), map[string]any{"detail": detailFull}).Arguments}
@@ -1175,6 +1175,12 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	if err != nil {
 		return nil, nil, err
 	}
+	if dir, ok := app.CheckoutDraftOf(ref); ok {
+		// An agent never writes a checkout: its edit waits as a draft outside it (cold test r13 B2).
+		r, err := jsonResult(map[string]any{"written": true, "draft": true, "draftDir": dir, "checkout": p.Change.Name, "onBehalfOf": a.OnBehalfOf,
+			"next": app.CheckoutDraftNext(dir)})
+		return r, nil, err
+	}
 	if dir, ok := app.CheckoutDir(ref.Repo); ok {
 		// A checkout edit wrote its folder (cold test r12 B7): the person pushes it.
 		r, err := jsonResult(map[string]any{"written": true, "checkout": dir, "version": ref.Version, "onBehalfOf": a.OnBehalfOf,
@@ -1230,7 +1236,7 @@ func blockPublishSet(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockM
 	if err != nil {
 		return nil, nil, err
 	}
-	ans := map[string]any{"changeSet": set, "steps": steps, "draft": true, "onBehalfOf": a.OnBehalfOf}
+	ans := map[string]any{"changeSet": set, "steps": block.Drafted(steps), "draft": true, "onBehalfOf": a.OnBehalfOf}
 	return setResult(ans, failed, a.digestArg, ps, func(files string) string { return "pacto block publish " + files + " --change-set " + set })
 }
 

@@ -274,7 +274,7 @@ func checkCreateInputs(name string, c CreateFrom) error {
 			WithCLI("pacto block plan golden-path --owner <team>")
 	}
 	if !pinnedPath(c.Path) {
-		return refusal.New(refusal.GoldenPathNotDeclared, "path", "a service is created only from a declared golden path, pinned by digest")
+		return refusal.New(refusal.GoldenPathRefNotPinned, "path", c.Path+" names no digest: a service is created only from a golden path pinned by digest, as pacto block list --kind golden-path answers it")
 	}
 	return nil
 }

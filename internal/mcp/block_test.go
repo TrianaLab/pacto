@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -1224,7 +1226,7 @@ func TestBlockPublishSet(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}))
-	if steps, _ = m["steps"].([]any); steps[1].(map[string]any)["status"] != "published" || len(pl.published) != 3 {
+	if steps, _ = m["steps"].([]any); steps[1].(map[string]any)["status"] != "drafted" || len(pl.published) != 3 {
 		t.Fatalf("%v", m)
 	}
 	if m = blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:held"}, "on_behalf_of": "ana"})); m["written"] != false || len(pl.published) != 3 {
@@ -1239,7 +1241,7 @@ func publishSetInOrder(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 	t.Helper()
 	m := blockAnswer(t, publish(map[string]any{"intent_digests": []any{"sha256:orders", "sha256:web"}, "change_set": "canvas-1", "on_behalf_of": "ana"}))
 	steps, _ := m["steps"].([]any)
-	if m["changeSet"] != "canvas-1" || len(steps) != 2 || steps[0].(map[string]any)["name"] != "web" || steps[1].(map[string]any)["status"] != "published" ||
+	if m["changeSet"] != "canvas-1" || len(steps) != 2 || steps[0].(map[string]any)["name"] != "web" || steps[1].(map[string]any)["status"] != "drafted" ||
 		len(pl.published) != 2 || pl.published[0].ChangeSet != "canvas-1" || !pl.published[1].Agent {
 		t.Fatalf("%v %+v", m, pl.published)
 	}
@@ -1457,5 +1459,57 @@ func TestHelpPutsAttachInsideEdit(t *testing.T) {
 		if m := top.FindString(s); m != "" {
 			t.Errorf("attach at the top level: …%s…", s[max(0, strings.Index(s, m)-60):min(len(s), strings.Index(s, m)+40)])
 		}
+	}
+}
+
+// TestValidateEditedKeepsARefusalCode (cold test r13 B2): a finding
+// validate answers as a refusal (a route through a missing gateway) keeps
+// its code and next step, as the plan answers it; any other is
+// ContractInvalid.
+func TestValidateEditedKeepsARefusalCode(t *testing.T) {
+	raw := []byte("pactoVersion: \"2.6\"\nservice: {name: pay, version: 1.0.0}\n")
+	c, _ := contract.Parse(bytes.NewReader(raw))
+	report := func(code string) Validator {
+		return func(context.Context, string) (validation.Report, error) {
+			var r validation.ValidationResult
+			r.AddError("configurations.web.values.gateway", code, "the route names gateway nowhere. Next: pacto block plan golden-path/nowhere")
+			return validation.Report{ValidationResult: r}, nil
+		}
+	}
+	err := osFileOps().validateEdited(t.Context(), report("ParameterOutOfRange"), t.TempDir(), fstest.MapFS{"pacto.yaml": {Data: raw}}, raw, c, true)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || r.CLI != "pacto block plan golden-path/nowhere" || strings.Contains(r.Message, "Next:") {
+		t.Fatalf("%+v", err)
+	}
+	err = osFileOps().validateEdited(t.Context(), report("SCHEMA_VIOLATION"), t.TempDir(), fstest.MapFS{"pacto.yaml": {Data: raw}}, raw, c, true)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid {
+		t.Fatalf("%+v", err)
+	}
+}
+
+// checkoutDraftPlanner answers every publish as a checkout draft.
+type checkoutDraftPlanner struct{ *echoPlanner }
+
+func (checkoutDraftPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{Repo: "/cache/pacto/checkout-drafts/pay-1", Version: "checkout-draft"}, nil
+}
+
+// TestBlockPublishCheckoutDraft (cold test r13 B2): an agent's publish of
+// a checkout edit answers the draft written outside the checkout and the
+// person's next step, never a written checkout.
+func TestBlockPublishCheckoutDraft(t *testing.T) {
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: checkoutDraftPlanner{&echoPlanner{}}}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	ch := block.Change{Kind: block.KindService, Name: "./pay", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}
+	p, err := k.PlanChange(t.Context(), ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans.put("local", p)
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	res := blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": p.IntentDigest, "on_behalf_of": "ana"})
+	m, _ := res.StructuredContent.(map[string]any)
+	if res.IsError || m["draft"] != true || m["checkout"] != "./pay" || m["draftDir"] != "/cache/pacto/checkout-drafts/pay-1" || !strings.Contains(fmt.Sprint(m["next"]), "plan.json") {
+		t.Fatalf("%v %s", m, contentText(res))
 	}
 }

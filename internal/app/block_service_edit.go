@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -69,12 +72,38 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 		person = []refusal.Code{refusal.DestructiveNeedsPerson}
 	}
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
+	notes = append(notes, s.unreadListNotes(ctx, d)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
-			" at version " + d.version + ": publishing writes the change into the folder; nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
+			" at version " + d.version + ": a person's publish writes the change into the folder (an agent, a key or an ambient token writes a draft outside it); nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
 	}
 	return block.Plan{Name: path.Base(d.repo), Declarations: d.files[DefaultContractPath], Files: d.files, Diff: d.diff,
 		Detail: d.detail, IntentDigest: filesDigest(d.files), NeedsPerson: person, Notes: notes}, nil
+}
+
+// unreadListNotes say, when the caller read no installation lists, that
+// each value the edit adds or changes and a list closes (a host, an
+// issuer, a storage location) was not checked against one: it is judged
+// when the change is planned against its environment (cold test r13 M16).
+func (s *Service) unreadListNotes(ctx context.Context, d revisionDraft) []block.Note {
+	if BlockCallerOf(ctx).Facts.Allowed != nil {
+		return nil
+	}
+	was := map[string]map[string]any{}
+	for _, cfg := range d.from.Contract.Configurations {
+		was[cfg.Name] = cfg.Values
+	}
+	changed := map[string]bool{}
+	for _, cfg := range d.to.Contract.Configurations {
+		changed[cfg.Name] = !reflect.DeepEqual(was[cfg.Name], cfg.Values)
+	}
+	refs, _ := validation.ResolveConfigRefs(ctx, d.to.Contract, d.to.FS, validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + d.repo)})
+	var notes []block.Note
+	for _, f := range validation.AllowedUnread(d.to.Contract, refs, changed) {
+		at := strings.Join(f.Path, ".")
+		notes = append(notes, block.Note{Code: f.Code, Path: at, Message: "no installation list was read here, so this value is " + f.Message, Next: f.Next})
+	}
+	return notes
 }
 
 // destructiveNotes are the provision changes d asks for in each environment
@@ -179,7 +208,7 @@ func publishRevisionEdit(ctx context.Context, s *Service, p block.Plan, a block.
 		return block.Ref{}, err
 	}
 	if d.checkout != "" {
-		return writeCheckout(d, p)
+		return writeCheckout(ctx, d, p, a)
 	}
 	return publishDraft(ctx, s, p, a, d.repo, d.version, d.files, "an edited revision")
 }
@@ -187,33 +216,98 @@ func publishRevisionEdit(ctx context.Context, s *Service, p block.Plan, a block.
 // writeCheckout writes into its folder every file of d, a checkout edit p
 // planned, that the edit changed, while the files still have p's intent
 // digest. The checkout stays the source: pacto publish pushes it, so the
-// ref answered names the folder and the version it now holds.
+// ref answered names the folder and the version it now holds. Only a
+// person writes the checkout, by the rule every publish decides a person
+// by (plannedSigner): an agent, a key or an ambient token writes the edited
+// bundle and its plan as a draft outside the checkout instead, which a
+// person reviews and publishes (cold test r13 B2). A preview never writes
+// a checkout (block.Previewable refuses one).
 // ponytail: an edit only adds and changes files; one that removes a file would leave it in the folder.
-func writeCheckout(d revisionDraft, p block.Plan) (block.Ref, error) {
+func writeCheckout(ctx context.Context, d revisionDraft, p block.Plan, a block.Approval) (block.Ref, error) {
 	if filesDigest(d.files) != p.IntentDigest {
 		return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the checkout "+d.checkout+" changed since the plan was reviewed: plan again")
+	}
+	bc := BlockCallerOf(ctx)
+	o := bc.Declare.Signing
+	o.Login, o.Draft = bc.Declare.Login, bc.Declare.Draft || a.Agent
+	if c, err := plannedSigner(ctx, o, a.Agent); err != nil || a.Agent || c.Class != delivery.ClassHuman {
+		return writeCheckoutDraft(d, p)
 	}
 	was := adapterkit.FilesOf(d.from.FS)
 	for rel, data := range d.files {
 		if bytes.Equal(was[rel], data) {
 			continue
 		}
-		at := filepath.Join(d.checkout, filepath.FromSlash(rel))
-		err := os.MkdirAll(filepath.Dir(at), 0o755)
-		if err == nil {
-			err = os.WriteFile(at, data, 0o644)
-		}
-		if err != nil {
+		if err := writeFileIn(d.checkout, rel, data); err != nil {
 			return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "name", "writing the checkout "+d.checkout).WithCause(err)
 		}
 	}
 	return block.Ref{Repo: d.checkout, Version: d.version}, nil
 }
 
+// writeFileIn writes data at rel, a slash path, under dir.
+func writeFileIn(dir, rel string, data []byte) error {
+	at := filepath.Join(dir, filepath.FromSlash(rel))
+	err := os.MkdirAll(filepath.Dir(at), 0o755)
+	if err == nil {
+		err = os.WriteFile(at, data, 0o644)
+	}
+	return err
+}
+
+// checkoutDraftVersion is the version of the ref a checkout draft answers:
+// it names no version of the service, and every surface reads it as a
+// draft (CheckoutDraftOf).
+const checkoutDraftVersion = "checkout-draft"
+
+// CheckoutDraftsDir is where checkout drafts are written, outside every
+// checkout: pacto/checkout-drafts under the user's cache directory.
+func CheckoutDraftsDir() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "pacto", "checkout-drafts")
+}
+
+// writeCheckoutDraft writes every file of d, the checkout edit p planned,
+// and p as plan.json into a folder of its own under CheckoutDraftsDir: the
+// checkout is left as it was until a person publishes the plan.
+func writeCheckoutDraft(d revisionDraft, p block.Plan) (block.Ref, error) {
+	dir := filepath.Join(CheckoutDraftsDir(), cmp.Or(d.to.Contract.Service.Name, "service")+"-"+strings.TrimPrefix(block.ReviewedIntent(p), "sha256:")[:12])
+	plan, _ := json.MarshalIndent(BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: block.ReviewedIntent(p)}, "", "  ") // plain data
+	files := maps.Clone(d.files)
+	err := os.RemoveAll(dir)
+	for rel, data := range files {
+		err = errors.Join(err, writeFileIn(filepath.Join(dir, "bundle"), rel, data))
+	}
+	if err = errors.Join(err, writeFileIn(dir, "plan.json", plan)); err != nil {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "name", "writing the draft of the checkout "+d.checkout+" under "+dir).WithCause(err)
+	}
+	return block.Ref{Repo: dir, Version: checkoutDraftVersion}, nil
+}
+
+// CheckoutDraftOf is the draft folder r names when a publish wrote a
+// checkout draft (writeCheckoutDraft), else false.
+func CheckoutDraftOf(r block.Ref) (string, bool) {
+	return r.Repo, r.Version == checkoutDraftVersion && r.Repo != ""
+}
+
+// CheckoutDraftNext is what follows the checkout draft in dir: a person
+// reviews it and publishes its plan, which writes the checkout it names.
+func CheckoutDraftNext(dir string) string {
+	from := "the folder the plan was made in"
+	if wd, err := os.Getwd(); err == nil {
+		from = wd
+	}
+	return "a person reviews " + filepath.Join(dir, "bundle") + ", then, from " + from + ", runs pacto block publish --plan " + filepath.Join(dir, "plan.json") +
+		" with no --sign-key and no --draft, which writes the change into the checkout"
+}
+
 // CheckoutDir is the folder name names when it is a checkout path (".",
 // "./dir", "../dir" or an absolute path), as service/<path> names one.
 func CheckoutDir(name string) (string, bool) {
-	if name == "." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || filepath.IsAbs(name) {
+	if block.NamesCheckout(name) {
 		return name, true
 	}
 	return "", false

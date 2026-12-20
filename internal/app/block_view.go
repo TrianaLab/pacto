@@ -23,8 +23,10 @@ type BlockPlanDoc struct {
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
 	Refusals []refusal.Refusal `json:"refusals,omitempty"`
-	// Grade is how the declarations grade against the block's head.
-	Grade string `json:"grade,omitempty"`
+	// Grade is how the declarations grade against the block's head, and
+	// GradeWhy the changes that give it.
+	Grade    string   `json:"grade,omitempty"`
+	GradeWhy []string `json:"gradeWhy,omitempty"`
 	// Declare and Accept are the engine's own plan, when it drafted one:
 	// every range, who signs, the cluster read's coverage and the drafts.
 	Declare *DeclarePlan `json:"declare,omitempty"`
@@ -80,13 +82,24 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Detail: p.Detail,
+		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
-		if seen.DeclarePlan != nil {
-			v.PullRequest = seen.DeclarePlan.PullRequest
+		// An engine plan refused before it planned a version is no plan:
+		// it is left out, never printed as empty fields (cold test r12).
+		if dp := v.Declare; dp != nil && dp.Version == "" && dp.IntentDigest == "" {
+			v.Declare = nil
 		}
+		if ap := v.Accept; ap != nil && ap.Version == "" && ap.IntentDigest == "" {
+			v.Accept = nil
+		}
+		if v.Declare != nil {
+			v.PullRequest = v.Declare.PullRequest
+		}
+	}
+	if len(p.Refusals) > 0 {
+		v.IntentDigest, v.Next = "", nil // a refused plan names nothing to publish (cold test r13 B2)
 	}
 	for name, data := range p.Files {
 		if v.Files == nil {

@@ -39,7 +39,11 @@ Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
 (service/<name>) or its checkout (service/./dir); with a start it is the
 name of the new block. --registry is the registry the block is published
-to, as host/path.
+to, as host/path. A new service takes edits once it exists: write its
+folder with pacto init <dir> and plan service/./<dir> with --set, or
+publish the new service first and plan service/<name>. A preview runs a
+revision the registry holds, so a checkout is published before it is
+previewed.
 
 ` + block.ChangeChain
 
@@ -156,6 +160,9 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 			return err
 		}
 		reviewed[i] = pl
+	}
+	if err := block.CheckPreviewable(reviewed); err != nil {
+		return err
 	}
 	ctx, err := ctxFor(reviewed[0].Change)
 	if err != nil {

@@ -160,6 +160,13 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			if page.Partial != "" {
 				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
 			}
+			switch {
+			case len(views) == 0 && page.Next != "":
+				// A page reads a bounded number of entries, matching or not (cold test r13 M18).
+				_, _ = fmt.Fprintln(w, "no block matched on this page; the index holds more entries, which the next page reads")
+			case len(views) == 0:
+				_, _ = fmt.Fprintln(w, "no block matches")
+			}
 			if page.Next != "" {
 				_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
 			}

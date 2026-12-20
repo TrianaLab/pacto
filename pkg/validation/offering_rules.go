@@ -398,6 +398,27 @@ func AllowedRefusals(c *contract.Contract, refs ConfigRefs, lists *AllowedLists)
 	return out
 }
 
+// AllowedUnread is, for each value of the configurations c names in cfgs
+// that an installation list closes (a host, an issuer, a storage
+// location), the note that no list was read, so the value is judged when
+// the change is planned against its environment (cold test r13 M16).
+func AllowedUnread(c *contract.Contract, refs ConfigRefs, cfgs map[string]bool) []RuleFinding {
+	var out []RuleFinding
+	for _, cfg := range c.Configurations {
+		doc, offering, _ := offeringDoc(refs[cfg.Name])
+		if !offering || !cfgs[cfg.Name] {
+			continue
+		}
+		for _, f := range checkOfferingRules(doc, EffectiveValues(cfg.Values, nil), refs, nil) {
+			if f.Code == refusal.AllowedListUnchecked {
+				f.Path = append([]string{"configurations", cfg.Name, "values"}, f.Path...)
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
 // allowedCodes are the codes an installation list refuses with.
 var allowedCodes = func() map[refusal.Code]bool {
 	out := map[refusal.Code]bool{}

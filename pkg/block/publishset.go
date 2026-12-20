@@ -53,7 +53,22 @@ const (
 	StepPublished = "published"
 	StepFailed    = "failed"
 	StepSkipped   = "skipped"
+	// StepDrafted is a step an agent's publish wrote as a draft a person
+	// accepts: never reported as published (cold test r13 B3).
+	StepDrafted = "drafted"
 )
+
+// Drafted is steps with every published step marked StepDrafted, as an
+// agent's ordered publish or preview reports them.
+func Drafted(steps []PublishStep) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
 
 // PublishStep is one block of an ordered publish and how it ended: what it
 // wrote, or why it failed, or skipped (before the resume point, or after a

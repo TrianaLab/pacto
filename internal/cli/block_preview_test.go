@@ -30,6 +30,11 @@ func TestBlockPreview(t *testing.T) {
 		t.Fatalf("extend: %v %s", err, out)
 	}
 	previewRefuses(t, w, edit, oci)
+	// A checkout's plan is refused with its reason, before the offering is read (cold test r13 B3).
+	checkout := writeFile(t, "checkout.json", `{"kind":"service","name":"pay","change":{"Kind":"service","Name":"./pay","Edit":{"Set":{"summary":"s"}}},"intentDigest":"sha256:i"}`)
+	if _, _, err := w.run(t, "preview", "--plan", checkout, "--offering", "nowhere"); !isCode(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "is a checkout") {
+		t.Fatal(err)
+	}
 }
 
 // previewPublishes: --plan publishes the reviewed edit under the change set
