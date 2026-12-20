@@ -145,6 +145,17 @@ describe('the one attention count', () => {
     expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
   });
 
+  // cold test 13 C8: the order reads the server's proposer and waiting time, so it holds after a reload (no tab memory)
+  it('lists the changes the person proposed first, then the newest, from what the server read', () => {
+    const [h1, h2, h3] = decisionsOf(null, { held: [
+      { namespace: 'prod', name: 'a', service: 'svc-a', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'bob', since: '2026-12-01T10:00:00Z' },
+      { namespace: 'prod', name: 'b', service: 'svc-b', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'bob', since: '2026-12-03T10:00:00Z' },
+      { namespace: 'prod', name: 'c', service: 'svc-c', stage: 's', toVersion: '1.0.0', type: PROMOTE, actor: 'Alice', since: '2026-11-01T10:00:00Z' }] } as never);
+    expect([h1.by, h1.since]).toEqual(['bob', '2026-12-01T10:00:00Z']);
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [h1, h2, h3], drafts: [], ciGap: null, me: 'alice' })!;
+    expect(A.decide.map((x) => x.svc)).toEqual(['svc-c', 'svc-b', 'svc-a']);
+  });
+
   it('r12 C4 C18: Review lists only the drafts the person may publish, each titled by what it changes', () => {
     const d = (id: string, o: object) => ({ id, kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: '', createdAt: '', expiresAt: '', fields: ['allowedAccounts'], ...o });
     const r = draftsOf({ drafts: [d('a', { notPublishable: 'you planned this draft yourself' }), d('b', {})] } as never, () => '#');

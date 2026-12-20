@@ -219,12 +219,17 @@ type InboxItem struct {
 	// what the caller can read.
 	Stages       []string `json:"stages,omitempty" doc:"For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read"`
 	HiddenStages int      `json:"hiddenStages,omitempty" doc:"For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read"`
+	// Actor and Since order a person's list (cold test 13 C8): their own
+	// changes first, then the newest.
+	Actor string `json:"actor,omitempty" doc:"Who proposed the operation, as the apiserver named them"`
+	Since string `json:"since,omitempty" doc:"When the operation started waiting: held, else admitted, else created (RFC 3339)"`
 }
 
 func inboxItem(o delivery.OperationObject) InboxItem {
 	it := InboxItem{Cluster: o.Metadata.Cluster, Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage, Type: o.Spec.Type,
 		From: o.Spec.Params.From, To: o.Spec.Params.To, Phase: o.Status.Phase, Outcome: o.Status.Outcome, Reason: o.Status.Reason,
-		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher, Stages: o.Spec.Params.Stages}
+		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher, Stages: o.Spec.Params.Stages,
+		Actor: o.Spec.Actor.User, Since: cmp.Or(o.Status.Times.Held, o.Status.Times.Admitted, o.Metadata.CreationTimestamp)}
 	if p := o.Status.Plan; p != nil {
 		it.Decision, it.Owners, it.Consumers = p.Floor.Decision, p.Floor.Owners, p.Floor.Consumers
 		if !o.Status.Applied { // once it shipped, what had to move first is history

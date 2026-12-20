@@ -33,6 +33,8 @@ export type AttItem = {
   // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
   // service also waiting, which replaces this one (r4 C1)
   ver?: string; env?: string; newer?: string;
+  // a Decide item's proposer and since when it waits, as the server read them (cold test 13 C8: the order To decide reads)
+  by?: string; since?: string;
   // a Fix item's delivery consequence: 'Keeps <svc> <v> waiting at <env>' or 'Not keeping a release waiting'
   keeps?: string;
   // the finding a Fix item is about (its name and owner, from the verdict source), and the server's item it reads
@@ -43,7 +45,7 @@ export type AttItem = {
 export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; total: number; known: { decide: boolean; fix: boolean } };
 
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
-export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][] };
+export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string };
 export type AttInput = {
   agent: boolean;
   // the scope in words, as it reads next to every number ('the payments team', 'all teams')
@@ -66,6 +68,8 @@ export type AttInput = {
   acted?: ReadonlySet<string>;
   // the versions this person published in this tab ("svc@ver", data/mine.ts): their decisions come first (r4 C1)
   mine?: ReadonlySet<string>;
+  // the signed-in person: a change the server says they proposed comes first too, after a reload as well (cold test 13 C8)
+  me?: string;
 };
 
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
@@ -111,7 +115,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // nothing, while its label says which version replaced it
   for (const d of promos) {
     const n = newest.get(d.svc)!, replaced = cmpVer(n, d.ver) > 0;
-    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}) });
+    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since });
   }
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
   const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
@@ -132,18 +136,20 @@ export function attentionOf(i: AttInput): Attention | null {
     if (seenWait.has(w)) continue;
     add({ key: `fix:wait:${w.svc}:${w.env}`, group: 'fix', svc: w.svc, title: `${w.svc}: pass ${w.why}`, why: '', href: w.href, acts: [], keeps: keepsText(w) });
   }
-  for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts });
+  for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
   for (const x of i.previews ?? []) add(x);
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: '#/?rf=gap', acts: [] });
   const items = [...out.values()];
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
-  // To decide, one order for every surface (r4 C1): the person's own newest changes first, a replaced one last; between them
-  // a change only a person holds back before one a gate keeps, nearest to production first
+  // To decide, one order for every surface (r4 C1): the person's own changes first (the server's proposer, or a version they
+  // published in this tab), a replaced one last; between them a change only a person holds back before one a gate keeps,
+  // nearest to production first, and within each the newest first (cold test 13 C8: from the server's data, never the tab's)
   const mine = i.mine ?? new Set<string>();
-  const rank = (x: AttItem) => (mine.has(`${x.svc}@${x.ver}`) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
-  const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b)), review = items.filter((x) => x.group === 'review');
+  const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || (!!i.me && !!x.by && x.by.toLowerCase() === i.me.toLowerCase());
+  const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
+  const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, total: items.filter((x) => !x.newer).length, known: i.known ?? { decide: true, fix: true } };
 }
@@ -207,11 +213,11 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
   const mine = new Set((inbox?.held ?? []).filter((h) => !h.readOnly).map((h) => opKey(h.namespace, h.name)));
   const all = new Map<string, WaitingDecision>();
-  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners'>, may: boolean) => {
+  const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
     all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
-      acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [] });
+      acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [], by: d.actor ?? '', since: d.since ?? '' });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);
   for (const d of inflight?.decisions ?? []) if (!d.readOnly) put(d, d.mayDecide || mine.has(opKey(d.namespace, d.name)));
@@ -265,7 +271,7 @@ export async function readInput(sq: Sq, label: string): Promise<AttInput> {
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     known: { decide: !!raw, fix: !!att },
-    mine: mineSet(),
+    mine: mineSet(), me: caller?.user ?? '',
   };
 }
 

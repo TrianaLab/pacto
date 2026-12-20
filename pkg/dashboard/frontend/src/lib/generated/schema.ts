@@ -11872,6 +11872,8 @@ export interface components {
             upstream: string[] | null;
         };
         InboxItem: {
+            /** @description Who proposed the operation, as the apiserver named them */
+            actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
             /** @description The services that made a person necessary */
@@ -11903,6 +11905,8 @@ export interface components {
             reason?: string;
             /** @description The service the Stage delivers, when the caller can read the Stage */
             service?: string;
+            /** @description When the operation started waiting: held, else admitted, else created (RFC 3339) */
+            since?: string;
             stage: string;
             /** @description For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read */
             stages?: string[] | null;
@@ -11969,6 +11973,8 @@ export interface components {
             unreadable?: string[] | null;
         };
         InflightDecision: {
+            /** @description Who proposed the operation, as the apiserver named them */
+            actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
             /** @description The services that made a person necessary */
@@ -12002,6 +12008,8 @@ export interface components {
             reason?: string;
             /** @description The service the Stage delivers, when the caller can read the Stage */
             service?: string;
+            /** @description When the operation started waiting: held, else admitted, else created (RFC 3339) */
+            since?: string;
             stage: string;
             /** @description For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read */
             stages?: string[] | null;
