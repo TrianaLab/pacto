@@ -477,7 +477,8 @@ func TestStoryParityWithTools(t *testing.T) {
 		if len(want.Refusals) > 0 {
 			code = want.Refusals[0].Code
 		}
-		if plan.IntentDigest == "" || plan.IntentDigest != want.IntentDigest || (plan.Refusal == nil) != (code == "") || plan.Refusal != nil && plan.Refusal.Code != code {
+		// A refused plan carries no intent digest (cold test r13 B2); any other carries the story's.
+		if (plan.IntentDigest == "") != (code != "") || plan.IntentDigest != want.IntentDigest || (plan.Refusal == nil) != (code == "") || plan.Refusal != nil && plan.Refusal.Code != code {
 			t.Errorf("%s %s: the tool plans %s refused %+v, the story %s refused %s", c.service, c.version, plan.IntentDigest, plan.Refusal, want.IntentDigest, code)
 		}
 		if code != "" {
