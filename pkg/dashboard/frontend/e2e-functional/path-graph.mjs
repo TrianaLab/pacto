@@ -208,7 +208,7 @@ async function walk(B, seed, mode, pre = null) {
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       rec(b, pth);
       if (e.seeded) { const now = actsOf(b); e.a = a = now.find((x) => x.key === a.key) || now.find((x) => x.dk === a.dk); e.hash = b.hash; w2 = [...pth, a].map(desc).join(' > '); if (a.dis) return disabled(); }
-      const e0 = p.errs.length; const url0 = p.url();
+      const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
       if (ok === null) return;
       if (!ok) { e.st = 'unvisited'; e.why = 'the control went away before the click'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the control went away before the click`); return; }
@@ -228,6 +228,7 @@ async function walk(B, seed, mode, pre = null) {
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); await seen((await senseKeep(p).catch(() => null)) || s2, [...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
       else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (p.popups > pop0) outs.push('next: opens a new tab');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       lines.push(`${seed} | ${tag} | ${w2} | ${outs.join(' · ') || 'in place'}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) - 1) }, walker)))]; let next = 0, busy = 0;
