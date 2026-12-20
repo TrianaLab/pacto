@@ -29,7 +29,6 @@ status:
           status: "True"
           type: Synced
         - lastTransitionTime: "2024-01-01T00:00:00Z"
-          message: 'Unready resources: gateway, route'
           reason: Creating
           status: "False"
           type: Ready
