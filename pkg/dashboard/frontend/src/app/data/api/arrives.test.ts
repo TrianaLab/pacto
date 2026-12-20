@@ -25,7 +25,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, readBundles } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
@@ -191,6 +191,14 @@ describe('the arrives-with routes (M10)', () => {
     expect(await loadAt(pages, at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 500, ['affected', 'underInvestigation', 'notAffected']);
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 50, ['unknown']);
+  });
+
+  it('bundles an offering a golden path claims twice once', async () => {
+    const to = (offering: string) => ({ to: { offering, label: offering, key: offering } });
+    api.fleetEntityDetail.mockImplementation(async (kind: string) => kind === 'service'
+      ? { entity: { kind: 'service' }, service: { currentRevision: { key: 'gp@1' } } }
+      : { entity: { kind: 'revision' }, revision: { dependencies: { items: [to('bucket'), to('postgresql'), to('bucket')] } } });
+    expect(await readBundles('gp-twice')).toEqual([{ offering: 'bucket', dep: 'bucket' }, { offering: 'postgresql', dep: 'postgresql' }]);
   });
 
   it('reads a repository by the key the address writes out, and says null for one Pacto does not know', async () => {

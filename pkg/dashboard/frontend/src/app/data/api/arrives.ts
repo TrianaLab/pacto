@@ -418,7 +418,9 @@ export function readBundles(key: string): Promise<Bundle[] | null> {
     const rev = isServiceDetail(d) ? d.service.currentRevision?.key : undefined;
     const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
     if (r?.entity.kind !== 'revision') return null;
-    return ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
+    // a golden path that claims one offering twice (two buckets of a stack) bundles it once
+    const all = ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
+    return all.filter((b, i) => all.findIndex((x) => x.dep === b.dep) === i);
   })()));
 }
 
