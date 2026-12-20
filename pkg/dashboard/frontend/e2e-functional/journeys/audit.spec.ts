@@ -110,17 +110,19 @@ test.describe('UC-HOME', () => {
 // ---- writes driven to their signed end (the demo signs in as a person, boot.js) ----
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: save a draft, accept it and declare signed (contracts-07, contracts-08, contracts-09)', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
-    // the one Declare dialog (M15l services P3): it plans as it opens; Save draft leaves it for a person who may update it
+    // the declaration's entry is Build a service (D3): here Edit on a draft opens the one Declare dialog (M15l services
+    // P3); it plans as it opens, and Save draft saves the change as a new draft that supersedes the edited one
     const d = page.getByRole('dialog');
+    await view(page).locator('[data-draftedit]').first().click({ timeout: 3000 });
     await view(page).locator('[data-declare-fold] [data-declare]').click({ timeout: 3000 });
     await d.locator('[data-declare-save]').click({ timeout: 8000 });
-    await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+/, { timeout: 5000 });
+    await expect(d.getByRole('status'), 'Save draft says what it saved').toContainText(/Saved draft-\d+.*now withdrawn/, { timeout: 5000 });
     await d.locator('[data-dclose]').click();
-    // the demo keeps its writes in the page: the view redraws with the new draft, no reload
-    await expect.poll(waiting, { message: 'the Drafts count goes up', timeout: 5000 }).toBe(n0 + 1);
+    // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload
+    await expect.poll(waiting, { message: 'the Drafts count holds', timeout: 5000 }).toBe(n0);
     // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
     await view(page).getByRole('button', { name: 'Accept' }).first().click({ timeout: 3000 });
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
@@ -494,7 +496,7 @@ test.describe('UC-HOME', () => {
 
 test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] edge: the header names each control once and the CLI hint matches its MCP tool (contracts-12)', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     await expect(btn(page, /^Describe it in a contract$/)).toBeVisible();
     expect(await view(page).locator('.ph-actions').count(), 'the page header has its action row').toBeGreaterThan(0);
     const head = await view(page).locator('.ph-actions').first().locator('button:visible, a:visible').allInnerTexts();
@@ -506,7 +508,7 @@ test.describe('UC-DECLARE', () => {
     expect(hints.filter(([, a, b, tool]) => tool !== `pacto_${a}` && !tool.endsWith(`_${b}`)).map((m) => m[0].slice(0, 120)), 'the MCP tool runs what the CLI command runs').toEqual([]);
   });
   test('[UC-DECLARE] edge: the proposal drawing keeps the space after a key (contracts-13)', async ({ page }) => {
-    await open(page, '#/services/legacy-billing?declare=1&drafts=1');
+    await open(page, '#/services/legacy-billing?drafts=1');
     const read = () => view(page).locator('svg text').evaluateAll((ts) => ts.map((t) => t.textContent || ''));
     // the drawing lands once the proposal is read
     await expect.poll(async () => (await read()).some((l) => /dependencies\./.test(l)), { message: 'the proposal drawing names its dependencies' }).toBe(true);

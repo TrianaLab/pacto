@@ -20760,42 +20760,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text+ctl"
@@ -20907,11 +20871,6 @@
   "link:Open in Audit log": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -21215,42 +21174,6 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -21390,11 +21313,6 @@
   "link:Workload→ observed→ observedWorkload · Deploymen": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -21682,42 +21600,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text"
@@ -21813,11 +21695,6 @@
   "link:Open in Audit log": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",
@@ -22113,42 +21990,6 @@
    "kind": "button",
    "eff": "text+scroll"
   },
-  "button:Declare": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus",
-   "opens": {
-    "title": "Declare *",
-    "buttons": [
-     "Close",
-     "Declare and sign",
-     "Save draft"
-    ],
-    "headings": [
-     "Declare *",
-     "What will happen"
-    ]
-   }
-  },
-  "button:Declare > button:Close": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+focus"
-  },
-  "button:Declare > button:Code": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Declare > button:Declare and sign": {
-   "kind": "button",
-   "eff": "open+text+ctl+focus"
-  },
-  "button:Declare > button:Save draft": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Declare this servicepublish a contract as yourse": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Edit": {
    "kind": "button",
    "eff": "text"
@@ -22256,11 +22097,6 @@
   "link:Workload→ observed→ observedWorkload · Deploymen": {
    "kind": "link",
    "eff": "nav"
-  },
-  "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   },
   "button:Ask an agent > text:Prompt text, editable": {
    "kind": "text",

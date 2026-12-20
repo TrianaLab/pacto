@@ -40,7 +40,7 @@ export const MOCK_ROUTES = `#/
 #/services/invoices
 #/services/payments-reconciler-2
 #/services/legacy-billing
-#/services/legacy-billing?declare=1&drafts=1
+#/services/legacy-billing?drafts=1
 #/services/invoices/contract
 #/services/shipping-quote-3/contract?compare=3.3.16..4.0.0
 #/services/shipping-quote-3/v/4.0.0
