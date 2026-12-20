@@ -575,7 +575,8 @@ describe('the frame on every entity page', () => {
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
-    expect(heads().slice(0, 5)).toEqual(['To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Data Add data', 'Is called by 1']);
+    // cold test 13 B6: Data always sits near the top, beside where it runs, so it never moves between loads
+    expect(heads().slice(0, 5)).toEqual(['Data Add data', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
