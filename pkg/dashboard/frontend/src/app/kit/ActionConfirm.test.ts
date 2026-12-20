@@ -32,4 +32,11 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     expect(d.querySelectorAll('[data-accept-gate]')).toHaveLength(0);
     expect(d.querySelector<HTMLButtonElement>('[data-confirm]')!.disabled).toBe(false);
   });
+  // cold test 14 C4: the shared dialog opens at its top with its title focused, never on the Approve button at its foot
+  it('opens at its top with the title focused', () => {
+    const d = put('approve:payments/op-1');
+    const dlg = d.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(document.activeElement).toBe(dlg.querySelector('h2'));
+    expect(dlg.scrollTop).toBe(0);
+  });
 });

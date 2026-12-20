@@ -1,12 +1,14 @@
 <script lang="ts">
-  // openDialog: a backdrop and one modal dialog in #dlg-root. Focus moves to [autofocus], else the h2, else the
-  // dialog; the Frame traps Tab inside it, closes it on Escape and returns focus to the control that opened it.
+  // openDialog: a backdrop and one modal dialog in #dlg-root. Cold test 14 C4, one rule for every dialog: it opens at its
+  // top (scrollTop 0) with its title focused, so the title and what will happen are never above the fold; with no title,
+  // focus moves to [autofocus], else the dialog. The Frame traps Tab inside it, closes it on Escape and returns focus to
+  // the control that opened it.
   import type { Snippet } from 'svelte';
   let { label, slide = false, children }: { label: string; slide?: boolean; children: Snippet } = $props();
   let el: HTMLDivElement;
   $effect(() => {
-    if (el.contains(document.activeElement)) return; // Svelte already focused the autofocus control
-    (el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector<HTMLElement>('h2') ?? el).focus();
+    (el.querySelector<HTMLElement>('h2') ?? el.querySelector<HTMLElement>('[autofocus]') ?? el).focus({ preventScroll: true });
+    el.scrollTop = 0;
   });
   // cold test 12 C21: a result that appears (a plan's answer, a refusal, a done line: role status or alert) scrolls into
   // view, so it never lands below the fold of a dialog taller than the window; the actions stay at its foot (styles.css)
