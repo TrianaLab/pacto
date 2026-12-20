@@ -6388,7 +6388,7 @@ export interface components {
         "Fleet.BackupsNotDelivered": {
             /** @description The version running in the environment, which does not have it */
             running: string;
-            /** @description The newest version, which adds the data box */
+            /** @description The oldest version newer than what runs that has the data box: the version it first arrived in */
             version: string;
         };
         "Fleet.BackupsView": {

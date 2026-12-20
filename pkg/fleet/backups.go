@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -80,7 +81,7 @@ type PendingOperation struct {
 // BackupsNotDelivered names the version that adds a data box and the one
 // that runs instead in the environment.
 type BackupsNotDelivered struct {
-	Version string `json:"version" doc:"The newest version, which adds the data box"`
+	Version string `json:"version" doc:"The oldest version newer than what runs that has the data box: the version it first arrived in"`
 	Running string `json:"running" doc:"The version running in the environment, which does not have it"`
 }
 
@@ -208,10 +209,21 @@ func (q *Query) notDelivered(s *ServiceRecord, rev *ContractRevision, env, box s
 		}
 		run = r
 	}
-	if run == nil || slices.ContainsFunc(run.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box }) {
+	has := func(r *ContractRevision) bool {
+		return r.Contract != nil && slices.ContainsFunc(r.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == box })
+	}
+	if run == nil || has(run) {
 		return nil
 	}
-	return &BackupsNotDelivered{Version: rev.Version, Running: run.Version}
+	// the version the box first arrived in (cold test 13 C5): the oldest
+	// revision newer than what runs that has it, never a later publish
+	first := rev.Version
+	for _, k := range s.Revisions {
+		if r := q.snap.Revisions[k]; r != nil && has(r) && semver.Compare(r.Version, run.Version) > 0 && semver.Compare(r.Version, first) < 0 {
+			first = r.Version
+		}
+	}
+	return &BackupsNotDelivered{Version: first, Running: run.Version}
 }
 
 // backupPolicy is the policy attached to configuration box of rev: the
