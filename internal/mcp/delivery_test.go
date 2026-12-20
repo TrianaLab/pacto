@@ -209,8 +209,8 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 			t.Fatalf("%s must not be registered: %s", gone, write)
 		}
 	}
-	if n := len(strings.Split(write, ",")); n != 14 {
-		t.Fatalf("want 12 read and 2 write delivery tools, got %d: %s", n, write)
+	if n := len(strings.Split(write, ",")); n != 15 {
+		t.Fatalf("want 13 read and 2 write delivery tools, got %d: %s", n, write)
 	}
 }
 

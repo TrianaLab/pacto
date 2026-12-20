@@ -34,6 +34,10 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     keepPreview(pv('payments', 'preview-a'));
     state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true });
     expect(await previewsOf('payments', NOW)).toMatchObject([{ environment: 'preview-a', expires: '2026-12-14T19:00:00Z', ready: true }]);
+    // cold test 13 C19: once its changes are published as the newest version, the service page says so, never ready
+    state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true, boxes: [{ kind: 'service', service: 'payments', state: 'ready', version: '1.9.0-preview.a' }] });
+    expect((await previewsOf('payments', NOW, '1.9.0'))[0].phase?.word).toBe('published as 1.9.0');
+    expect((await previewsOf('payments', NOW, '1.8.0'))[0].phase?.word).toBe('ready');
     state.mockRejectedValue(new Error('down'));
     expect(await previewsOf('payments', NOW), 'an unread state keeps it, unknown').toMatchObject([{ environment: 'preview-a', ready: null }]);
     state.mockRejectedValue({ code: 'NotFound', message: 'gone' });

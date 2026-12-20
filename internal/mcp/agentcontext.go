@@ -44,7 +44,7 @@ var toolFamilies = []toolFamily{
 	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
 		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",
 			"pacto_delivery_operation_plan", "pacto_delivery_operation_propose", "pacto_delivery_get", "pacto_delivery_explain", "pacto_delivery_cancel",
-			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
+			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_logs", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
 			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
 			"pacto_delivery_refusals", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},

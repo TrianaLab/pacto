@@ -331,8 +331,9 @@ func codeEnum(t *testing.T, tl *mcpsdk.Tool) []string {
 // codes (DataKept and the delete-data arguments) add about 0.5 KB. Cold
 // test round 12 (IndexMissing and PlannedOnCheckout in the code enum every
 // tool repeats) brings it to 539.4 KB; the ceiling keeps about 0.5 KB of
-// headroom.
-const toolsListCeiling = 539_900
+// headroom. Cold test round 13's pacto_delivery_logs (one more tool, with
+// the refusal schema every tool repeats) brings it to 547.4 KB.
+const toolsListCeiling = 548_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
@@ -354,8 +355,9 @@ func TestToolsListSizeBudget(t *testing.T) {
 // toolsListCeiling) brought them to 165.8 KB, so the ceiling moves 1 KB;
 // cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
 // round 5 to 173.1 KB and round 9 (set_publish) to 173.8 KB. Round 11's
-// agent help and main's delete-data arguments bring them to 174.7 KB.
-const toolChoiceCeiling = 175_200
+// agent help and main's delete-data arguments bring them to 174.7 KB, and
+// round 13's pacto_delivery_logs to 176.0 KB.
+const toolChoiceCeiling = 176_500
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a
