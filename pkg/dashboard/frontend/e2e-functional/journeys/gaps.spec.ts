@@ -350,7 +350,7 @@ test.describe('UC-SETTINGS', () => {
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
     await open(page, '#/settings/agents', { as: 'alice' });
     await expect(view(page).getByRole('link', { name: /Add agent/ })).toHaveCount(0);
-    await expect.poll(async () => ((await view(page).innerText()).match(/view only/gi) ?? []).length, 'one permission sentence').toBe(1);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only|your changes go to them/gi) ?? []).length, 'one permission sentence').toBe(1);
     await open(page, '#/settings/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Add agent/ }).first().click({ timeout: 3000 }));
     await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');

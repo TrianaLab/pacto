@@ -17,8 +17,10 @@ test.describe('flow audit L3', () => {
     await open(page, '#/');
     await page.keyboard.press('Control+k');
     await page.locator('#sq').fill('share');
-    await expect(page.locator('#sres [role=option]').first()).toHaveAttribute('data-h', '#/build/registry?share=1');
-    await page.locator('#sq').press('Enter');
+    // the command is offered among the results (a service named shared-… may rank beside it once the fleet answers)
+    const share = page.locator('#sres [role=option][data-h="#/build/registry?share=1"]').first();
+    await expect(share).toBeVisible();
+    await share.click();
     await settled(page);
     await expect(dialog(page).locator('h2')).toHaveText('Share a catalog');
     await expect(dialog(page)).toContainText(/Import a catalog|imported no catalog/);

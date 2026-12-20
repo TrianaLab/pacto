@@ -364,6 +364,3 @@ jobs:
   # the builder's Reading placeholder says it is busy, the job reads the loaded builder: D3 once (its From a running
   # workload opens the builder, not the declare flow: the builder's, PR #671), measured on CI run 50353077599
   - { job: goal-divergence, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 3 }
-  # the builder's scene (ServiceBuilder, PR #671) paints its connections' hit paths over its blocks' labels: 6 labels on
-  # build-service-one and service-edit, read since the builder's Reading placeholder says it is busy (CI run 50353077599)
-  - { job: label-occlusion, baseline: docs/superpowers/plans/2026-12-17-path-coverage-baseline.md, findings: 6 }
