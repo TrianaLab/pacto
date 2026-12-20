@@ -362,7 +362,7 @@ describe('home data: the teams the Showing filter offers', () => {
 // cold test 2, B3: a published service nothing runs yet is found by search, marked not delivered yet
 describe('paletteItem', () => {
   it('marks a service with no target as not delivered yet', () => {
-    expect(paletteItem({ kind: 'service', key: 'payments-notifier', label: 'payments-notifier', owner: 'payments' } as never).s).toBe('payments · not delivered yet');
+    expect(paletteItem({ kind: 'service', key: 'payments-notifier', label: 'payments-notifier', owner: 'payments' } as never).s).toBe('payments · no target reports it yet');
     expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).s).toBe('payments');
   });
 });

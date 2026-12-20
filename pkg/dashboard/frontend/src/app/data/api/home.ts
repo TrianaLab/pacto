@@ -298,9 +298,10 @@ const PAL_PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'ifac
 type Ref = NonNullable<Awaited<ReturnType<typeof api.fleetEntities>>['entities']>[number];
 export const paletteItem = (e: Ref): PaletteItem => {
   const k = e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : PAL_K[e.kind] ?? 'Service';
-  // a published service nothing runs yet says so (cold test 2, B3): it is found the moment it is published
+  // a published service no target reports yet says so (cold test 2, B3): it is found the moment it is published. Cold test
+  // 14 C10: in the words the service page uses for the same fact, since a Stage may deliver it while no target reports it
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain, undelivered ? 'not delivered yet' : ''].filter(Boolean).join(' · '), h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain, undelivered ? 'no target reports it yet' : ''].filter(Boolean).join(' · '), h: PAL_PAGE[k] ? detailHref(PAL_PAGE[k], e.label) : appHref(e.href), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
