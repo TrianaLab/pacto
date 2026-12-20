@@ -68,6 +68,9 @@ test('every route of the use-case catalog has an address to open', () => {
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
 // pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
+// A read the page walks page by page and joins onto what it draws, never listing it: Delivery's model reads every Stage's
+// autonomy (readAutonomy) to put each Stage's proposal and blockers on its chips, so no label owes that read's total.
+const JOINED = /^GET \/api\/delivery\/autonomy\?limit=200(&offset=\d+)?$/;
 type Served = { path: string; start: number; end: number; total?: number };
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number; src: string }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
@@ -159,7 +162,7 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
   const out: string[] = [];
   for (const r of newest.values()) {
-    if (r.total === undefined || POLLS.has(r.path)) continue;
+    if (r.total === undefined || POLLS.has(r.path) || JOINED.test(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
     const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,:/-]\\d)`));
