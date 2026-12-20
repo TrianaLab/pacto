@@ -1,5 +1,7 @@
 <script lang="ts">
   import { publishSigned } from '../../data/freshSignIn.ts';
+  import { proposalOf, propose, proposedSaid } from '../../kit/propose.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { refusalOf, personLine } from '../../data/errors.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import Act from '../../kit/Act.svelte';
@@ -90,6 +92,7 @@
   let plan = $state<BlockPlan | null>(null);
   let refusals = $state<{ code: string; path?: string; message: string }[]>([]);
   let busy = $state(false);
+  let proposed = $state('');
   const code = $derived(k && step < 4 ? { ...connectCode(k.id, name, values), digest: (step === 3 ? plan?.intentDigest : choiceDigest) || undefined } : null);
   const change = () => ({ kind: 'source', name, values });
   let planned = '';
@@ -103,7 +106,9 @@
   async function publish() {
     if (!plan?.intentDigest) return;
     busy = true;
-    try { const p = plan, r = await publishSigned([p], () => api.blockPublish({ ...change(), intentDigest: p.intentDigest! })); if (!r) return; forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
+    // a data source is the platform team's: who signs in off it sends the connection to them as a draft they review
+    // (kit/propose.ts), read once the sign-in says who they are
+    try { const p = plan, r = await publishSigned([p], async () => { const pr = proposalOf(PLATFORM, 'the data sources Pacto reads'); if (pr) { proposed = proposedSaid(pr, await propose([change()])); return null; } return api.blockPublish({ ...change(), intentDigest: p.intentDigest! }); }); if (!r) return; forget(); location.hash = wq(pathOf(), { step: 'done', ref: r.ref, draft: r.draft ? '1' : '' }); } catch (e) { refusals = [refusalOf(e)]; } finally { busy = false; }
   }
 </script>
 
@@ -133,6 +138,6 @@
     {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
     {:else if busy && !plan}<p class="more" role="status">Pacto is checking the connection…</p>
     {:else if refusals.length}{#each refusals as r, i (i)}<Refusal {r} />{/each}<p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
-    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a></div>{/if}
+    {:else if plan}<p>Pacto checked it: the document, the allowed hosts{doc?.scope === 'ns' ? ' and the other appliers' : ''}. Publishing signs the source declaration as you and addresses it by its <Term k="digest" text="digest" />. No Git commit.</p>{#if personLine(plan)}<p class="more">{personLine(plan)}</p>{/if}<div class="actions"><a class="btn primary" data-srcpub="1" href={wq(pathOf(), { step: 'done' })} aria-disabled={busy ? 'true' : undefined} onclick={(e) => { e.preventDefault(); if (!busy) publish(); }}>Publish</a>{#if proposed}<p class="callout ok" role="status" data-src-proposed><span class="g g-ok" aria-hidden="true">✓</span> {proposed} <a href="#/delivery">See it in Delivery</a></p>{/if}</div>{/if}
   </section>{@render nav(null)}
 {/if}

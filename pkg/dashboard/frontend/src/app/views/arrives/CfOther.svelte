@@ -1,6 +1,8 @@
 <script lang="ts">
   import Act from '../../kit/Act.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { proposalOf } from '../../kit/propose.ts';
+  import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
   // cfStep1..cfStep4 for agent access (#600, M12d): let agents act. Each step draws the fields over what Pacto reads (the
   // environments of the platform map) and Review and publish plans the draft through POST /api/block/plan as its block
   // kind, agent-access. The kernel answers each plan; a refusal is shown with its code, never as a success. Environments
@@ -61,7 +63,9 @@
   // The block the draft plans: agent access is one agent-access document. Nothing Pacto invents beyond the draft's fields.
   type Change = { kind: string; name: string; values: Record<string, unknown> };
   const changes = $derived<Change[]>([{ kind: 'agent-access', name: d.name, values: { identities: d.ids.split(/[\s,]+/).filter(Boolean), tools: AGENT_TOOLS[d.mode as AgentLevel] ?? AGENT_TOOLS.read, namespaces: ['*'], ...(d.envs.length ? { environments: d.envs.map(slugName) } : {}) } }]);
-  const flow = createBlockFlow(() => changes, { named: true });
+  // agent access is the platform team's: who signed in off it proposes it to them (kit/propose.ts); before the sign-in the flow plans
+  // a publish, and blockFlow reads the proposal again once the sign-in says who they are
+  const flow = createBlockFlow(() => changes, { named: true, propose: () => (actor().name ? proposalOf(PLATFORM)?.team ?? '' : '') });
   const plans = $derived(flow.plans);
   const busy = $derived(flow.busy);
   const published = $derived(flow.published.map((x) => x.ref).join(', '));

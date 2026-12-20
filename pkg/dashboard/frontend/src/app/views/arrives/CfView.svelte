@@ -3,6 +3,7 @@
   import Act from '../../kit/Act.svelte';
   import { plainRefusal, labelOf } from '../../kit/SchemaForm.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { proposalOf } from '../../kit/propose.ts';
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter, an
   // interface (an offering only: the adapter each environment binds is picked in Where can teams use it) or a
@@ -117,7 +118,9 @@
   };
 
   // Review and publish: the plan of the draft, then the publish of the plan you reviewed
-  const flow = createBlockFlow(() => [cfChange(d)]);
+  // an offering, golden path or interface is the platform team's: who signed in off it proposes it to them (kit/propose.ts); before the sign-in the flow plans
+  // a publish, and blockFlow reads the proposal again once the sign-in says who they are
+  const flow = createBlockFlow(() => [cfChange(d)], { propose: () => (actor().name ? proposalOf(PLATFORM)?.team ?? '' : '') });
   const plan = $derived(flow.plan);
   const busy = $derived(flow.busy);
   const published = $derived(flow.published[0] ?? null);
