@@ -337,7 +337,7 @@
     // never on what does not show: hidden, zero-size, clipped by a box or covered by something else
     if (!seen(el, el.getBoundingClientRect(), top, room)) { lit = false; return false; }
     if (lit) return true;
-    if (carry) return (lit = true);
+    if (carry && still > 0) return (lit = true); // and only once the window stands still
     if (still < 2) return false;
     // A few nudges at most: two controls a chrome's height apart could trade places forever.
     if (nudges >= 1) return (lit = true);
