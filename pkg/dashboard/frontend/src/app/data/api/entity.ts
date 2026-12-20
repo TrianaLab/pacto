@@ -24,6 +24,7 @@ import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
+import { offeringOfRef } from './databox.ts';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -264,7 +265,59 @@ export type ServiceModel = {
   obsUrl: string;
   // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
   security: Security | null;
+  // a composed service (#452 composable blocks): its configurations folded under their heads (stackOf); absent when nothing
+  // folds and no required need is empty
+  stack?: Stack;
+  // the services whose newest revision sends to it through a use (fleet sendsHere): where each runs and its tenant
+  sendsHere?: SendsHere[];
 };
+// One configuration of a composed service: the title of the offering it claims (its schema's title, else the offering its
+// ref names) and its provisioning phase, the worst any environment reports ('Unknown' when none does, never Ready)
+export type StackCfg = { name: string; title: string; offering: string; phase: string };
+// heads: each head with its parts; shared: each part two or more heads need, which folds under none of them; empty: each
+// required need a configuration leaves unset, with the offering it needs
+export type Stack = { heads: (StackCfg & { parts: StackCfg[] })[]; shared: (StackCfg & { heads: string[] })[]; empty: { configuration: string; path: string; offering: string }[] };
+export type SendsHere = components['schemas']['Fleet.UseConsumer'];
+// The title of each configuration of a service, by name: the offering's schema title, else the offering its ref names;
+// {} when Pacto could not read the service. What a provision's changes are grouped under (provisionGroups).
+export async function configTitles(name: string): Promise<Record<string, string>> {
+  const l = await cached(`svc-key:${name}`, () => api.fleetEntities({ kinds: ['service'], name, limit: 5 })).catch(() => null);
+  const key = l?.entities?.find((e) => e.label === name)?.key;
+  const d = key ? await detail('service', key).catch(() => null) : null;
+  if (!d || !isServiceDetail(d)) return {};
+  return Object.fromEntries((d.service.configurations?.items ?? []).map((c) => [c.name, c.content?.title || (c.ref ? offeringOfRef(c.ref) : '')] as const).filter(([, t]) => t));
+}
+// A provision's changes grouped by the head each is a part of (partOf), under the head's title; a part two heads share
+// (sharedBy) apart, and a change of no head alone. Heads keep the order their first change has.
+type PChange = { configuration: string; partOf?: string; sharedBy?: string[] | null };
+export function provisionGroups<C extends PChange>(changes: readonly C[], titles: Record<string, string> = {}): { heads: { head: string; title: string; changes: C[] }[]; shared: C[]; alone: C[] } {
+  const heads = new Map<string, C[]>(), shared: C[] = [], alone: C[] = [];
+  const isHead = new Set(changes.map((c) => c.partOf).filter(Boolean));
+  for (const c of changes) {
+    const h = c.sharedBy?.length ? '' : c.partOf || (isHead.has(c.configuration) ? c.configuration : '');
+    if (c.sharedBy?.length) shared.push(c); else if (h) (heads.get(h) ?? heads.set(h, []).get(h)!).push(c); else alone.push(c);
+  }
+  return { heads: [...heads].map(([head, cs]) => ({ head, title: titles[head] || head, changes: cs.sort((a, b) => Number(a.configuration !== head) - Number(b.configuration !== head)) })), shared, alone };
+}
+const PH_RANK: Record<string, number> = { Failed: 0, Unknown: 1, Requested: 2, Provisioning: 2, Deleting: 2, Ready: 3 };
+// stackOf reads the fold the fleet answers (ServiceParts) with each configuration's offering title and phase; null when
+// the service folds nothing and leaves no need empty
+export function stackOf(s: Pick<ServiceEntityDetail['service'], 'parts' | 'configurations' | 'consumedOfferings'>): Stack | null {
+  const P = s.parts;
+  if (!P || (!Object.keys(P.head ?? {}).length && !Object.keys(P.shared ?? {}).length && !P.empty?.length)) return null;
+  const phase = new Map<string, string>();
+  for (const u of s.consumedOfferings?.items ?? []) {
+    const one = (u.requested ?? []).length === 1 ? u.requested![0].entry : '';
+    // the worst phase any environment reports: Ready only when every report says so
+    for (const p of u.provisioning ?? []) { const c = p.entry || one, was = phase.get(c); if (c && (was === undefined || PH_RANK[p.phase] < PH_RANK[was])) phase.set(c, p.phase); }
+  }
+  const cfgs = new Map((s.configurations?.items ?? []).map((c) => [c.name, c]));
+  const cfg = (name: string): StackCfg => { const c = cfgs.get(name); const offering = c?.ref ? offeringOfRef(c.ref) : ''; return { name, title: c?.content?.title || offering || name, offering, phase: phase.get(name) ?? 'Unknown' }; };
+  const head = P.head ?? {}, shared = P.shared ?? {};
+  const heads = [...new Set([...Object.values(head), ...Object.values(shared).flatMap((h) => h ?? [])])].sort();
+  return { heads: heads.map((h) => ({ ...cfg(h), parts: Object.keys(head).filter((p) => head[p] === h).sort().map(cfg) })),
+    shared: Object.keys(shared).sort().map((p) => ({ ...cfg(p), heads: shared[p] ?? [] })), empty: P.empty ?? [] };
+}
 export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string; sbomRef: string;
   // the open vulnerabilities, most severe first (at most 20): the package each is in and the version that fixes it
   findings: { id: string; pkg: string; version: string; sev: string; fix: string }[] };
@@ -379,6 +432,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
     workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
+    ...(((st) => (st ? { stack: st } : {}))(stackOf(s))), ...(s.sendsHere?.length ? { sendsHere: s.sendsHere } : {}),
   };
 }
 

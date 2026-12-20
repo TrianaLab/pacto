@@ -315,6 +315,59 @@ describe('the neighbourhood scales', () => {
     expect(holds(big)).toEqual([]);
     expect(Object.values(big.more!).find((x) => /callers of callers/.test(x.title))!.note).toMatch(/^10 more Pacto does not list here/);
   });
+  // #452 composable blocks: a head and its parts are one box until one more hop unfolds them, every word from data
+  const cfg = (name: string, title = name, phase = 'Ready', offering = 'o-' + name) => ({ name, title, offering, phase });
+  const stack = (o: Partial<NonNullable<ServiceModel['stack']>> = {}): NonNullable<ServiceModel['stack']> => ({ heads: [{ ...cfg('obs', 'Telemetry store'), parts: ['db', 'store', 'route', 'cert', 'dns', 'login', 'route2', 'cert2', 'dns2', 'store2'].map((n) => cfg(n)) }], shared: [], empty: [], ...o });
+  it('scene folds parts under their head', () => {
+    const m = svc({ name: 'obs-platform', stack: stack() });
+    const sc = neighbourhood(m);
+    const head = sc.nodes.find((n) => n.name === 'Telemetry store')!;
+    expect(head).toMatchObject({ state: 'ok', kl: '▸ 10 parts, all Ready', href: '#/offerings/o-obs' });
+    expect(sc.nodes.some((n) => n.name === 'db')).toBe(false);
+    expect(sc.far).toBe(true);
+    expect(sc.note).toMatch(/Show one more hop to unfold the parts/);
+    expect(holds(sc)).toEqual([]);
+    const notReady = neighbourhood(svc({ stack: stack({ heads: [{ ...cfg('obs', 'Telemetry store'), parts: [cfg('db', 'db', 'Failed'), cfg('store', 'store', 'Unknown'), cfg('route')] }] }) }));
+    expect(notReady.nodes.find((n) => n.name === 'Telemetry store')).toMatchObject({ state: 'breaking', kl: '▸ 3 parts, 2 not Ready' });
+    const wide = neighbourhood(m, { far: true });
+    expect(holds(wide)).toEqual([]);
+    const h = wide.nodes.find((n) => n.name === 'Telemetry store')!;
+    expect(h.kl).toBe('▾ 10 parts, all Ready');
+    const db = wide.nodes.find((n) => n.name === 'db')!;
+    expect(wide.edges.find((e) => e.ids === `${h.id} ${db.id}`)).toMatchObject({ label: 'needs' });
+    expect(wide.plats.map((p) => p.label)).toContain('Parts of Telemetry store');
+    // no name is hard-coded: the words are the configuration names and titles the data gives
+    expect(readFileSync('src/app/iso/scenes.ts', 'utf8')).not.toMatch(/lgtm|'gateway'|observability-stack/);
+  });
+  it('empty slot draws a dashed socket', () => {
+    const sc = neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket' }] }) }), { far: true });
+    const sock = sc.nodes.find((n) => n.name === 'needs a bucket')!;
+    // drawn as unknown (dashed, faded), in the page's own words: nothing fills it yet
+    expect(sock).toMatchObject({ state: 'unknown', stw: 'Empty: nothing fills it yet', glyph: '○', href: null });
+    const h = sc.nodes.find((n) => n.name === 'Telemetry store')!;
+    expect(sc.edges.find((e) => e.ids === `${h.id} ${sock.id}`)).toBeTruthy();
+    expect(h.state).toBe('attention');
+    expect(holds(sc)).toEqual([]);
+    // folded, no socket is drawn and the head says it needs attention
+    expect(neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket' }] }) })).nodes.some((n) => n.name === 'needs a bucket')).toBe(false);
+  });
+  it('shared part draws edges to both heads', () => {
+    const st = stack({ heads: [{ ...cfg('obs', 'Telemetry store'), parts: [cfg('db')] }, { ...cfg('search', 'Search index'), parts: [] }], shared: [{ ...cfg('backups'), heads: ['obs', 'search'] }] });
+    const sc = neighbourhood(svc({ stack: st }));
+    const id = (n: string) => sc.nodes.find((x) => x.name === n)!.id;
+    const a = sc.edges.find((e) => e.ids === `${id('Telemetry store')} ${id('backups')}`)!, b = sc.edges.find((e) => e.ids === `${id('Search index')} ${id('backups')}`)!;
+    expect(a.label).toBe('shared by obs and search');
+    expect(b.label).toBe('shared by obs and search');
+    expect([a.hover, b.hover].filter(Boolean)).toHaveLength(1); // said once, the second on hover
+    expect(holds(sc)).toEqual([]);
+  });
+  it('holds a stack of many parts and long names, the rest one "+N more" away', () => {
+    const long = 'a-very-long-configuration-name-that-a-person-typed';
+    const st = stack({ heads: [{ ...cfg('obs', 'A telemetry store with a very long title from its schema'), parts: Array.from({ length: 40 }, (_, i) => cfg(`${long}-${i}`)) }] });
+    const sc = neighbourhood(svc({ stack: st }), { far: true });
+    expect(holds(sc)).toEqual([]);
+    expect(Object.values(sc.more!).find((x) => /more part/.test(x.title))!.items).toHaveLength(29);
+  });
 });
 
 describe('IsoStage', () => {

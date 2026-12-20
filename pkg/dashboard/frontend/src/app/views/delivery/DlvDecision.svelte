@@ -17,6 +17,8 @@
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { toYaml, rejectNotes, type DecisionM } from '../../data/api/delivery.ts';
+  import { provisionGroups, configTitles } from '../../data/api/entity.ts';
+  import { andList, plural } from '../../kit/kit.ts';
   let { D, id, team = '' }: { D: DecisionM | null; id: string; team?: string } = $props();
   const cmd = $derived(D ? D.cmd ?? `pacto delivery get ${D.name} -n ${D.ns}` : '');
   const spec = $derived(D && promptOf(decSpec({ title: D.title, ev: [...D.facts.map(([k, v]) => `${k}: ${v}`), ...(D.checks ?? []).map((c) => c.text)].join('; '), why: D.whyYou, act: D.acts[0]?.[0], outcome: D.acts[0]?.[1], cmd, mcp: D.op ? 'pacto_delivery_get' : 'pacto_delivery_inbox' })));
@@ -39,6 +41,13 @@
   const where = $derived(!D ? [] : D.where.map((s) => (s.name === D.env && (approved || rejected) ? { ...s, sub: `${D.svc} ${D.ver}: ${approved ? 'approved, starting' : 'rejected'}` } : s)));
   const rejects = $derived(!!D?.acts.some(([a]) => a.startsWith('hold:')));
   const key = $derived(D ? `${D.ns}/${D.name}` : '');
+  // #452 composable blocks: the provision's changes grouped under the head each is a part of, titled with the head's
+  // offering title the service's configurations give; the parts two heads share listed apart
+  const changes = $derived(D?.op?.status.plan?.provision?.changes ?? []);
+  const composed = $derived(changes.some((c) => c.partOf || c.sharedBy?.length));
+  let titles = $state<Record<string, string>>({});
+  $effect(() => { const svc = D?.svc; titles = {}; if (svc && composed) void configTitles(svc).then((t) => { if (svc === D?.svc) titles = t; }, () => {}); });
+  const groups = $derived(provisionGroups(changes, titles));
 </script>
 
 {#if !D}<NotFound kind="Decision" name={id} back={['Delivery', '#/delivery']} />{:else}
@@ -56,6 +65,12 @@
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
 {#if where.length}<Fig question="Where is it now?" answer={now} key={false}><div class="flow">{#each where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.next}<p class="actions"><a class="btn primary" href={D.next.href} data-dec-next="1">Open the next decision</a></p>{/if}{#if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a></p>{/if}</Fig>{:else if D.stageHref}<p class="more"><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a></p>{/if}
 {#if rejects}<label class="fld dec-note"><span>Reason, if you reject</span><input data-reject-note autocomplete="off" placeholder="what would have to change" value={rejectNotes.get(key) ?? ''} oninput={(e) => rejectNotes.set(key, e.currentTarget.value)}><small>Recorded with the decision, so whoever asks again reads it.</small></label>{/if}
+{#if composed}<section class="sec" aria-labelledby="dp-h" data-provision={changes.length}><h2 id="dp-h" class="h4">What it provisions <span class="more">{plural(changes.length, 'change')}</span></h2>
+  {#snippet one(c: (typeof changes)[number], tail = '')}<li data-prov={c.configuration}><span class="t1">{c.action[0].toUpperCase()}{c.action.slice(1)} <bdi>{c.configuration}</bdi></span><span class="s">{c.offering}{tail}</span></li>{/snippet}
+  {#each groups.heads as h (h.head)}<h3 class="h4 dp-head" data-prov-head={h.head}><bdi>{h.title}</bdi> <span class="more">{plural(h.changes.length, 'change')}</span></h3><ul class="rows">{#each h.changes as c (c.configuration)}{@render one(c, c.configuration === h.head ? ' · the head' : '')}{/each}</ul>{/each}
+  {#if groups.shared.length}<h3 class="h4 dp-head" data-prov-shared>Shared parts <span class="more">{groups.shared.length}</span></h3><ul class="rows">{#each groups.shared as c (c.configuration)}{@render one(c, ` · shared by ${andList((c.sharedBy ?? []).map((x) => titles[x] || x))}`)}{/each}</ul>{/if}
+  {#if groups.alone.length}<h3 class="h4 dp-head" data-prov-alone>Other changes <span class="more">{groups.alone.length}</span></h3><ul class="rows">{#each groups.alone as c (c.configuration)}{@render one(c)}{/each}</ul>{/if}
+</section>{/if}
 {#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approve sends in 10 s, even if you leave, with Undo until then.{D.impact ? ` ${D.impact}` : ''} <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}
 <details class="md dec-det"><summary>Details</summary>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl><p class="more" data-code={D.refusal || undefined}>{D.whyYou}</p>{#if D.breaks}<p><a href={D.breaks}>Who breaks</a></p>{/if}<Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} /></details>
 {/if}
