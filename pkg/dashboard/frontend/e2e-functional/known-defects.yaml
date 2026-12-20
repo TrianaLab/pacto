@@ -144,7 +144,7 @@ asymmetry:
   - { spec: UC-ENVIRONMENTS, asserts: 'Limits of test', match: '^x-build-env missing button:Remove <offering> from <block> > opens$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^(build|x-build-env|x-build-gate|x-build-ladder|x-build-list) (missing (button:\+ New ladder|link:New ladder)|extra link:Review and publish|extra link:Gates on the way in)$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'one New ladder action', match: '^build (copy button:Open the .+|extra button:\*# offering · <ladders>)$' }
-  - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout: waves and error budget|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
+  - { spec: UC-ENVIRONMENTS, asserts: 'one name per gate type', match: '^x-build-list (extra link:(Approval|Contract check|Impact check|Progressive rollout \(waves and error budget\)|Refusals|Soak time|Vulnerability check)|missing link:(Refusal catalog|Who approves what))$' }
   - { spec: UC-ENVIRONMENTS, asserts: 'Temporary environments have one address', match: '^(delivery|x-delivery-env) extra button:Temporary > button:Agent prompt: Renew or expire .+$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(cluster|x-sources-cluster) extra (button:<agent prompts>|button:Remove from the fleet( > .+)?|button:\* > button:(\* and sign|Cancel|Or run it yourself)|link:<env>)$' }
   - { spec: UC-ADD-CLUSTER, asserts: 'Remove from the fleet', match: '^(x-add-cluster|x-add-cluster-found) (missing button:Remove from the fleet( > .+)?|extra link:Open in Data sources)$' }

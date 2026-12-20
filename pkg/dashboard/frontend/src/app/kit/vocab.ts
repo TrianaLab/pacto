@@ -52,7 +52,7 @@ export const GATE_WORDS: Record<string, { short: string; name: string }> = {
   check: { short: 'check', name: 'Contract check' }, impact: { short: 'impact', name: 'Impact check' },
   readiness: { short: 'readiness', name: 'Readiness minimum' }, person: { short: 'approval', name: 'Approval' },
   vuln: { short: 'vulnerabilities', name: 'Vulnerability check' },
-  waves: { short: 'waves', name: 'Progressive rollout: waves and error budget' }, budget: { short: 'budget', name: 'Progressive rollout: waves and error budget' },
+  waves: { short: 'waves', name: 'Progressive rollout (waves and error budget)' }, budget: { short: 'budget', name: 'Progressive rollout (waves and error budget)' },
   verify: { short: 'verify', name: 'Verification' }, soak: { short: 'soak', name: 'Soak time' },
   policy: { short: 'policy', name: 'Policy' }, window: { short: 'window', name: 'Change window' },
   external: { short: 'external', name: 'External check' }, runtime: { short: 'runtime', name: 'Runtime match' },

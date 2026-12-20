@@ -272,9 +272,20 @@ describe('cold test 11 C22: a change reads its own gate threshold', () => {
     const { ruleForChange } = await import('./verdict.ts');
     const r = 'The declared readiness meets its minimum score of 80 to 90, by Stage (on 4 of 28 Stages)';
     // cold test 13 C9: the one gate sentence template
-    expect(ruleForChange(r)).toBe("this step needs readiness of at least 80 to 90, as each service's contract sets");
+    // cold test 14 C14: never a range for one service
+    expect(ruleForChange(r)).toBe("this step needs the readiness minimum this service's contract sets");
     expect(ruleForChange(r, 90)).toBe('this step needs readiness of at least 90');
     expect(ruleForChange('The declared readiness meets its minimum score of 75')).toBe('this step needs readiness of at least 75');
     expect(ruleForChange(r)).not.toContain('by Stage');
+  });
+});
+
+// cold test 14 C14: a vulnerability check that passes while the service has open findings says they are below its threshold
+describe('a passing vulnerability check names the open findings it lets through', () => {
+  it('says they are below the critical threshold, and says nothing when there are none or none were read', () => {
+    const [c] = changeGates([{ type: 'vuln', state: 'clear', open: 2 }] as never);
+    expect(c.text).toBe('Vulnerability check: OK, its 2 open vulnerabilities are below the critical threshold');
+    expect(changeGates([{ type: 'vuln', state: 'clear', open: 0 }] as never)[0].text).toBe('Vulnerability check: OK');
+    expect(changeGates([{ type: 'vuln', state: 'clear' }] as never)[0].text).toBe('Vulnerability check: OK');
   });
 });

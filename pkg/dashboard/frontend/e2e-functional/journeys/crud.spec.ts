@@ -607,7 +607,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
   });
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
     await open(page, '#/build/advanced');
-    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout: waves and error budget');
+    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout (waves and error budget)');
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
     await expect(page, 'New ladder adds one and opens it').toHaveURL(/focus=ladder%3Aladder-1/);

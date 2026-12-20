@@ -181,7 +181,8 @@ export function checkCount(gs: readonly { type?: string; block?: string; stages?
 // person's approval it waits for reads as waiting. A release check the step draws no gate for (a check every promote runs)
 // is listed only when it does not pass; with no step read (a flat organization) the operation's checks are the list.
 // measured: the value this change's own Stage read for the gate (its error budget left), when it read one
-export type StepGate = { type: string; state: string; rule?: string; measured?: number };
+// min: the readiness minimum this service's contract sets, when read; open: the service's open vulnerabilities, when read
+export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; open?: number | null };
 // the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
 const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
   'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
@@ -194,7 +195,8 @@ const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 // cold test 13 C9: one gate sentence template, the threshold as what this step needs ("this step needs readiness of at
 // least 80"), never a range of Stages the person cannot place
 export const ruleForChange = (rule: string, min?: number | null) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '')
-  .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => `this step needs readiness of at least ${min ?? lo}${min == null && hi ? ` to ${hi}, as each service's contract sets` : ''}`);
+  // cold test 14 C14: a step whose Stages differ never shows a range for one service: its own minimum, else the words for it
+  .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => (min == null && hi ? 'this step needs the readiness minimum this service\'s contract sets' : `this step needs readiness of at least ${min ?? lo}`));
 export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m): Check[] {
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
@@ -205,14 +207,17 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
     const label = gateName(g.type), v = own(g.type);
     if (v) return { ...checkOf(v, q, prose, label), gate: g.type };
     const wait = g.type === 'person' && g.state === 'holding', tri = wait ? "Can't tell" : stateTri(g.state);
-    const rule = ruleForChange(g.rule ?? '');
+    const rule = ruleForChange(g.rule ?? '', g.min);
     // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
     const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
     if (min != null && g.measured != null) {
       const { sentence, ...rec } = budgetRecord(g.measured ?? null, min);
       return { gate: g.type, label, ...rec, text: `${label}: ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence };
     }
-    return { gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${rule ? ', ' + lower(rule) : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}), ...(rule ? { why: lower(rule) } : {}) };
+    // cold test 14 C14: a vulnerability check that passes while the service has open findings says why they do not block it
+    const below = g.type === 'vuln' && tri === 'OK' && g.open ? `${g.open === 1 ? 'its open vulnerability is' : `its ${g.open} open vulnerabilities are`} below the critical threshold` : '';
+    const why = [below, rule ? lower(rule) : ''].filter(Boolean).join('; ');
+    return { gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, ...(wait ? { wait } : {}), ...(why ? { why } : {}) };
   });
   const drawn = new Set(pre.map((g) => g.type));
   // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive
