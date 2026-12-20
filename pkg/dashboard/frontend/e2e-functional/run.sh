@@ -53,7 +53,7 @@ for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-t
 # batch (known-defects.yaml jobs:)
 # path-graph walks every edge of every flow in its own CI leg (FN_LEG=paths, one part a job): PG_PARTS=n adds its n parts
 [ -n "$PG_PARTS" ] && for k in $(seq 0 $((PG_PARTS - 1))); do J+=("path-graph-$k|SHARD=$k/$PG_PARTS t 'path-graph $((k + 1))/$PG_PARTS' node path-graph.mjs"); done
-for t in goal-divergence raw-code dead-end; do J+=("$t|t $t node $t.mjs"); done
+for t in goal-divergence raw-code dead-end duplicate-control; do J+=("$t|t $t node $t.mjs"); done
 # the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule): the
 # space between neighbours, the rhythm of a list's siblings, focus rings, labels a drawing covers and the tab title;
 # expected red until the preview-1 fix batch (known-defects.yaml jobs:)

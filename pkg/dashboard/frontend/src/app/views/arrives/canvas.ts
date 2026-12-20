@@ -225,7 +225,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
     port ||= (a.ports.find((p) => p.port > 0) ?? a.ports[0]).name;
     const p = a.ports.find((x) => x.name === port);
     // a gateway sends traffic to a port: an interface that names none cannot be routed until it does
-    if (p && !p.port) return { why: `${a.name}'s interface ${p.name} declares no port, so ${b.name} cannot route it. Add port: <number> to interfaces.${p.name} in ${a.name}'s pacto.yaml (with pacto_edit or in its repository), publish it, then connect it again.` };
+    if (p && !p.port) return { why: `${a.name}'s interface ${p.name} declares no port, so ${b.name} cannot route it. Add port: <number> to interfaces.${p.name} in ${a.name}'s pacto.yaml (with pacto_edit or in its repository), publish it, then connect it again.`, fix: a.id };
     kind = 'route';
   }
   else kind = 'dep';

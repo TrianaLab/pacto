@@ -1,4 +1,4 @@
-# The detector jobs run.sh runs (91), one row per job: the code-btn precheck, the jobs of its list, the taint
+# The detector jobs run.sh runs (92), one row per job: the code-btn precheck, the jobs of its list, the taint
 # and CSP jobs of the data layer and the fleet view bench.
 #   class      generic     page-agnostic detectors over the route list
 #              data-bound  assert on named entities or figures of the demo (names.mjs)
@@ -400,6 +400,14 @@ jobs:
       a notice, empty state, callout or refusal that says something cannot happen holds a link or button that moves the
       reader forward, on every route of the route map and the extra flow routes (vqa-detect.js dead-end). Expected red
       until the fix batch
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: duplicate-control
+    file: duplicate-control.mjs
+    class: generic
+    checks: >-
+      no screen (the page, or the dialog on top) draws two visible controls with the same accessible name and the same
+      action, on every route of the route map and the extra flow routes, settled and with every fold open
+      (vqa-detect.js __vqaDupCtl); a control repeated once per row of a list acts on its own row and is left out
     routes: route-map.yaml and extra-routes.yaml (every route)
   - job: too-close-0
     file: layout-cats.mjs
