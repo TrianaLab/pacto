@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../../lib/api.ts';
-import { boxRun, runPlate, statusLine, storesOf, readDataBox, runsOf, NO_REPORT } from './databox.ts';
+import { boxRun, runPlate, statusLine, storesOf, readDataBox, runsOf, pitDefault, recoveryOf, NO_REPORT } from './databox.ts';
+import { localStamp } from '../../kit/kit.ts';
 import { forget } from '../core.ts';
 
 // cold test 15 C2: one runtime status for a data block per environment, read by its page (readDataBox), the service's
@@ -52,4 +53,18 @@ describe('every surface reads one BoxRun', () => {
       expect(runsOf(box!).find((r) => r.env === 'prod')!.run.phase).toBe('arrives');
     });
   }
+});
+
+// cold test 15 C7: a point-in-time restore starts at the newest backup inside the window, else the latest moment
+describe('pitDefault', () => {
+  const now = new Date('2026-12-08T12:00:00Z'), rv = recoveryOf({ from: '2026-12-05T00:00:00Z', to: '2026-12-08T12:00:00Z', continuous: true, since: 'retention', days: 7 } as never, now);
+  it('picks the newest finished backup inside the window', () => {
+    const runs = [{ status: 'succeeded', at: '2026-12-06T02:00:00Z' }, { status: 'failed', at: '2026-12-07T02:00:00Z' }, { status: 'succeeded', at: '2026-12-01T02:00:00Z' }];
+    expect(pitDefault(rv, runs)).toEqual({ value: localStamp('2026-12-06T02:00:00Z').replace(' ', 'T'), backup: localStamp('2026-12-06T02:00:00Z') });
+    expect(pitDefault(rv, [{ taken: '2026-12-07T03:00:00Z' }]).backup, 'a backup listed by when it was taken').toBe(localStamp('2026-12-07T03:00:00Z'));
+  });
+  it('falls back to the latest moment, and offers none with no window', () => {
+    expect(pitDefault(rv, [{ status: 'succeeded', at: '2026-12-01T02:00:00Z' }]), 'a backup before the window').toEqual({ value: rv.max, backup: '' });
+    expect(pitDefault(recoveryOf(null), [])).toEqual({ value: '', backup: '' });
+  });
 });

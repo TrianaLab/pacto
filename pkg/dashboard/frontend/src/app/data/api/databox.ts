@@ -231,6 +231,14 @@ export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date(
     },
   };
 }
+// cold test 15 C7: the moment a point-in-time restore starts at: the newest backup that finished inside the window, a
+// moment a person knows the data was good, else the latest moment; '' when nothing can be picked. A datetime-local value.
+export function pitDefault(rv: RecoveryView, runs: readonly { status?: string; at?: string; taken?: string }[]): { value: string; backup: string } {
+  if (rv.kind !== 'moments' || rv.empty || !rv.max) return { value: '', backup: '' };
+  const ok = runs.map((r) => r.at ?? r.taken ?? '').filter((t, i) => t && (runs[i].status ?? 'succeeded') === 'succeeded').sort().reverse()
+    .map((t) => new Date(Math.floor(+new Date(t) / MIN) * MIN)).find((d) => (!rv.first || +d >= +rv.first) && (!rv.last || +d <= +rv.last));
+  return ok ? { value: stampOf(ok).replace(' ', 'T'), backup: stampOf(ok) } : { value: rv.max, backup: '' };
+}
 // Why a restore to the moment at cannot be done from the record, '' when it can (recoveryOf)
 export const recoveryRefusal = (r: Recovery | null | undefined, at: Date, now?: Date) => recoveryOf(r, now).refusal(at);
 // The record in one sentence, read by the data page and the dialog (recoveryOf); '' with no record
