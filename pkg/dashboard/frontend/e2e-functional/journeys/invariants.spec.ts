@@ -257,8 +257,8 @@ test.describe('UC-BUILD-WRITE', () => {
     // the reason is said in words beside the waiting Continue, never as the code (flow audit B6)
     { const go = view(page).locator('[data-cfnext]').filter({ visible: true }).first(); await expect(page.locator(`#${await go.getAttribute('aria-describedby')}`), 'Continue says why it waits').toContainText('name the team that owns it'); }
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
-    await open(page, '#/build/new?goal=offer&step=1');
-    await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
+    // its one accept path, its Build page behind The catalog door (U42): the drawer opens at once
+    await open(page, '#/build/offer/s3-bucket?accept=1');
     const d = page.getByRole('dialog');
     await d.locator('[data-declf="owner"]').fill('payments');
     await d.locator('[data-declare-plan]').click();

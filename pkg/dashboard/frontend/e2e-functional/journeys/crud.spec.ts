@@ -732,8 +732,9 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
     const again = view(page).locator('[data-askagain]');
     await expect(again, 'Ask again with changes opens a new request').toBeVisible();
     await again.click();
-    await expect(page, 'the Stage\'s dialog of the same type opens for the new request').toHaveURL(/#\/stages\/payments-worker\/[^?]+\?op=rollback/);
-    await expect(dlg(page)).toContainText('Roll back');
+    // the Stage's dialog of the same type opens for the new request, once: the page consumes ?op, so a reload never reopens it
+    await expect(dlg(page), 'the Stage\'s dialog of the same type opens for the new request').toContainText('Roll back');
+    await expect(page, 'on the Stage\'s page, its ?op consumed').toHaveURL(/#\/stages\/payments-worker\/[^?]+$/);
   });
 });
 

@@ -134,12 +134,13 @@ test.describe('UC-OFFER-ACCEPT', () => {
 test.describe('UC-OFFER-AUTHOR', () => {
   // the three doors (maintainer, 2026-12-17): Offer to teams > Your own > No, build it here lists what the clusters can
   // create, never a dead end; an old Offer something address keeps its import and lands on The catalog
-  test('[UC-OFFER-AUTHOR] edge: No, build it here lists what your clusters can create, and an old Offer something import lands on The catalog with its dialog open', async ({ page }) => {
+  test('[UC-OFFER-AUTHOR] edge: No, build it here points to what your clusters can create in The catalog, and an old Offer something import lands on The catalog with its dialog open', async ({ page }) => {
     await open(page, '#/build/new?goal=offer&step=1');
     await expect(view(page).locator('.crumb')).toContainText('The catalog');
     await view(page).locator('[data-cftab="own"]').click();
     await view(page).locator('[data-cfownmode="build"]').click();
-    await expect(view(page).locator('[data-cfbuild] [data-cfpick]').first(), 'a kind the demo clusters can create').toBeVisible({ timeout: 10_000 });
+    // what the demo clusters can create is brought in from The catalog, on its one accept path (U42)
+    await expect(view(page).locator('[data-cfbuild] [data-cfbuildgo="bring-in"]'), 'what the demo clusters can create, pointed to The catalog').toHaveAttribute('href', '#/build/catalog?open=bring-in', { timeout: 10_000 });
     await open(page, '#/build/offer?import=interface');
     await expect(page).toHaveURL(/#\/build\/catalog\?import=interface/);
     await expect(page.getByRole('dialog')).toContainText('Import an interface', { timeout: 8000 });
