@@ -14,4 +14,18 @@ test.describe('UC-AUDIT', () => {
     expect(times.length, 'the export holds events').toBeGreaterThan(0);
     for (const t of times.filter((x) => !x.startsWith('0001-'))) expect(t, 'an offset, never UTC Z').toMatch(/[+-]\d\d:\d\d$/);
   });
+
+  test('[UC-AUDIT] edge: U38 a promotion links the approval behind it even under an action filter, and Escape keeps a ticked filter', async ({ page }) => {
+    await open(page, '#/audit?act=promoted');
+    await view(page).locator('li.aud-e').first().click();
+    const dec = view(page).locator('.aud-dec li[data-aud-dec="approved"] a').first();
+    await expect(dec, 'the approval of the same version').toBeVisible();
+    await dec.click();
+    await expect(view(page).locator('.aud-dec li[data-aud-dec="promoted"]').first(), 'and back to the promotion').toBeVisible();
+    await open(page, '#/audit');
+    await view(page).locator('[data-lbx="af-env"] .lbx-btn').click();
+    await page.locator('#af-env-o1').click();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => location.hash), 'Escape applies the tick').toContain('env=');
+  });
 });

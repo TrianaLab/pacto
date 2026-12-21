@@ -2,6 +2,7 @@
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
+import { localStamp } from '../../kit/kit.ts';
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
@@ -46,7 +47,8 @@ const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imp
 export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export { AUD_SIGS } from '../../data/api/audit.ts';
-export const audIso = (d: Date) => d.toISOString().slice(0, 16);
+// a time as a datetime-local field and the address hold it, on the reader's clock (U39)
+export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
 // which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
 // golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the

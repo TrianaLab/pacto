@@ -19,6 +19,11 @@ const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM
 const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (opPast(a) || (outsidePlan(a) ? 'changed' : a)) : 'stored');
+// sameDecision: the other decision records on the same version as e (its approvals, rejections and promotion share the
+// revision they refer to), oldest first, so a promotion links the approval behind it and an approval the promotion it let
+// through (unified audit round 1, U38, RC33). Empty for a record that is no decision or refers to nothing.
+export const sameDecision = <T extends { kind: string; digest: string; subject?: string; time: string }>(e: T, events: T[]) =>
+  !e.subject || !/vnd\.pacto\.decision/.test(e.kind) ? [] : events.filter((x) => x.digest !== e.digest && x.subject === e.subject && /vnd\.pacto\.decision/.test(x.kind)).sort((a, b) => a.time.localeCompare(b.time));
 // audKind: what an event is, in words: a decision record whose action is a day-2 operation is an operation record (U12)
 export const audKind = (e: { kind: string; action?: string }) => (/vnd\.pacto\.decision/.test(e.kind) && dayTwo(e.action) ? 'operation' : kindWord(e.kind));
 // Where an event happened: its environment and the cluster it was seen on, when it names them.

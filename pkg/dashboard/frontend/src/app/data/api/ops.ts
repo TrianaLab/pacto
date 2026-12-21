@@ -63,7 +63,8 @@ export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   // Yesterday: the whole local day before today
   if (range === 'yesterday') { const d = new Date(now); d.setHours(0, 0, 0, 0); query.until = d.toISOString(); d.setDate(d.getDate() - 1); query.since = d.toISOString(); }
   if (range === 'custom') {
-    const iso = (s: string | null) => (s ? new Date(s.length === 16 ? s + 'Z' : s).toISOString() : undefined);
+    // the From and To fields read on the reader's clock as every time on the page (U39): 2026-11-23T03:00 is local
+    const iso = (s: string | null) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? undefined : new Date(t).toISOString(); };
     query.since = iso(p.get('from'));
     query.until = iso(p.get('to'));
   }
